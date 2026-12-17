@@ -1,0 +1,94 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { api } from '../api';
+import { t, fmtDateTime } from '../i18n';
+import { useApp } from '../app-context';
+import { Button, Card, FormRow, Modal, PageHeader, useToast } from '../components/ui';
+import { CopyField } from './AdminSettings';
+
+function Tokens() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [fresh, setFresh] = useState('');
+  const tokens = useQuery({ queryKey: ['tokens'], queryFn: () => api<any[]>('/api/me/tokens') });
+  const create = useMutation({ mutationFn: () => api<any>('/api/me/tokens', { body: { name } }), onSuccess: (r) => { setFresh(r.token); setName(''); qc.invalidateQueries({ queryKey: ['tokens'] }); }, onError: toast.error });
+  const revoke = useMutation({ mutationFn: (id: string) => api(`/api/me/tokens/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['tokens'] }), onError: toast.error });
+  return (
+    <Card title={t('API tokens')}>
+      <p className="mb-4 text-sm text-zinc-500">A token acts with your permissions, for the REST API and for MCP clients. Treat it like a password.</p>
+      <form className="mb-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
+        <input className="input" placeholder={t('Name')} aria-label={t('Name')} value={name} onChange={(e) => setName(e.target.value)} />
+        <Button type="submit" variant="primary" icon={<Plus className="size-4" />} loading={create.isPending} disabled={!name.trim()}>{t('Create token')}</Button>
+      </form>
+      <ul className="divide-y rounded-lg border">
+        {(tokens.data || []).map((tk) => (
+          <li key={tk.id} className="flex items-center gap-3 px-3 py-2 text-sm"><span className="flex-1">{tk.name} <span className="font-mono text-xs text-zinc-500">{tk.prefix}…</span></span><span className="text-xs text-zinc-500">{tk.last_used_at ? fmtDateTime(tk.last_used_at) : t('Never')}</span><button aria-label={t('Revoke')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => revoke.mutate(tk.id)}><Trash2 className="size-4" /></button></li>
+        ))}
+        {!tokens.data?.length && <li className="px-3 py-2 text-sm text-zinc-500">—</li>}
+      </ul>
+      {fresh && <Modal title={t('API tokens')} onClose={() => setFresh('')} footer={<Button variant="primary" onClick={() => setFresh('')}>{t('Close')}</Button>}><p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">Copy the token now. It is not shown again.</p><CopyField value={fresh} /></Modal>}
+    </Card>
+  );
+}
+
+export function Profile() {
+  const { me } = useApp();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [name, setName] = useState(me.name);
+  const [locale, setLocaleValue] = useState(me.locale || '');
+  const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
+  const save = useMutation({ mutationFn: () => api('/api/me', { method: 'PATCH', body: { name, locale: locale || null } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error });
+  const change = useMutation({ mutationFn: () => api('/api/me/password', { body: pw }), onSuccess: () => { setPw({ currentPassword: '', newPassword: '' }); toast.ok(t('Saved')); }, onError: toast.error });
+  return (
+    <>
+      <PageHeader title={t('Profile')} subtitle={me.email} />
+      <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
+        <Card title={t('Profile')}>
+          <div className="space-y-4">
+            <FormRow label={t('Name')}><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></FormRow>
+            <FormRow label={t('Language')}><select className="input" value={locale} onChange={(e) => setLocaleValue(e.target.value)}><option value="">Default</option><option value="en">English</option><option value="de">Deutsch</option></select></FormRow>
+            <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button>
+          </div>
+        </Card>
+        <Card title={t('Change password')}>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); change.mutate(); }}>
+            {me.hasPassword && <FormRow label={t('Current password')}><input className="input" type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} /></FormRow>}
+            <FormRow label={t('New password')} hint="At least 10 characters."><input className="input" type="password" autoComplete="new-password" minLength={10} required value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} /></FormRow>
+            <Button type="submit" loading={change.isPending}>{t('Change password')}</Button>
+          </form>
+        </Card>
+        <div className="lg:col-span-2"><Tokens /></div>
+      </div>
+    </>
+  );
+}
+
+export function Developers() {
+  const origin = window.location.origin;
+  const mcp = JSON.stringify({ mcpServers: { stellwerk: { type: 'http', url: `${origin}/mcp`, headers: { Authorization: 'Bearer swk_…' } } } }, null, 2);
+  const curl = `curl -H "Authorization: Bearer swk_…" \\\n  "${origin}/api/records/risks?open=true"`;
+  const create = `curl -X POST -H "Authorization: Bearer swk_…" -H "Content-Type: application/json" \\\n  -d '{"title":"Lost notebook","data":{"type":"security","severity":"medium","description":"Left on the train."}}' \\\n  "${origin}/api/records/incidents"`;
+  const pre = 'overflow-x-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100';
+  return (
+    <>
+      <PageHeader title={t('API & MCP')} subtitle="Everything in Stellwerk is available through the REST API, and to AI assistants through the Model Context Protocol." />
+      <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
+        <Card title="REST API" actions={<a href="/api/docs" target="_blank" rel="noreferrer"><Button size="sm" icon={<ExternalLink className="size-3.5" />}>API reference</Button></a>}>
+          <p className="mb-3 text-sm text-zinc-500">Create a token in your profile and send it as bearer token. The OpenAPI document is at <a className="text-brand-600 underline dark:text-brand-400" href="/api/openapi.json" target="_blank" rel="noreferrer">/api/openapi.json</a>.</p>
+          <pre className={pre}>{curl}</pre>
+          <pre className={`${pre} mt-3`}>{create}</pre>
+        </Card>
+        <Card title="MCP">
+          <p className="mb-3 text-sm text-zinc-500">Streamable HTTP endpoint for MCP clients such as Claude. The assistant acts with the permissions of the token owner, and every change is in the audit log.</p>
+          <CopyField value={`${origin}/mcp`} />
+          <pre className={`${pre} mt-3`}>{mcp}</pre>
+          <pre className={`${pre} mt-3`}>{`claude mcp add --transport http stellwerk ${origin}/mcp \\\n  --header "Authorization: Bearer swk_…"`}</pre>
+        </Card>
+        <div className="lg:col-span-2"><Tokens /></div>
+      </div>
+    </>
+  );
+}

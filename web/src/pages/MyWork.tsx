@@ -1,0 +1,76 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, X } from 'lucide-react';
+import { api } from '../api';
+import { L, t, fmtDate, fmtDateTime } from '../i18n';
+import { useApp } from '../app-context';
+import { Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
+import { StatusBadge } from '../components/fields';
+
+export function MyWork() {
+  const { meta } = useApp();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ['my-work'], queryFn: () => api<any>('/api/my-work') });
+  const [deciding, setDeciding] = useState<{ approval: any; decision: 'approved' | 'rejected' } | null>(null);
+  const [comment, setComment] = useState('');
+  const decide = useMutation({
+    mutationFn: () => api(`/api/approvals/${deciding!.approval.id}/decide`, { body: { decision: deciding!.decision, comment } }),
+    onSuccess: () => { setDeciding(null); setComment(''); qc.invalidateQueries(); toast.ok(t('Saved')); },
+    onError: toast.error,
+  });
+  if (!data) return <Spinner />;
+  const today = new Date().toISOString().slice(0, 10);
+  const nothing = !data.approvals.length && !data.tasks.length && !data.owned.length;
+  const row = (r: any) => (
+    <li key={r.id}>
+      <Link to={`/m/${r.module}/${r.id}`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+        <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{r.ref}</span>
+        <span className="flex-1 truncate">{r.title}</span>
+        {r.due_date && <span className={cx('text-xs tabular-nums', r.due_date < today ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500')}>{t('Due')} {fmtDate(r.due_date)}</span>}
+        <StatusBadge mod={meta.modules.find((m) => m.key === r.module)} status={r.status} />
+      </Link>
+    </li>
+  );
+  return (
+    <>
+      <PageHeader title={t('My work')} />
+      {nothing && <Card><Empty title={t('Nothing is waiting for you.')} /></Card>}
+      <div className="space-y-6">
+        {data.approvals.length > 0 && (
+          <Card title={`${t('Approvals')} (${data.approvals.length})`} pad={false}>
+            <ul className="divide-y">
+              {data.approvals.map((a: any) => (
+                <li key={a.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">{a.title}</div>
+                    <div className="mt-0.5 text-xs text-zinc-500">
+                      {a.record_id && <Link className="text-brand-600 hover:underline dark:text-brand-400" to={`/m/${a.record_module}/${a.record_id}`}>{a.record_ref} {a.record_title}</Link>}
+                      {a.description && <span> · {a.description}</span>} · {fmtDateTime(a.created_at)}
+                    </div>
+                  </div>
+                  <Button size="sm" icon={<X className="size-3.5" />} onClick={() => setDeciding({ approval: a, decision: 'rejected' })}>{t('Reject')}</Button>
+                  <Button size="sm" variant="primary" icon={<Check className="size-3.5" />} onClick={() => setDeciding({ approval: a, decision: 'approved' })}>{t('Approve')}</Button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {data.tasks.length > 0 && <Card title={`${t('Tasks')} (${data.tasks.length})`} pad={false}><ul className="divide-y">{data.tasks.map(row)}</ul></Card>}
+        {data.owned.length > 0 && (
+          <Card title={`${t('Records I own')} (${data.owned.length})`} pad={false}>
+            <ul className="divide-y">{data.owned.map((r: any) => <div key={r.id} className="contents">{row({ ...r, due_date: null })}</div>)}</ul>
+            <p className="border-t px-5 py-2 text-xs text-zinc-500">{[...new Set(data.owned.map((r: any) => r.module))].map((k) => L(meta.modules.find((m) => m.key === k)?.labelPlural)).join(' · ')}</p>
+          </Card>
+        )}
+      </div>
+      {deciding && (
+        <Modal title={`${t(deciding.decision === 'approved' ? 'Approve' : 'Reject')}: ${deciding.approval.title}`} onClose={() => setDeciding(null)}
+          footer={<><Button onClick={() => setDeciding(null)}>{t('Cancel')}</Button><Button variant={deciding.decision === 'approved' ? 'primary' : 'danger'} loading={decide.isPending} onClick={() => decide.mutate()}>{t(deciding.decision === 'approved' ? 'Approve' : 'Reject')}</Button></>}>
+          <textarea className="input" rows={3} placeholder={t('Optional comment')} value={comment} onChange={(e) => setComment(e.target.value)} autoFocus />
+        </Modal>
+      )}
+    </>
+  );
+}

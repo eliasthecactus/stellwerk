@@ -1,0 +1,67 @@
+import { useMemo } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { ApiError, api, type Directory, type Me, type Meta } from './api';
+import { setLocale, t, type Locale } from './i18n';
+import { AppCtx } from './app-context';
+import { Layout } from './components/Layout';
+import { Empty, Spinner } from './components/ui';
+import { Login } from './pages/Login';
+import { PublicForm } from './pages/PublicForm';
+import { Dashboard } from './pages/Dashboard';
+import { MyWork } from './pages/MyWork';
+import { ModuleList } from './pages/ModuleList';
+import { RecordDetail } from './pages/RecordDetail';
+import { Forms, FormEditor, RequestDetail } from './pages/Forms';
+import { Workflows, WorkflowEditor } from './pages/Workflows';
+import { AdminUsers, AdminGroups, AdminRoles } from './pages/AdminPeople';
+import { AdminSettings, AdminAudit } from './pages/AdminSettings';
+import { Profile, Developers } from './pages/Profile';
+
+export type AuthConfig = { version: string; orgName: string; locale: Locale; localEnabled: boolean; oidc: { enabled: boolean; buttonLabel: string } };
+
+function Shell({ cfg }: { cfg: AuthConfig }) {
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/api/me') });
+  const meta = useQuery({ queryKey: ['meta'], queryFn: () => api<Meta>('/api/meta'), enabled: !!me.data });
+  const directory = useQuery({ queryKey: ['directory'], queryFn: () => api<Directory>('/api/directory'), enabled: !!me.data });
+  const locale = (me.data?.locale as Locale) || cfg.locale || 'en';
+  setLocale(locale);
+  const state = useMemo(() => (me.data && meta.data && directory.data ? { me: me.data, meta: meta.data, directory: directory.data, orgName: cfg.orgName } : null), [me.data, meta.data, directory.data, cfg.orgName]);
+  if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />;
+  if (!state) return <Spinner />;
+  return (
+    <AppCtx.Provider value={state} key={locale}>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/work" element={<MyWork />} />
+          <Route path="/m/:module" element={<ModuleList />} />
+          <Route path="/m/:module/:id" element={<RecordDetail />} />
+          <Route path="/forms" element={<Forms />} />
+          <Route path="/forms/requests/:id" element={<RequestDetail />} />
+          <Route path="/forms/:id" element={<FormEditor />} />
+          <Route path="/workflows" element={<Workflows />} />
+          <Route path="/workflows/:id" element={<WorkflowEditor />} />
+          <Route path="/admin/users" element={<AdminUsers />} />
+          <Route path="/admin/groups" element={<AdminGroups />} />
+          <Route path="/admin/roles" element={<AdminRoles />} />
+          <Route path="/admin/settings" element={<AdminSettings />} />
+          <Route path="/admin/audit" element={<AdminAudit />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/developers" element={<Developers />} />
+          <Route path="*" element={<Empty title={t('Page not found')} />} />
+        </Routes>
+      </Layout>
+    </AppCtx.Provider>
+  );
+}
+
+export function App() {
+  const loc = useLocation();
+  const isPublicForm = loc.pathname.startsWith('/f/');
+  const cfg = useQuery({ queryKey: ['auth-config'], queryFn: () => api<AuthConfig>('/api/auth/config'), enabled: !isPublicForm });
+  if (isPublicForm) return <Routes><Route path="/f/:token" element={<PublicForm />} /></Routes>;
+  if (!cfg.data) return <Spinner />;
+  if (loc.pathname === '/login') { setLocale(cfg.data.locale); return <Login cfg={cfg.data} />; }
+  return <Shell cfg={cfg.data} />;
+}

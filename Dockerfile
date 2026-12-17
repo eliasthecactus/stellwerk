@@ -1,0 +1,34 @@
+# syntax=docker/dockerfile:1
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY server/package.json server/
+COPY web/package.json web/
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY server server
+COPY web web
+RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM node:24-bookworm-slim
+ARG APP_VERSION=0.0.0-dev
+ENV NODE_ENV=production \
+    APP_VERSION=$APP_VERSION \
+    DATA_DIR=/data \
+    WEB_DIR=/app/web/dist \
+    PORT=8080
+WORKDIR /app
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/server/package.json server/
+COPY --from=build /app/server/dist server/dist
+COPY --from=build /app/web/dist web/dist
+RUN mkdir -p /data && chown node:node /data
+USER node
+VOLUME /data
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+LABEL org.opencontainers.image.title="Stellwerk" \
+      org.opencontainers.image.description="Self-hosted information security management system (ISMS)" \
+      org.opencontainers.image.licenses="MIT"
+CMD ["node", "server/dist/index.js"]

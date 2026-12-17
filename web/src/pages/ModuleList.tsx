@@ -1,0 +1,123 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowDown, ArrowUp, Download, Plus, Search, X } from 'lucide-react';
+import { api, type ModuleDef, type Rec } from '../api';
+import { L, t, fmtDate } from '../i18n';
+import { can, useApp, useModule } from '../app-context';
+import { Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
+import { FieldValue, RecordForm, StatusBadge, optionOf } from '../components/fields';
+
+export function CreateRecordModal({ mod, onClose }: { mod: ModuleDef; onClose: () => void }) {
+  const { me } = useApp();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const toast = useToast();
+  const create = useMutation({
+    mutationFn: (d: any) => api<Rec>(`/api/records/${mod.key}`, { body: d }),
+    onSuccess: (r) => { qc.invalidateQueries(); toast.ok(`${r.ref} ${t('Saved').toLowerCase()}`); onClose(); nav(`/m/${mod.key}/${r.id}`); },
+    onError: toast.error,
+  });
+  return (
+    <Modal wide title={`${t('New')}: ${L(mod.label)}`} onClose={onClose}>
+      <RecordForm mod={mod} full={can(me, `${mod.key}.update`)} busy={create.isPending} onCancel={onClose} onSubmit={(d) => create.mutate(d)} />
+    </Modal>
+  );
+}
+
+const PAGE = 50;
+
+export function ModuleList() {
+  const { module } = useParams();
+  const mod = useModule(module);
+  const { me } = useApp();
+  const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(false);
+  const [searchText, setSearchText] = useState(params.get('search') || '');
+  const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); p.delete('offset'); setParams(p, { replace: true }); };
+  const query = new URLSearchParams(params);
+  if (!query.get('limit')) query.set('limit', String(PAGE));
+  if (!query.get('sort')) { query.set('sort', module === 'controls' ? 'ref' : 'updated_at'); query.set('order', module === 'controls' ? 'asc' : 'desc'); }
+  const { data, isFetching } = useQuery({ queryKey: ['records', module, query.toString()], queryFn: () => api<{ items: Rec[]; total: number }>(`/api/records/${module}?${query}`), enabled: !!mod, placeholderData: keepPreviousData });
+  if (!mod) return <Empty title={t('Page not found')} />;
+  const cols = mod.fields.filter((f) => f.list);
+  const sort = query.get('sort'), order = query.get('order');
+  const sortBy = (k: string) => { const p = new URLSearchParams(params); p.set('sort', k); p.set('order', sort === k && order === 'asc' ? 'desc' : 'asc'); setParams(p, { replace: true }); };
+  const offset = Number(params.get('offset') || 0);
+  const fieldFilters = [...params.entries()].filter(([k]) => k.startsWith('f.'));
+  const Th = ({ k, children }: { k: string; children: React.ReactNode }) => (
+    <th className="th"><button className="inline-flex items-center gap-1 uppercase hover:text-zinc-800 dark:hover:text-zinc-200" onClick={() => sortBy(k)}>{children}{sort === k && (order === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}</button></th>
+  );
+  const selectFilters = mod.fields.filter((f) => f.type === 'select' && f.list).slice(0, 2);
+
+  return (
+    <>
+      <PageHeader title={L(mod.labelPlural)} subtitle={L(mod.description)} actions={
+        <>
+          <a href={`/api/records/${mod.key}/export.csv?${new URLSearchParams([...params.entries()].filter(([k]) => k !== 'offset' && k !== 'limit'))}`} download><Button icon={<Download className="size-4" />}>{t('Export CSV')}</Button></a>
+          {can(me, `${mod.key}.create`) && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>{t('New')}</Button>}
+        </>} />
+      {creating && <CreateRecordModal mod={mod} onClose={() => setCreating(false)} />}
+      <Card pad={false}>
+        <div className="flex flex-wrap items-center gap-2 border-b p-3">
+          <form className="relative min-w-48 flex-1" onSubmit={(e) => { e.preventDefault(); set('search', searchText.trim() || null); }}>
+            <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-zinc-400" />
+            <input className="input pl-9" placeholder={`${t('Search records…')}`} value={searchText} onChange={(e) => { setSearchText(e.target.value); if (!e.target.value) set('search', null); }} />
+          </form>
+          <select className="input w-auto" aria-label={t('Status')} value={params.get('status') || ''} onChange={(e) => set('status', e.target.value || null)}>
+            <option value="">{t('Status')}: {t('All')}</option>
+            {mod.statuses.map((s) => <option key={s.value} value={s.value}>{L(s.label)}</option>)}
+          </select>
+          {selectFilters.map((f) => (
+            <select key={f.key} className="input w-auto" aria-label={L(f.label)} value={params.get(`f.${f.key}`) || ''} onChange={(e) => set(`f.${f.key}`, e.target.value || null)}>
+              <option value="">{L(f.label)}: {t('All')}</option>
+              {f.options!.map((o) => <option key={o.value} value={o.value}>{L(o.label)}</option>)}
+            </select>
+          ))}
+          <label className="flex items-center gap-1.5 px-1 text-sm"><input type="checkbox" className="accent-brand-600" checked={!!params.get('open')} onChange={(e) => set('open', e.target.checked ? '1' : null)} />{t('Open only')}</label>
+          <label className="flex items-center gap-1.5 px-1 text-sm"><input type="checkbox" className="accent-brand-600" checked={params.get('owner') === 'me'} onChange={(e) => set('owner', e.target.checked ? 'me' : null)} />{t('Mine')}</label>
+        </div>
+        {fieldFilters.filter(([k]) => !selectFilters.some((f) => `f.${f.key}` === k)).length > 0 && (
+          <div className="flex flex-wrap gap-2 border-b px-3 py-2">
+            {fieldFilters.filter(([k]) => !selectFilters.some((f) => `f.${f.key}` === k)).map(([k, v]) => {
+              const f = mod.fields.find((x) => x.key === k.slice(2));
+              return <button key={k} onClick={() => set(k, null)} className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-1 text-xs text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{f ? L(f.label) : k}: {f ? (optionOf(f, v) ? L(optionOf(f, v)!.label) : v) : v}<X className="size-3" /></button>;
+            })}
+          </div>
+        )}
+        {!data ? <Spinner /> : data.items.length === 0 ? (
+          <Empty title={params.toString() ? t('Nothing matches these filters.') : t('No entries yet')} action={can(me, `${mod.key}.create`) && !params.toString() ? <Button variant="primary" onClick={() => setCreating(true)} icon={<Plus className="size-4" />}>{t('New')}</Button> : undefined} />
+        ) : (
+          <div className={cx('overflow-x-auto', isFetching && 'opacity-60')}>
+            <table className="w-full">
+              <thead className="border-b bg-zinc-50/60 dark:bg-zinc-800/30">
+                <tr><Th k="ref">{t('Reference')}</Th><Th k="title">{t('Title')}</Th><Th k="status">{t('Status')}</Th>{cols.map((f) => <Th key={f.key} k={f.key}>{L(f.label)}</Th>)}<Th k="owner">{t('Owner')}</Th><Th k="updated_at">{t('Updated')}</Th></tr>
+              </thead>
+              <tbody className="divide-y">
+                {data.items.map((r) => (
+                  <tr key={r.id} className="group hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
+                    <td className="td font-mono text-xs whitespace-nowrap text-zinc-500">{r.ref}</td>
+                    <td className="td max-w-md"><Link to={`/m/${mod.key}/${r.id}`} className="line-clamp-1 font-medium group-hover:text-brand-600 dark:group-hover:text-brand-400">{r.title}</Link></td>
+                    <td className="td"><StatusBadge mod={mod} status={r.status} /></td>
+                    {cols.map((f) => <td key={f.key} className="td whitespace-nowrap"><FieldValue field={f} value={r.data[f.key]} compact /></td>)}
+                    <td className="td whitespace-nowrap text-zinc-600 dark:text-zinc-400">{r.owner?.name || <span className="text-zinc-400">—</span>}</td>
+                    <td className="td whitespace-nowrap text-zinc-500 tabular-nums">{fmtDate(r.updated_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {data && data.total > 0 && (
+          <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-zinc-500">
+            <span className="tabular-nums">{offset + 1}–{Math.min(offset + PAGE, data.total)} {t('of')} {data.total} {t('records')}</span>
+            <div className="flex gap-2">
+              <Button size="sm" disabled={offset === 0} onClick={() => { const p = new URLSearchParams(params); p.set('offset', String(Math.max(0, offset - PAGE))); setParams(p); }}>{t('Previous')}</Button>
+              <Button size="sm" disabled={offset + PAGE >= data.total} onClick={() => { const p = new URLSearchParams(params); p.set('offset', String(offset + PAGE)); setParams(p); }}>{t('Next')}</Button>
+            </div>
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}

@@ -1,0 +1,146 @@
+import Database from 'better-sqlite3';
+import { config } from './config.js';
+
+export const db = new Database(config.dbFile);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+db.pragma('busy_timeout = 5000');
+db.pragma('synchronous = NORMAL');
+
+type P = unknown[];
+export const all = <T = any>(sql: string, ...p: P): T[] => db.prepare(sql).all(...p) as T[];
+export const one = <T = any>(sql: string, ...p: P): T | undefined => db.prepare(sql).get(...p) as T | undefined;
+export const run = (sql: string, ...p: P) => db.prepare(sql).run(...p);
+export const tx = <T>(fn: () => T): T => db.transaction(fn)();
+export const parse = <T = any>(s: string | null | undefined, fallback: T): T => {
+  if (!s) return fallback;
+  try { return JSON.parse(s) as T; } catch { return fallback; }
+};
+
+const migrations: string[] = [
+  `
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL,
+    password_hash TEXT, active INTEGER NOT NULL DEFAULT 1, external_id TEXT, source TEXT NOT NULL DEFAULT 'local',
+    locale TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login_at TEXT
+  );
+  CREATE INDEX users_external ON users(external_id);
+  CREATE TABLE groups (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL DEFAULT '',
+    external_id TEXT, source TEXT NOT NULL DEFAULT 'local', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  CREATE INDEX groups_external ON groups(external_id);
+  CREATE TABLE group_members (
+    group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL DEFAULT 'local', PRIMARY KEY (group_id, user_id)
+  );
+  CREATE TABLE roles (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL DEFAULT '',
+    permissions TEXT NOT NULL DEFAULT '[]', builtin INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE group_roles (
+    group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    role_id TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE, PRIMARY KEY (group_id, role_id)
+  );
+  CREATE TABLE user_roles (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role_id TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE, PRIMARY KEY (user_id, role_id)
+  );
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL, expires_at TEXT NOT NULL, ip TEXT, user_agent TEXT
+  );
+  CREATE TABLE api_tokens (
+    id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'personal', token_hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL,
+    created_at TEXT NOT NULL, last_used_at TEXT, expires_at TEXT
+  );
+  CREATE TABLE counters (module TEXT PRIMARY KEY, value INTEGER NOT NULL);
+  CREATE TABLE records (
+    id TEXT PRIMARY KEY, module TEXT NOT NULL, ref TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
+    status TEXT NOT NULL, owner_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    data TEXT NOT NULL DEFAULT '{}', created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+  );
+  CREATE INDEX records_module ON records(module, deleted_at, status);
+  CREATE INDEX records_owner ON records(owner_id);
+  CREATE TABLE links (
+    id TEXT PRIMARY KEY, a_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+    b_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, relation TEXT NOT NULL DEFAULT 'related',
+    created_by TEXT, created_at TEXT NOT NULL, UNIQUE (a_id, b_id, relation)
+  );
+  CREATE INDEX links_b ON links(b_id);
+  CREATE TABLE comments (
+    id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL, body TEXT NOT NULL, created_at TEXT NOT NULL
+  );
+  CREATE INDEX comments_record ON comments(record_id);
+  CREATE TABLE attachments (
+    id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL,
+    uploaded_by TEXT, created_at TEXT NOT NULL
+  );
+  CREATE INDEX attachments_record ON attachments(record_id);
+  CREATE TABLE forms (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', intro TEXT NOT NULL DEFAULT '',
+    fields TEXT NOT NULL DEFAULT '[]', require_signature INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  CREATE TABLE form_requests (
+    id TEXT PRIMARY KEY, form_id TEXT NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
+    snapshot TEXT NOT NULL, record_id TEXT REFERENCES records(id) ON DELETE SET NULL,
+    recipient_name TEXT NOT NULL DEFAULT '', recipient_email TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '',
+    token_hash TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'sent', due_date TEXT,
+    answers TEXT NOT NULL DEFAULT '{}', signature TEXT, seal TEXT,
+    created_by TEXT, created_at TEXT NOT NULL, opened_at TEXT, submitted_at TEXT
+  );
+  CREATE INDEX form_requests_record ON form_requests(record_id);
+  CREATE TABLE workflows (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1,
+    definition TEXT NOT NULL, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  CREATE TABLE workflow_runs (
+    id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+    status TEXT NOT NULL, context TEXT NOT NULL DEFAULT '{}', step_index INTEGER NOT NULL DEFAULT 0,
+    log TEXT NOT NULL DEFAULT '[]', started_at TEXT NOT NULL, finished_at TEXT
+  );
+  CREATE INDEX workflow_runs_wf ON workflow_runs(workflow_id, started_at);
+  CREATE TABLE workflow_fired (
+    workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, record_id TEXT NOT NULL, key TEXT NOT NULL,
+    PRIMARY KEY (workflow_id, record_id, key)
+  );
+  CREATE TABLE approvals (
+    id TEXT PRIMARY KEY, run_id TEXT REFERENCES workflow_runs(id) ON DELETE CASCADE, step_index INTEGER,
+    record_id TEXT REFERENCES records(id) ON DELETE CASCADE, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+    assignee_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    assignee_group_id TEXT REFERENCES groups(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'pending', decided_by TEXT, decided_at TEXT, comment TEXT, created_at TEXT NOT NULL
+  );
+  CREATE INDEX approvals_status ON approvals(status);
+  CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE audit_log (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, actor_id TEXT, actor TEXT NOT NULL, action TEXT NOT NULL,
+    entity_type TEXT NOT NULL, entity_id TEXT, summary TEXT NOT NULL DEFAULT '', details TEXT NOT NULL DEFAULT '{}',
+    ip TEXT, prev_hash TEXT NOT NULL, hash TEXT NOT NULL
+  );
+  CREATE INDEX audit_entity ON audit_log(entity_type, entity_id);
+  CREATE TABLE outbox (
+    id TEXT PRIMARY KEY, recipient TEXT NOT NULL, subject TEXT NOT NULL, html TEXT NOT NULL, text TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+    created_at TEXT NOT NULL, sent_at TEXT
+  );
+  CREATE INDEX outbox_status ON outbox(status);
+  `,
+];
+
+export function migrate(): void {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
+  const current = one<{ v: number }>('SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations')!.v;
+  for (let i = current; i < migrations.length; i++) {
+    tx(() => {
+      db.exec(migrations[i]);
+      run('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', i + 1, new Date().toISOString());
+    });
+  }
+}

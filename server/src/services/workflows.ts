@@ -1,0 +1,323 @@
+import { all, one, run, parse } from '../db.js';
+import { now, uuid } from '../crypto.js';
+import { config } from '../config.js';
+import { moduleMap } from '../modules.js';
+import { badRequest, notFound, forbidden, can, isEmail, systemActor, type AuthUser } from '../http.js';
+import { audit } from './audit.js';
+import { subscribe, type AppEvent } from './events.js';
+import { enqueueMail } from './mail.js';
+import { addComment, createRecord, findRecord, linkRecords, updateRecord, type Rec } from './records.js';
+import { createFormRequest } from './forms.js';
+
+export const TRIGGERS = ['record.created', 'record.updated', 'status_changed', 'form.submitted', 'date_reached', 'manual'] as const;
+export const STEP_TYPES = ['create_task', 'send_mail', 'set_field', 'approval', 'send_form', 'add_comment', 'webhook'] as const;
+export const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'empty', 'not_empty'] as const;
+
+export type Trigger = { type: (typeof TRIGGERS)[number]; module?: string; toStatus?: string; formId?: string; field?: string; daysBefore?: number };
+export type Condition = { field: string; op: (typeof OPS)[number]; value?: unknown };
+export type Step = { type: (typeof STEP_TYPES)[number]; [k: string]: any };
+export type Definition = { trigger: Trigger; conditions: Condition[]; steps: Step[] };
+type Ctx = { recordId?: string | null; requestId?: string | null; depth: number; trigger: string; startedBy?: string | null };
+
+const MAX_DEPTH = 3;
+
+export function cleanDefinition(input: any): Definition {
+  const t = input?.trigger;
+  if (!t || !TRIGGERS.includes(t.type)) throw badRequest(`trigger.type must be one of ${TRIGGERS.join(', ')}`);
+  const trigger: Trigger = { type: t.type };
+  if (t.type !== 'form.submitted') {
+    if (t.type !== 'manual' || t.module) {
+      if (!moduleMap.has(t.module)) throw badRequest('trigger.module is not a known module');
+      trigger.module = t.module;
+    }
+  }
+  if (t.type === 'status_changed' && t.toStatus) {
+    if (!moduleMap.get(trigger.module!)!.statuses.some((s) => s.value === t.toStatus)) throw badRequest('trigger.toStatus is not a status of this module');
+    trigger.toStatus = t.toStatus;
+  }
+  if (t.type === 'form.submitted' && t.formId) trigger.formId = String(t.formId);
+  if (t.type === 'date_reached') {
+    const f = moduleMap.get(trigger.module!)!.fields.find((x) => x.key === t.field);
+    if (!f || (f.type !== 'date' && f.type !== 'datetime')) throw badRequest('trigger.field must be a date field of the module');
+    trigger.field = t.field;
+    trigger.daysBefore = Math.max(0, Math.min(365, Number(t.daysBefore) || 0));
+  }
+  const conditions: Condition[] = (Array.isArray(input.conditions) ? input.conditions : []).map((c: any, i: number) => {
+    if (typeof c?.field !== 'string' || !c.field) throw badRequest(`conditions[${i}].field is required`);
+    if (!OPS.includes(c.op)) throw badRequest(`conditions[${i}].op must be one of ${OPS.join(', ')}`);
+    return { field: c.field, op: c.op, value: c.value ?? null };
+  });
+  if (!Array.isArray(input.steps) || !input.steps.length) throw badRequest('A workflow needs at least one step');
+  if (input.steps.length > 30) throw badRequest('A workflow can have at most 30 steps');
+  const steps: Step[] = input.steps.map((s: any, i: number) => {
+    if (!STEP_TYPES.includes(s?.type)) throw badRequest(`steps[${i}].type must be one of ${STEP_TYPES.join(', ')}`);
+    const need = (k: string) => { if (typeof s[k] !== 'string' || !s[k].trim()) throw badRequest(`steps[${i}].${k} is required`); return s[k] as string; };
+    switch (s.type) {
+      case 'create_task': return { type: s.type, title: need('title'), description: s.description || '', assignee: s.assignee || 'owner', dueInDays: Number(s.dueInDays) || 0, priority: s.priority || 'medium' };
+      case 'send_mail': return { type: s.type, to: need('to'), subject: need('subject'), body: need('body') };
+      case 'set_field': return { type: s.type, field: need('field'), value: s.value ?? null };
+      case 'approval': return { type: s.type, title: need('title'), description: s.description || '', approver: s.approver || 'owner', onRejectStatus: s.onRejectStatus || '' };
+      case 'send_form': return { type: s.type, formId: need('formId'), dueInDays: Number(s.dueInDays) || 0, message: s.message || '' };
+      case 'add_comment': return { type: s.type, body: need('body') };
+      case 'webhook': {
+        const url = need('url');
+        if (!/^https?:\/\//i.test(url)) throw badRequest(`steps[${i}].url must be an http(s) URL`);
+        return { type: s.type, url };
+      }
+    }
+    throw badRequest('Unknown step');
+  });
+  return { trigger, conditions, steps };
+}
+
+const lookup = (scope: any, path: string): unknown => path.split('.').reduce((x, k) => (x === null || x === undefined ? undefined : x[k]), scope);
+
+function fieldValue(scope: { record: Rec | null; answers: Record<string, unknown> }, field: string): unknown {
+  if (field.startsWith('answers.')) return scope.answers[field.slice(8)];
+  const r = scope.record;
+  if (!r) return undefined;
+  if (['title', 'status', 'owner_id', 'ref', 'module'].includes(field)) return (r as any)[field];
+  return r.data[field.replace(/^data\./, '')];
+}
+
+export function matches(conditions: Condition[], scope: { record: Rec | null; answers: Record<string, unknown> }): boolean {
+  return conditions.every((c) => {
+    const v = fieldValue(scope, c.field);
+    const empty = v === null || v === undefined || v === '';
+    const num = (x: unknown) => (typeof x === 'number' ? x : Number(x));
+    switch (c.op) {
+      case 'empty': return empty;
+      case 'not_empty': return !empty;
+      case 'eq': return String(v ?? '') === String(c.value ?? '');
+      case 'ne': return String(v ?? '') !== String(c.value ?? '');
+      case 'contains': return String(v ?? '').toLowerCase().includes(String(c.value ?? '').toLowerCase());
+      case 'gt': return !empty && num(v) > num(c.value);
+      case 'gte': return !empty && num(v) >= num(c.value);
+      case 'lt': return !empty && num(v) < num(c.value);
+      case 'lte': return !empty && num(v) <= num(c.value);
+    }
+  });
+}
+
+function scopeOf(ctx: Ctx) {
+  const record = ctx.recordId ? findRecord(ctx.recordId) : null;
+  const req = ctx.requestId ? one<any>('SELECT * FROM form_requests WHERE id = ?', ctx.requestId) : null;
+  const answers = parse<Record<string, unknown>>(req?.answers, {});
+  const form = req ? { name: parse<any>(req.snapshot, {}).name, recipient: req.recipient_name, email: req.recipient_email, submittedAt: req.submitted_at } : null;
+  const url = record ? `${config.baseUrl}/m/${record.module}/${record.id}` : config.baseUrl;
+  return { record, answers, form, url, today: new Date().toISOString().slice(0, 10) };
+}
+
+export function render(template: string, scope: object): string {
+  return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, path) => {
+    const v = lookup(scope, path);
+    return v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  });
+}
+
+function userEmail(id: string | null | undefined): string[] {
+  if (!id) return [];
+  const u = one<{ email: string }>('SELECT email FROM users WHERE id = ? AND active = 1', id);
+  return u ? [u.email] : [];
+}
+
+/** Resolves a recipient expression: owner, creator, supplier, user:<id>, group:<id> or a plain address. */
+function recipients(to: string, record: Rec | null): string[] {
+  const out = new Set<string>();
+  for (const part of to.split(/[,;]/).map((s) => s.trim()).filter(Boolean)) {
+    if (part === 'owner') userEmail(record?.owner_id).forEach((e) => out.add(e));
+    else if (part === 'creator') userEmail(record?.created_by).forEach((e) => out.add(e));
+    else if (part === 'supplier') { if (isEmail(record?.data.contact_email)) out.add(record!.data.contact_email); }
+    else if (part.startsWith('user:')) userEmail(part.slice(5)).forEach((e) => out.add(e));
+    else if (part.startsWith('group:')) all<{ email: string }>('SELECT u.email FROM group_members gm JOIN users u ON u.id = gm.user_id WHERE gm.group_id = ? AND u.active = 1', part.slice(6)).forEach((u) => out.add(u.email));
+    else if (isEmail(part)) out.add(part);
+  }
+  return [...out];
+}
+
+function resolveUser(expr: string, record: Rec | null): string | null {
+  if (expr === 'owner') return record?.owner_id ?? null;
+  if (expr === 'creator') return record?.created_by ?? null;
+  if (expr.startsWith('user:')) return one('SELECT 1 FROM users WHERE id = ?', expr.slice(5)) ? expr.slice(5) : null;
+  return null;
+}
+
+const addDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): Promise<{ wait?: boolean; note: string }> {
+  const scope = scopeOf(ctx);
+  const { record } = scope;
+  const opts = { depth: ctx.depth + 1 };
+  switch (step.type) {
+    case 'create_task': {
+      const task = createRecord('tasks', {
+        title: render(step.title, scope), owner_id: resolveUser(step.assignee, record),
+        data: { description: render(step.description || '', scope), priority: step.priority, due_date: step.dueInDays ? addDays(step.dueInDays) : null },
+      }, systemActor, opts);
+      if (record) linkRecords(task.id, record.id, 'related', systemActor);
+      const mail = userEmail(task.owner_id);
+      if (mail.length) enqueueMail(mail[0], `New task: ${task.title}`, `A task was assigned to you.\n\n${task.data.description || ''}`.trim(), { label: 'Open task', url: `${config.baseUrl}/m/tasks/${task.id}` });
+      return { note: `Created task ${task.ref}` };
+    }
+    case 'send_mail': {
+      const to = recipients(step.to, record);
+      for (const addr of to) enqueueMail(addr, render(step.subject, scope), render(step.body, scope), record ? { label: `Open ${record.ref}`, url: scope.url } : undefined);
+      return { note: to.length ? `Queued mail to ${to.join(', ')}` : 'No recipients found, no mail sent' };
+    }
+    case 'set_field': {
+      if (!record) return { note: 'No record in context, skipped' };
+      const value = typeof step.value === 'string' ? render(step.value, scope) : step.value;
+      const patch = ['status', 'title', 'owner_id'].includes(step.field) ? { [step.field]: value } : { data: { [step.field]: value } };
+      updateRecord(record.id, patch, systemActor, opts);
+      return { note: `Set ${step.field} to ${JSON.stringify(value)}` };
+    }
+    case 'add_comment': {
+      if (!record) return { note: 'No record in context, skipped' };
+      addComment(record.id, render(step.body, scope), systemActor);
+      return { note: 'Added comment' };
+    }
+    case 'send_form': {
+      const r = createFormRequest({ formId: step.formId, recordId: record?.id, dueDate: step.dueInDays ? addDays(step.dueInDays) : null, message: render(step.message || '', scope) }, systemActor);
+      return { note: `Sent form request ${r.id}` };
+    }
+    case 'webhook': {
+      const res = await fetch(step.url, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'Stellwerk' },
+        body: JSON.stringify({ event: ctx.trigger, record, answers: scope.answers, form: scope.form, url: scope.url }),
+        signal: AbortSignal.timeout(10_000), redirect: 'error',
+      });
+      if (!res.ok) throw new Error(`Webhook answered with status ${res.status}`);
+      return { note: `Webhook delivered (${res.status})` };
+    }
+    case 'approval': {
+      const approver = String(step.approver);
+      const userId = resolveUser(approver, record);
+      const groupId = approver.startsWith('group:') && one('SELECT 1 FROM groups WHERE id = ?', approver.slice(6)) ? approver.slice(6) : null;
+      if (!userId && !groupId) throw new Error('Approval step has no approver (record has no owner, or the user or group no longer exists)');
+      const id = uuid();
+      const title = render(step.title, scope);
+      run('INSERT INTO approvals (id, run_id, step_index, record_id, title, description, assignee_user_id, assignee_group_id, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        id, runId, index, record?.id ?? null, title, render(step.description || '', scope), userId, groupId, 'pending', now());
+      const to = userId ? userEmail(userId) : recipients(`group:${groupId}`, record);
+      for (const addr of to) enqueueMail(addr, `Approval requested: ${title}`, `Your decision is requested${record ? ` for ${record.ref} ${record.title}` : ''}.`, { label: 'Review and decide', url: `${config.baseUrl}/work` });
+      return { wait: true, note: `Waiting for approval "${title}"` };
+    }
+  }
+  return { note: 'Unknown step, skipped' };
+}
+
+function log(runId: string, entry: object): void {
+  const r = one<{ log: string }>('SELECT log FROM workflow_runs WHERE id = ?', runId);
+  const list = parse<object[]>(r?.log, []);
+  list.push({ ts: now(), ...entry });
+  run('UPDATE workflow_runs SET log = ? WHERE id = ?', JSON.stringify(list), runId);
+}
+
+async function executeRun(runId: string): Promise<void> {
+  const r = one<any>('SELECT wr.*, w.definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?', runId);
+  if (!r || r.status !== 'running') return;
+  const def = parse<Definition>(r.definition, { trigger: { type: 'manual' }, conditions: [], steps: [] });
+  const ctx = parse<Ctx>(r.context, { depth: 0, trigger: 'manual' });
+  for (let i = r.step_index; i < def.steps.length; i++) {
+    try {
+      const result = await executeStep(def.steps[i], ctx, runId, i);
+      log(runId, { step: i, type: def.steps[i].type, ok: true, note: result.note });
+      if (result.wait) {
+        run("UPDATE workflow_runs SET status = 'waiting', step_index = ? WHERE id = ?", i, runId);
+        return;
+      }
+    } catch (err: any) {
+      const message = err?.details ? `${err.message}: ${[].concat(err.details).join('; ')}` : String(err?.message || err);
+      log(runId, { step: i, type: def.steps[i].type, ok: false, note: message });
+      run("UPDATE workflow_runs SET status = 'failed', step_index = ?, finished_at = ? WHERE id = ?", i, now(), runId);
+      return;
+    }
+  }
+  run("UPDATE workflow_runs SET status = 'completed', step_index = ?, finished_at = ? WHERE id = ?", def.steps.length, now(), runId);
+}
+
+export async function startRun(workflowId: string, ctx: Ctx): Promise<string> {
+  const id = uuid();
+  run("INSERT INTO workflow_runs (id, workflow_id, status, context, step_index, log, started_at) VALUES (?,?,'running',?,0,'[]',?)", id, workflowId, JSON.stringify(ctx), now());
+  await executeRun(id);
+  return id;
+}
+
+function enabledWorkflows(): { id: string; def: Definition }[] {
+  return all<any>('SELECT id, definition FROM workflows WHERE enabled = 1').map((w) => ({ id: w.id, def: parse<Definition>(w.definition, null as any) })).filter((w) => w.def);
+}
+
+async function onEvent(e: AppEvent): Promise<void> {
+  if (e.depth >= MAX_DEPTH) return;
+  for (const { id, def } of enabledWorkflows()) {
+    const t = def.trigger;
+    let hit = false;
+    if (e.type === 'form.submitted') hit = t.type === 'form.submitted' && (!t.formId || t.formId === e.formId);
+    else if (t.module === e.record.module) {
+      if (e.type === 'record.created') hit = t.type === 'record.created';
+      else hit = t.type === 'record.updated' || (t.type === 'status_changed' && 'status' in e.changes && (!t.toStatus || t.toStatus === e.record.status));
+    }
+    if (!hit) continue;
+    const ctx: Ctx = { recordId: e.record?.id ?? null, requestId: e.type === 'form.submitted' ? e.requestId : null, depth: e.depth, trigger: e.type };
+    const scope = scopeOf(ctx);
+    if (!matches(def.conditions, scope)) continue;
+    await startRun(id, ctx);
+  }
+}
+
+export function initWorkflows(): void { subscribe(onEvent); }
+
+/** Starts runs for "date reached" triggers. Each workflow fires once per record and date value. */
+export async function runDateTriggers(): Promise<void> {
+  const today = new Date().toISOString().slice(0, 10);
+  for (const { id, def } of enabledWorkflows()) {
+    const t = def.trigger;
+    if (t.type !== 'date_reached' || !t.module || !t.field) continue;
+    const limit = addDays(t.daysBefore || 0);
+    const mod = moduleMap.get(t.module);
+    if (!mod) continue;
+    const rows = all<{ id: string; d: string }>(
+      `SELECT id, substr(json_extract(data, '$.${t.field}'), 1, 10) AS d FROM records WHERE module = ? AND deleted_at IS NULL AND json_extract(data, '$.${t.field}') IS NOT NULL
+       AND status NOT IN (${mod.closedStatuses.map(() => '?').join(',') || "''"})`, t.module, ...mod.closedStatuses);
+    for (const row of rows) {
+      if (!row.d || row.d > limit) continue;
+      const key = `${t.field}:${row.d}`;
+      if (one('SELECT 1 FROM workflow_fired WHERE workflow_id = ? AND record_id = ? AND key = ?', id, row.id, key)) continue;
+      run('INSERT INTO workflow_fired (workflow_id, record_id, key) VALUES (?,?,?)', id, row.id, key);
+      const ctx: Ctx = { recordId: row.id, depth: 0, trigger: 'date_reached' };
+      if (matches(def.conditions, scopeOf(ctx))) await startRun(id, ctx);
+    }
+    void today;
+  }
+}
+
+export function canDecide(user: AuthUser, approval: any): boolean {
+  return can(user, 'workflows.manage') || approval.assignee_user_id === user.id || (!!approval.assignee_group_id && user.groups.includes(approval.assignee_group_id));
+}
+
+export async function decideApproval(id: string, decision: 'approved' | 'rejected', comment: string, user: AuthUser, ip?: string): Promise<void> {
+  const a = one<any>('SELECT * FROM approvals WHERE id = ?', id);
+  if (!a) throw notFound('Approval not found');
+  if (a.status !== 'pending') throw badRequest('This approval has already been decided');
+  if (!canDecide(user, a)) throw forbidden('This approval is not assigned to you');
+  run('UPDATE approvals SET status = ?, decided_by = ?, decided_at = ?, comment = ? WHERE id = ?', decision, user.id, now(), comment.slice(0, 5000), id);
+  audit({ actor: { id: user.id, label: user.name, ip }, action: `approval.${decision}`, entityType: 'approval', entityId: id, summary: a.title, details: { comment, record: a.record_id } });
+  if (a.record_id && findRecord(a.record_id)) {
+    run('INSERT INTO comments (id, record_id, user_id, body, created_at) VALUES (?,?,?,?,?)', uuid(), a.record_id, user.id,
+      `${decision === 'approved' ? 'Approved' : 'Rejected'}: ${a.title}${comment ? `\n\n${comment}` : ''}`, now());
+  }
+  if (!a.run_id) return;
+  const r = one<any>('SELECT wr.*, w.definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?', a.run_id);
+  if (!r || r.status !== 'waiting') return;
+  log(a.run_id, { step: a.step_index, type: 'approval', ok: decision === 'approved', note: `${decision} by ${user.name}` });
+  if (decision === 'approved') {
+    run("UPDATE workflow_runs SET status = 'running', step_index = ? WHERE id = ?", a.step_index + 1, a.run_id);
+    await executeRun(a.run_id);
+  } else {
+    run("UPDATE workflow_runs SET status = 'rejected', finished_at = ? WHERE id = ?", now(), a.run_id);
+    const step = parse<Definition>(r.definition, null as any)?.steps[a.step_index];
+    if (step?.onRejectStatus && a.record_id && findRecord(a.record_id)) {
+      try { updateRecord(a.record_id, { status: step.onRejectStatus }, systemActor, { depth: MAX_DEPTH }); } catch { /* status no longer valid */ }
+    }
+  }
+}

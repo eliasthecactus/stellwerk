@@ -1,0 +1,241 @@
+import { useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Download, FileSignature, Link2, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { api, type Rec } from '../api';
+import { L, t, fmtDate, fmtDateTime } from '../i18n';
+import { can, useApp, useModule } from '../app-context';
+import { Badge, Button, Card, Empty, Modal, Spinner, cx, useToast } from '../components/ui';
+import { FieldValue, OwnerSelect, RecordForm, StatusBadge } from '../components/fields';
+import { SendFormModal } from './Forms';
+
+type Detail = Rec & { links: any[]; comments: any[]; attachments: any[]; created_by_name: string | null; can: { update: boolean; delete: boolean } };
+
+function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
+  const { meta } = useApp();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const [relation, setRelation] = useState('related');
+  const { data } = useQuery({ queryKey: ['search', q], queryFn: () => api<any[]>(`/api/search?q=${encodeURIComponent(q)}`), enabled: q.trim().length >= 2 });
+  const link = useMutation({
+    mutationFn: (b: string) => api('/api/links', { body: { a: rec.id, b, relation } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); onClose(); }, onError: toast.error,
+  });
+  return (
+    <Modal title={t('Add link')} onClose={onClose}>
+      <div className="space-y-3">
+        <div className="flex gap-2">
+          <select className="input w-44" value={relation} onChange={(e) => setRelation(e.target.value)} aria-label={t('Relation')}>{meta.relations.map((r) => <option key={r} value={r}>{t(r)}</option>)}</select>
+          <input className="input" autoFocus placeholder={t('Search for a record…')} value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border empty:hidden">
+          {(data || []).filter((r) => r.id !== rec.id).map((r) => (
+            <li key={r.id}>
+              <button className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800" onClick={() => link.mutate(r.id)}>
+                <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{r.ref}</span><span className="flex-1 truncate">{r.title}</span>
+                <span className="text-xs text-zinc-400">{L(meta.modules.find((m) => m.key === r.module)?.label)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Modal>
+  );
+}
+
+export function RecordDetail() {
+  const { module, id } = useParams();
+  const mod = useModule(module);
+  const { me, meta } = useApp();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const toast = useToast();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [tab, setTab] = useState<'comments' | 'history'>('comments');
+  const [comment, setComment] = useState('');
+  const key = ['record', module, id];
+  const { data: rec, error } = useQuery({ queryKey: key, queryFn: () => api<Detail>(`/api/records/${module}/${id}`), enabled: !!mod });
+  const canForms = can(me, 'forms.read') || can(me, 'forms.manage');
+  const activity = useQuery({ queryKey: ['activity', id], queryFn: () => api<any[]>(`/api/records/${module}/${id}/activity`), enabled: tab === 'history' && !!rec });
+  const requests = useQuery({ queryKey: ['form-requests', id], queryFn: () => api<any[]>(`/api/form-requests?recordId=${rec!.id}`), enabled: !!rec && canForms });
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); qc.invalidateQueries({ queryKey: ['my-work'] }); };
+  const patch = useMutation({ mutationFn: (b: any) => api(`/api/records/${module}/${rec!.id}`, { method: 'PATCH', body: b }), onSuccess: () => { refresh(); setEditing(false); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); nav(`/m/${module}`); }, onError: toast.error });
+  const addComment = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}/comments`, { body: { body: comment } }), onSuccess: () => { setComment(''); refresh(); }, onError: toast.error });
+  const unlink = useMutation({ mutationFn: (linkId: string) => api(`/api/links/${linkId}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
+  const upload = useMutation({
+    mutationFn: (file: File) => { const form = new FormData(); form.append('file', file); return api(`/api/records/${module}/${rec!.id}/attachments`, { form }); },
+    onSuccess: refresh, onError: toast.error,
+  });
+  const delAtt = useMutation({ mutationFn: (attId: string) => api(`/api/attachments/${attId}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
+
+  if (!mod || error) return <Empty title={t('Page not found')} action={<Link to={mod ? `/m/${mod.key}` : '/'}><Button>{t('Back')}</Button></Link>} />;
+  if (!rec) return <Spinner />;
+  const editable = rec.can.update;
+
+  // Fields are shown in the sections defined by the module, the first group has no heading.
+  const sections: { title: string | null; fields: typeof mod.fields }[] = [];
+  for (const f of mod.fields) {
+    if (f.section || !sections.length) sections.push({ title: f.section ? L(f.section) : null, fields: [] });
+    sections[sections.length - 1].fields.push(f);
+  }
+
+  return (
+    <>
+      <Link to={`/m/${mod.key}`} className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{L(mod.labelPlural)}</Link>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="mb-1 flex items-center gap-2"><span className="font-mono text-xs text-zinc-500">{rec.ref}</span><StatusBadge mod={mod} status={rec.status} /></div>
+          <h1 className="text-xl font-semibold tracking-tight">{rec.title}</h1>
+        </div>
+        <div className="no-print flex flex-wrap items-center gap-2">
+          {editable && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>{t('Edit')}</Button>}
+          {rec.can.delete && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(t('Delete this record?'))) remove.mutate(); }}>{t('Delete')}</Button>}
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Card title={t('Details')}>
+            <div className="space-y-6">
+              {sections.map((s, i) => (
+                <div key={i}>
+                  {s.title && <h3 className="mb-3 border-b pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{s.title}</h3>}
+                  <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                    {s.fields.map((f) => (
+                      <div key={f.key} className={cx((f.type === 'textarea' || f.type === 'markdown') && 'sm:col-span-2')}>
+                        <dt className="label">{L(f.label)}</dt>
+                        <dd className="text-sm"><FieldValue field={f} value={rec.data[f.key]} /></dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card pad={false} title={
+            <div className="flex gap-4">
+              {(['comments', 'history'] as const).map((k) => <button key={k} onClick={() => setTab(k)} className={cx(tab === k ? 'text-zinc-900 dark:text-zinc-100' : 'font-normal text-zinc-400 hover:text-zinc-600')}>{t(k === 'comments' ? 'Comments' : 'History')}{k === 'comments' && rec.comments.length ? ` (${rec.comments.length})` : ''}</button>)}
+            </div>}>
+            {tab === 'comments' ? (
+              <div className="p-5">
+                {rec.comments.length === 0 && <p className="mb-4 text-sm text-zinc-500">{t('No comments yet.')}</p>}
+                <ul className="mb-4 space-y-4">
+                  {rec.comments.map((c) => (
+                    <li key={c.id} className="text-sm">
+                      <div className="mb-0.5 flex items-baseline gap-2"><span className="font-medium">{c.user_name}</span><span className="text-xs text-zinc-500 tabular-nums">{fmtDateTime(c.created_at)}</span></div>
+                      <p className="whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">{c.body}</p>
+                    </li>
+                  ))}
+                </ul>
+                <form className="no-print flex gap-2" onSubmit={(e) => { e.preventDefault(); if (comment.trim()) addComment.mutate(); }}>
+                  <textarea className="input" rows={2} placeholder={t('Write a comment…')} value={comment} onChange={(e) => setComment(e.target.value)} />
+                  <Button variant="primary" type="submit" className="self-end" loading={addComment.isPending} disabled={!comment.trim()}>{t('Comment')}</Button>
+                </form>
+              </div>
+            ) : !activity.data ? <Spinner /> : (
+              <ul className="divide-y">
+                {activity.data.map((a) => (
+                  <li key={a.seq} className="px-5 py-3 text-sm">
+                    <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-medium">{a.actor}</span><span className="font-mono text-xs text-zinc-500">{a.action}</span><span className="ml-auto text-xs text-zinc-500 tabular-nums">{fmtDateTime(a.ts)}</span></div>
+                    {a.details?.changes && (
+                      <ul className="mt-1.5 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                        {Object.entries(a.details.changes as Record<string, [any, any]>).map(([k, [from, to]]) => {
+                          const f = mod.fields.find((x) => x.key === k);
+                          const show = (v: any) => (v === null || v === '' ? '—' : k === 'status' ? L(mod.statuses.find((s) => s.value === v)?.label) || v : f?.options ? L(f.options.find((o) => o.value === v)?.label) || String(v) : String(v));
+                          return <li key={k}><span className="font-medium">{f ? L(f.label) : t(k === 'status' ? 'Status' : k === 'title' ? 'Title' : k === 'owner_id' ? 'Owner' : k)}</span>: <span className="line-through opacity-70">{show(from)}</span> → {show(to)}</li>;
+                        })}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <dl className="space-y-4 text-sm">
+              <div>
+                <dt className="label">{t('Status')}</dt>
+                <dd>{editable ? <select className="input" value={rec.status} onChange={(e) => patch.mutate({ status: e.target.value })}>{mod.statuses.map((s) => <option key={s.value} value={s.value}>{L(s.label)}</option>)}</select> : <StatusBadge mod={mod} status={rec.status} />}</dd>
+              </div>
+              <div>
+                <dt className="label">{t('Owner')}</dt>
+                <dd>{editable ? <OwnerSelect value={rec.owner_id} onChange={(v) => patch.mutate({ owner_id: v })} /> : rec.owner?.name || '—'}</dd>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs text-zinc-500">
+                <div><div className="font-medium">{t('Created')}</div>{fmtDate(rec.created_at)}{rec.created_by_name ? ` · ${rec.created_by_name}` : ''}</div>
+                <div><div className="font-medium">{t('Updated')}</div>{fmtDateTime(rec.updated_at)}</div>
+              </div>
+            </dl>
+          </Card>
+
+          <Card title={t('Links')} pad={false} actions={editable && <Button size="sm" variant="ghost" icon={<Link2 className="size-3.5" />} onClick={() => setLinking(true)}>{t('Add link')}</Button>}>
+            {rec.links.length === 0 ? <p className="p-5 text-sm text-zinc-500">{t('No links yet.')}</p> : (
+              <ul className="divide-y">
+                {rec.links.map((l) => (
+                  <li key={l.id} className="group flex items-center gap-2 px-5 py-2.5 text-sm">
+                    <Link to={`/m/${l.record.module}/${l.record.id}`} className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-500"><span>{t(l.relation)}{l.direction === 'in' ? ' ←' : ' →'}</span><span className="font-mono">{l.record.ref}</span><span>· {L(meta.modules.find((m) => m.key === l.record.module)?.label)}</span></div>
+                      <div className="truncate hover:text-brand-600 dark:hover:text-brand-400">{l.record.title}</div>
+                    </Link>
+                    <StatusBadge mod={meta.modules.find((m) => m.key === l.record.module)} status={l.record.status} />
+                    {editable && <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-red-600 focus:opacity-100" onClick={() => unlink.mutate(l.id)}><X className="size-3.5" /></button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          {canForms && (
+            <Card title={t('Forms')} pad={false} actions={can(me, 'forms.manage') && <Button size="sm" variant="ghost" icon={<FileSignature className="size-3.5" />} onClick={() => setSending(true)}>{t('Send form')}</Button>}>
+              {!requests.data?.length ? <p className="p-5 text-sm text-zinc-500">—</p> : (
+                <ul className="divide-y">
+                  {requests.data.map((r) => (
+                    <li key={r.id}>
+                      <Link to={`/forms/requests/${r.id}`} className="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                        <span className="min-w-0 flex-1"><span className="block truncate">{r.form_name}</span><span className="block truncate text-xs text-zinc-500">{r.recipient_name || r.recipient_email} · {fmtDate(r.submitted_at || r.created_at)}</span></span>
+                        <Badge color={r.status === 'submitted' ? 'green' : r.status === 'revoked' ? 'gray' : 'amber'}>{t(r.status)}</Badge>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+
+          <Card title={t('Attachments')} pad={false} actions={
+            <>
+              <input ref={fileRef} type="file" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
+              <Button size="sm" variant="ghost" loading={upload.isPending} icon={<Plus className="size-3.5" />} onClick={() => fileRef.current?.click()}>{t('Upload')}</Button>
+            </>}>
+            {rec.attachments.length === 0 ? <p className="p-5 text-sm text-zinc-500">{t('No attachments.')}</p> : (
+              <ul className="divide-y">
+                {rec.attachments.map((a) => (
+                  <li key={a.id} className="group flex items-center gap-2 px-5 py-2.5 text-sm">
+                    <Paperclip className="size-3.5 shrink-0 text-zinc-400" />
+                    <a href={`/api/attachments/${a.id}`} className="min-w-0 flex-1 truncate hover:text-brand-600" download>{a.filename}</a>
+                    <span className="text-xs text-zinc-500 tabular-nums">{a.size > 1048576 ? `${(a.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(a.size / 1024))} kB`}</span>
+                    <a href={`/api/attachments/${a.id}`} download aria-label={t('Download')} className="rounded p-1 text-zinc-400 hover:text-brand-600"><Download className="size-3.5" /></a>
+                    {editable && <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => delAtt.mutate(a.id)}><X className="size-3.5" /></button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      {editing && <Modal wide title={`${t('Edit')}: ${rec.ref}`} onClose={() => setEditing(false)}><RecordForm mod={mod} initial={rec} full busy={patch.isPending} onCancel={() => setEditing(false)} onSubmit={(d) => patch.mutate(d)} /></Modal>}
+      {linking && <LinkModal rec={rec} onClose={() => setLinking(false)} />}
+      {sending && <SendFormModal record={rec} onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); }} />}
+    </>
+  );
+}

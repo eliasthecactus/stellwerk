@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: stellwerk:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test
+        run: |
+          docker run -d --name stellwerk --read-only --tmpfs /tmp -p 8080:8080 \
+            -e ADMIN_EMAIL=ci@example.com -e ADMIN_PASSWORD=ci-smoke-test-password stellwerk:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/readyz && break
+            sleep 1
+          done
+          curl -fsS http://localhost:8080/readyz
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          curl -fsS -c cookies.txt -H 'content-type: application/json' \
+            -d '{"email":"ci@example.com","password":"ci-smoke-test-password"}' http://localhost:8080/api/auth/login
+          test "$(curl -fsS -b cookies.txt 'http://localhost:8080/api/records/controls?limit=1' | jq .total)" = "93"
+          test "$(docker inspect -f '{{.Config.User}}' stellwerk)" = "node"
+      - name: Container log
+        if: always()
+        run: docker logs stellwerk || true

@@ -1,0 +1,259 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import fs from 'node:fs';
+import path from 'node:path';
+import { all, one, run, parse } from '../db.js';
+import { config } from '../config.js';
+import { now, sha256, uuid } from '../crypto.js';
+import { modules, permissionCatalogue } from '../modules.js';
+import { actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
+import { audit } from '../services/audit.js';
+import {
+  RELATIONS, addComment, commentsOf, createRecord, deleteRecord, getModule, getRecord, linkRecords, linksOf, listRecords, unlink, updateRecord, type Rec,
+} from '../services/records.js';
+
+/** Users with read permission see everything. Users who may only create see what they created or own. */
+export function readScope(user: AuthUser, module: string): 'all' | 'own' {
+  if (can(user, `${module}.read`)) return 'all';
+  if (can(user, `${module}.create`)) return 'own';
+  throw forbidden();
+}
+
+function readable(req: FastifyRequest, idOrRef: string, module?: string): Rec {
+  const user = authed(req);
+  const rec = getRecord(idOrRef, module);
+  if (readScope(user, rec.module) === 'own' && rec.created_by !== user.id && rec.owner_id !== user.id) throw notFound('Record not found');
+  return rec;
+}
+
+function queryOf(req: FastifyRequest, user: AuthUser, module: string) {
+  const q = req.query as Record<string, string>;
+  const filters: Record<string, string> = {};
+  for (const [k, v] of Object.entries(q)) if (k.startsWith('f.') && v !== '') filters[k.slice(2)] = v;
+  return {
+    search: q.search || q.q || undefined, status: q.status || undefined, owner: q.owner === 'me' ? user.id : q.owner || undefined,
+    open: q.open === 'true' || q.open === '1', filters, sort: q.sort, order: q.order, limit: Number(q.limit) || undefined, offset: Number(q.offset) || undefined,
+    restrictToUser: readScope(user, module) === 'own' ? user.id : undefined,
+  };
+}
+
+const csvCell = (v: unknown) => {
+  let s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // keeps spreadsheet programs from running cell content as a formula
+  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export function registerRecordRoutes(app: FastifyInstance): void {
+  app.get('/api/meta', async (req) => {
+    authed(req);
+    return {
+      version: config.version,
+      modules: modules.map(({ compute: _c, ...m }) => m),
+      permissions: permissionCatalogue,
+      relations: RELATIONS,
+    };
+  });
+
+  /** People and groups, for owner and approver pickers. */
+  app.get('/api/directory', async (req) => {
+    authed(req);
+    return {
+      users: all('SELECT id, name, email FROM users WHERE active = 1 ORDER BY name'),
+      groups: all('SELECT id, name FROM groups ORDER BY name'),
+    };
+  });
+
+  app.get('/api/records/:module', async (req) => {
+    const { module } = req.params as { module: string };
+    getModule(module);
+    const user = authed(req);
+    return listRecords(module, queryOf(req, user, module));
+  });
+
+  app.get('/api/records/:module/export.csv', async (req, reply) => {
+    const { module } = req.params as { module: string };
+    const mod = getModule(module);
+    const user = authed(req);
+    const { items } = listRecords(module, { ...queryOf(req, user, module), limit: 1000 });
+    const head = ['ref', 'title', 'status', 'owner', ...mod.fields.map((f) => f.key), 'created_at', 'updated_at'];
+    const rows = items.map((r) => [r.ref, r.title, r.status, r.owner?.name ?? '', ...mod.fields.map((f) => r.data[f.key]), r.created_at, r.updated_at]);
+    reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="${module}.csv"`);
+    return '﻿' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+  });
+
+  app.post('/api/records/:module', async (req, reply) => {
+    const { module } = req.params as { module: string };
+    getModule(module);
+    const user = need(req, `${module}.create`);
+    const body = (req.body || {}) as any;
+    // People who may only report (for example incidents) cannot set workflow fields themselves.
+    const input = can(user, `${module}.update`) ? body : { title: body.title, data: body.data };
+    reply.code(201);
+    return createRecord(module, input, actorOf(req));
+  });
+
+  app.get('/api/records/:module/:id', async (req) => {
+    const { module, id } = req.params as { module: string; id: string };
+    const user = authed(req);
+    const rec = readable(req, id, module);
+    const links = linksOf(rec.id).filter((l) => can(user, `${l.record.module}.read`));
+    return {
+      ...rec, links, comments: commentsOf(rec.id),
+      attachments: all('SELECT a.id, a.filename, a.mime, a.size, a.created_at, u.name AS uploaded_by FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.record_id = ? ORDER BY a.created_at', rec.id),
+      created_by_name: rec.created_by ? one<any>('SELECT name FROM users WHERE id = ?', rec.created_by)?.name ?? null : null,
+      can: { update: can(user, `${rec.module}.update`), delete: can(user, `${rec.module}.delete`) },
+    };
+  });
+
+  app.patch('/api/records/:module/:id', async (req) => {
+    const { module, id } = req.params as { module: string; id: string };
+    need(req, `${module}.update`);
+    return updateRecord(getRecord(id, module).id, (req.body || {}) as any, actorOf(req));
+  });
+
+  app.delete('/api/records/:module/:id', async (req) => {
+    const { module, id } = req.params as { module: string; id: string };
+    need(req, `${module}.delete`);
+    deleteRecord(getRecord(id, module).id, actorOf(req));
+    return { ok: true };
+  });
+
+  app.get('/api/records/:module/:id/activity', async (req) => {
+    const { module, id } = req.params as { module: string; id: string };
+    const rec = readable(req, id, module);
+    return all<any>('SELECT seq, ts, actor, action, summary, details FROM audit_log WHERE entity_id = ? ORDER BY seq DESC LIMIT 200', rec.id).map((a) => ({ ...a, details: parse(a.details, {}) }));
+  });
+
+  app.post('/api/records/:module/:id/comments', async (req, reply) => {
+    const { module, id } = req.params as { module: string; id: string };
+    const rec = readable(req, id, module);
+    reply.code(201);
+    return addComment(rec.id, (req.body as any)?.body, actorOf(req));
+  });
+
+  app.post('/api/links', async (req, reply) => {
+    const user = authed(req);
+    const body = (req.body || {}) as any;
+    if (typeof body.a !== 'string' || typeof body.b !== 'string') throw badRequest('a and b are required');
+    const a = getRecord(body.a), b = getRecord(body.b);
+    if (!can(user, `${a.module}.update`)) throw forbidden();
+    if (!can(user, `${b.module}.read`)) throw forbidden();
+    const l = linkRecords(a.id, b.id, body.relation || 'related', actorOf(req));
+    reply.code(201);
+    return { id: l.id, relation: l.relation, a: { id: a.id, ref: a.ref }, b: { id: b.id, ref: b.ref } };
+  });
+
+  app.delete('/api/links/:id', async (req) => {
+    const user = authed(req);
+    const l = one<any>('SELECT * FROM links WHERE id = ?', (req.params as any).id);
+    if (!l) throw notFound('Link not found');
+    const a = getRecord(l.a_id), b = getRecord(l.b_id);
+    if (!can(user, `${a.module}.update`) && !can(user, `${b.module}.update`)) throw forbidden();
+    unlink(l.id, actorOf(req));
+    return { ok: true };
+  });
+
+  app.post('/api/records/:module/:id/attachments', async (req, reply) => {
+    const { module, id } = req.params as { module: string; id: string };
+    const user = authed(req);
+    const rec = readable(req, id, module);
+    if (!can(user, `${module}.update`) && rec.created_by !== user.id) throw forbidden();
+    const file = await req.file();
+    if (!file) throw badRequest('No file was sent');
+    const buf = await file.toBuffer();
+    const attId = uuid();
+    fs.writeFileSync(path.join(config.filesDir, attId), buf, { mode: 0o600 });
+    const filename = path.basename(file.filename || 'file').replace(/[^\w.\- ()äöüÄÖÜéèàç]/g, '_').slice(0, 200) || 'file';
+    run('INSERT INTO attachments (id, record_id, filename, mime, size, sha256, uploaded_by, created_at) VALUES (?,?,?,?,?,?,?,?)', attId, rec.id, filename, file.mimetype || 'application/octet-stream', buf.length, sha256(buf), user.id, now());
+    audit({ actor: actorOf(req), action: 'attachment.added', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${filename}` });
+    reply.code(201);
+    return { id: attId, filename, size: buf.length };
+  });
+
+  app.get('/api/attachments/:id', async (req, reply) => {
+    const a = one<any>('SELECT * FROM attachments WHERE id = ?', (req.params as any).id);
+    if (!a) throw notFound();
+    readable(req, a.record_id);
+    const file = path.join(config.filesDir, a.id);
+    if (!fs.existsSync(file)) throw notFound('The file is missing on disk');
+    reply.header('content-type', 'application/octet-stream').header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(a.filename)}`).header('x-content-type-options', 'nosniff');
+    return reply.send(fs.createReadStream(file));
+  });
+
+  app.delete('/api/attachments/:id', async (req) => {
+    const user = authed(req);
+    const a = one<any>('SELECT * FROM attachments WHERE id = ?', (req.params as any).id);
+    if (!a) throw notFound();
+    const rec = readable(req, a.record_id);
+    if (!can(user, `${rec.module}.update`) && a.uploaded_by !== user.id) throw forbidden();
+    run('DELETE FROM attachments WHERE id = ?', a.id);
+    fs.rmSync(path.join(config.filesDir, a.id), { force: true });
+    audit({ actor: actorOf(req), action: 'attachment.deleted', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${a.filename}` });
+    return { ok: true };
+  });
+
+  app.get('/api/search', async (req) => {
+    const user = authed(req);
+    const q = String((req.query as any).q || '').trim();
+    if (q.length < 2) return [];
+    const mods = modules.filter((m) => can(user, `${m.key}.read`)).map((m) => m.key);
+    if (!mods.length) return [];
+    const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
+    return all(
+      `SELECT id, module, ref, title, status FROM records WHERE deleted_at IS NULL AND module IN (${mods.map(() => '?').join(',')})
+       AND (title LIKE ? ESCAPE '\\' OR ref LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT 20`, ...mods, like, like);
+  });
+
+  app.get('/api/dashboard', async (req) => {
+    const user = authed(req);
+    const today = new Date().toISOString().slice(0, 10);
+    const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const visible = modules.filter((m) => can(user, `${m.key}.read`));
+    const counts = visible.map((m) => {
+      const rows = all<{ status: string; n: number }>('SELECT status, COUNT(*) AS n FROM records WHERE module = ? AND deleted_at IS NULL GROUP BY status', m.key);
+      const byStatus = Object.fromEntries(rows.map((r) => [r.status, r.n]));
+      const total = rows.reduce((s, r) => s + r.n, 0);
+      const open = rows.filter((r) => !m.closedStatuses.includes(r.status)).reduce((s, r) => s + r.n, 0);
+      return { module: m.key, total, open, byStatus };
+    });
+    const sees = (m: string) => visible.some((x) => x.key === m);
+    const matrix = sees('risks')
+      ? all<{ l: number; i: number; n: number }>("SELECT json_extract(data,'$.likelihood') AS l, json_extract(data,'$.impact') AS i, COUNT(*) AS n FROM records WHERE module = 'risks' AND deleted_at IS NULL AND status != 'closed' AND l IS NOT NULL AND i IS NOT NULL GROUP BY l, i")
+      : [];
+    const residual = sees('risks')
+      ? all<{ l: number; i: number; n: number }>("SELECT json_extract(data,'$.residual_likelihood') AS l, json_extract(data,'$.residual_impact') AS i, COUNT(*) AS n FROM records WHERE module = 'risks' AND deleted_at IS NULL AND status != 'closed' AND l IS NOT NULL AND i IS NOT NULL GROUP BY l, i")
+      : [];
+    const incidentsBySeverity = sees('incidents')
+      ? all("SELECT json_extract(data,'$.severity') AS severity, COUNT(*) AS n FROM records WHERE module = 'incidents' AND deleted_at IS NULL AND status NOT IN ('resolved','closed') GROUP BY severity")
+      : [];
+    const incidentsByMonth = sees('incidents')
+      ? all("SELECT substr(created_at, 1, 7) AS month, COUNT(*) AS n FROM records WHERE module = 'incidents' AND deleted_at IS NULL AND created_at >= date('now', '-11 months', 'start of month') GROUP BY month ORDER BY month")
+      : [];
+    const due: any[] = [];
+    for (const m of visible) {
+      for (const f of m.fields.filter((x) => x.type === 'date' && ['review_date', 'due_date', 'contract_end'].includes(x.key))) {
+        const closed = m.closedStatuses.length ? `AND status NOT IN (${m.closedStatuses.map(() => '?').join(',')})` : '';
+        due.push(...all<any>(
+          `SELECT id, module, ref, title, status, json_extract(data, '$.${f.key}') AS date FROM records
+           WHERE module = ? AND deleted_at IS NULL ${closed} AND json_extract(data, '$.${f.key}') <= ? ORDER BY date LIMIT 20`, m.key, ...m.closedStatuses, soon,
+        ).map((r) => ({ ...r, field: f.key, overdue: r.date < today })));
+      }
+    }
+    due.sort((a, b) => a.date.localeCompare(b.date));
+    const recent = can(user, 'audit.read')
+      ? all("SELECT seq, ts, actor, action, entity_type, entity_id, summary FROM audit_log WHERE action NOT LIKE 'auth.%' ORDER BY seq DESC LIMIT 12")
+      : [];
+    return { counts, matrix, residual, incidentsBySeverity, incidentsByMonth, due: due.slice(0, 25), recent };
+  });
+
+  app.get('/api/my-work', async (req) => {
+    const user = authed(req);
+    const placeholders = user.groups.map(() => '?').join(',') || "''";
+    const approvals = all<any>(
+      `SELECT a.*, r.ref AS record_ref, r.title AS record_title, r.module AS record_module FROM approvals a LEFT JOIN records r ON r.id = a.record_id
+       WHERE a.status = 'pending' AND (a.assignee_user_id = ? OR a.assignee_group_id IN (${placeholders})) ORDER BY a.created_at`, user.id, ...user.groups);
+    const owned = all<any>(
+      "SELECT id, module, ref, title, status, json_extract(data,'$.due_date') AS due_date, updated_at FROM records WHERE owner_id = ? AND deleted_at IS NULL ORDER BY module, updated_at DESC LIMIT 300", user.id,
+    ).filter((r) => { const m = modules.find((x) => x.key === r.module); return m && !m.closedStatuses.includes(r.status); });
+    return { approvals, tasks: owned.filter((r) => r.module === 'tasks'), owned: owned.filter((r) => r.module !== 'tasks') };
+  });
+}

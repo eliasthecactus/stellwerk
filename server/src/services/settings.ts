@@ -1,0 +1,90 @@
+import { all, run, parse } from '../db.js';
+import { encrypt, decrypt } from '../crypto.js';
+
+export type Settings = {
+  general: { orgName: string; locale: 'en' | 'de' };
+  auth: {
+    localEnabled: boolean;
+    oidc: { enabled: boolean; issuer: string; clientId: string; clientSecret: string; scopes: string; groupsClaim: string; autoProvision: boolean; buttonLabel: string; defaultGroupId: string };
+  };
+  scim: { enabled: boolean };
+  mail: {
+    transport: 'none' | 'smtp' | 'graph'; from: string;
+    smtp: { host: string; port: number; security: 'tls' | 'starttls' | 'none'; user: string; password: string };
+    graph: { tenantId: string; clientId: string; clientSecret: string; sender: string };
+  };
+};
+
+const defaults: Settings = {
+  general: { orgName: '', locale: 'en' },
+  auth: {
+    localEnabled: true,
+    oidc: { enabled: false, issuer: '', clientId: '', clientSecret: '', scopes: 'openid profile email', groupsClaim: 'groups', autoProvision: true, buttonLabel: 'Sign in with Microsoft', defaultGroupId: '' },
+  },
+  scim: { enabled: false },
+  mail: {
+    transport: 'none', from: '',
+    smtp: { host: '', port: 587, security: 'starttls', user: '', password: '' },
+    graph: { tenantId: '', clientId: '', clientSecret: '', sender: '' },
+  },
+};
+
+const SECRET_PATHS = ['auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret'];
+export const MASK = '********';
+
+const get = (o: any, path: string) => path.split('.').reduce((x, k) => x?.[k], o);
+const set = (o: any, path: string, v: unknown) => {
+  const keys = path.split('.');
+  const last = keys.pop()!;
+  const target = keys.reduce((x, k) => x?.[k], o);
+  if (target && typeof target === 'object') target[last] = v;
+};
+
+/** Merges stored values over defaults, keeping the shape and types of the defaults. */
+function merge(base: any, over: any): any {
+  if (typeof base !== 'object' || base === null) return typeof over === typeof base ? over : base;
+  const out: any = {};
+  for (const k of Object.keys(base)) out[k] = over && k in over ? merge(base[k], over[k]) : structuredClone(base[k]);
+  return out;
+}
+
+let cache: Settings | null = null;
+
+export function getSettings(): Settings {
+  if (cache) return cache;
+  const stored: any = {};
+  for (const row of all<{ key: string; value: string }>('SELECT key, value FROM settings')) stored[row.key] = parse(row.value, {});
+  const s = merge(defaults, stored) as Settings;
+  for (const p of SECRET_PATHS) {
+    const v = get(s, p);
+    if (typeof v === 'string' && v) { try { set(s, p, decrypt(v)); } catch { set(s, p, ''); } }
+  }
+  cache = s;
+  return s;
+}
+
+/** Settings as shown to administrators: secrets are replaced by a mask. */
+export function maskedSettings(): Settings {
+  const s = structuredClone(getSettings());
+  for (const p of SECRET_PATHS) if (get(s, p)) set(s, p, MASK);
+  return s;
+}
+
+export function updateSettings(patch: unknown): Settings {
+  const current = getSettings();
+  const next = merge(current, patch) as Settings;
+  for (const p of SECRET_PATHS) if (get(next, p) === MASK) set(next, p, get(current, p));
+  if (!['none', 'smtp', 'graph'].includes(next.mail.transport)) next.mail.transport = 'none';
+  if (!['tls', 'starttls', 'none'].includes(next.mail.smtp.security)) next.mail.smtp.security = 'starttls';
+  if (!['en', 'de'].includes(next.general.locale)) next.general.locale = 'en';
+  next.auth.oidc.issuer = next.auth.oidc.issuer.trim().replace(/\/+$/, '');
+  const toStore = structuredClone(next);
+  for (const p of SECRET_PATHS) { const v = get(toStore, p); if (v) set(toStore, p, encrypt(v)); }
+  for (const key of Object.keys(defaults)) {
+    run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify((toStore as any)[key]));
+  }
+  cache = next;
+  return next;
+}
+
+export const resetSettingsCache = () => { cache = null; };

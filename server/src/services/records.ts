@@ -1,0 +1,220 @@
+import { all, one, run, tx, parse } from '../db.js';
+import { now, uuid } from '../crypto.js';
+import { moduleMap, validateData, ValidationError, type ModuleDef } from '../modules.js';
+import { badRequest, notFound, type Actor } from '../http.js';
+import { audit } from './audit.js';
+import { emit } from './events.js';
+
+export type RecordRow = {
+  id: string; module: string; ref: string; title: string; status: string; owner_id: string | null;
+  data: string; created_by: string | null; created_at: string; updated_at: string; deleted_at: string | null;
+};
+export type Rec = Omit<RecordRow, 'data' | 'deleted_at'> & { data: Record<string, any>; owner: { id: string; name: string } | null };
+export type Opts = { depth?: number };
+
+export function getModule(key: string): ModuleDef {
+  const m = moduleMap.get(key);
+  if (!m) throw notFound(`Unknown module "${key}"`);
+  return m;
+}
+
+function hydrate(r: RecordRow & { owner_name?: string | null }): Rec {
+  const { data, deleted_at: _d, owner_name, ...rest } = r as any;
+  return { ...rest, data: parse(data, {}), owner: r.owner_id ? { id: r.owner_id, name: owner_name ?? '' } : null };
+}
+
+const SELECT = 'SELECT r.*, u.name AS owner_name FROM records r LEFT JOIN users u ON u.id = r.owner_id';
+
+export function findRecord(idOrRef: string): Rec | null {
+  const r = one<RecordRow>(`${SELECT} WHERE (r.id = ? OR r.ref = ?) AND r.deleted_at IS NULL`, idOrRef, idOrRef.toUpperCase());
+  return r ? hydrate(r) : null;
+}
+
+export function getRecord(idOrRef: string, module?: string): Rec {
+  const r = findRecord(idOrRef);
+  if (!r || (module && r.module !== module)) throw notFound('Record not found');
+  return r;
+}
+
+function nextRef(mod: ModuleDef): string {
+  run('INSERT INTO counters (module, value) VALUES (?, 1) ON CONFLICT(module) DO UPDATE SET value = value + 1', mod.key);
+  const n = one<{ value: number }>('SELECT value FROM counters WHERE module = ?', mod.key)!.value;
+  return `${mod.prefix}-${String(n).padStart(4, '0')}`;
+}
+
+function checkOwner(ownerId: unknown): string | null {
+  if (ownerId === null || ownerId === undefined || ownerId === '') return null;
+  if (typeof ownerId !== 'string' || !one('SELECT 1 FROM users WHERE id = ?', ownerId)) throw badRequest('owner_id: unknown user');
+  return ownerId;
+}
+
+function wrapValidation<T>(fn: () => T): T {
+  try { return fn(); } catch (e) {
+    if (e instanceof ValidationError) throw badRequest('Validation failed', e.issues);
+    throw e;
+  }
+}
+
+export type RecordInput = { title?: unknown; status?: unknown; owner_id?: unknown; data?: unknown };
+
+export function createRecord(moduleKey: string, input: RecordInput, actor: Actor, opts: Opts = {}): Rec {
+  const mod = getModule(moduleKey);
+  const title = typeof input.title === 'string' ? input.title.trim() : '';
+  if (!title) throw badRequest('title is required');
+  if (title.length > 300) throw badRequest('title is too long');
+  const status = input.status === undefined || input.status === null || input.status === '' ? mod.statuses[0].value : input.status;
+  if (!mod.statuses.some((s) => s.value === status)) throw badRequest(`status must be one of ${mod.statuses.map((s) => s.value).join(', ')}`);
+  const data = wrapValidation(() => validateData(mod, (input.data as any) || {}));
+  const owner = checkOwner(input.owner_id);
+  const id = uuid();
+  const ts = now();
+  const ref = tx(() => {
+    const ref = nextRef(mod);
+    run('INSERT INTO records (id, module, ref, title, status, owner_id, data, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      id, mod.key, ref, title, status as string, owner, JSON.stringify(data), actor.id, ts, ts);
+    audit({ actor, action: 'record.created', entityType: mod.key, entityId: id, summary: `${ref} ${title}` });
+    return ref;
+  });
+  const record = getRecord(id);
+  emit({ type: 'record.created', record, actorId: actor.id, depth: opts.depth ?? 0 });
+  void ref;
+  return record;
+}
+
+const short = (v: unknown) => (typeof v === 'string' && v.length > 200 ? v.slice(0, 200) + '…' : v ?? null);
+
+export function updateRecord(id: string, input: RecordInput, actor: Actor, opts: Opts = {}): Rec {
+  const before = getRecord(id);
+  const mod = getModule(before.module);
+  const changes: Record<string, [unknown, unknown]> = {};
+  let title = before.title, status = before.status, owner = before.owner_id, data = before.data;
+  if (input.title !== undefined) {
+    if (typeof input.title !== 'string' || !input.title.trim()) throw badRequest('title is required');
+    title = input.title.trim().slice(0, 300);
+    if (title !== before.title) changes.title = [before.title, title];
+  }
+  if (input.status !== undefined) {
+    if (!mod.statuses.some((s) => s.value === input.status)) throw badRequest(`status must be one of ${mod.statuses.map((s) => s.value).join(', ')}`);
+    status = input.status as string;
+    if (status !== before.status) changes.status = [before.status, status];
+  }
+  if (input.owner_id !== undefined) {
+    owner = checkOwner(input.owner_id);
+    if (owner !== before.owner_id) changes.owner_id = [before.owner_id, owner];
+  }
+  if (input.data !== undefined) {
+    if (typeof input.data !== 'object' || input.data === null) throw badRequest('data must be an object');
+    data = wrapValidation(() => validateData(mod, input.data as any, before.data));
+    for (const f of mod.fields) {
+      const a = before.data[f.key] ?? null, b = data[f.key] ?? null;
+      if (a !== b) changes[f.key] = [short(a), short(b)];
+    }
+  }
+  if (!Object.keys(changes).length) return before;
+  tx(() => {
+    run('UPDATE records SET title = ?, status = ?, owner_id = ?, data = ?, updated_at = ? WHERE id = ?', title, status, owner, JSON.stringify(data), now(), before.id);
+    audit({ actor, action: 'record.updated', entityType: mod.key, entityId: before.id, summary: `${before.ref} ${title}`, details: { changes } });
+  });
+  const record = getRecord(before.id);
+  emit({ type: 'record.updated', record, previous: before, changes, actorId: actor.id, depth: opts.depth ?? 0 });
+  return record;
+}
+
+export function deleteRecord(id: string, actor: Actor): void {
+  const rec = getRecord(id);
+  tx(() => {
+    run('UPDATE records SET deleted_at = ? WHERE id = ?', now(), rec.id);
+    audit({ actor, action: 'record.deleted', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}` });
+  });
+}
+
+export type ListQuery = {
+  search?: string; status?: string; owner?: string; open?: boolean; filters?: Record<string, string>;
+  sort?: string; order?: string; limit?: number; offset?: number; restrictToUser?: string;
+};
+
+export function listRecords(moduleKey: string, q: ListQuery = {}): { items: Rec[]; total: number } {
+  const mod = getModule(moduleKey);
+  const where = ['r.module = ?', 'r.deleted_at IS NULL'];
+  const params: unknown[] = [mod.key];
+  if (q.search) {
+    where.push("(r.title LIKE ? ESCAPE '\\' OR r.ref LIKE ? ESCAPE '\\' OR r.data LIKE ? ESCAPE '\\')");
+    const like = '%' + q.search.replace(/[\\%_]/g, '\\$&') + '%';
+    params.push(like, like, like);
+  }
+  if (q.status) {
+    const list = q.status.split(',').filter(Boolean);
+    where.push(`r.status IN (${list.map(() => '?').join(',')})`);
+    params.push(...list);
+  }
+  if (q.open && mod.closedStatuses.length) {
+    where.push(`r.status NOT IN (${mod.closedStatuses.map(() => '?').join(',')})`);
+    params.push(...mod.closedStatuses);
+  }
+  if (q.owner) { where.push('r.owner_id = ?'); params.push(q.owner); }
+  if (q.restrictToUser) { where.push('(r.created_by = ? OR r.owner_id = ?)'); params.push(q.restrictToUser, q.restrictToUser); }
+  for (const [key, value] of Object.entries(q.filters || {})) {
+    if (!mod.fields.some((f) => f.key === key)) throw badRequest(`Unknown filter field "${key}"`);
+    where.push(`CAST(json_extract(r.data, '$.${key}') AS TEXT) = ?`);
+    params.push(value === 'true' ? '1' : value === 'false' ? '0' : value);
+  }
+  const core = ['ref', 'title', 'status', 'created_at', 'updated_at'];
+  let sort = 'r.updated_at';
+  if (q.sort && core.includes(q.sort)) sort = `r.${q.sort}`;
+  else if (q.sort === 'owner') sort = 'u.name';
+  else if (q.sort && mod.fields.some((f) => f.key === q.sort)) sort = `json_extract(r.data, '$.${q.sort}')`;
+  const order = q.order === 'asc' ? 'ASC' : 'DESC';
+  const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 1000);
+  const offset = Math.max(Number(q.offset) || 0, 0);
+  const w = where.join(' AND ');
+  const total = one<{ n: number }>(`SELECT COUNT(*) AS n FROM records r WHERE ${w}`, ...params)!.n;
+  const items = all<RecordRow>(`${SELECT} WHERE ${w} ORDER BY ${sort} ${order} NULLS LAST, r.ref ASC LIMIT ? OFFSET ?`, ...params, limit, offset).map(hydrate);
+  return { items, total };
+}
+
+export const RELATIONS = ['related', 'mitigates', 'affects', 'depends_on', 'caused_by', 'evidence_for', 'provided_by'];
+
+export function linkRecords(aId: string, bId: string, relation: string, actor: Actor) {
+  const a = getRecord(aId), b = getRecord(bId);
+  if (a.id === b.id) throw badRequest('A record cannot be linked to itself');
+  if (!RELATIONS.includes(relation)) throw badRequest(`relation must be one of ${RELATIONS.join(', ')}`);
+  const existing = one<{ id: string }>('SELECT id FROM links WHERE ((a_id = ? AND b_id = ?) OR (a_id = ? AND b_id = ?)) AND relation = ?', a.id, b.id, b.id, a.id, relation);
+  if (existing) return { id: existing.id, a, b, relation };
+  const id = uuid();
+  run('INSERT INTO links (id, a_id, b_id, relation, created_by, created_at) VALUES (?,?,?,?,?,?)', id, a.id, b.id, relation, actor.id, now());
+  audit({ actor, action: 'link.created', entityType: a.module, entityId: a.id, summary: `${a.ref} ${relation} ${b.ref}`, details: { other: b.id } });
+  return { id, a, b, relation };
+}
+
+export function unlink(linkId: string, actor: Actor): void {
+  const l = one<any>('SELECT * FROM links WHERE id = ?', linkId);
+  if (!l) throw notFound('Link not found');
+  const a = findRecord(l.a_id), b = findRecord(l.b_id);
+  run('DELETE FROM links WHERE id = ?', linkId);
+  audit({ actor, action: 'link.deleted', entityType: a?.module ?? 'record', entityId: l.a_id, summary: `${a?.ref ?? '?'} ${l.relation} ${b?.ref ?? '?'}` });
+}
+
+export type LinkView = { id: string; relation: string; direction: 'out' | 'in'; record: Pick<Rec, 'id' | 'module' | 'ref' | 'title' | 'status'> };
+
+export function linksOf(recordId: string): LinkView[] {
+  return all<any>(
+    `SELECT l.id, l.relation, CASE WHEN l.a_id = ? THEN 'out' ELSE 'in' END AS direction,
+            r.id AS rid, r.module, r.ref, r.title, r.status
+     FROM links l JOIN records r ON r.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END
+     WHERE (l.a_id = ? OR l.b_id = ?) AND r.deleted_at IS NULL ORDER BY r.module, r.ref`,
+    recordId, recordId, recordId, recordId,
+  ).map((x) => ({ id: x.id, relation: x.relation, direction: x.direction, record: { id: x.rid, module: x.module, ref: x.ref, title: x.title, status: x.status } }));
+}
+
+export function addComment(recordId: string, body: unknown, actor: Actor) {
+  const rec = getRecord(recordId);
+  if (typeof body !== 'string' || !body.trim()) throw badRequest('body is required');
+  const c = { id: uuid(), record_id: rec.id, user_id: actor.id, body: body.trim().slice(0, 20_000), created_at: now() };
+  run('INSERT INTO comments (id, record_id, user_id, body, created_at) VALUES (?,?,?,?,?)', c.id, c.record_id, c.user_id, c.body, c.created_at);
+  audit({ actor, action: 'comment.created', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} comment` });
+  return { ...c, user_name: actor.label };
+}
+
+export function commentsOf(recordId: string) {
+  return all('SELECT c.id, c.body, c.created_at, c.user_id, COALESCE(u.name, \'System\') AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.record_id = ? ORDER BY c.created_at', recordId);
+}
