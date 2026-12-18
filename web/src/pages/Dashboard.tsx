@@ -125,7 +125,7 @@ export function Dashboard() {
           </Card>
         )}
         {ikt && (
-          <Card title={`${ikt.name} ${ikt.version}`} actions={<Link className="text-xs text-brand-600 hover:underline dark:text-brand-400" to={`/frameworks/${ikt.key}`}>{t('Open')}</Link>}>
+          <Card title={`${ikt.name} ${ikt.version}`} actions={<Link className="text-xs text-brand-600 hover:underline dark:text-brand-400" to={`/frameworks/${ikt.key}`}>{t('Show')}</Link>}>
             <div className="mb-4 flex items-baseline gap-2">
               <span className="text-3xl font-semibold tabular-nums">{ikt.stats.average === null ? '—' : ikt.stats.average.toFixed(1)}</span><span className="text-sm text-zinc-500">/ {ikt.max} {t('average maturity')}{ikt.stats.target !== null ? ` · ${t('Target')} ${ikt.stats.target.toFixed(1)}` : ''}</span>
             </div>

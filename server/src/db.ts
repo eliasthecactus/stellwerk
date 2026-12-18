@@ -211,6 +211,13 @@ const migrations: string[] = [
   );
   CREATE INDEX reports_type ON reports(type_id, period_end);
   `,
+  `
+  CREATE TABLE certificates (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, pem TEXT NOT NULL, subject TEXT NOT NULL, issuer TEXT NOT NULL,
+    valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, fingerprint TEXT NOT NULL UNIQUE, ca INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT ''
+  );
+  `,
 ];
 
 export function migrate(): void {

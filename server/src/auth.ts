@@ -6,7 +6,7 @@ import { config } from './config.js';
 import { hashPassword, hmac, now, randomToken, safeEqual, sha256, uuid, verifyPassword } from './crypto.js';
 import { HttpError, authed, badRequest, isEmail, str, type AuthUser } from './http.js';
 import { audit } from './services/audit.js';
-import { getSettings } from './services/settings.js';
+import { getSettings, publicBranding } from './services/settings.js';
 
 const SESSION_COOKIE = 'sw_session';
 const OIDC_COOKIE = 'sw_oidc';
@@ -145,7 +145,7 @@ export function registerAuth(app: FastifyInstance): void {
   app.get('/api/auth/config', async () => {
     const s = getSettings();
     return {
-      version: config.version, orgName: s.general.orgName, branding: s.branding, locale: s.general.locale, localEnabled: s.auth.localEnabled,
+      version: config.version, orgName: s.general.orgName, branding: publicBranding(), locale: s.general.locale, localEnabled: s.auth.localEnabled,
       oidc: { enabled: s.auth.oidc.enabled && !!s.auth.oidc.issuer && !!s.auth.oidc.clientId, buttonLabel: s.auth.oidc.buttonLabel },
     };
   });

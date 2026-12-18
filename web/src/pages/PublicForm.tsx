@@ -79,7 +79,7 @@ export function PublicForm() {
   return (
     <div className="min-h-screen bg-zinc-50 px-4 py-8 text-zinc-900 sm:py-12">
       <div className="mx-auto max-w-2xl">
-        <div className="mb-5 flex items-center gap-2 text-sm font-semibold text-brand-700"><Logo branding={branding} size={28} />{view.orgName}</div>
+        <div className="mb-5 flex items-center gap-2 text-sm font-semibold text-brand-700"><Logo branding={branding} size={28} theme="light" />{view.orgName}</div>
         <div className="card p-6 sm:p-8">
           <h1 className="text-2xl font-semibold tracking-tight">{form.name}</h1>
           {done ? (

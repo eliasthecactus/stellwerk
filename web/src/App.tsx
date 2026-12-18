@@ -91,7 +91,7 @@ export function App() {
   const loc = useLocation();
   const isPublicForm = loc.pathname.startsWith('/f/') || loc.pathname.startsWith('/a/');
   const cfg = useQuery({ queryKey: ['auth-config'], queryFn: () => api<AuthConfig>('/api/auth/config') });
-  useEffect(() => { applyBranding(cfg.data?.branding); }, [cfg.data?.branding?.accent]);
+  useEffect(() => { applyBranding(cfg.data?.branding); }, [cfg.data?.branding?.accent, cfg.data?.branding?.name]);
   if (isPublicForm) return <Routes><Route path="/f/:token" element={<PublicForm />} /><Route path="/a/:token" element={<PublicAcknowledgement />} /></Routes>;
   if (!cfg.data) return <Spinner />;
   if (loc.pathname === '/login') { setLocale(cfg.data.locale); return <Login cfg={cfg.data} />; }

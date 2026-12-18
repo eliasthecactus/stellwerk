@@ -8,7 +8,7 @@ import { api } from '../api';
 import { L, t } from '../i18n';
 import { can, useApp } from '../app-context';
 import { cx } from './ui';
-import { Logo } from '../branding';
+import { Logo, productName } from '../branding';
 import { StatusBadge } from './fields';
 
 const iconFor = (name: string) => {
@@ -92,7 +92,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <Link to="/" className="mb-4 flex items-center gap-2.5 px-2">
         <Logo branding={branding} />
         {!branding.logo && <span className="min-w-0">
-          <span className="block truncate text-sm leading-tight font-semibold">Stellwerk</span>
+          <span className="block truncate text-sm leading-tight font-semibold">{productName(branding)}</span>
           <span className="block truncate text-xs leading-tight text-zinc-500">{orgName || 'ISMS'}</span>
         </span>}
       </Link>

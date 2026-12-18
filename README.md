@@ -12,7 +12,8 @@ A self-hosted information security management system (ISMS). One container holds
 - **Policy acknowledgement**: send an approved policy to groups, users or external people. They confirm through a personal link or in the app. Each confirmation is sealed and tied to the exact version.
 - **KPIs**: figures recorded by hand or computed from TOPdesk, Microsoft 365 (Graph) and the registers, with nested filters, a formula, a target and a trend.
 - **Reports**: board reports, management reviews, a statement of applicability and a risk treatment plan for any period you choose. Report types are built in an editor from ready-made modules (figures, charts, risk heat map, KPIs, record lists, maturity) and own fields. Present them in the browser, or export PDF and PowerPoint.
-- **Branding**: your logo and accent colour across the site, in mails and in reports.
+- **Branding**: your own product name, a logo for light and one for dark backgrounds, and an accent colour, across the site, in mails and in reports.
+- **Own certificates**: upload the root certificate of an internal certificate authority, and SMTP, single sign-on, TOPdesk, d.3, the AI connection and webhooks accept servers it signed.
 - **Gap check**: fixed rules name what is missing in a record and across the ISMS (a risk without a control, a control without evidence, a critical supplier never assessed).
 - **Own registers and fields**: add fields to the built-in registers or create registers of your own in the interface.
 - **Links**: any record can be linked to any other (a control mitigates a risk, a risk affects an asset, an asset is provided by a supplier). Comments, attachments and a change history on every record.
@@ -36,7 +37,7 @@ A self-hosted information security management system (ISMS). One container holds
 
 ```bash
 docker run -d --name stellwerk -p 8080:8080 -v stellwerk-data:/data \
-  -e BASE_URL=http://localhost:8080 -e ADMIN_EMAIL=you@example.com \
+  -e BASE_URL=https://localhost:8080 -e ADMIN_EMAIL=you@example.com \
   ghcr.io/eliasthecactus/stellwerk:latest
 ```
 
@@ -44,9 +45,9 @@ docker run -d --name stellwerk -p 8080:8080 -v stellwerk-data:/data \
 docker logs stellwerk | grep "First start"
 ```
 
-The log shows the generated administrator password once. Sign in at <http://localhost:8080> and change it under *Profile*.
+The log shows the generated administrator password once. Sign in at <https://localhost:8080> and change it under *Profile*. The browser warns about the certificate at first: the server makes a self-signed one at the first start (see [HTTPS](#https)).
 
-For production use [docker-compose.yml](docker-compose.yml) as a starting point and put a reverse proxy with TLS in front (or mount a certificate, see below). To look around with example content, start once with `SEED_DEMO=true`.
+For production use [docker-compose.yml](docker-compose.yml) as a starting point, and either give the server a certificate of your CA or put a reverse proxy in front. To look around with example content, start once with `SEED_DEMO=true`.
 
 ## Configuration
 
@@ -54,7 +55,7 @@ Environment variables cover what must be known before the first start. Everythin
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `BASE_URL` | `http://localhost:8080` | Public address. Used in mails, supplier links and the SSO redirect. |
+| `BASE_URL` | `https://localhost:8080` | Public address. Used in mails, supplier links, the SSO redirect and as a name in the self-signed certificate. |
 | `ADMIN_EMAIL` | `admin@example.com` | Address of the first administrator, created when the database is empty. |
 | `ADMIN_PASSWORD` | random, logged once | Password of the first administrator. |
 | `PORT` | `8080` | Listening port. |
@@ -62,13 +63,24 @@ Environment variables cover what must be known before the first start. Everythin
 | `SECRET_KEY` | generated into `DATA_DIR/secret.key` | Protects stored secrets and seals form submissions. At least 32 characters. |
 | `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy, so client addresses are read from `X-Forwarded-For`. |
 | `COOKIE_SECURE` | `true` when `BASE_URL` is https | Marks the session cookie as secure. |
-| `TLS_CERT`, `TLS_KEY` | | Paths to a certificate and key, to serve HTTPS directly. |
+| `TLS_CERT`, `TLS_KEY` | | Paths to a mounted certificate (with chain) and key. They take precedence over the settings and are reloaded when the files change. |
+| `TLS_HOSTNAMES` | | More names for the self-signed certificate, separated by commas. |
 | `SESSION_HOURS` | `12` | Lifetime of a browser session. |
 | `MAX_UPLOAD_MB` | `25` | Largest attachment. |
 | `SEED_DEMO` | `false` | Loads example records at the first start. |
 | `LOG_LEVEL` | `info` | Log detail. Logs are JSON on standard output. |
 
 Health endpoints: `/healthz` (process is up) and `/readyz` (database answers).
+
+### HTTPS
+
+The server only speaks HTTPS, there is no plain HTTP port. The certificate comes from one of three places:
+
+- **Self-signed** (the default). Made at the first start for the host of `BASE_URL`, the container's host name, `localhost`, `127.0.0.1` and `TLS_HOSTNAMES`. It is valid for a year and replaced 30 days before it expires, or when `BASE_URL` changes. Browsers warn about it.
+- **Your CA**, under *Settings → Certificates → Server certificate*: create a certificate request (CSR), have it signed and upload the result. The key is made on the server and never leaves it. A certificate with its key (for example a wildcard certificate) can be uploaded as well. Both take effect without a restart. These certificates are not renewed automatically: the page shows how many days are left.
+- **Mounted files** in `TLS_CERT` and `TLS_KEY`, for example from cert-manager or certbot. They are checked twice a day and reloaded after a change.
+
+Behind a reverse proxy, let the proxy talk HTTPS to the container. With the self-signed certificate, nginx does not check it by default (`proxy_ssl_verify off`); to check it, download the certificate on the same page and use it in `proxy_ssl_trusted_certificate`.
 
 ### Backup
 
@@ -208,6 +220,24 @@ A report only includes registers its author may read. Whoever may read reports s
 
 Logo and accent colour are set once under *Settings → Branding* and apply to the whole site.
 
+## Branding
+
+Under *Settings → Branding*:
+
+- **Product name**: replaces "Stellwerk" in the navigation, the browser tab, on the sign-in page, in mails and in the API description. Empty keeps Stellwerk.
+- **Logos**: one for light backgrounds and, optionally, one for dark mode. PNG, JPEG, WebP or SVG, below 300 KB. Reports always use the light one, because their pages are white.
+- **Accent colour**: buttons, links and highlights, mails and reports.
+
+Mails carry the logo as an attached PNG (the browser converts SVG and WebP when the logo is saved), so mail clients show it without loading images from the web.
+
+## Trusted certificates
+
+Servers inside the company often use certificates from an internal certificate authority. Upload its root certificate under *Settings → Certificates* (PEM or DER, `.pem`, `.crt`, `.cer`). It is trusted for every outgoing connection at once, without a restart: SMTP, single sign-on, TOPdesk, d.3, the AI connection, Microsoft Graph and webhooks. Publicly trusted certificates keep working.
+
+*Check a connection* on the same page shows whether a server is trusted and which certificates it sends, and offers to trust its root with one click after you compare the fingerprint. SMTP on port 25 and 587 is checked with STARTTLS. Adding and removing certificates is written to the audit log.
+
+The environment variable `NODE_EXTRA_CA_CERTS` (a path to a PEM file in the container) works as well, if you prefer to manage certificates outside the application.
+
 ## Gap check and questions
 
 Every record shows *What is missing*, and *Assurance → Gaps* lists the findings across all registers you may read, by severity. The rules are fixed and need no AI. Examples: a risk that is to be reduced but has no control, a high risk without a residual rating, an implemented control without evidence, an exclusion without a justification, an approved policy that was never sent for acknowledgement, a critical supplier that was never assessed, a resolved incident without a root cause.
@@ -283,7 +313,7 @@ ADMIN_PASSWORD=dev-password-123 SEED_DEMO=true npm run dev:server
 npm run dev:web
 ```
 
-The web app runs on <http://localhost:5173> and proxies API calls to the server on port 8080.
+The web app runs on <http://localhost:5173> and proxies API calls to the server at <https://localhost:8080> (self-signed, not checked by the development proxy).
 
 ```bash
 npm test

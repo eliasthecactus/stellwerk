@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { now, uuid } from '../crypto.js';
 import { findToken } from '../auth.js';
 import { audit } from '../services/audit.js';
-import { getSettings } from '../services/settings.js';
+import { getSettings, productName } from '../services/settings.js';
 
 /**
  * SCIM 2.0 (RFC 7643/7644) for provisioning users and groups from an identity provider.
@@ -101,7 +101,7 @@ export function registerScimRoutes(app: FastifyInstance): void {
       schemas: ['urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig'],
       patch: { supported: true }, bulk: { supported: false, maxOperations: 0, maxPayloadSize: 0 },
       filter: { supported: true, maxResults: 500 }, changePassword: { supported: false }, sort: { supported: false }, etag: { supported: false },
-      authenticationSchemes: [{ type: 'oauthbearertoken', name: 'Bearer token', description: 'Token created in the Stellwerk settings' }],
+      authenticationSchemes: [{ type: 'oauthbearertoken', name: 'Bearer token', description: `Token created in the ${productName()} settings` }],
     }));
 
     scim.get('/ResourceTypes', async () => ({

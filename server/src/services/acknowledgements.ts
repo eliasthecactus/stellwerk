@@ -12,7 +12,7 @@ import { audit } from './audit.js';
 import { subscribe, type AppEvent } from './events.js';
 import { enqueueMail } from './mail.js';
 import { getRecord, type Rec } from './records.js';
-import { getSettings } from './settings.js';
+import { getSettings, productName } from './settings.js';
 
 type Locale = 'en' | 'de';
 type Version = { id: string; record_id: string; version: string; title: string; summary: string; content: string; content_hash: string; approved_by: string | null; created_at: string };
@@ -105,7 +105,7 @@ const linkOf = (recipientId: string) => `${config.baseUrl}/a/${tokenOf(recipient
 
 function sendRequest(c: any, v: Version, r: { id: string; name: string; email: string; locale?: string | null }, reminder: boolean): void {
   const s = getSettings();
-  const org = s.general.orgName || 'Stellwerk';
+  const org = s.general.orgName || productName();
   const locale: Locale = r.locale === 'de' || r.locale === 'en' ? r.locale : s.general.locale;
   const version = v.version ? (locale === 'de' ? ` (Version ${v.version})` : ` (version ${v.version})`) : '';
   const lines = locale === 'de'
@@ -297,7 +297,7 @@ function view(r: any) {
   const s = getSettings();
   return {
     id: r.id, status: r.status, closed: c.status !== 'active', name: r.name, message: c.message, dueDate: c.due_date, acknowledgedAt: r.acknowledged_at,
-    signedAs: parse<any>(r.ack, null)?.name ?? null, seal: r.seal, orgName: s.general.orgName || 'Stellwerk', locale: s.general.locale,
+    signedAs: parse<any>(r.ack, null)?.name ?? null, seal: r.seal, orgName: s.general.orgName || productName(), locale: s.general.locale,
     policy: { title: v.title, version: v.version, summary: v.summary, content: v.content },
   };
 }

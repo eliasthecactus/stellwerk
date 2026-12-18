@@ -7,7 +7,9 @@ import { hashPassword, now, uuid } from '../crypto.js';
 import { permissionCatalogue } from '../modules.js';
 import { HttpError, actorOf, badRequest, isEmail, need, notFound, str } from '../http.js';
 import { audit, verifyAuditChain } from '../services/audit.js';
-import { maskedSettings, updateSettings } from '../services/settings.js';
+import { maskedSettings, productName, updateSettings } from '../services/settings.js';
+import { addCertificates, checkConnection, deleteCertificate, listCertificates } from '../services/certificates.js';
+import { cancelCsr, certificateStatus, createCsr, installCertificate, serverCertificatePem, useSelfSigned } from '../services/tls.js';
 import { renderMail, sendNow } from '../services/mail.js';
 import { createApiToken } from '../auth.js';
 
@@ -256,13 +258,60 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     const user = need(req, 'admin.settings');
     const to = String((req.body as any)?.to || user.email);
     if (!isEmail(to)) throw badRequest('to must be an email address');
-    const mail = renderMail({ subject: 'Test mail from Stellwerk', body: 'Mail delivery works.\n\nThis message was sent to check the mail settings.' });
+    const subject = `Test mail from ${productName()}`;
+    const mail = renderMail({ subject, body: 'Mail delivery works.\n\nThis message was sent to check the mail settings.' });
     try {
-      await sendNow({ to, subject: 'Test mail from Stellwerk', ...mail });
+      await sendNow({ to, subject, ...mail });
     } catch (err: any) {
       throw new HttpError(502, `Sending failed: ${err?.message || err}`);
     }
     return { ok: true, to };
+  });
+
+  // ----- trusted certificates -----
+  app.get('/api/admin/certificates', async (req) => { need(req, 'admin.settings'); return listCertificates(); });
+  app.post('/api/admin/certificates', async (req, reply) => {
+    need(req, 'admin.settings');
+    const added = addCertificates((req.body || {}) as any, actorOf(req).label);
+    for (const c of added) audit({ actor: actorOf(req), action: 'certificate.added', entityType: 'certificate', entityId: c.id, summary: `${c.name} (${c.fingerprint.slice(0, 23)})`, details: { subject: c.subject, issuer: c.issuer, validTo: c.validTo } });
+    reply.code(201);
+    return { added, certificates: listCertificates() };
+  });
+  app.delete('/api/admin/certificates/:id', async (req) => {
+    need(req, 'admin.settings');
+    const c = deleteCertificate((req.params as any).id);
+    audit({ actor: actorOf(req), action: 'certificate.deleted', entityType: 'certificate', entityId: c.id, summary: c.name });
+    return { ok: true };
+  });
+  app.post('/api/admin/certificates/check', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    need(req, 'admin.settings');
+    return checkConnection((req.body as any)?.target);
+  });
+
+  // ----- the server's own certificate -----
+  app.get('/api/admin/server-certificate', async (req) => { need(req, 'admin.settings'); return certificateStatus(); });
+  app.get('/api/admin/server-certificate/pem', async (req, reply) => {
+    need(req, 'admin.settings');
+    return reply.header('content-type', 'application/x-pem-file').header('content-disposition', 'attachment; filename="server.crt"').send(serverCertificatePem());
+  });
+  app.post('/api/admin/server-certificate/csr', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    need(req, 'admin.settings');
+    const r = await createCsr((req.body || {}) as any);
+    audit({ actor: actorOf(req), action: 'server-certificate.requested', entityType: 'settings', summary: r.pending!.subject, details: { altNames: r.pending!.altNames } });
+    return r;
+  });
+  app.delete('/api/admin/server-certificate/csr', async (req) => { need(req, 'admin.settings'); return cancelCsr(); });
+  app.post('/api/admin/server-certificate', async (req) => {
+    need(req, 'admin.settings');
+    const r = installCertificate((req.body || {}) as any);
+    audit({ actor: actorOf(req), action: 'server-certificate.installed', entityType: 'settings', summary: r.certificate.subject, details: { issuer: r.certificate.issuer, validTo: r.certificate.validTo, fingerprint: r.certificate.fingerprint } });
+    return r;
+  });
+  app.post('/api/admin/server-certificate/self-signed', async (req) => {
+    need(req, 'admin.settings');
+    const r = await useSelfSigned();
+    audit({ actor: actorOf(req), action: 'server-certificate.self-signed', entityType: 'settings', summary: r.certificate.subject });
+    return r;
   });
 
   app.get('/api/admin/outbox', async (req) => {

@@ -3,6 +3,7 @@
  * PowerPoint charts, so the file can be edited afterwards. Positions come from the same layout as the screen view.
  */
 import { FORMATS, FOOTER, INK, TYPE, fmtNumber, scoreFill, scoreInk, seriesColors, type Branding, type Definition, type Rect, type Resolved } from './model';
+import { toPngDataUrl } from '../branding';
 import { KPI_TILE, TITLE_H, columnWidths, layout, padOf, paragraphsOf, tableOf, tilesPerRow, type Placed } from './layout';
 import { blockTitle } from './render';
 
@@ -14,14 +15,8 @@ const tr = (lang: string, en: string, de: string) => (lang === 'de' ? de : en);
 
 /** PowerPoint cannot be trusted with SVG or WebP, so every image goes in as PNG, with its size known for fitting. */
 async function toPng(src: string): Promise<{ data: string; w: number; h: number } | null> {
-  try {
-    const img = new Image();
-    await new Promise<void>((ok, fail) => { img.onload = () => ok(); img.onerror = () => fail(new Error('image')); img.src = src; });
-    const w = img.naturalWidth || 600, h = img.naturalHeight || 200, k = Math.min(2, 1600 / Math.max(w, h)) || 1;
-    const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-    return { data: c.toDataURL('image/png').replace(/^data:/, ''), w, h };
-  } catch { return null; }
+  const png = await toPngDataUrl(src);
+  return png ? { data: png.url.replace(/^data:/, ''), w: png.w, h: png.h } : null;
 }
 const contain = (img: { w: number; h: number }, r: Rect, align: 'left' | 'right' | 'center' = 'center'): Rect => {
   const k = Math.min(r.w / img.w, r.h / img.h), w = img.w * k, h = img.h * k;

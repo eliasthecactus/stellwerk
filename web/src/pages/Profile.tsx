@@ -4,6 +4,7 @@ import { ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
+import { productName } from '../branding';
 import { Button, Card, FormRow, Modal, PageHeader, useToast } from '../components/ui';
 import { CopyField } from './AdminSettings';
 
@@ -67,6 +68,7 @@ export function Profile() {
 }
 
 export function Developers() {
+  const { branding } = useApp();
   const origin = window.location.origin;
   const mcp = JSON.stringify({ mcpServers: { stellwerk: { type: 'http', url: `${origin}/mcp`, headers: { Authorization: 'Bearer swk_…' } } } }, null, 2);
   const curl = `curl -H "Authorization: Bearer swk_…" \\\n  "${origin}/api/records/risks?open=true"`;
@@ -74,7 +76,7 @@ export function Developers() {
   const pre = 'overflow-x-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100';
   return (
     <>
-      <PageHeader title={t('API & MCP')} subtitle="Everything in Stellwerk is available through the REST API, and to AI assistants through the Model Context Protocol." />
+      <PageHeader title={t('API & MCP')} subtitle={t('Everything in {name} is available through the REST API, and to AI assistants through the Model Context Protocol.').replace('{name}', productName(branding))} />
       <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
         <Card title="REST API" actions={<a href="/api/docs" target="_blank" rel="noreferrer"><Button size="sm" icon={<ExternalLink className="size-3.5" />}>API reference</Button></a>}>
           <p className="mb-3 text-sm text-zinc-500">Create a token in your profile and send it as bearer token. The OpenAPI document is at <a className="text-brand-600 underline dark:text-brand-400" href="/api/openapi.json" target="_blank" rel="noreferrer">/api/openapi.json</a>.</p>

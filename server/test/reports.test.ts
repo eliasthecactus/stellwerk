@@ -15,7 +15,7 @@ describe('branding', () => {
   it('stores an accent colour and a logo and shows them before sign-in', async () => {
     expect((await admin.put('/api/admin/settings', { branding: { accent: '#0F766E', logo: png } })).status).toBe(200);
     const cfg = (await app.inject({ method: 'GET', url: '/api/auth/config' })).json();
-    expect(cfg.branding).toEqual({ accent: '#0f766e', logo: png });
+    expect(cfg.branding).toEqual({ name: '', accent: '#0f766e', logo: png, logoDark: '' });
     expect((await admin.put('/api/admin/settings', { branding: { accent: 'red' } })).status).toBe(400);
     expect((await admin.put('/api/admin/settings', { branding: { logo: 'data:text/html;base64,PGI+' } })).status).toBe(400);
   });

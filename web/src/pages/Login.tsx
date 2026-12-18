@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Logo } from '../branding';
+import { Logo, productName } from '../branding';
 import { api, errorText } from '../api';
 import { t } from '../i18n';
 import type { AuthConfig } from '../App';
@@ -23,7 +23,7 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center text-center">
           <span className="mb-3"><Logo branding={cfg.branding} size={48} /></span>
-          <h1 className="text-xl font-semibold tracking-tight">{cfg.orgName || 'Stellwerk'}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{cfg.orgName || productName(cfg.branding)}</h1>
           <p className="mt-1 text-sm text-zinc-500">{t('Sign in to the information security management system.')}</p>
         </div>
         <div className="card space-y-4 p-6 shadow-lg">
@@ -38,7 +38,7 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
             </form>
           )}
         </div>
-        <p className="mt-4 text-center text-xs text-zinc-400">Stellwerk v{cfg.version}</p>
+        <p className="mt-4 text-center text-xs text-zinc-400">{productName(cfg.branding)} v{cfg.version}</p>
       </div>
     </div>
   );

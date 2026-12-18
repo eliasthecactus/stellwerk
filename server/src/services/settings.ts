@@ -4,8 +4,11 @@ import { HttpError } from '../http.js';
 
 export type Settings = {
   general: { orgName: string; locale: 'en' | 'de' };
-  /** Look of the site and of reports. The logo is a data URL, so it travels with the settings and needs no file store. */
-  branding: { accent: string; logo: string };
+  /**
+   * Look of the site, mails and reports. Logos are data URLs, so they travel with the settings and need no file store.
+   * `mailLogo` is a PNG the browser renders from the light logo, because mail clients do not show SVG or WebP.
+   */
+  branding: { name: string; accent: string; logo: string; logoDark: string; mailLogo: string };
   auth: {
     localEnabled: boolean;
     oidc: { enabled: boolean; issuer: string; clientId: string; clientSecret: string; scopes: string; groupsClaim: string; autoProvision: boolean; buttonLabel: string; defaultGroupId: string };
@@ -28,7 +31,7 @@ export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 const defaults: Settings = {
   general: { orgName: '', locale: 'en' },
-  branding: { accent: '', logo: '' },
+  branding: { name: '', accent: '', logo: '', logoDark: '', mailLogo: '' },
   auth: {
     localEnabled: true,
     oidc: { enabled: false, issuer: '', clientId: '', clientSecret: '', scopes: 'openid profile email', groupsClaim: 'groups', autoProvision: true, buttonLabel: 'Sign in with Microsoft', defaultGroupId: '' },
@@ -98,8 +101,14 @@ export function updateSettings(patch: unknown): Settings {
   if (!['en', 'de'].includes(next.general.locale)) next.general.locale = 'en';
   next.branding.accent = next.branding.accent.trim().toLowerCase();
   if (next.branding.accent && !/^#[0-9a-f]{6}$/.test(next.branding.accent)) throw new HttpError(400, 'The accent colour must be a hex colour such as #4f46e5');
-  if (next.branding.logo && !LOGO.test(next.branding.logo)) throw new HttpError(400, 'The logo must be a PNG, JPEG, WebP or SVG image');
-  if (next.branding.logo.length > 400_000) throw new HttpError(400, 'The logo is too large. Use an image below 300 KB.');
+  next.branding.name = next.branding.name.replace(/\s+/g, ' ').trim();
+  if (next.branding.name.length > 40) throw new HttpError(400, 'The name may have at most 40 characters');
+  for (const key of ['logo', 'logoDark'] as const) {
+    if (next.branding[key] && !LOGO.test(next.branding[key])) throw new HttpError(400, 'A logo must be a PNG, JPEG, WebP or SVG image');
+    if (next.branding[key].length > 400_000) throw new HttpError(400, 'The logo is too large. Use an image below 300 KB.');
+  }
+  if (!next.branding.logo) next.branding.mailLogo = '';
+  if (next.branding.mailLogo && !(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(next.branding.mailLogo) && next.branding.mailLogo.length < 300_000)) next.branding.mailLogo = '';
   next.auth.oidc.issuer = next.auth.oidc.issuer.trim().replace(/\/+$/, '');
   if (!AI_PROVIDERS.includes(next.ai.provider)) next.ai.provider = 'none';
   const url = (v: string) => v.trim().replace(/\/+$/, '');
@@ -127,3 +136,9 @@ export function updateSettings(patch: unknown): Settings {
 }
 
 export const resetSettingsCache = () => { cache = null; };
+
+/** The name the product shows instead of "Stellwerk", if one is set under Branding. */
+export const productName = (): string => getSettings().branding.name || 'Stellwerk';
+
+/** What pages without sign-in may see of the branding. */
+export const publicBranding = () => { const b = getSettings().branding; return { name: b.name, accent: b.accent, logo: b.logo, logoDark: b.logoDark }; };

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { all, one, parse } from './db.js';
 import { config } from './config.js';
+import { productName } from './services/settings.js';
 import { modules } from './modules.js';
 import { HttpError, can, forbidden, notFound, type Actor, type AuthUser } from './http.js';
 import { readScope } from './routes/records.js';
@@ -361,8 +362,8 @@ async function handle(msg: Rpc, user: AuthUser, ip: string): Promise<object | nu
       return ok({
         protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'stellwerk', title: 'Stellwerk ISMS', version: config.version },
-        instructions: 'Stellwerk is an information security management system. Start with list_modules to learn the registers and their fields. Records are addressed by id or by reference such as RSK-0001.',
+        serverInfo: { name: 'stellwerk', title: `${productName()} ISMS`, version: config.version },
+        instructions: `${productName()} is an information security management system. Start with list_modules to learn the registers and their fields. Records are addressed by id or by reference such as RSK-0001.`,
       });
     }
     case 'ping': return ok({});

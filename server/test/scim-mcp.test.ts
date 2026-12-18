@@ -1,3 +1,5 @@
+import tls from 'node:tls';
+import { serverCertificatePem } from '../src/services/tls.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js';
@@ -108,7 +110,9 @@ describe('MCP endpoint', () => {
   it('works with the official MCP client over HTTP', async () => {
     await app.listen({ port: 0, host: '127.0.0.1' });
     const address = app.server.address() as { port: number };
-    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${address.port}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } });
+    // The server speaks HTTPS with its self-signed certificate, which is made for 127.0.0.1 too.
+    (tls as any).setDefaultCACertificates([...(tls as any).getCACertificates('default'), serverCertificatePem()]);
+    const transport = new StreamableHTTPClientTransport(new URL(`https://127.0.0.1:${address.port}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } });
     const mcp = new McpClient({ name: 'test', version: '1.0.0' });
     await mcp.connect(transport);
     const { tools } = await mcp.listTools();

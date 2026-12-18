@@ -5,7 +5,7 @@ import { badRequest, notFound, HttpError, isEmail, type Actor } from '../http.js
 import { audit } from './audit.js';
 import { emit } from './events.js';
 import { enqueueMail } from './mail.js';
-import { getSettings } from './settings.js';
+import { getSettings, productName } from './settings.js';
 import { findRecord, getRecord } from './records.js';
 
 export const FORM_FIELD_TYPES = ['text', 'textarea', 'select', 'radio', 'checkbox', 'yesno', 'date', 'number', 'email', 'section', 'info'] as const;
@@ -105,7 +105,7 @@ export function createFormRequest(input: RequestInput, actor: Actor) {
   const url = `${config.baseUrl}/f/${token}`;
   audit({ actor, action: 'form.requested', entityType: 'form_request', entityId: id, summary: `${form.name} → ${email || name || 'link only'}`, details: { record: record?.ref } });
   if (email && input.notify !== false) {
-    const org = getSettings().general.orgName || 'Stellwerk';
+    const org = getSettings().general.orgName || productName();
     const lines = [`${name ? `Hello ${name},` : 'Hello,'}`, `${org} asks you to complete the form "${form.name}".`];
     if (input.message) lines.push(input.message);
     if (input.dueDate) lines.push(`Please complete it by ${input.dueDate}.`);
@@ -133,7 +133,7 @@ export function publicView(token: string) {
     status: r.status, form: parse<Snapshot>(r.snapshot, null as any), answers: parse(r.answers, {}),
     recipientName: r.recipient_name, message: r.message, dueDate: r.due_date, submittedAt: r.submitted_at,
     signature: signature ? { name: signature.name, signedAt: signature.signedAt, image: signature.image } : null, seal: r.seal,
-    orgName: getSettings().general.orgName || 'Stellwerk', locale: getSettings().general.locale,
+    orgName: getSettings().general.orgName || productName(), locale: getSettings().general.locale,
   };
 }
 

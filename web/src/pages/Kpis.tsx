@@ -223,7 +223,7 @@ export function CondEditor({ value, onChange, onRemove, ops, listId }: { value: 
   );
 }
 
-const SOURCE_LABEL: Record<string, string> = { topdesk_assets: 'TOPdesk assets', topdesk_incidents: 'TOPdesk tickets', graph: 'Microsoft 365 (Graph)', records: 'Stellwerk register' };
+const SOURCE_LABEL: Record<string, string> = { topdesk_assets: 'TOPdesk assets', topdesk_incidents: 'TOPdesk tickets', graph: 'Microsoft 365 (Graph)', records: 'Register' };
 
 export function MeasureEditor({ m, onChange, onRemove, sources, result }: { m: Measure; onChange: (m: Measure) => void; onRemove?: () => void; sources: Sources; result?: TestResult['measures'][string] }) {
   const { meta } = useApp();

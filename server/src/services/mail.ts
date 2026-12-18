@@ -2,7 +2,19 @@ import nodemailer from 'nodemailer';
 import { all, run } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { escapeHtml } from '../http.js';
-import { getSettings, type Settings } from './settings.js';
+import { getSettings, productName, type Settings } from './settings.js';
+
+const LOGO_CID = 'brand-logo';
+const LOGO_TAG = new RegExp(`<img src="cid:${LOGO_CID}"[^>]*>`);
+
+/** The logo travels as an inline attachment: mail clients block images from the web but show attached ones. */
+function withLogo(mail: Mail, s: Settings): { html: string; logo: Buffer | null } {
+  if (!LOGO_TAG.test(mail.html)) return { html: mail.html, logo: null };
+  const png = s.branding.mailLogo.replace(/^data:image\/png;base64,/, '');
+  if (png) return { html: mail.html, logo: Buffer.from(png, 'base64') };
+  // The logo was removed after the mail was queued.
+  return { html: mail.html.replace(LOGO_TAG, escapeHtml((s.general.orgName || productName()).toUpperCase())), logo: null };
+}
 
 export type Mail = { to: string; subject: string; text: string; html: string };
 type Sender = (mail: Mail, settings: Settings) => Promise<void>;
@@ -19,7 +31,8 @@ async function sendSmtp(mail: Mail, s: Settings): Promise<void> {
     auth: c.user ? { user: c.user, pass: c.password } : undefined,
     connectionTimeout: 15_000, socketTimeout: 30_000,
   });
-  await transport.sendMail({ from: s.mail.from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html });
+  const { html, logo } = withLogo(mail, s);
+  await transport.sendMail({ from: s.mail.from, to: mail.to, subject: mail.subject, text: mail.text, html, attachments: logo ? [{ filename: 'logo.png', content: logo, contentType: 'image/png', cid: LOGO_CID, contentDisposition: 'inline' }] : [] });
 }
 
 let graphToken: { key: string; token: string; expires: number } | null = null;
@@ -39,11 +52,15 @@ async function sendGraph(mail: Mail, s: Settings): Promise<void> {
     graphToken = { key, token: body.access_token, expires: Date.now() + body.expires_in * 1000 };
   }
   const sender = g.sender || s.mail.from;
+  const { html, logo } = withLogo(mail, s);
   const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(sender)}/sendMail`, {
     method: 'POST',
     headers: { authorization: `Bearer ${graphToken.token}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      message: { subject: mail.subject, body: { contentType: 'HTML', content: mail.html }, toRecipients: [{ emailAddress: { address: mail.to } }] },
+      message: {
+        subject: mail.subject, body: { contentType: 'HTML', content: html }, toRecipients: [{ emailAddress: { address: mail.to } }],
+        attachments: logo ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'logo.png', contentType: 'image/png', contentBytes: logo.toString('base64'), isInline: true, contentId: LOGO_CID }] : [],
+      },
       saveToSentItems: false,
     }),
     signal: AbortSignal.timeout(30_000),
@@ -63,15 +80,19 @@ export async function sendNow(mail: Mail): Promise<void> {
 }
 
 export function renderMail(opts: { subject: string; body: string; action?: { label: string; url: string } }): { text: string; html: string } {
-  const org = getSettings().general.orgName || 'Stellwerk';
-  const accent = getSettings().branding.accent || '#4f46e5';
+  const s = getSettings();
+  const org = s.general.orgName || productName();
+  const accent = s.branding.accent || '#4f46e5';
+  const head = s.branding.mailLogo
+    ? `<img src="cid:${LOGO_CID}" alt="${escapeHtml(org)}" height="36" style="height:36px;max-width:220px;display:block;border:0">`
+    : escapeHtml(org.toUpperCase());
   const paragraphs = opts.body.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
   const button = opts.action
     ? `<p style="margin:22px 0"><a href="${escapeHtml(opts.action.url)}" style="background:${accent};color:#fff;text-decoration:none;padding:11px 18px;border-radius:8px;font-weight:600;display:inline-block">${escapeHtml(opts.action.label)}</a></p>`
     : '';
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f7;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2433">
 <div style="max-width:560px;margin:0 auto;padding:28px 16px">
-<div style="font-size:13px;font-weight:700;letter-spacing:.04em;color:${accent};margin-bottom:12px">${escapeHtml(org.toUpperCase())}</div>
+<div style="font-size:13px;font-weight:700;letter-spacing:.04em;color:${accent};margin-bottom:14px">${head}</div>
 <div style="background:#fff;border-radius:12px;padding:26px;border:1px solid #e6e7ee;font-size:15px;line-height:1.55">
 <h1 style="font-size:18px;margin:0 0 16px">${escapeHtml(opts.subject)}</h1>${paragraphs}${button}</div>
 <div style="font-size:12px;color:#8a8fa3;margin-top:14px">Sent by the ISMS of ${escapeHtml(org)}.</div></div></body></html>`;

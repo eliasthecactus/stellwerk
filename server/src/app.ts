@@ -26,6 +26,8 @@ import { acknowledgementHousekeeping, initAcknowledgements } from './services/ac
 import { runDueKpis } from './services/kpis.js';
 import { registerMcp } from './mcp.js';
 import { buildOpenApi } from './openapi.js';
+import { applyCertificates } from './services/certificates.js';
+import { loadServerCertificate, startCertificateRenewal } from './services/tls.js';
 import { seed, seedDemo } from './seed.js';
 import { initWorkflows, runDateTriggers } from './services/workflows.js';
 import { setEventErrorHandler, settle } from './services/events.js';
@@ -34,15 +36,19 @@ import { processOutbox } from './services/mail.js';
 let workflowsReady = false;
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
-  const https = config.tlsCert && config.tlsKey ? { cert: fs.readFileSync(config.tlsCert), key: fs.readFileSync(config.tlsKey) } : undefined;
+  // Always HTTPS: a mounted certificate, an own one from the settings, or a self-signed one made here.
+  const https = await loadServerCertificate();
   const app = Fastify({
     logger: opts.logger === false ? false : { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie'] },
     trustProxy: config.trustProxy,
     bodyLimit: 2 * 1024 * 1024,
-    ...(https ? { https } : {}),
+    https,
   } as any) as unknown as FastifyInstance;
 
   migrate();
+  applyCertificates();
+  const stopRenewal = startCertificateRenewal(app.server, app.log);
+  app.addHook('onClose', async () => stopRenewal());
   loadCustom();
   seed();
   ensureAdmin(app.log);

@@ -9,7 +9,7 @@ import { all, one, parse, run, tx } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor, type AuthUser } from '../http.js';
 import { audit } from './audit.js';
-import { getSettings } from './settings.js';
+import { getSettings, productName } from './settings.js';
 import { aiStatus, complete } from './ai.js';
 import type { Label } from '../modules.js';
 import {
@@ -151,7 +151,7 @@ export function cleanValues(def: Definition, input: unknown): Record<string, any
 
 export async function resolve(def: Definition, period: Period, values: Record<string, any>, lang: Lang, user: AuthUser, title: string): Promise<Resolved> {
   const ctx = new Ctx(period, lang, user);
-  const org = getSettings().general.orgName || 'Stellwerk';
+  const org = getSettings().general.orgName || productName();
   const fields: Record<string, any> = {};
   const raw: Record<string, any> = {};
   for (const f of def.fields) {

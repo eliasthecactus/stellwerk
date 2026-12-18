@@ -1,4 +1,5 @@
 import { config } from './config.js';
+import { productName } from './services/settings.js';
 import { modules, type Field } from './modules.js';
 import { RELATIONS } from './services/records.js';
 
@@ -41,8 +42,8 @@ export function buildOpenApi(): object {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'Stellwerk ISMS API', version: config.version,
-      description: 'REST API of the Stellwerk information security management system.\n\nAuthenticate with a personal API token (`Authorization: Bearer swk_...`), created under *Profile → API tokens*. A token acts with the permissions of its user. The same token works for the MCP endpoint at `/mcp`.',
+      title: `${productName()} ISMS API`, version: config.version,
+      description: `REST API of the ${productName()} information security management system.` + '\n\nAuthenticate with a personal API token (`Authorization: Bearer swk_...`), created under *Profile → API tokens*. A token acts with the permissions of its user. The same token works for the MCP endpoint at `/mcp`.',
     },
     servers: [{ url: config.baseUrl }],
     security: [{ bearer: [] }],

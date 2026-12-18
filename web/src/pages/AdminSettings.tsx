@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Download, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Download, FileBadge, KeyRound, Plus, RefreshCw, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { api } from '../api';
-import { applyBranding } from '../branding';
+import { applyBranding, toPngDataUrl } from '../branding';
 import { t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Modal, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
@@ -17,7 +17,7 @@ export function CopyField({ value, mono = true }: { value: string; mono?: boolea
   );
 }
 
-const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations']] as const;
+const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations'], ['certificates', 'Certificates']] as const;
 
 export function AdminSettings() {
   const { me, directory } = useApp();
@@ -31,6 +31,14 @@ export function AdminSettings() {
   const [newToken, setNewToken] = useState('');
   const [testTo, setTestTo] = useState(me.email);
   useEffect(() => { if (data) setS(structuredClone(data.settings)); }, [data]);
+  // Mail clients show neither SVG nor WebP, so the server gets a PNG of the logo for mails.
+  const logo = s?.branding.logo, mailLogo = s?.branding.mailLogo;
+  useEffect(() => {
+    if (!logo || mailLogo) return;
+    let gone = false;
+    toPngDataUrl(logo, { height: 72, maxWidth: 440 }).then((png) => { if (!gone && png) setS((prev: any) => prev.branding.logo === logo ? { ...prev, branding: { ...prev.branding, mailLogo: png.url } } : prev); });
+    return () => { gone = true; };
+  }, [logo, mailLogo]);
   const save = useMutation({ mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); qc.invalidateQueries({ queryKey: ['auth-config'] }); qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(t('Saved')); }, onError: toast.error });
   const test = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-mail', { body: { to: testTo } }); }, onSuccess: (r) => toast.ok(`${t('Sent')}: ${r.to}`), onError: toast.error });
   const testAi = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-ai', { body: {} }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(`${t('Connection works')}: ${r.model}`); }, onError: toast.error });
@@ -44,7 +52,7 @@ export function AdminSettings() {
   return (
     <>
       <PageHeader title={t('Settings')} actions={<><a href="/api/admin/backup" download><Button icon={<Download className="size-4" />}>{t('Download backup')}</Button></a><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button></>} />
-      <div className="mb-5 flex gap-1 overflow-x-auto border-b">
+      <div className="mb-5 flex flex-wrap gap-x-1 border-b">
         {TABS.map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={cx('-mb-px border-b-2 px-3.5 py-2 text-sm whitespace-nowrap', tab === k ? 'border-brand-600 font-medium text-brand-700 dark:text-brand-300' : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200')}>{t(label)}</button>)}
       </div>
       <div className="max-w-3xl space-y-6">
@@ -60,31 +68,30 @@ export function AdminSettings() {
         {tab === 'branding' && (
           <Card>
             <div className="space-y-5">
-              <FormRow label={t('Logo')} hint={t('PNG, JPEG, WebP or SVG, below 300 KB. Shown in the navigation, on the sign-in page, on pages for suppliers and in reports.')}>
-                <div className="flex flex-wrap items-center gap-4">
-                  <div className="flex h-16 min-w-40 items-center justify-center rounded-lg border bg-white px-4">{s.branding.logo ? <img src={s.branding.logo} alt="" className="max-h-10 max-w-48 object-contain" /> : <span className="text-xs text-zinc-400">{t('No logo')}</span>}</div>
-                  <label className="cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800">{t('Choose file')}
-                    <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => {
-                      const file = e.target.files?.[0]; e.target.value = '';
-                      if (!file) return;
-                      if (file.size > 290_000) { toast.error(new Error(t('The logo is too large. Use an image below 300 KB.'))); return; }
-                      const reader = new FileReader(); reader.onload = () => set('branding.logo', String(reader.result)); reader.readAsDataURL(file);
-                    }} />
-                  </label>
-                  {s.branding.logo && <Button variant="ghost" onClick={() => set('branding.logo', '')}>{t('Remove')}</Button>}
-                </div>
+              <FormRow label={t('Product name')} hint={t('Replaces "Stellwerk" in the navigation, the browser tab, on the sign-in page, in mails and in the API description. Leave empty to keep Stellwerk.')}>
+                <input className="input sm:w-1/2" maxLength={40} placeholder="Stellwerk" value={s.branding.name} onChange={(e) => set('branding.name', e.target.value)} />
               </FormRow>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <FormRow label={t('Logo for light backgrounds')} hint={t('PNG, JPEG, WebP or SVG, below 300 KB. Used in the navigation, on the sign-in page, on pages for suppliers, in mails and in reports.')}>
+                  <LogoInput value={s.branding.logo} onChange={(v) => setS((prev: any) => ({ ...prev, branding: { ...prev.branding, logo: v, mailLogo: '' } }))} />
+                </FormRow>
+                <FormRow label={t('Logo for dark backgrounds')} hint={t('Optional. Shown in dark mode. Without it, the logo for light backgrounds is used there too.')}>
+                  <LogoInput dark value={s.branding.logoDark} onChange={(v) => set('branding.logoDark', v)} />
+                </FormRow>
+              </div>
               <FormRow label={t('Accent colour')} hint={t('Used for buttons, links and highlights across the site, in mails and in reports.')}>
                 <div className="flex flex-wrap items-center gap-3">
-                  <input type="color" aria-label={t('Accent colour')} className="h-10 w-14 cursor-pointer rounded-lg border bg-transparent p-1" value={s.branding.accent || '#4f46e5'} onChange={(e) => { set('branding.accent', e.target.value); applyBranding({ accent: e.target.value, logo: '' }); }} />
-                  <input className="input w-32 font-mono" placeholder="#4f46e5" value={s.branding.accent} onChange={(e) => { set('branding.accent', e.target.value); if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) applyBranding({ accent: e.target.value, logo: '' }); }} />
-                  {['#4f46e5', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#334155'].map((c) => <button key={c} type="button" aria-label={c} title={c} onClick={() => { set('branding.accent', c); applyBranding({ accent: c, logo: '' }); }} className="size-7 rounded-full border-2 border-white shadow ring-1 ring-zinc-300" style={{ background: c }} />)}
+                  <input type="color" aria-label={t('Accent colour')} className="h-10 w-14 cursor-pointer rounded-lg border bg-transparent p-1" value={s.branding.accent || '#4f46e5'} onChange={(e) => { set('branding.accent', e.target.value); applyBranding({ accent: e.target.value }); }} />
+                  <input className="input w-32 font-mono" placeholder="#4f46e5" value={s.branding.accent} onChange={(e) => { set('branding.accent', e.target.value); if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) applyBranding({ accent: e.target.value }); }} />
+                  {['#4f46e5', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#334155'].map((c) => <button key={c} type="button" aria-label={c} title={c} onClick={() => { set('branding.accent', c); applyBranding({ accent: c }); }} className="size-7 rounded-full border-2 border-white shadow ring-1 ring-zinc-300" style={{ background: c }} />)}
                 </div>
               </FormRow>
               <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-4"><Button variant="primary">{t('Example button')}</Button><a className="text-sm font-medium text-brand-600 underline dark:text-brand-400">{t('Example link')}</a><span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{t('Example label')}</span></div>
+              <MailPreview name={s.general.orgName || s.branding.name || 'Stellwerk'} accent={s.branding.accent || '#4f46e5'} logo={s.branding.mailLogo} />
             </div>
           </Card>
         )}
+        {tab === 'certificates' && <><ServerCertificate /><Certificates /></>}
         {tab === 'sso' && (
           <>
             <Card title="OpenID Connect" actions={<Toggle checked={s.auth.oidc.enabled} onChange={(v) => set('auth.oidc.enabled', v)} />}>
@@ -274,5 +281,240 @@ export function AdminAudit() {
         {data && <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-zinc-500"><span className="tabular-nums">{offset + 1}–{Math.min(offset + 100, data.total)} {t('of')} {data.total}</span><div className="flex gap-2"><Button size="sm" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 100))}>{t('Previous')}</Button><Button size="sm" disabled={offset + 100 >= data.total} onClick={() => setOffset(offset + 100)}>{t('Next')}</Button></div></div>}
       </Card>
     </>
+  );
+}
+
+function LogoInput({ value, onChange, dark }: { value: string; onChange: (v: string) => void; dark?: boolean }) {
+  const toast = useToast();
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className={cx('flex h-16 w-full items-center justify-center rounded-lg border px-4', dark ? 'border-zinc-700 bg-zinc-900' : 'bg-white')}>
+        {value ? <img src={value} alt="" className="max-h-10 max-w-48 object-contain" /> : <span className="text-xs text-zinc-400">{t('No logo')}</span>}
+      </div>
+      <label className="cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800">{t('Choose file')}
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => {
+          const file = e.target.files?.[0]; e.target.value = '';
+          if (!file) return;
+          if (file.size > 290_000) { toast.error(new Error(t('The logo is too large. Use an image below 300 KB.'))); return; }
+          const reader = new FileReader(); reader.onload = () => onChange(String(reader.result)); reader.readAsDataURL(file);
+        }} />
+      </label>
+      {value && <Button variant="ghost" onClick={() => onChange('')}>{t('Remove')}</Button>}
+    </div>
+  );
+}
+
+/** How the head of a mail looks, drawn like the server's mail template. */
+function MailPreview({ name, accent, logo }: { name: string; accent: string; logo: string }) {
+  return (
+    <div>
+      <div className="label">{t('Mails')}</div>
+      <div className="rounded-lg border bg-[#f4f4f7] p-4 text-[#1f2433]">
+        <div className="mb-3 text-[13px] font-bold tracking-wide" style={{ color: accent }}>{logo ? <img src={logo} alt="" style={{ height: 36, maxWidth: 220 }} className="object-contain" /> : name.toUpperCase()}</div>
+        <div className="rounded-xl border border-[#e6e7ee] bg-white p-4 text-sm">
+          <div className="mb-2 font-semibold">{t('Example mail')}</div>
+          <span className="inline-block rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ background: accent }}>{t('Show')}</span>
+        </div>
+      </div>
+      <p className="mt-1.5 text-xs text-zinc-500">{t('The logo travels in the mail as an attached PNG image, so mail clients show it without loading anything from the web.')}</p>
+    </div>
+  );
+}
+
+type Cert = { id: string; name: string; subject: string; issuer: string; validTo: string; fingerprint: string; ca: boolean; selfSigned: boolean; expired: boolean; createdAt: string; createdBy: string };
+type ConnCheck = { host: string; port: number; trusted: boolean; error: string | null; chain: { subject: string; issuer: string; validTo: string; fingerprint: string; pem: string; ca: boolean; known: boolean }[] };
+
+const certKind = (c: { ca: boolean; subject: string; issuer: string }) => c.ca ? (c.subject === c.issuer ? 'Root CA' : 'Intermediate CA') : c.subject === c.issuer ? 'Self-signed' : 'Server certificate';
+const shortFp = (fp: string) => fp.split(':').slice(0, 8).join(':') + '…';
+
+/** Reads a certificate file: PEM as text, DER as base64. */
+async function readCertFile(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const text = new TextDecoder().decode(bytes);
+  if (text.includes('-----BEGIN')) return text;
+  let bin = ''; bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+
+function Certificates() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const list = useQuery({ queryKey: ['certificates'], queryFn: () => api<Cert[]>('/api/admin/certificates') });
+  const [target, setTarget] = useState('');
+  const [check, setCheck] = useState<ConnCheck | null>(null);
+  const add = useMutation({
+    mutationFn: (content: string) => api<{ added: Cert[] }>('/api/admin/certificates', { body: { content } }),
+    onSuccess: (r) => { qc.setQueryData(['certificates'], (r as any).certificates); toast.ok(r.added.length ? t('Certificate added') : t('This certificate is already trusted')); if (target && check) run.mutate(); },
+    onError: toast.error,
+  });
+  const del = useMutation({ mutationFn: (id: string) => api(`/api/admin/certificates/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['certificates'] }), onError: toast.error });
+  const run = useMutation({ mutationFn: () => api<ConnCheck>('/api/admin/certificates/check', { body: { target } }), onSuccess: setCheck, onError: (e) => { setCheck(null); toast.error(e); } });
+
+  return (
+    <>
+      <Card title={t('Trusted certificates')} actions={
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"><Upload className="size-4" />{t('Upload certificate')}
+          <input type="file" accept=".pem,.crt,.cer,.der,application/x-x509-ca-cert,application/pkix-cert" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) add.mutate(await readCertFile(f)); }} />
+        </label>}>
+        <p className="mb-4 text-sm text-zinc-500">{t('Certificates of your own certificate authority, or the self-signed certificate of a server, that connections from here should accept. They apply to mail (SMTP), single sign-on, TOPdesk, d.3, the AI connection, Microsoft Graph and webhooks. Upload the root certificate, never a private key.')}</p>
+        <ul className="divide-y rounded-lg border">
+          {(list.data || []).map((c) => (
+            <li key={c.id} className="flex items-start gap-3 px-3 py-2.5 text-sm">
+              <FileBadge className="mt-0.5 size-4 shrink-0 text-zinc-400" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{c.name}</span><Badge>{t(certKind(c))}</Badge>{c.expired && <Badge color="red">{t('Expired')}</Badge>}</div>
+                <div className="truncate text-xs text-zinc-500" title={c.subject}>{c.subject}</div>
+                <div className="text-xs text-zinc-500">{t('Valid until')} {fmtDateTime(c.validTo)} · <span className="font-mono" title={c.fingerprint}>SHA-256 {shortFp(c.fingerprint)}</span></div>
+              </div>
+              <button aria-label={t('Remove')} title={t('Remove')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => { if (confirm(t('Stop trusting this certificate?'))) del.mutate(c.id); }}><Trash2 className="size-4" /></button>
+            </li>
+          ))}
+          {!list.data?.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No own certificates. Only the publicly trusted ones are accepted.')}</li>}
+        </ul>
+      </Card>
+      <Card title={t('Check a connection')}>
+        <p className="mb-3 text-sm text-zinc-500">{t('Shows whether a server is trusted from here and which certificates it presents. Port 25 and 587 are checked with STARTTLS.')}</p>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (target.trim()) run.mutate(); }}>
+          <input className="input" placeholder="https://topdesk.example.local, smtp.example.local:587" value={target} onChange={(e) => setTarget(e.target.value)} />
+          <Button type="submit" loading={run.isPending}>{t('Check')}</Button>
+        </form>
+        {check && (
+          <div className="mt-4 space-y-3">
+            <div className={cx('flex items-start gap-2 rounded-lg px-3 py-2 text-sm', check.trusted ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300')}>
+              {check.trusted ? <ShieldCheck className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
+              <span>{check.trusted ? t('{host} is trusted.').replace('{host}', `${check.host}:${check.port}`) : `${t('{host} is not trusted.').replace('{host}', `${check.host}:${check.port}`)} ${check.error ? t(check.error) : ''}`}</span>
+            </div>
+            <ul className="divide-y rounded-lg border">
+              {check.chain.map((c, i) => (
+                <li key={c.fingerprint} className="flex items-start gap-3 px-3 py-2.5 text-sm">
+                  <span className="mt-0.5 w-4 shrink-0 text-center text-xs text-zinc-400">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2"><span className="truncate font-medium" title={c.subject}>{c.subject}</span><Badge>{t(certKind(c))}</Badge>{c.known && <Badge color="green">{t('Trusted here')}</Badge>}</div>
+                    <div className="truncate text-xs text-zinc-500" title={c.issuer}>{t('Issued by')} {c.issuer}</div>
+                    <div className="text-xs text-zinc-500">{t('Valid until')} {fmtDateTime(c.validTo)} · <span className="font-mono" title={c.fingerprint}>SHA-256 {shortFp(c.fingerprint)}</span></div>
+                  </div>
+                  {!check.trusted && !c.known && (c.ca || c.subject === c.issuer) && <Button size="sm" loading={add.isPending} onClick={() => { if (confirm(t('Trust this certificate for all connections? Compare the fingerprint with the one your IT gives you first.') + `\n\nSHA-256 ${c.fingerprint}`)) add.mutate(c.pem); }}>{t('Trust')}</Button>}
+                </li>
+              ))}
+            </ul>
+            {!check.trusted && !check.chain.some((c) => c.ca || c.subject === c.issuer) && <p className="text-xs text-zinc-500">{t('The server does not send its root certificate. Upload it from your certificate authority.')}</p>}
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}
+
+type ServerCert = {
+  source: 'self-signed' | 'uploaded' | 'files'; renewsAutomatically: boolean; renewDays: number; names: string[];
+  certificate: { subject: string; issuer: string; altNames: string[]; validFrom: string; validTo: string; fingerprint: string; chainLength: number; expired: boolean; daysLeft: number };
+  pending: { subject: string; altNames: string[]; createdAt: string; csr: string } | null;
+};
+
+const SOURCE_TEXT: Record<ServerCert['source'], string> = {
+  'self-signed': 'Self-signed certificate, made by the server. It is renewed automatically {days} days before it expires. Browsers warn about it until you use a certificate of your own CA.',
+  uploaded: 'Own certificate. Request a new one before it expires: it is not renewed automatically.',
+  files: 'Certificate from the files in TLS_CERT and TLS_KEY. It is reloaded when the files change and cannot be changed here.',
+};
+
+const download = (text: string, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/x-pem-file' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+
+/** The certificate the server itself answers with, and the ways to replace it. */
+function ServerCertificate() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ['server-certificate'], queryFn: () => api<ServerCert>('/api/admin/server-certificate') });
+  const [form, setForm] = useState<{ commonName: string; altNames: string; organization: string; unit: string; locality: string; state: string; country: string } | null>(null);
+  const [upload, setUpload] = useState<{ certificate: string; key: string; withKey: boolean } | null>(null);
+  const done = (r: ServerCert) => qc.setQueryData(['server-certificate'], r);
+  const csr = useMutation({ mutationFn: () => api<ServerCert>('/api/admin/server-certificate/csr', { body: { ...form, altNames: form!.altNames } }), onSuccess: (r) => { done(r); setForm(null); }, onError: toast.error });
+  const cancel = useMutation({ mutationFn: () => api<ServerCert>('/api/admin/server-certificate/csr', { method: 'DELETE' }), onSuccess: done, onError: toast.error });
+  const install = useMutation({
+    mutationFn: () => api<ServerCert>('/api/admin/server-certificate', { body: { certificate: upload!.certificate, ...(upload!.withKey ? { key: upload!.key } : {}) } }),
+    onSuccess: (r) => { done(r); setUpload(null); toast.ok(t('Certificate installed. Reload the page to see it in the browser.')); }, onError: toast.error,
+  });
+  const selfSigned = useMutation({ mutationFn: () => api<ServerCert>('/api/admin/server-certificate/self-signed', { body: {} }), onSuccess: done, onError: toast.error });
+  if (!data) return <Card title={t('Server certificate')}><Spinner /></Card>;
+  const c = data.certificate, host = window.location.hostname;
+  const readFile = async (f: File | undefined, field: 'certificate' | 'key') => { if (f && upload) setUpload({ ...upload, [field]: await f.text() }); };
+
+  return (
+    <Card title={t('Server certificate')} actions={<a href="/api/admin/server-certificate/pem" download><Button size="sm" icon={<Download className="size-4" />}>{t('Download')}</Button></a>}>
+      <div className="space-y-4">
+        <p className="text-sm text-zinc-500">{t('The server always answers with HTTPS.')} {t(SOURCE_TEXT[data.source]).replace('{days}', String(data.renewDays))}</p>
+        <div className="rounded-lg border px-3 py-2.5 text-sm">
+          <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{c.subject}</span>
+            <Badge color={data.source === 'self-signed' ? 'amber' : 'green'}>{t(data.source === 'self-signed' ? 'Self-signed' : data.source === 'files' ? 'From files' : 'Own certificate')}</Badge>
+            {c.expired ? <Badge color="red">{t('Expired')}</Badge> : c.daysLeft < 30 && <Badge color="amber">{t('{n} days left').replace('{n}', String(c.daysLeft))}</Badge>}
+          </div>
+          <div className="truncate text-xs text-zinc-500" title={c.issuer}>{t('Issued by')} {c.issuer}</div>
+          <div className="text-xs text-zinc-500">{t('Names')}: {c.altNames.join(', ') || '—'}</div>
+          <div className="text-xs text-zinc-500">{t('Valid until')} {fmtDateTime(c.validTo)} · <span className="font-mono" title={c.fingerprint}>SHA-256 {shortFp(c.fingerprint)}</span></div>
+          {!c.altNames.includes(host) && !c.altNames.some((n) => n.startsWith('*.') && host.endsWith(n.slice(1))) && <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400"><AlertTriangle className="size-3.5" />{t('The certificate is not made for {host}, the name you use right now.').replace('{host}', host)}</div>}
+        </div>
+
+        {data.pending && (
+          <div className="space-y-3 rounded-lg border border-brand-200 bg-brand-50/50 p-3 dark:border-brand-500/30 dark:bg-brand-500/5">
+            <div className="flex flex-wrap items-center gap-2 text-sm"><KeyRound className="size-4 text-brand-600" /><span className="font-medium">{t('Open certificate request')}</span><span className="text-xs text-zinc-500">{fmtDateTime(data.pending.createdAt)}</span></div>
+            <div className="text-xs text-zinc-500">{data.pending.subject} · {data.pending.altNames.join(', ')}</div>
+            <p className="text-xs text-zinc-500">{t('Send the request to your certificate authority. When the signed certificate comes back, upload it here. The key was made on the server and never leaves it.')}</p>
+            <textarea className="input h-28 font-mono text-[11px]" readOnly value={data.pending.csr} onFocus={(e) => e.target.select()} />
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" icon={<Download className="size-4" />} onClick={() => download(data.pending!.csr, `${data.pending!.altNames[0] || 'server'}.csr`)}>{t('Download request')}</Button>
+              <Button size="sm" icon={<Copy className="size-4" />} onClick={() => navigator.clipboard.writeText(data.pending!.csr).then(() => toast.ok(t('Copied')))}>{t('Copy')}</Button>
+              <Button size="sm" variant="primary" icon={<Upload className="size-4" />} onClick={() => setUpload({ certificate: '', key: '', withKey: false })}>{t('Upload signed certificate')}</Button>
+              <Button size="sm" variant="ghost" loading={cancel.isPending} onClick={() => { if (confirm(t('Discard the request and its key?'))) cancel.mutate(); }}>{t('Discard')}</Button>
+            </div>
+          </div>
+        )}
+
+        {data.source !== 'files' && (
+          <div className="flex flex-wrap gap-2">
+            <Button icon={<KeyRound className="size-4" />} onClick={() => setForm({ commonName: (data.pending?.altNames[0] ?? (host === 'localhost' ? '' : host)), altNames: '', organization: '', unit: '', locality: '', state: '', country: 'CH' })}>{t(data.pending ? 'New certificate request' : 'Create certificate request (CSR)')}</Button>
+            <Button icon={<Upload className="size-4" />} onClick={() => setUpload({ certificate: '', key: '', withKey: true })}>{t('Upload certificate and key')}</Button>
+            {data.source === 'uploaded' && <Button variant="ghost" icon={<RefreshCw className="size-4" />} loading={selfSigned.isPending} onClick={() => { if (confirm(t('Replace the own certificate with a new self-signed one? Browsers will warn again.'))) selfSigned.mutate(); }}>{t('Back to self-signed')}</Button>}
+          </div>
+        )}
+      </div>
+
+      {form && (
+        <Modal title={t('Create certificate request (CSR)')} onClose={() => setForm(null)} footer={<><Button variant="ghost" onClick={() => setForm(null)}>{t('Cancel')}</Button><Button variant="primary" loading={csr.isPending} onClick={() => csr.mutate()}>{t('Create')}</Button></>}>
+          <div className="space-y-4">
+            <FormRow label={t('Host name (common name)')} hint={t('The name in the address bar, for example isms.example.com.')}><input className="input" value={form.commonName} onChange={(e) => setForm({ ...form, commonName: e.target.value })} placeholder="isms.example.com" /></FormRow>
+            <FormRow label={t('Further names')} hint={t('Optional, separated by commas: other host names or IP addresses the server is reached by.')}><input className="input" value={form.altNames} onChange={(e) => setForm({ ...form, altNames: e.target.value })} placeholder="isms, 10.0.0.15" /></FormRow>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormRow label={t('Organisation')}><input className="input" value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })} /></FormRow>
+              <FormRow label={t('Department')}><input className="input" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></FormRow>
+              <FormRow label={t('Place')}><input className="input" value={form.locality} onChange={(e) => setForm({ ...form, locality: e.target.value })} /></FormRow>
+              <FormRow label={t('Canton or state')}><input className="input" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} /></FormRow>
+              <FormRow label={t('Country')} hint={t('Two letters, for example CH.')}><input className="input w-20 uppercase" maxLength={2} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} /></FormRow>
+            </div>
+            <p className="text-xs text-zinc-500">{t('An RSA key with 2048 bits is made on the server. The current certificate stays in use until the signed one is uploaded.')}</p>
+          </div>
+        </Modal>
+      )}
+
+      {upload && (
+        <Modal title={t(upload.withKey ? 'Upload certificate and key' : 'Upload signed certificate')} onClose={() => setUpload(null)} footer={<><Button variant="ghost" onClick={() => setUpload(null)}>{t('Cancel')}</Button><Button variant="primary" loading={install.isPending} disabled={!upload.certificate || (upload.withKey && !upload.key)} onClick={() => install.mutate()}>{t('Install')}</Button></>}>
+          <div className="space-y-4">
+            <FormRow label={t('Certificate')} hint={t('PEM, with the intermediate certificates of the CA if you have them (.crt, .pem, .cer).')}>
+              <div className="space-y-2">
+                <input type="file" accept=".pem,.crt,.cer,.txt" className="block text-sm" onChange={(e) => readFile(e.target.files?.[0], 'certificate')} />
+                <textarea className="input h-28 font-mono text-[11px]" placeholder="-----BEGIN CERTIFICATE-----" value={upload.certificate} onChange={(e) => setUpload({ ...upload, certificate: e.target.value })} />
+              </div>
+            </FormRow>
+            {upload.withKey && (
+              <FormRow label={t('Private key')} hint={t('PEM, without a password. It is stored on the server only.')}>
+                <div className="space-y-2">
+                  <input type="file" accept=".key,.pem,.txt" className="block text-sm" onChange={(e) => readFile(e.target.files?.[0], 'key')} />
+                  <textarea className="input h-24 font-mono text-[11px]" placeholder="-----BEGIN PRIVATE KEY-----" value={upload.key} onChange={(e) => setUpload({ ...upload, key: e.target.value })} />
+                </div>
+              </FormRow>
+            )}
+            <p className="text-xs text-zinc-500">{t('The certificate is checked first and then used at once, without a restart.')}</p>
+          </div>
+        </Modal>
+      )}
+    </Card>
   );
 }
