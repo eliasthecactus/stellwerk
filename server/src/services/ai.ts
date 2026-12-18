@@ -1,10 +1,13 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { AnthropicFoundry } from '@anthropic-ai/foundry-sdk';
 import { HttpError, badRequest } from '../http.js';
 import { getSettings, type Settings } from './settings.js';
 
 /**
  * Text assistance for long text fields. The provider is chosen in the settings: Claude through the Anthropic SDK,
- * or any service that speaks the OpenAI chat completions protocol (OpenAI, OpenRouter, a LiteLLM proxy).
+ * any service that speaks the OpenAI chat completions protocol (OpenAI, OpenRouter, a LiteLLM proxy), or a model
+ * deployed in Microsoft Foundry (Azure): Claude deployments through the Anthropic Foundry SDK, all others through
+ * the OpenAI-compatible endpoint of the resource.
  */
 export const AI_ACTIONS = ['rewrite', 'expand', 'shorten', 'proofread', 'formal', 'simplify', 'translate_de', 'translate_en', 'draft', 'custom'] as const;
 export type AiAction = (typeof AI_ACTIONS)[number];
@@ -38,14 +41,19 @@ export const setTestCompletion = (fn: Completion | null) => { testCompletion = f
 
 export function aiStatus(): { enabled: boolean; provider: string; model: string } {
   const ai = getSettings().ai;
-  const enabled = ai.provider !== 'none' && !!ai.model && (!!ai.apiKey || ai.provider === 'litellm') && (ai.provider !== 'litellm' || !!ai.baseUrl);
+  const enabled = ai.provider !== 'none' && !!ai.model && (!!ai.apiKey || ai.provider === 'litellm') && (!['litellm', 'foundry'].includes(ai.provider) || !!ai.baseUrl);
   return { enabled, provider: ai.provider, model: ai.model };
 }
 
 const OPENAI_BASE: Record<string, string> = { openai: 'https://api.openai.com/v1', openrouter: 'https://openrouter.ai/api/v1' };
 
+/** In Foundry the model is a deployment name. Claude deployments use the Anthropic API of the resource, everything else the OpenAI-compatible one. */
+export const usesAnthropicApi = (ai: Settings['ai']) => ai.provider === 'anthropic' || (ai.provider === 'foundry' && (ai.foundryApi === 'anthropic' || (ai.foundryApi === 'auto' && /claude/i.test(ai.model))));
+
 async function completeAnthropic(system: string, user: string, ai: Settings['ai']): Promise<string> {
-  const client = new Anthropic({ apiKey: ai.apiKey, baseURL: ai.baseUrl || undefined, timeout: 120_000, maxRetries: 1 });
+  const client = ai.provider === 'foundry'
+    ? new AnthropicFoundry({ apiKey: ai.apiKey, baseURL: `${ai.baseUrl}/anthropic/`, timeout: 120_000, maxRetries: 1 })
+    : new Anthropic({ apiKey: ai.apiKey, baseURL: ai.baseUrl || undefined, timeout: 120_000, maxRetries: 1 });
   try {
     const res = await client.messages.create({ model: ai.model, max_tokens: 16000, system, messages: [{ role: 'user', content: user }] });
     if (res.stop_reason === 'refusal') throw new HttpError(422, 'The model declined this request');
@@ -56,7 +64,7 @@ async function completeAnthropic(system: string, user: string, ai: Settings['ai'
     if (err instanceof HttpError) throw err;
     if (err instanceof Anthropic.AuthenticationError) throw new HttpError(502, 'The AI provider rejected the API key');
     if (err instanceof Anthropic.PermissionDeniedError) throw new HttpError(502, 'The API key may not use this model');
-    if (err instanceof Anthropic.NotFoundError) throw new HttpError(502, `The AI provider does not know the model "${ai.model}"`);
+    if (err instanceof Anthropic.NotFoundError) throw new HttpError(502, `The AI provider does not know the model "${ai.model}"${ai.provider === 'foundry' ? '. In Foundry this is the name of the deployment.' : ''}`);
     if (err instanceof Anthropic.RateLimitError) throw new HttpError(502, 'The AI provider is rate limiting requests. Try again in a moment.');
     if (err instanceof Anthropic.APIConnectionError) throw new HttpError(502, 'The AI provider could not be reached');
     if (err instanceof Anthropic.APIError) throw new HttpError(502, `The AI provider answered with an error (${err.status ?? 'no status'}): ${String(err.message).slice(0, 300)}`);
@@ -65,13 +73,14 @@ async function completeAnthropic(system: string, user: string, ai: Settings['ai'
 }
 
 async function completeOpenAiCompatible(system: string, user: string, ai: Settings['ai']): Promise<string> {
-  const base = ai.baseUrl || OPENAI_BASE[ai.provider];
+  const foundry = ai.provider === 'foundry';
+  const base = foundry ? `${ai.baseUrl}/openai/v1` : ai.baseUrl || OPENAI_BASE[ai.provider];
   if (!base) throw new HttpError(400, 'The AI connection has no address');
   let res: Response;
   try {
     res = await fetch(`${base}/chat/completions`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(ai.apiKey ? { authorization: `Bearer ${ai.apiKey}` } : {}), ...(ai.provider === 'openrouter' ? { 'x-title': 'Stellwerk ISMS' } : {}) },
+      headers: { 'content-type': 'application/json', ...(ai.apiKey ? { authorization: `Bearer ${ai.apiKey}` } : {}), ...(foundry ? { 'api-key': ai.apiKey } : {}), ...(ai.provider === 'openrouter' ? { 'x-title': 'Stellwerk ISMS' } : {}) },
       body: JSON.stringify({ model: ai.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
       signal: AbortSignal.timeout(120_000),
     });
@@ -95,7 +104,7 @@ async function completeOpenAiCompatible(system: string, user: string, ai: Settin
 export async function complete(system: string, user: string): Promise<string> {
   const ai = getSettings().ai;
   if (!aiStatus().enabled) throw new HttpError(409, 'No AI connection is set up');
-  const text = (testCompletion ? await testCompletion(system, user, ai) : ai.provider === 'anthropic' ? await completeAnthropic(system, user, ai) : await completeOpenAiCompatible(system, user, ai)).trim();
+  const text = (testCompletion ? await testCompletion(system, user, ai) : usesAnthropicApi(ai) ? await completeAnthropic(system, user, ai) : await completeOpenAiCompatible(system, user, ai)).trim();
   if (!text) throw new HttpError(502, 'The AI provider returned an empty answer');
   return text;
 }

@@ -149,18 +149,25 @@ export function AdminSettings() {
               <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Adds a menu to long text fields that rewrites, expands, shortens, translates or drafts text. Nothing is changed until the person accepts the suggestion.')}</p>
               <FormRow label={t('Provider')}>
                 <select className="input sm:w-1/2" value={s.ai.provider} onChange={(e) => set('ai.provider', e.target.value)}>
-                  <option value="none">{t('Off')}</option><option value="anthropic">Claude (Anthropic)</option><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option><option value="litellm">LiteLLM</option>
+                  <option value="none">{t('Off')}</option><option value="anthropic">Claude (Anthropic)</option><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option><option value="litellm">LiteLLM</option><option value="foundry">Microsoft Foundry (Azure)</option>
                 </select>
               </FormRow>
               {s.ai.provider !== 'none' && (
                 <>
-                  <FormRow label={t('Address')} hint={s.ai.provider === 'litellm' ? t('Address of your LiteLLM proxy, for example https://litellm.example.ch/v1') : t('Leave empty for the standard address of the provider.')}>
-                    {text('ai.baseUrl', { placeholder: s.ai.provider === 'litellm' ? 'https://litellm.example.ch/v1' : s.ai.provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : s.ai.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com' })}
+                  <FormRow label={t('Address')} hint={s.ai.provider === 'foundry' ? t('Endpoint of your Foundry resource, for example https://my-resource.services.ai.azure.com') : s.ai.provider === 'litellm' ? t('Address of your LiteLLM proxy, for example https://litellm.example.ch/v1') : t('Leave empty for the standard address of the provider.')}>
+                    {text('ai.baseUrl', { placeholder: s.ai.provider === 'foundry' ? 'https://my-resource.services.ai.azure.com' : s.ai.provider === 'litellm' ? 'https://litellm.example.ch/v1' : s.ai.provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : s.ai.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com' })}
                   </FormRow>
                   <FormRow label="API key">{text('ai.apiKey', { type: 'password', autoComplete: 'new-password' })}</FormRow>
-                  <FormRow label={t('Model')} hint={t('The model name as the provider spells it.')}>
+                  <FormRow label={t(s.ai.provider === 'foundry' ? 'Deployment name' : 'Model')} hint={t(s.ai.provider === 'foundry' ? 'The name you gave the deployment in Foundry, not the model name.' : 'The model name as the provider spells it.')}>
                     {text('ai.model', { placeholder: s.ai.provider === 'anthropic' ? 'claude-opus-5-5' : s.ai.provider === 'openrouter' ? 'anthropic/claude-opus-5.5' : s.ai.provider === 'openai' ? 'gpt-…' : '' })}
                   </FormRow>
+                  {s.ai.provider === 'foundry' && (
+                    <FormRow label="API" hint={t('Automatic uses the Claude API when the deployment name contains "claude". Choose it by hand if your deployment is named differently.')}>
+                      <select className="input sm:w-1/2" value={s.ai.foundryApi} onChange={(e) => set('ai.foundryApi', e.target.value)}>
+                        <option value="auto">{t('Automatic')}</option><option value="openai">OpenAI-compatible (GPT, Llama, Mistral, …)</option><option value="anthropic">Claude</option>
+                      </select>
+                    </FormRow>
+                  )}
                   <Toggle checked={s.ai.shareContext} onChange={(v) => set('ai.shareContext', v)} label={t('Send the other fields and links of the record as context')} />
                   <p className="text-xs text-zinc-500">{t('The text of the field, and with this switch the rest of the record, is sent to the provider. Choose a provider that your data protection rules allow.')}</p>
                   <div className="border-t pt-4"><Button loading={testAi.isPending} onClick={() => testAi.mutate()}>{t('Save and test')}</Button></div>

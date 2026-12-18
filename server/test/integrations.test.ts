@@ -39,6 +39,14 @@ function handler(req: http.IncomingMessage, res: http.ServerResponse, body: any)
     if (p === '/tas/api/incidents') return url.searchParams.get('query')?.includes('Phishing') ? json(200, [incident]) : json(204);
     return json(404, {});
   }
+  if (p === '/openai/v1/chat/completions') {
+    if (req.headers['api-key'] !== 'foundry-key') return json(401, { error: { message: 'bad key' } });
+    return json(200, { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: `foundry openai ${body.model}` } }] });
+  }
+  if (p === '/anthropic/v1/messages') {
+    if (req.headers['x-api-key'] !== 'foundry-key') return json(401, { type: 'error', error: { type: 'authentication_error', message: 'bad key' } });
+    return json(200, { id: 'msg_2', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: `foundry claude ${body.model}` }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
+  }
   if (p === '/v1/chat/completions') {
     if (req.headers.authorization !== 'Bearer proxy-key') return json(401, { error: { message: 'bad key' } });
     return json(200, { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: `[${body.model}] shorter text` } }] });
@@ -124,6 +132,21 @@ describe('AI assistant', () => {
     expect(call.body.model).toBe('claude-opus-5-5');
     expect(call.body.system).toContain('ISMS');
     expect(call.body.messages[0].content).toContain('Greet the reader');
+  });
+
+  it('talks to Microsoft Foundry: Claude deployments through the Claude API, others through the OpenAI-compatible one', async () => {
+    const s = await saveSettings({ ai: { provider: 'foundry', baseUrl: `${base}/openai/v1/`, apiKey: 'foundry-key', model: 'gpt-prod' } });
+    expect(s.ai.baseUrl).toBe(base);
+    expect((await admin.post('/api/ai/assist', { action: 'rewrite', text: 'Text' })).body.text).toBe('foundry openai gpt-prod');
+    await saveSettings({ ai: { model: 'claude-opus-5-5' } });
+    expect((await admin.post('/api/ai/assist', { action: 'rewrite', text: 'Text' })).body.text).toBe('foundry claude claude-opus-5-5');
+    await saveSettings({ ai: { model: 'writer-eu', foundryApi: 'anthropic' } });
+    expect((await admin.post('/api/ai/assist', { action: 'rewrite', text: 'Text' })).body.text).toBe('foundry claude writer-eu');
+    await saveSettings({ ai: { foundryApi: 'openai', apiKey: 'wrong' } });
+    expect((await admin.post('/api/ai/assist', { action: 'rewrite', text: 'Text' })).status).toBe(502);
+    await saveSettings({ ai: { baseUrl: '', apiKey: 'foundry-key' } });
+    expect((await admin.get('/api/integrations')).body.ai.enabled).toBe(false);
+    await saveSettings({ ai: { baseUrl: base } });
   });
 
   it('validates input and respects permissions', async () => {

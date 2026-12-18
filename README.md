@@ -15,7 +15,7 @@ A self-hosted information security management system (ISMS). One container holds
 - **Provisioning**: SCIM 2.0 for users and groups, written against the behaviour of Entra ID.
 - **Mail**: SMTP, SMTPS or Exchange Online through Microsoft Graph.
 - **API and MCP**: everything the web app does goes through the REST API (OpenAPI 3.1, reference at `/api/docs`). AI assistants connect through the Model Context Protocol at `/mcp`.
-- **AI assistant**: long text fields get a menu that rewrites, expands, shortens, corrects, translates or drafts text, using the rest of the record as context. Works with Claude, OpenAI, OpenRouter or your own LiteLLM proxy, with any model.
+- **AI assistant**: long text fields get a menu that rewrites, expands, shortens, corrects, translates or drafts text, using the rest of the record as context. Works with Claude, OpenAI, OpenRouter, Microsoft Foundry (Azure) or your own LiteLLM proxy, with any model.
 - **d.3 and TOPdesk**: reference d.velop documents (d.3) and TOPdesk assets and tickets on any record.
 - **Audit log**: every change is recorded in a hash chain that can be verified.
 - English and German interface, light and dark theme.
@@ -95,6 +95,9 @@ Provisioned groups appear under *Groups*, where you give them roles. Users remov
 | OpenAI | leave empty | the model name from OpenAI |
 | OpenRouter | leave empty | `anthropic/claude-opus-5.5`, any model OpenRouter offers |
 | LiteLLM | your proxy, for example `https://litellm.example.ch/v1` | the model name configured in the proxy |
+| Microsoft Foundry (Azure) | the endpoint of your resource, for example `https://my-resource.services.ai.azure.com` | the name of your deployment |
+
+With Microsoft Foundry, enter the API key of the resource and the name of the deployment. Claude deployments are called through the Claude API of the resource (`/anthropic`), all other models (GPT, Llama, Mistral and others) through its OpenAI-compatible API (`/openai/v1`). The choice is automatic when the deployment name contains "claude" and can be set by hand.
 
 Any other service that speaks the OpenAI chat completions protocol works through the OpenAI or LiteLLM entry with its own address.
 

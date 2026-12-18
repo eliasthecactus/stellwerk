@@ -7,6 +7,9 @@ export const getLocale = () => current;
 
 // English is the source text. Only German needs a dictionary. Swiss spelling: no sharp s.
 const de: Record<string, string> = {
+  'Deployment name': 'Name der Bereitstellung', 'Automatic': 'Automatisch', 'The name you gave the deployment in Foundry, not the model name.': 'Der Name, den Sie der Bereitstellung in Foundry gegeben haben, nicht der Modellname.',
+  'Endpoint of your Foundry resource, for example https://my-resource.services.ai.azure.com': 'Endpunkt Ihrer Foundry-Ressource, zum Beispiel https://my-resource.services.ai.azure.com',
+  'Automatic uses the Claude API when the deployment name contains "claude". Choose it by hand if your deployment is named differently.': 'Automatisch verwendet die Claude-API, wenn der Name der Bereitstellung "claude" enthält. Wählen Sie die API von Hand, wenn Ihre Bereitstellung anders heisst.',
   'AI assistant': 'KI-Assistent', 'Integrations': 'Integrationen', 'Working…': 'Arbeitet…', 'Write a draft from the record': 'Entwurf aus dem Eintrag schreiben', 'Draft from these notes': 'Entwurf aus diesen Notizen',
   'Improve wording': 'Formulierung verbessern', 'Expand': 'Ausführlicher', 'Shorten': 'Kürzen', 'Fix spelling and grammar': 'Rechtschreibung und Grammatik korrigieren', 'More formal': 'Formeller',
   'Plain language': 'Einfache Sprache', 'Translate to German': 'Auf Deutsch übersetzen', 'Translate to English': 'Auf Englisch übersetzen', 'Tell the assistant what to do…': 'Dem Assistenten sagen, was zu tun ist…',

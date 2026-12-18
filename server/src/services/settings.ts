@@ -14,13 +14,13 @@ export type Settings = {
     smtp: { host: string; port: number; security: 'tls' | 'starttls' | 'none'; user: string; password: string };
     graph: { tenantId: string; clientId: string; clientSecret: string; sender: string };
   };
-  ai: { provider: AiProvider; baseUrl: string; apiKey: string; model: string; shareContext: boolean };
+  ai: { provider: AiProvider; baseUrl: string; apiKey: string; model: string; shareContext: boolean; foundryApi: 'auto' | 'openai' | 'anthropic' };
   integrations: {
     d3: { enabled: boolean; baseUrl: string; apiKey: string; repositoryId: string };
     topdesk: { enabled: boolean; baseUrl: string; username: string; password: string };
   };
 };
-export const AI_PROVIDERS = ['none', 'anthropic', 'openai', 'openrouter', 'litellm'] as const;
+export const AI_PROVIDERS = ['none', 'anthropic', 'openai', 'openrouter', 'litellm', 'foundry'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 const defaults: Settings = {
@@ -35,7 +35,7 @@ const defaults: Settings = {
     smtp: { host: '', port: 587, security: 'starttls', user: '', password: '' },
     graph: { tenantId: '', clientId: '', clientSecret: '', sender: '' },
   },
-  ai: { provider: 'none', baseUrl: '', apiKey: '', model: '', shareContext: true },
+  ai: { provider: 'none', baseUrl: '', apiKey: '', model: '', shareContext: true, foundryApi: 'auto' },
   integrations: {
     d3: { enabled: false, baseUrl: '', apiKey: '', repositoryId: '' },
     topdesk: { enabled: false, baseUrl: '', username: '', password: '' },
@@ -95,6 +95,9 @@ export function updateSettings(patch: unknown): Settings {
   const url = (v: string) => v.trim().replace(/\/+$/, '');
   next.ai.baseUrl = url(next.ai.baseUrl);
   next.ai.model = next.ai.model.trim();
+  if (!['auto', 'openai', 'anthropic'].includes(next.ai.foundryApi)) next.ai.foundryApi = 'auto';
+  // For Foundry the address is the resource itself. People often paste it with the path of one of its APIs.
+  if (next.ai.provider === 'foundry') next.ai.baseUrl = next.ai.baseUrl.replace(/\/(openai|anthropic|models|api\/projects)(\/.*)?$/i, '');
   next.integrations.d3.baseUrl = url(next.integrations.d3.baseUrl);
   // People paste the address from the browser, which often ends in the API or web path.
   next.integrations.topdesk.baseUrl = url(next.integrations.topdesk.baseUrl).replace(/\/tas(\/api)?$/, '');
