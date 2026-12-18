@@ -19,6 +19,7 @@ import { registerFormRoutes } from './routes/forms.js';
 import { registerScimRoutes } from './routes/scim.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
 import { registerIsmsRoutes } from './routes/isms.js';
+import { registerReportRoutes } from './routes/reports.js';
 import { loadCustom } from './services/customize.js';
 import { expireEvidence, initAssurance, testReminders } from './services/assurance.js';
 import { acknowledgementHousekeeping, initAcknowledgements } from './services/acknowledgements.js';
@@ -88,6 +89,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerScimRoutes(app);
   registerIntegrationRoutes(app);
   registerIsmsRoutes(app);
+  registerReportRoutes(app);
   registerMcp(app);
 
   const spec = buildOpenApi();

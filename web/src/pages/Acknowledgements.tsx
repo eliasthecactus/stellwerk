@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BellRing, CheckCircle2, Download, Plus, Printer, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { api, errorText, ApiError } from '../api';
+import { Logo, usePublicBranding } from '../branding';
 import { setLocale, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, FormRow, Markdown, Modal, MultiSelect, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
@@ -233,6 +234,7 @@ export function PublicAcknowledgement() {
   const [failed, setFailed] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const branding = usePublicBranding();
   const load = () => api<View>(`/api/public/acknowledgements/${token}`).then((v) => { setLocale(v.locale); setView(v); }).catch((e) => setFailed(e instanceof ApiError && e.status === 404 ? 'This link is not valid.' : errorText(e)));
   useEffect(() => { void load(); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
   const confirm = async (name: string) => {
@@ -241,7 +243,7 @@ export function PublicAcknowledgement() {
   };
   return (
     <div className="mx-auto min-h-screen max-w-3xl px-4 py-8 sm:py-12">
-      <div className="mb-6 flex items-center gap-2.5"><span className="flex size-8 items-center justify-center rounded-lg bg-brand-600 text-white"><ShieldCheck className="size-5" /></span><span className="text-sm font-semibold">{view?.orgName ?? 'Stellwerk'}</span>{view && <span className="ml-auto text-sm text-zinc-500">{view.name}</span>}</div>
+      <div className="mb-6 flex items-center gap-2.5"><Logo branding={branding} /><span className="text-sm font-semibold">{view?.orgName ?? 'Stellwerk'}</span>{view && <span className="ml-auto text-sm text-zinc-500">{view.name}</span>}</div>
       {failed ? <div className="card p-8 text-center text-sm text-zinc-600">{t(failed)}</div> : !view ? <Spinner /> : <Reader view={view} onConfirm={confirm} busy={busy} askName error={error} />}
     </div>
   );

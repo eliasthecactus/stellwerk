@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, type Directory, type Me, type Meta } from './api';
@@ -22,6 +22,9 @@ import { Kpis, KpiDetail } from './pages/Kpis';
 import { Acknowledgements, CampaignDetail, MyAcknowledgement, PublicAcknowledgement } from './pages/Acknowledgements';
 import { Ask, Gaps } from './pages/Insight';
 import { AdminRegisters } from './pages/AdminRegisters';
+import { applyBranding, type Branding } from './branding';
+import { Reports, ReportView } from './pages/Reports';
+import { ReportTypeEditor } from './pages/ReportTypeEditor';
 
 /** Opens a record by its reference, for example /r/RSK-0003. Answers of the AI link here. */
 function ByReference() {
@@ -32,7 +35,7 @@ function ByReference() {
   return hit ? <Navigate to={`/m/${hit.module}/${hit.id}`} replace /> : <Empty title={t('Page not found')} />;
 }
 
-export type AuthConfig = { version: string; orgName: string; locale: Locale; localEnabled: boolean; oidc: { enabled: boolean; buttonLabel: string } };
+export type AuthConfig = { version: string; orgName: string; branding: Branding; locale: Locale; localEnabled: boolean; oidc: { enabled: boolean; buttonLabel: string } };
 
 function Shell({ cfg }: { cfg: AuthConfig }) {
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/api/me') });
@@ -40,7 +43,7 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
   const directory = useQuery({ queryKey: ['directory'], queryFn: () => api<Directory>('/api/directory'), enabled: !!me.data });
   const locale = (me.data?.locale as Locale) || cfg.locale || 'en';
   setLocale(locale);
-  const state = useMemo(() => (me.data && meta.data && directory.data ? { me: me.data, meta: meta.data, directory: directory.data, orgName: cfg.orgName } : null), [me.data, meta.data, directory.data, cfg.orgName]);
+  const state = useMemo(() => (me.data && meta.data && directory.data ? { me: me.data, meta: meta.data, directory: directory.data, orgName: cfg.orgName, branding: cfg.branding } : null), [me.data, meta.data, directory.data, cfg.orgName, cfg.branding]);
   if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />;
   if (!state) return <Spinner />;
   return (
@@ -64,6 +67,9 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/acknowledgements" element={<Acknowledgements />} />
           <Route path="/acknowledgements/mine/:id" element={<MyAcknowledgement />} />
           <Route path="/acknowledgements/:id" element={<CampaignDetail />} />
+          <Route path="/reports" element={<Reports />} />
+          <Route path="/reports/types/:id" element={<ReportTypeEditor />} />
+          <Route path="/reports/:id" element={<ReportView />} />
           <Route path="/gaps" element={<Gaps />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/admin/registers" element={<AdminRegisters />} />
@@ -84,7 +90,8 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
 export function App() {
   const loc = useLocation();
   const isPublicForm = loc.pathname.startsWith('/f/') || loc.pathname.startsWith('/a/');
-  const cfg = useQuery({ queryKey: ['auth-config'], queryFn: () => api<AuthConfig>('/api/auth/config'), enabled: !isPublicForm });
+  const cfg = useQuery({ queryKey: ['auth-config'], queryFn: () => api<AuthConfig>('/api/auth/config') });
+  useEffect(() => { applyBranding(cfg.data?.branding); }, [cfg.data?.branding?.accent]);
   if (isPublicForm) return <Routes><Route path="/f/:token" element={<PublicForm />} /><Route path="/a/:token" element={<PublicAcknowledgement />} /></Routes>;
   if (!cfg.data) return <Spinner />;
   if (loc.pathname === '/login') { setLocale(cfg.data.locale); return <Login cfg={cfg.data} />; }

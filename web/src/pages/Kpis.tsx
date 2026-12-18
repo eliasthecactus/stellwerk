@@ -8,8 +8,8 @@ import { can, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
 import { OwnerSelect } from '../components/fields';
 
-type Cond = { all: Cond[] } | { any: Cond[] } | { not: Cond } | { field: string; op: string; value?: unknown };
-type Measure = { name: string; source: string; aggregate: string; field?: string; filter?: Cond; template?: string; archived?: boolean; query?: string; path?: string; module?: string };
+export type Cond = { all: Cond[] } | { any: Cond[] } | { not: Cond } | { field: string; op: string; value?: unknown };
+export type Measure = { name: string; source: string; aggregate: string; field?: string; filter?: Cond; template?: string; archived?: boolean; query?: string; path?: string; module?: string };
 type Definition = { type: 'manual' } | { type: 'computed'; measures: Measure[]; formula: string };
 export type Kpi = {
   id: string; name: string; description: string; unit: string; decimals: number; direction: 'up' | 'down'; target: number | null; warn: number | null; frequency: string; definition: Definition;
@@ -17,7 +17,7 @@ export type Kpi = {
   latest: { ts: string; value: number } | null; previous: { ts: string; value: number } | null; status: 'good' | 'warn' | 'bad' | 'none'; trend: { ts: string; value: number }[];
   values?: { id: string; ts: string; value: number; note: string; source: string; created_by: string | null }[];
 };
-type Sources = { topdesk: boolean; m365: boolean; ops: string[]; aggregates: string[]; frequencies: string[]; presets: { key: string; requires: string | null; name: Label; description: Label; unit: string; direction: 'up' | 'down'; target: number | null; frequency: string; definition: Definition }[] };
+export type Sources = { topdesk: boolean; m365: boolean; ops: string[]; aggregates: string[]; frequencies: string[]; presets: { key: string; requires: string | null; name: Label; description: Label; unit: string; direction: 'up' | 'down'; target: number | null; frequency: string; definition: Definition }[] };
 type TestResult = { value: number; measures: Record<string, { value: number; matched: number; total: number; sample: any[]; fields: string[] }> };
 
 const STATUS: Record<string, [string, string]> = { good: ['On target', 'green'], warn: ['Close to target', 'amber'], bad: ['Off target', 'red'], none: ['No target', 'gray'] };
@@ -183,7 +183,7 @@ const OP_LABEL: Record<string, string> = {
   empty: 'is empty', not_empty: 'is filled', true: 'is checked', false: 'is not checked', older_than_days: 'older than (days)', newer_than_days: 'within the last (days)',
 };
 
-function CondEditor({ value, onChange, onRemove, ops, listId }: { value: Cond; onChange: (c: Cond) => void; onRemove?: () => void; ops: string[]; listId: string }) {
+export function CondEditor({ value, onChange, onRemove, ops, listId }: { value: Cond; onChange: (c: Cond) => void; onRemove?: () => void; ops: string[]; listId: string }) {
   const negated = 'not' in value;
   const inner = negated ? value.not : value;
   const wrap = (c: Cond) => onChange(negated ? { not: c } : c);
@@ -225,7 +225,7 @@ function CondEditor({ value, onChange, onRemove, ops, listId }: { value: Cond; o
 
 const SOURCE_LABEL: Record<string, string> = { topdesk_assets: 'TOPdesk assets', topdesk_incidents: 'TOPdesk tickets', graph: 'Microsoft 365 (Graph)', records: 'Stellwerk register' };
 
-function MeasureEditor({ m, onChange, onRemove, sources, result }: { m: Measure; onChange: (m: Measure) => void; onRemove?: () => void; sources: Sources; result?: TestResult['measures'][string] }) {
+export function MeasureEditor({ m, onChange, onRemove, sources, result }: { m: Measure; onChange: (m: Measure) => void; onRemove?: () => void; sources: Sources; result?: TestResult['measures'][string] }) {
   const { meta } = useApp();
   const listId = `fields-${m.name}`;
   const templates = useQuery({ queryKey: ['topdesk-templates'], queryFn: () => api<{ id: string; name: string }[]>('/api/kpis/sources/topdesk-templates'), enabled: m.source === 'topdesk_assets' && sources.topdesk, retry: false });

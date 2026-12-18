@@ -1,7 +1,8 @@
 import { createContext, useContext } from 'react';
 import type { Directory, Me, Meta, ModuleDef } from './api';
+import type { Branding } from './branding';
 
-export type AppState = { me: Me; meta: Meta; directory: Directory; orgName: string };
+export type AppState = { me: Me; meta: Meta; directory: Directory; orgName: string; branding: Branding };
 export const AppCtx = createContext<AppState | null>(null);
 
 export function useApp(): AppState {

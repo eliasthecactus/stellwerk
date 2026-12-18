@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search as SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Presentation, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search as SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow, type LucideIcon } from 'lucide-react';
 
-const Icons = { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search: SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow };
+const Icons = { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Presentation, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search: SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow };
 import { api } from '../api';
 import { L, t } from '../i18n';
 import { can, useApp } from '../app-context';
 import { cx } from './ui';
+import { Logo } from '../branding';
 import { StatusBadge } from './fields';
 
 const iconFor = (name: string) => {
@@ -77,7 +78,7 @@ export function useTheme(): [boolean, () => void] {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { me, meta, orgName } = useApp();
+  const { me, meta, orgName, branding } = useApp();
   const qc = useQueryClient();
   const [dark, toggleTheme] = useTheme();
   const [menu, setMenu] = useState(false);
@@ -89,11 +90,11 @@ export function Layout({ children }: { children: ReactNode }) {
   const sidebar = (
     <nav className="flex h-full flex-col overflow-y-auto px-3 py-4">
       <Link to="/" className="mb-4 flex items-center gap-2.5 px-2">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-brand-600 text-white"><Icons.ShieldCheck className="size-5" /></span>
-        <span className="min-w-0">
+        <Logo branding={branding} />
+        {!branding.logo && <span className="min-w-0">
           <span className="block truncate text-sm leading-tight font-semibold">Stellwerk</span>
           <span className="block truncate text-xs leading-tight text-zinc-500">{orgName || 'ISMS'}</span>
-        </span>
+        </span>}
       </Link>
       <div className="space-y-0.5">
         <NavItem to="/" end icon={Icons.LayoutDashboard}>{t('Dashboard')}</NavItem>
@@ -105,6 +106,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {(can(me, 'frameworks.read') || can(me, 'frameworks.manage')) && <NavItem to="/frameworks" icon={Icons.LibraryBig}>{t('Frameworks')}</NavItem>}
         {(can(me, 'kpis.read') || can(me, 'kpis.manage')) && <NavItem to="/kpis" icon={Icons.Gauge}>{t('KPIs')}</NavItem>}
         {(can(me, 'acknowledgements.read') || can(me, 'acknowledgements.manage')) && <NavItem to="/acknowledgements" icon={Icons.Stamp}>{t('Acknowledgements')}</NavItem>}
+        {(can(me, 'reports.read') || can(me, 'reports.write') || can(me, 'reports.design')) && <NavItem to="/reports" icon={Icons.Presentation}>{t('Reports')}</NavItem>}
         <NavItem to="/gaps" icon={Icons.ListChecks}>{t('Gaps')}</NavItem>
         <NavItem to="/ask" icon={Icons.MessageCircleQuestion}>{t('Ask the ISMS')}</NavItem>
       </Group>
@@ -132,18 +134,20 @@ export function Layout({ children }: { children: ReactNode }) {
     </nav>
   );
 
+  // The report type editor is a workspace of its own and takes the whole area.
+  const wide = useLocation().pathname.startsWith('/reports/types/');
   return (
     <div className="flex min-h-screen">
-      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 border-r bg-white lg:block dark:bg-zinc-900">{sidebar}</aside>
+      {!wide && <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 border-r bg-white lg:block dark:bg-zinc-900">{sidebar}</aside>}
       {menu && (
-        <div className="fixed inset-0 z-40 lg:hidden" onClick={() => setMenu(false)}>
+        <div className={cx('fixed inset-0 z-40', !wide && 'lg:hidden')} onClick={() => setMenu(false)}>
           <div className="absolute inset-0 bg-zinc-950/50" />
           <aside className="relative h-full w-64 border-r bg-white dark:bg-zinc-900">{sidebar}</aside>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
+      <div className={cx('flex min-w-0 flex-1 flex-col', !wide && 'lg:pl-60')}>
         <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-white/85 px-4 backdrop-blur sm:px-6 dark:bg-zinc-900/85">
-          <button className="rounded-lg p-1.5 hover:bg-zinc-100 lg:hidden dark:hover:bg-zinc-800" onClick={() => setMenu(true)} aria-label="Menu"><Icons.Menu className="size-5" /></button>
+          <button className={cx('rounded-lg p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800', !wide && 'lg:hidden')} onClick={() => setMenu(true)} aria-label="Menu"><Icons.Menu className="size-5" /></button>
           <Search />
           <div className="ml-auto flex items-center gap-1">
             <button onClick={toggleTheme} aria-label={dark ? t('Light') : t('Dark')} title={dark ? t('Light') : t('Dark')} className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
@@ -156,7 +160,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <button onClick={logout} aria-label={t('Sign out')} title={t('Sign out')} className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><Icons.LogOut className="size-4" /></button>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+        <main className={wide ? 'min-w-0 flex-1' : 'mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8'}>{children}</main>
       </div>
     </div>
   );

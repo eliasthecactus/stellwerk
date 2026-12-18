@@ -27,7 +27,7 @@ export const FREQUENCIES: Record<string, number> = { manual: 0, hourly: 3_600_00
 
 const FIELD = /^[\w@$][\w@$ .\-/:]{0,119}$/;
 
-function cleanCond(c: any, depth = 0): Cond {
+export function cleanCond(c: any, depth = 0): Cond {
   if (!c || typeof c !== 'object' || depth > 6) throw badRequest('A filter is nested too deeply or is not valid');
   if (Array.isArray(c.all)) return { all: c.all.slice(0, 50).map((x: any) => cleanCond(x, depth + 1)) };
   if (Array.isArray(c.any)) return { any: c.any.slice(0, 50).map((x: any) => cleanCond(x, depth + 1)) };

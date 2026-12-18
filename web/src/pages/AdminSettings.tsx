@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Download, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { api } from '../api';
+import { applyBranding } from '../branding';
 import { t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Modal, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
@@ -16,7 +17,7 @@ export function CopyField({ value, mono = true }: { value: string; mono?: boolea
   );
 }
 
-const TABS = [['general', 'General'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations']] as const;
+const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations']] as const;
 
 export function AdminSettings() {
   const { me, directory } = useApp();
@@ -53,6 +54,34 @@ export function AdminSettings() {
               <FormRow label={t('Organisation name')} hint="Shown on the sign-in page, in mails and on supplier forms.">{text('general.orgName')}</FormRow>
               <FormRow label={t('Default language')}><select className="input sm:w-1/2" value={s.general.locale} onChange={(e) => set('general.locale', e.target.value)}><option value="en">English</option><option value="de">Deutsch</option></select></FormRow>
               <FormRow label="Public URL" hint="Set with the BASE_URL environment variable. Used in mails, supplier links and single sign-on."><input className="input font-mono text-xs" readOnly value={data.baseUrl} /></FormRow>
+            </div>
+          </Card>
+        )}
+        {tab === 'branding' && (
+          <Card>
+            <div className="space-y-5">
+              <FormRow label={t('Logo')} hint={t('PNG, JPEG, WebP or SVG, below 300 KB. Shown in the navigation, on the sign-in page, on pages for suppliers and in reports.')}>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex h-16 min-w-40 items-center justify-center rounded-lg border bg-white px-4">{s.branding.logo ? <img src={s.branding.logo} alt="" className="max-h-10 max-w-48 object-contain" /> : <span className="text-xs text-zinc-400">{t('No logo')}</span>}</div>
+                  <label className="cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800">{t('Choose file')}
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => {
+                      const file = e.target.files?.[0]; e.target.value = '';
+                      if (!file) return;
+                      if (file.size > 290_000) { toast.error(new Error(t('The logo is too large. Use an image below 300 KB.'))); return; }
+                      const reader = new FileReader(); reader.onload = () => set('branding.logo', String(reader.result)); reader.readAsDataURL(file);
+                    }} />
+                  </label>
+                  {s.branding.logo && <Button variant="ghost" onClick={() => set('branding.logo', '')}>{t('Remove')}</Button>}
+                </div>
+              </FormRow>
+              <FormRow label={t('Accent colour')} hint={t('Used for buttons, links and highlights across the site, in mails and in reports.')}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input type="color" aria-label={t('Accent colour')} className="h-10 w-14 cursor-pointer rounded-lg border bg-transparent p-1" value={s.branding.accent || '#4f46e5'} onChange={(e) => { set('branding.accent', e.target.value); applyBranding({ accent: e.target.value, logo: '' }); }} />
+                  <input className="input w-32 font-mono" placeholder="#4f46e5" value={s.branding.accent} onChange={(e) => { set('branding.accent', e.target.value); if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) applyBranding({ accent: e.target.value, logo: '' }); }} />
+                  {['#4f46e5', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#334155'].map((c) => <button key={c} type="button" aria-label={c} title={c} onClick={() => { set('branding.accent', c); applyBranding({ accent: c, logo: '' }); }} className="size-7 rounded-full border-2 border-white shadow ring-1 ring-zinc-300" style={{ background: c }} />)}
+                </div>
+              </FormRow>
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-4"><Button variant="primary">{t('Example button')}</Button><a className="text-sm font-medium text-brand-600 underline dark:text-brand-400">{t('Example link')}</a><span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{t('Example label')}</span></div>
             </div>
           </Card>
         )}

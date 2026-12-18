@@ -4,6 +4,8 @@ import { HttpError } from '../http.js';
 
 export type Settings = {
   general: { orgName: string; locale: 'en' | 'de' };
+  /** Look of the site and of reports. The logo is a data URL, so it travels with the settings and needs no file store. */
+  branding: { accent: string; logo: string };
   auth: {
     localEnabled: boolean;
     oidc: { enabled: boolean; issuer: string; clientId: string; clientSecret: string; scopes: string; groupsClaim: string; autoProvision: boolean; buttonLabel: string; defaultGroupId: string };
@@ -26,6 +28,7 @@ export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 const defaults: Settings = {
   general: { orgName: '', locale: 'en' },
+  branding: { accent: '', logo: '' },
   auth: {
     localEnabled: true,
     oidc: { enabled: false, issuer: '', clientId: '', clientSecret: '', scopes: 'openid profile email', groupsClaim: 'groups', autoProvision: true, buttonLabel: 'Sign in with Microsoft', defaultGroupId: '' },
@@ -46,6 +49,7 @@ const defaults: Settings = {
 
 const SECRET_PATHS = ['auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password', 'integrations.m365.clientSecret'];
 export const MASK = '********';
+const LOGO = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 
 const get = (o: any, path: string) => path.split('.').reduce((x, k) => x?.[k], o);
 const set = (o: any, path: string, v: unknown) => {
@@ -92,6 +96,10 @@ export function updateSettings(patch: unknown): Settings {
   if (!['none', 'smtp', 'graph'].includes(next.mail.transport)) next.mail.transport = 'none';
   if (!['tls', 'starttls', 'none'].includes(next.mail.smtp.security)) next.mail.smtp.security = 'starttls';
   if (!['en', 'de'].includes(next.general.locale)) next.general.locale = 'en';
+  next.branding.accent = next.branding.accent.trim().toLowerCase();
+  if (next.branding.accent && !/^#[0-9a-f]{6}$/.test(next.branding.accent)) throw new HttpError(400, 'The accent colour must be a hex colour such as #4f46e5');
+  if (next.branding.logo && !LOGO.test(next.branding.logo)) throw new HttpError(400, 'The logo must be a PNG, JPEG, WebP or SVG image');
+  if (next.branding.logo.length > 400_000) throw new HttpError(400, 'The logo is too large. Use an image below 300 KB.');
   next.auth.oidc.issuer = next.auth.oidc.issuer.trim().replace(/\/+$/, '');
   if (!AI_PROVIDERS.includes(next.ai.provider)) next.ai.provider = 'none';
   const url = (v: string) => v.trim().replace(/\/+$/, '');

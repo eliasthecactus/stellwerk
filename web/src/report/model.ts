@@ -1,0 +1,78 @@
+/**
+ * The shape of report types and of a filled report, and the page geometry shared by the screen renderer,
+ * the print view, the editor and the PowerPoint export. Pages are laid out in fixed pixels and scaled as a whole,
+ * so a report looks the same everywhere.
+ */
+import type { Label } from '../api';
+import { getLocale } from '../i18n';
+
+export type Txt = string | Label;
+export type Format = 'slide' | 'a4l' | 'a4p';
+export const FORMATS: Record<Format, { w: number; h: number; rows: number; margin: number; label: string; inches: [number, number] }> = {
+  slide: { w: 1280, h: 720, rows: 8, margin: 44, label: 'Slide 16:9', inches: [13.333, 7.5] },
+  a4l: { w: 1123, h: 794, rows: 8, margin: 44, label: 'A4 landscape', inches: [11.693, 8.268] },
+  a4p: { w: 794, h: 1123, rows: 12, margin: 44, label: 'A4 portrait', inches: [8.268, 11.693] },
+};
+export const COLS = 12;
+export const GAP = 14;
+export const HEADER = 62;
+export const FOOTER = 30;
+
+export type Column = { key: string; label: Txt; type: 'text' | 'longtext' | 'number' | 'choice'; options?: string[] };
+export type FieldType = 'text' | 'longtext' | 'number' | 'date' | 'choice' | 'boolean' | 'list' | 'records' | 'calc';
+export type FieldDef = {
+  key: string; label: Txt; type: FieldType; help?: Txt; options?: string[]; columns?: Column[];
+  module?: string; filter?: any; limit?: number; measures?: any[]; formula?: string; unit?: string; decimals?: number;
+};
+export type BlockType = 'heading' | 'text' | 'callout' | 'image' | 'divider' | 'toc' | 'field' | 'stat' | 'chart' | 'riskMatrix' | 'riskTable' | 'riskMovement' | 'kpis' | 'records' | 'maturity' | 'assurance';
+export type Block = { id: string; type: BlockType; x: number; y: number; w: number; h: number; title?: Txt; options: Record<string, any> };
+export type Page = { id: string; title: Txt; hideIfEmpty?: boolean; blocks: Block[] };
+export type Definition = {
+  format: Format; header: { logo: boolean; title: boolean }; footer: { text: Txt; pageNumbers: boolean; period: boolean };
+  fields: FieldDef[]; pages: Page[];
+};
+export type Period = { start: string; end: string; compareStart: string | null; compareEnd: string | null };
+export type Resolved = {
+  period: Period; periodLabel: string; language: 'en' | 'de'; title: string; org: string;
+  fields: Record<string, any>; blocks: Record<string, any>; texts: { pages: Record<string, string>; blocks: Record<string, string>; footer: string }; denied: string[];
+};
+export type Branding = { accent: string; logo: string };
+export type Rect = { x: number; y: number; w: number; h: number };
+
+export const tx = (v: Txt | undefined): string => (typeof v === 'string' ? v : v ? v[getLocale()] || v.en : '');
+
+/** The area blocks live in: below the page header, above the footer. */
+export function contentRect(def: Definition, hasHeader: boolean): Rect {
+  const f = FORMATS[def.format];
+  const top = f.margin + (hasHeader ? HEADER : 0);
+  return { x: f.margin, y: top, w: f.w - 2 * f.margin, h: f.h - top - f.margin - FOOTER + 10 };
+}
+
+export function blockRect(def: Definition, b: Pick<Block, 'x' | 'y' | 'w' | 'h'>, hasHeader: boolean): Rect {
+  const c = contentRect(def, hasHeader);
+  const rows = FORMATS[def.format].rows;
+  const cw = (c.w - (COLS - 1) * GAP) / COLS, ch = (c.h - (rows - 1) * GAP) / rows;
+  return { x: c.x + b.x * (cw + GAP), y: c.y + b.y * (ch + GAP), w: b.w * cw + (b.w - 1) * GAP, h: b.h * ch + (b.h - 1) * GAP };
+}
+
+export const uid = () => Math.random().toString(36).slice(2, 10);
+
+/** Text sizes used on pages, in one place so that every block speaks with the same voice. */
+export const TYPE = { title: 22, body: 13.5, small: 11.5, label: 11, line: 1.45 } as const;
+
+export const PALETTE = ['#3b6fd9', '#e07b39', '#2a9d8f', '#c44569', '#8e6bbf', '#a8902a', '#4b9cd3', '#7a8794'];
+export const INK = { text: '#18181b', soft: '#52525b', faint: '#a1a1aa', line: '#e4e4e7', wash: '#f4f4f5', good: '#15803d', bad: '#b91c1c', warn: '#b45309' };
+
+export function seriesColors(accent: string, n: number): string[] {
+  const base = [accent || '#4f46e5', ...PALETTE.filter((c) => c.toLowerCase() !== (accent || '').toLowerCase())];
+  return Array.from({ length: n }, (_x, i) => base[i % base.length]);
+}
+
+export const scoreFill = (score: number | null | undefined): string => (!score ? '#f4f4f5' : score >= 15 ? '#fecaca' : score >= 8 ? '#fed7aa' : score >= 4 ? '#fef08a' : '#bbf7d0');
+export const scoreInk = (score: number | null | undefined): string => (!score ? INK.soft : score >= 15 ? '#991b1b' : score >= 8 ? '#9a3412' : score >= 4 ? '#854d0e' : '#166534');
+
+export function fmtNumber(v: number | null | undefined, decimals = 0, unit = ''): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '–';
+  const s = v.toLocaleString(getLocale() === 'de' ? 'de-CH' : 'en-GB', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return unit ? (unit === '%' ? `${s}%` : `${s} ${unit}`) : s;
+}

@@ -198,6 +198,19 @@ const migrations: string[] = [
   );
   CREATE INDEX kpi_values_kpi ON kpi_values(kpi_id, ts);
   `,
+  `
+  CREATE TABLE report_types (
+    id TEXT PRIMARY KEY, key TEXT UNIQUE, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', builtin INTEGER NOT NULL DEFAULT 0,
+    definition TEXT NOT NULL DEFAULT '{}', created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  CREATE TABLE reports (
+    id TEXT PRIMARY KEY, type_id TEXT NOT NULL REFERENCES report_types(id), title TEXT NOT NULL, language TEXT NOT NULL DEFAULT 'en',
+    period_start TEXT NOT NULL, period_end TEXT NOT NULL, compare_start TEXT, compare_end TEXT,
+    status TEXT NOT NULL DEFAULT 'draft', field_values TEXT NOT NULL DEFAULT '{}', snapshot TEXT,
+    created_by TEXT, created_by_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, published_at TEXT, published_by TEXT
+  );
+  CREATE INDEX reports_type ON reports(type_id, period_end);
+  `,
 ];
 
 export function migrate(): void {

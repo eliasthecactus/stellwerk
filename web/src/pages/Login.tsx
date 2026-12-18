@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { ShieldCheck } from 'lucide-react';
+import { Logo } from '../branding';
 import { api, errorText } from '../api';
 import { t } from '../i18n';
 import type { AuthConfig } from '../App';
@@ -22,7 +22,7 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 via-zinc-50 to-zinc-100 p-4 dark:from-zinc-950 dark:via-zinc-950 dark:to-brand-900/30">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center text-center">
-          <span className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-600/30"><ShieldCheck className="size-7" /></span>
+          <span className="mb-3"><Logo branding={cfg.branding} size={48} /></span>
           <h1 className="text-xl font-semibold tracking-tight">{cfg.orgName || 'Stellwerk'}</h1>
           <p className="mt-1 text-sm text-zinc-500">{t('Sign in to the information security management system.')}</p>
         </div>

@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { systemActor, type Actor } from './http.js';
 import { createRecord, linkRecords, updateRecord } from './services/records.js';
 import { expireEvidence, recordEvidence } from './services/assurance.js';
+import { seedReportTypes } from './services/reports.js';
 import { applySuggestions, assessRequirement, getFramework, seedFrameworks, updateFramework } from './services/frameworks.js';
 import { PRESETS, createKpi, runKpi } from './services/kpis.js';
 import { createCampaign } from './services/acknowledgements.js';
@@ -18,9 +19,9 @@ const all = (suffixes: string[]) => modules.flatMap((m) => suffixes.map((s) => `
 
 // Rights that came with evidence, frameworks, KPIs and acknowledgements. Installations from before get them added once.
 const NEW_PERMS: Record<string, string[]> = {
-  'ISMS Manager': ['evidence.*', 'frameworks.*', 'kpis.*', 'acknowledgements.*'],
-  Contributor: ['evidence.read', 'evidence.create', 'evidence.update', 'frameworks.read', 'kpis.read', 'acknowledgements.read'],
-  Auditor: ['evidence.read', 'frameworks.read', 'kpis.read', 'acknowledgements.read'],
+  'ISMS Manager': ['evidence.*', 'frameworks.*', 'kpis.*', 'acknowledgements.*', 'reports.*'],
+  Contributor: ['evidence.read', 'evidence.create', 'evidence.update', 'frameworks.read', 'kpis.read', 'acknowledgements.read', 'reports.read'],
+  Auditor: ['evidence.read', 'frameworks.read', 'kpis.read', 'acknowledgements.read', 'reports.read'],
 };
 
 const ROLES: [string, string, string[]][] = [
@@ -117,7 +118,17 @@ export function seed(): void {
       markSeeded('rights-0.3');
     });
   }
+  if (!seeded('rights-0.4')) {
+    tx(() => {
+      for (const [name, perms] of Object.entries(NEW_PERMS)) {
+        const role = one<{ id: string; permissions: string }>('SELECT id, permissions FROM roles WHERE name = ? AND builtin = 1', name);
+        if (role) run('UPDATE roles SET permissions = ? WHERE id = ?', JSON.stringify([...new Set([...parse<string[]>(role.permissions, []), ...perms.filter((p) => p.startsWith('reports.'))])]), role.id);
+      }
+      markSeeded('rights-0.4');
+    });
+  }
   tx(() => seedFrameworks(ANNEX_A));
+  tx(() => seedReportTypes());
   if (!seeded('starter')) {
     tx(() => {
       const formId = uuid();

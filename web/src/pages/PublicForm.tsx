@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
-import { CheckCircle2, Printer, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Printer } from 'lucide-react';
 import { api, errorText, ApiError } from '../api';
+import { Logo, usePublicBranding } from '../branding';
 import { setLocale, t, fmtDate, fmtDateTime } from '../i18n';
 import { Button, FormRow, Spinner, cx } from '../components/ui';
 import { AnswerList, type FormField } from './Forms';
@@ -61,6 +62,7 @@ export function PublicForm() {
   const [image, setImage] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const branding = usePublicBranding();
   const load = () => api(`/api/public/forms/${token}`).then((v) => { setLocale(v.locale); setView(v); setAnswers(v.answers || {}); setName((n) => n || v.recipientName || ''); }).catch((e) => setError(e instanceof ApiError && e.status === 404 ? t('This link is not valid') : errorText(e)));
   useEffect(() => { document.documentElement.classList.remove('dark'); load(); }, [token]); // eslint-disable-line
   if (error) return <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 text-center text-zinc-600">{error}</div>;
@@ -77,7 +79,7 @@ export function PublicForm() {
   return (
     <div className="min-h-screen bg-zinc-50 px-4 py-8 text-zinc-900 sm:py-12">
       <div className="mx-auto max-w-2xl">
-        <div className="mb-5 flex items-center gap-2 text-sm font-semibold text-brand-700"><span className="flex size-7 items-center justify-center rounded-lg bg-brand-600 text-white"><ShieldCheck className="size-4" /></span>{view.orgName}</div>
+        <div className="mb-5 flex items-center gap-2 text-sm font-semibold text-brand-700"><Logo branding={branding} size={28} />{view.orgName}</div>
         <div className="card p-6 sm:p-8">
           <h1 className="text-2xl font-semibold tracking-tight">{form.name}</h1>
           {done ? (

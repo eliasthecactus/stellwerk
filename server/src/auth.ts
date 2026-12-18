@@ -145,7 +145,7 @@ export function registerAuth(app: FastifyInstance): void {
   app.get('/api/auth/config', async () => {
     const s = getSettings();
     return {
-      version: config.version, orgName: s.general.orgName, locale: s.general.locale, localEnabled: s.auth.localEnabled,
+      version: config.version, orgName: s.general.orgName, branding: s.branding, locale: s.general.locale, localEnabled: s.auth.localEnabled,
       oidc: { enabled: s.auth.oidc.enabled && !!s.auth.oidc.issuer && !!s.auth.oidc.clientId, buttonLabel: s.auth.oidc.buttonLabel },
     };
   });

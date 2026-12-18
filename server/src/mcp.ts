@@ -14,6 +14,9 @@ import { assessRequirement, getFramework, listFrameworks } from './services/fram
 import { addValue, listKpis } from './services/kpis.js';
 import { checkAll, checkRecord } from './services/checks.js';
 import { listCampaigns } from './services/acknowledgements.js';
+import { createReport, getReport, getType, listReports, listTypes, publishReport, updateReport } from './services/reports.js';
+
+const needReports = (user: AuthUser) => { if (!can(user, 'reports.read') && !can(user, 'reports.write') && !can(user, 'reports.design')) throw forbidden(); };
 
 /**
  * Model Context Protocol endpoint (Streamable HTTP, stateless). AI assistants connect with a personal API token
@@ -209,6 +212,57 @@ export const tools: Tool[] = [
       const all = checkAll((m) => can(user, `${m.key}.read`));
       return { counts: all.counts, items: all.items.map((i) => ({ record: i.record.ref, title: i.record.title, module: i.record.module, findings: i.findings.filter((f) => rank[f.severity] <= min).map((f) => ({ severity: f.severity, message: f.message.en })) })).filter((i) => i.findings.length).slice(0, 200) };
     },
+  },
+  {
+    name: 'list_report_types',
+    description: 'Lists the report types (board report, management review, statement of applicability and own ones) with their format and the fields an author fills in per report.',
+    inputSchema: obj({}), annotations: { readOnlyHint: true },
+    run: (_a, user) => { needReports(user); return listTypes().map((t) => ({ id: t.id, key: t.key, name: t.name, description: t.description, builtin: t.builtin, format: t.format, pages: t.pages, fields: (getType(t.id).definition?.fields ?? []).map((f) => ({ key: f.key, label: typeof f.label === 'string' ? f.label : f.label.en, type: f.type })) })); },
+  },
+  {
+    name: 'list_reports',
+    description: 'Lists the reports with type, period and whether they are a draft or published.',
+    inputSchema: obj({}), annotations: { readOnlyHint: true },
+    run: (_a, user) => { needReports(user); return listReports(); },
+  },
+  {
+    name: 'get_report',
+    description: 'Returns one report: its period, the values filled in, and the data of every page (figures, risks, KPIs, tables) as the reader sees them. A draft shows current data, a published report the data frozen at publication.',
+    inputSchema: obj({ report: { type: 'string', description: 'Report id from list_reports' } }, ['report']), annotations: { readOnlyHint: true },
+    run: async (a, user) => {
+      needReports(user);
+      const r = await getReport(String(a.report), user);
+      return {
+        id: r.id, title: r.title, type: r.typeName, status: r.status, language: r.language, period: r.period, publishedAt: r.publishedAt, fields: r.data.fields, denied: r.data.denied,
+        pages: r.definition.pages.map((p) => ({ title: r.data.texts.pages[p.id] ?? '', blocks: p.blocks.filter((b) => b.type !== 'image').map((b) => ({ type: b.type, title: r.data.texts.blocks[b.id] ?? '', data: r.data.blocks[b.id] })) })),
+      };
+    },
+  },
+  {
+    name: 'create_report',
+    description: 'Creates a draft report of a type for a period. The comparison period defaults to the equally long span before. Returns the id; fill its fields with update_report.',
+    inputSchema: obj({ type: { type: 'string', description: 'Report type id or key from list_report_types, for example board-report' }, title: { type: 'string' }, start: { type: 'string', description: 'First day, YYYY-MM-DD' }, end: { type: 'string', description: 'Last day, YYYY-MM-DD' }, language: { type: 'string', enum: ['en', 'de'] }, copy_from: { type: 'string', description: 'Id of an earlier report whose texts and lists are taken over' } }, ['type', 'title', 'start', 'end']),
+    run: (a, user, actor) => {
+      if (!can(user, 'reports.write')) throw forbidden();
+      const type = listTypes().find((t) => t.id === a.type || t.key === a.type);
+      if (!type) throw notFound('Report type not found');
+      return createReport({ typeId: type.id, title: a.title, language: a.language, period: { start: a.start, end: a.end }, copyFrom: a.copy_from }, actor);
+    },
+  },
+  {
+    name: 'update_report',
+    description: 'Fills in fields of a draft report or changes its title or period. `values` maps field keys to values: text for text fields, a number, a date, a list of row objects for list fields, a list of record ids for a selection of records.',
+    inputSchema: obj({ report: { type: 'string' }, values: { type: 'object' }, title: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' } }, ['report']),
+    run: (a, user, actor) => {
+      if (!can(user, 'reports.write')) throw forbidden();
+      return updateReport(String(a.report), { values: a.values, title: a.title, ...(a.start && a.end ? { period: { start: a.start, end: a.end } } : {}) }, actor);
+    },
+  },
+  {
+    name: 'publish_report',
+    description: 'Publishes a draft report: its layout and data are frozen as they are now. Only on an explicit request of the user.',
+    inputSchema: obj({ report: { type: 'string' } }, ['report']),
+    run: (a, user, actor) => { if (!can(user, 'reports.write')) throw forbidden(); return publishReport(String(a.report), user, actor); },
   },
   {
     name: 'list_acknowledgements',

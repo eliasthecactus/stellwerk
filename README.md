@@ -11,6 +11,8 @@ A self-hosted information security management system (ISMS). One container holds
 - **Frameworks**: the Swiss IKT-Minimalstandard 2023 with all 108 tasks in their official wording and its rating scale, ISO/IEC 27001 Annex A, NIS 2 and the Swiss Data Protection Act, side by side. Rate each requirement, set targets, map controls, and see one control count for several frameworks. Own frameworks can be added.
 - **Policy acknowledgement**: send an approved policy to groups, users or external people. They confirm through a personal link or in the app. Each confirmation is sealed and tied to the exact version.
 - **KPIs**: figures recorded by hand or computed from TOPdesk, Microsoft 365 (Graph) and the registers, with nested filters, a formula, a target and a trend.
+- **Reports**: board reports, management reviews, a statement of applicability and a risk treatment plan for any period you choose. Report types are built in an editor from ready-made modules (figures, charts, risk heat map, KPIs, record lists, maturity) and own fields. Present them in the browser, or export PDF and PowerPoint.
+- **Branding**: your logo and accent colour across the site, in mails and in reports.
 - **Gap check**: fixed rules name what is missing in a record and across the ISMS (a risk without a control, a control without evidence, a critical supplier never assessed).
 - **Own registers and fields**: add fields to the built-in registers or create registers of your own in the interface.
 - **Links**: any record can be linked to any other (a control mitigates a risk, a risk affects an asset, an asset is provided by a supplier). Comments, attachments and a change history on every record.
@@ -180,6 +182,32 @@ Example, the share of laptops in Bern with BitLocker: two measures on the TOPdes
 
 **Microsoft 365** is connected under *Settings → Integrations*: an app registration with tenant ID, client ID and secret, and the application permissions the KPIs need (for example `AuditLog.Read.All`, `DeviceManagementManagedDevices.Read.All`, `SecurityEvents.Read.All`) with admin consent. Stellwerk only sends GET requests to `graph.microsoft.com`.
 
+## Reports
+
+A report is a **report type** filled with the data of a **period**. The period is free: a quarter, a month, a year, or any two dates. The comparison period defaults to the equally long span before, and can be set or switched off.
+
+- **Data of the period.** Figures show the state at the end of the period, not today's. Stellwerk works this out from the change history of the records, so a report for last spring shows last spring's risks and ratings, without snapshots having been taken. Changes against the comparison period (new, higher, lower, closed) come from the same history.
+- **Draft and published.** A draft shows current data and can be edited. Publishing freezes layout and data: a published report always shows what was presented, also after records or the report type change. It can be reopened.
+- **Filled in per report.** Each type defines the fields an author fills in: short and long text, number, date, choice, yes or no, a list with own columns, a selection of records, or a calculation over the data. A new report can start with the texts and lists of the previous one. With an AI connection, text fields can be drafted from the data of the report.
+- **Output.** *Present* shows the pages full screen (arrow keys). *PDF* uses the print dialog of the browser, with the page size of the type and selectable text. *PowerPoint* writes a file with real text boxes, tables and charts that can be edited.
+
+Five types ship with the product: board report (slides), board brief (two A4 pages), management review, statement of applicability and risk treatment plan. They cannot be changed, but duplicated.
+
+### Building report types
+
+Under *Reports → Report types*, people with the right `reports.design` build their own types:
+
+- **Pages** in one of three formats: slide 16:9, A4 landscape or A4 portrait. Each page has an optional title and can be left out when it has nothing to show.
+- **Blocks** on a grid of twelve columns: drag to move, drag the handles to resize, arrow keys to nudge, undo and redo. The page shows real data of a sample period while you design.
+- **Modules**: heading, text, callout, image, divider, table of contents, a figure with its change, charts (bars, stacked bars, line, donut) over registers, KPIs, lists or framework maturity, risk heat map, risk table, risk movement, KPI tiles or table, a record list from any register (also your own) with columns, filter, sorting and limit, framework maturity, and assurance (controls proven, acknowledgements, gaps).
+- **Too much for one page**: tables, texts and KPI tiles either stop with a note how many are left, or continue on further pages.
+- **Placeholders** in texts and titles: `{{title}}`, `{{period}}`, `{{start}}`, `{{end}}`, `{{org}}`, `{{today}}` and `{{key}}` for a field.
+- Texts can be given in English and German; a report uses the language it was created in. Types can be exported and imported as a file.
+
+A report only includes registers its author may read. Whoever may read reports sees a published report in full.
+
+Logo and accent colour are set once under *Settings → Branding* and apply to the whole site.
+
 ## Gap check and questions
 
 Every record shows *What is missing*, and *Assurance → Gaps* lists the findings across all registers you may read, by severity. The rules are fixed and need no AI. Examples: a risk that is to be reduced but has no control, a high risk without a residual rating, an implemented control without evidence, an exclusion without a justification, an approved policy that was never sent for acknowledgement, a critical supplier that was never assessed, a resolved incident without a root cause.
@@ -204,8 +232,8 @@ Mails are queued and retried. The outbox with errors is shown on the same page.
 | Role | Can |
 | --- | --- |
 | Administrator | Everything, including users and settings |
-| ISMS Manager | All registers, frameworks, KPIs, acknowledgements, forms, workflows, audit log |
-| Contributor | Read, create and edit in all registers, record evidence, read frameworks, KPIs and acknowledgements |
+| ISMS Manager | All registers, frameworks, KPIs, acknowledgements, reports and report types, forms, workflows, audit log |
+| Contributor | Read, create and edit in all registers, record evidence, read frameworks, KPIs, acknowledgements and reports |
 | Auditor | Read everything, including the audit log |
 | Employee | Report incidents and accidents (and see their own), read policies, work on tasks |
 
@@ -227,7 +255,7 @@ For MCP clients, the endpoint is `<BASE_URL>/mcp` (Streamable HTTP) with the sam
 claude mcp add --transport http stellwerk https://isms.example.com/mcp --header "Authorization: Bearer swk_..."
 ```
 
-Tools: `list_modules`, `search_records`, `get_record`, `create_record`, `update_record`, `link_records`, `add_comment`, `isms_overview`, `my_work`, `list_workflows`, `run_workflow`, `search_external`, `add_reference`, `list_forms`, `send_form`, `record_evidence`, `control_assurance`, `list_frameworks`, `get_framework`, `assess_requirement`, `list_kpis`, `record_kpi_value`, `find_gaps`, `list_acknowledgements`. Changes made through MCP are marked as such in the audit log.
+Tools: `list_modules`, `search_records`, `get_record`, `create_record`, `update_record`, `link_records`, `add_comment`, `isms_overview`, `my_work`, `list_workflows`, `run_workflow`, `search_external`, `add_reference`, `list_forms`, `send_form`, `record_evidence`, `control_assurance`, `list_frameworks`, `get_framework`, `assess_requirement`, `list_kpis`, `record_kpi_value`, `find_gaps`, `list_acknowledgements`, `list_report_types`, `list_reports`, `get_report`, `create_report`, `update_report`, `publish_report`. Changes made through MCP are marked as such in the audit log.
 
 ## Security notes
 
@@ -267,13 +295,13 @@ Releases: pushing a tag `v1.2.3` runs the tests, builds the image for amd64 and 
 
 ## Roadmap
 
-- **Audit-ready reports**: statement of applicability, risk treatment plan, framework assessment and a management review pack as PDF and Word, each from a frozen snapshot, so a report can be reproduced later exactly as it was issued.
+- Word export of reports, and report types per framework assessment.
 - KPI values as automatic evidence for a control (for example the MFA rate as evidence for the authentication control).
 - Recurring acknowledgement, for example once a year for the same policy.
 
 ## What has not been tested against real systems
 
-The automated tests run against local stand-ins. Entra ID single sign-on and SCIM, Exchange Online, d.3, TOPdesk (references and KPI sources), Microsoft Graph for KPIs and the AI providers have not been tried against the real services yet. Expect small corrections on first contact, and please report them.
+The PowerPoint export was checked for a valid file and for its layout in the macOS preview, which does not draw charts; the charts have not been opened in PowerPoint itself yet. The automated tests run against local stand-ins. Entra ID single sign-on and SCIM, Exchange Online, d.3, TOPdesk (references and KPI sources), Microsoft Graph for KPIs and the AI providers have not been tried against the real services yet. Expect small corrections on first contact, and please report them.
 
 ## About this project
 

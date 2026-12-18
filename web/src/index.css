@@ -47,3 +47,6 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zi
   body { background: #fff !important; }
   .card { box-shadow: none !important; border-color: #ddd !important; }
 }
+
+/* Report pages for printing live outside the app and only appear on paper. */
+.report-print { display: none; }
