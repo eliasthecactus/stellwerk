@@ -45,7 +45,7 @@ docker run -d --name stellwerk -p 8080:8080 -v stellwerk-data:/data \
 docker logs stellwerk | grep "First start"
 ```
 
-The log shows the generated administrator password once. Sign in at <https://localhost:8080> and change it under *Profile*. The browser warns about the certificate at first: the server makes a self-signed one at the first start (see [HTTPS](#https)).
+The log shows the generated administrator password once (lost it? see [Emergency administrator](#emergency-administrator)). Sign in at <https://localhost:8080> and change it under *Profile*. The browser warns about the certificate at first: the server makes a self-signed one at the first start (see [HTTPS](#https)).
 
 For production use [docker-compose.yml](docker-compose.yml) as a starting point, and either give the server a certificate of your CA or put a reverse proxy in front. To look around with example content, start once with `SEED_DEMO=true`.
 
@@ -56,10 +56,11 @@ Environment variables cover what must be known before the first start. Everythin
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `BASE_URL` | `https://localhost:8080` | Public address. Used in mails, supplier links, the SSO redirect and as a name in the self-signed certificate. |
-| `ADMIN_EMAIL` | `admin@example.com` | Address of the first administrator, created when the database is empty. |
+| `ADMIN_EMAIL` | `admin@example.com` | Address of the first administrator, created when the database is empty. It stays the [emergency administrator](#emergency-administrator). |
 | `ADMIN_PASSWORD` | random, logged once | Password of the first administrator. |
 | `PORT` | `8080` | Listening port. |
-| `DATA_DIR` | `/data` | Database, attachments and the secret key. Back this up. |
+| `DATA_DIR` | `/data` | Database, attachments and the secret key. |
+| `BACKUP_DIR` | `DATA_DIR/backups` | Where backups go. Mount a separate volume here (see [Backup and restore](#backup-and-restore)). |
 | `SECRET_KEY` | generated into `DATA_DIR/secret.key` | Protects stored secrets and seals form submissions. At least 32 characters. |
 | `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy, so client addresses are read from `X-Forwarded-For`. |
 | `COOKIE_SECURE` | `true` when `BASE_URL` is https | Marks the session cookie as secure. |
@@ -82,9 +83,52 @@ The server only speaks HTTPS, there is no plain HTTP port. The certificate comes
 
 Behind a reverse proxy, let the proxy talk HTTPS to the container. With the self-signed certificate, nginx does not check it by default (`proxy_ssl_verify off`); to check it, download the certificate on the same page and use it in `proxy_ssl_trusted_certificate`.
 
-### Backup
+### Backup and restore
 
-Everything is in the data volume. *Settings → Download backup* (or `GET /api/admin/backup`) gives a consistent copy of the database while the system runs. Attachments are in `DATA_DIR/files`. Keep `secret.key` with the backup: without it, stored mail and SSO secrets cannot be read and form seals cannot be checked.
+A backup is one archive with a consistent copy of the database (taken while the system runs), the attachments, the secret key and the server certificate. Backups go to `BACKUP_DIR`. Mount a separate volume there, ideally on another disk or a network share, so a lost data volume does not take the backups with it:
+
+```yaml
+    environment:
+      BACKUP_DIR: /backup
+    volumes:
+      - ./data/stellwerk:/data
+      - /mnt/backup/stellwerk:/backup
+```
+
+The server runs as user 1000 in the container, so the folder must be writable for it (`sudo chown 1000:1000 /mnt/backup/stellwerk`). *Settings → Backup* shows the folder and its free space, and warns when it is on the same disk as the data. There you:
+
+- add **schedules**: hourly, daily, weekly or monthly at a time in the server's time zone (`TZ`), each keeping its newest *n* backups;
+- set a **backup password**: new backups are then encrypted (AES-256-GCM, key derived with scrypt). Without it, a backup contains the secret key in readable form. Keep the password elsewhere: an encrypted backup cannot be restored without it;
+- name addresses that get a mail when a scheduled backup fails;
+- make a backup now, download, upload or delete one.
+
+**Restore** checks the archive first (password, format, database integrity, not from a newer version), then backs up the current state, then restarts the server. The restore is applied at the start, before the database opens; everybody has to sign in again. The previous data stays in `DATA_DIR/_before-restore` until the next start. The container needs a restart policy (`restart: unless-stopped`) to come back on its own.
+
+The same from the command line, for example when the web app is not reachable:
+
+```bash
+docker exec stellwerk node server/dist/cli.js backup
+docker exec stellwerk node server/dist/cli.js list-backups
+docker exec stellwerk node server/dist/cli.js restore stellwerk-20261218-020000-nightly-1a2b3c.tar.gz --password '…'
+docker restart stellwerk
+```
+
+`GET /api/admin/backup` still returns a copy of the database alone, for scripts that used it.
+
+### Emergency administrator
+
+The account in `ADMIN_EMAIL` is the way back in when single sign-on fails:
+
+- It always signs in with its password, also when password sign-in is switched off and when its domain is a single sign-on domain.
+- Single sign-on never signs in as this account, and SCIM can neither create, change, deactivate nor delete it. In the user admin it cannot be deactivated, deleted, renamed to another address or lose the Administrator role. It is marked *Emergency administrator*.
+
+If its password is lost, set a new one in the container. This also enables the account, gives it the Administrator role and ends its sessions:
+
+```bash
+docker exec -it stellwerk node server/dist/cli.js reset-admin
+```
+
+Without `--password` a random password is printed.
 
 ## Single sign-on with Entra ID
 
@@ -95,7 +139,9 @@ Everything is in the data volume. *Settings → Download backup* (or `GET /api/a
 
 At sign-in, the group IDs in the token are matched with the *external ID* (or the name) of a Stellwerk group, and the memberships follow the token. Give each group its roles under *Groups*. Users who belong to more than about 200 groups get no group list in the token from Entra ID. Use SCIM in that case.
 
-Leave password sign-in on until SSO is tested, so you cannot lock yourself out.
+The sign-in page asks for the email address first. Addresses in one of the *Domains for single sign-on* go straight to the identity provider (with the address as login hint); all others get the password field. With password sign-in switched off, everybody goes to single sign-on except the [emergency administrator](#emergency-administrator).
+
+Leave password sign-in on until SSO is tested.
 
 ## Provisioning with SCIM
 
@@ -122,6 +168,10 @@ With Microsoft Foundry, enter the API key of the resource and the name of the de
 Any other service that speaks the OpenAI chat completions protocol works through the OpenAI or LiteLLM entry with its own address.
 
 Once a provider is set, the long text fields of every record show an **AI** button: improve wording, expand, shorten, fix spelling, more formal, plain language, translate, write a draft from the record, or a free instruction. The answer appears as a suggestion below the field. Nothing changes until someone chooses *Replace text* or *Insert below*, and the record is only saved with the normal *Save*.
+
+### Ask the ISMS, with changes
+
+*Ask the ISMS* answers questions from the records, frameworks, KPIs and gaps the person may read. By default it only reads. With *Allow changes in this conversation* switched on (for that conversation only; a new conversation starts read only again), the assistant uses the same tools as the [MCP endpoint](#api-and-mcp): it looks things up itself and can prepare new records, changes, links, comments, evidence, KPI values and reports. These are never carried out by the model. Each one appears as a card with what would change, and the person applies or discards it (or applies all). Applying runs with that person's own permissions and is logged as "<name> (via AI assistant)". This needs a model that supports tool calling; all Claude models and the current OpenAI models do.
 
 What is sent to the provider: the text of the field and, if *Send the other fields and links of the record as context* is on, the other fields of the record and the titles of its linked records and references. Choose a provider that your data protection rules allow, or point the assistant at a LiteLLM proxy in your own network. The API key is stored encrypted and all calls are made by the server, never by the browser.
 
@@ -296,6 +346,8 @@ Tools: `list_modules`, `search_records`, `get_record`, `create_record`, `update_
 - Webhook steps call the URL a workflow manager enters. Give `workflows.manage` only to people you trust with outbound requests from the server.
 - The AI, d.3 and TOPdesk connections call the addresses an administrator enters. Give `admin.settings` only to people you trust with outbound requests from the server.
 - The container runs as a non-root user and works with a read-only root filesystem.
+- The AI chat never changes anything by itself. With changes allowed, write tools only produce proposals; applying one runs with the permissions of the person who applies it, and proposals are bound to that person and expire after two hours.
+- Backups without a backup password contain the secret key in readable form. Set a password, or protect the backup folder like the data.
 
 ## Development
 

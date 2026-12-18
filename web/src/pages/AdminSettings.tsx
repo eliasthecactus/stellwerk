@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, Copy, Download, FileBadge, KeyRound, Plus, RefreshCw, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, Archive, Check, Copy, Download, FileBadge, KeyRound, Lock, Pencil, Play, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { api } from '../api';
 import { applyBranding, toPngDataUrl } from '../branding';
-import { t, fmtDateTime } from '../i18n';
+import { fmtDateTime, getLocale, t } from '../i18n';
 import { useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Modal, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
 
@@ -17,13 +17,13 @@ export function CopyField({ value, mono = true }: { value: string; mono?: boolea
   );
 }
 
-const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations'], ['certificates', 'Certificates']] as const;
+const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations'], ['certificates', 'Certificates'], ['backup', 'Backup']] as const;
 
 export function AdminSettings() {
   const { me, directory } = useApp();
   const qc = useQueryClient();
   const toast = useToast();
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>('general');
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>(() => { const q = new URLSearchParams(window.location.search).get('tab'); return (TABS.find(([k]) => k === q)?.[0] ?? 'general'); });
   const { data } = useQuery({ queryKey: ['settings'], queryFn: () => api<any>('/api/admin/settings') });
   const tokens = useQuery({ queryKey: ['scim-tokens'], queryFn: () => api<any[]>('/api/admin/scim-tokens') });
   const outbox = useQuery({ queryKey: ['outbox'], queryFn: () => api<any[]>('/api/admin/outbox'), enabled: tab === 'mail' });
@@ -51,7 +51,7 @@ export function AdminSettings() {
 
   return (
     <>
-      <PageHeader title={t('Settings')} actions={<><a href="/api/admin/backup" download><Button icon={<Download className="size-4" />}>{t('Download backup')}</Button></a><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button></>} />
+      <PageHeader title={t('Settings')} actions={<><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button></>} />
       <div className="mb-5 flex flex-wrap gap-x-1 border-b">
         {TABS.map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={cx('-mb-px border-b-2 px-3.5 py-2 text-sm whitespace-nowrap', tab === k ? 'border-brand-600 font-medium text-brand-700 dark:text-brand-300' : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200')}>{t(label)}</button>)}
       </div>
@@ -92,6 +92,7 @@ export function AdminSettings() {
           </Card>
         )}
         {tab === 'certificates' && <><ServerCertificate /><Certificates /></>}
+        {tab === 'backup' && <Backups settings={s} set={set} text={text} />}
         {tab === 'sso' && (
           <>
             <Card title="OpenID Connect" actions={<Toggle checked={s.auth.oidc.enabled} onChange={(v) => set('auth.oidc.enabled', v)} />}>
@@ -105,6 +106,7 @@ export function AdminSettings() {
                   <FormRow label="Scopes">{text('auth.oidc.scopes')}</FormRow>
                   <FormRow label="Groups claim" hint="Entra ID: add the groups claim to the ID token. Values are matched with the external ID or the name of a group.">{text('auth.oidc.groupsClaim')}</FormRow>
                   <FormRow label="Button label">{text('auth.oidc.buttonLabel')}</FormRow>
+                  <FormRow label={t('Domains for single sign-on')} hint={t('Mail domains whose people go straight to single sign-on after typing their address, for example example.com. Other addresses get the password field.')}>{text('auth.oidc.domains', { placeholder: 'example.com, example.ch' })}</FormRow>
                   <FormRow label="Group for new users"><select className="input" value={s.auth.oidc.defaultGroupId} onChange={(e) => set('auth.oidc.defaultGroupId', e.target.value)}><option value="">{t('None')}</option>{directory.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></FormRow>
                 </div>
                 <Toggle checked={s.auth.oidc.autoProvision} onChange={(v) => set('auth.oidc.autoProvision', v)} label="Create users at their first sign-in" />
@@ -112,7 +114,7 @@ export function AdminSettings() {
             </Card>
             <Card title={t('Password')}>
               <Toggle checked={s.auth.localEnabled} onChange={(v) => set('auth.localEnabled', v)} label="Allow sign-in with email and password" />
-              <p className="mt-2 text-sm text-zinc-500">Keep this on until single sign-on is tested. Without it, nobody can sign in if the identity provider is unreachable.</p>
+              <p className="mt-2 text-sm text-zinc-500">{t('Keep this on until single sign-on is tested. When it is off, only the emergency administrator ({email}) signs in with a password: it always can, and single sign-on and SCIM never change it.').replace('{email}', data.adminEmail)}</p>
             </Card>
           </>
         )}
@@ -516,5 +518,158 @@ function ServerCertificate() {
         </Modal>
       )}
     </Card>
+  );
+}
+
+type BackupFile = { name: string; size: number; createdAt: string; label: string; encrypted: boolean };
+type Schedule = { id: string; name: string; frequency: 'hourly' | 'daily' | 'weekly' | 'monthly'; time: string; weekday: number; dayOfMonth: number; keep: number; enabled: boolean; nextRunAt: string | null; lastRunAt: string | null; lastStatus: 'ok' | 'failed' | null; lastError: string | null; lastFile: string | null };
+type BackupState = { location: { dir: string; configured: boolean; writable: boolean; sameDevice: boolean; free: number | null; total: number | null; error: string | null }; encrypted: boolean; backups: BackupFile[]; schedules: Schedule[]; timezone: string };
+
+const bytes = (n: number) => n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const clock = (time: string) => (getLocale() === 'de' ? time.replace(':', '.') : time);
+const when = (s: Pick<Schedule, 'frequency' | 'time' | 'weekday' | 'dayOfMonth'>) =>
+  s.frequency === 'hourly' ? t('Every hour at minute {m}').replace('{m}', s.time.slice(3))
+  : s.frequency === 'daily' ? t('Every day at {time}').replace('{time}', clock(s.time))
+  : s.frequency === 'weekly' ? t('Every {day} at {time}').replace('{day}', t(WEEKDAYS[s.weekday])).replace('{time}', clock(s.time))
+  : t('On day {d} of every month at {time}').replace('{d}', String(s.dayOfMonth)).replace('{time}', clock(s.time));
+
+function Backups({ settings, set, text }: { settings: any; set: (path: string, v: any) => void; text: (path: string, props?: any) => React.ReactNode }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ['backups'], queryFn: () => api<BackupState>('/api/admin/backups'), refetchInterval: 30_000 });
+  const [edit, setEdit] = useState<Partial<Schedule> | null>(null);
+  const [restore, setRestore] = useState<{ file: BackupFile; password: string; confirm: boolean } | null>(null);
+  const [restarting, setRestarting] = useState<string | null>(null);
+  const refresh = () => qc.invalidateQueries({ queryKey: ['backups'] });
+  const now = useMutation({ mutationFn: () => api<BackupFile>('/api/admin/backups', { body: {} }), onSuccess: (f) => { refresh(); toast.ok(`${t('Backup made')}: ${f.name}`); }, onError: toast.error });
+  const del = useMutation({ mutationFn: (name: string) => api(`/api/admin/backups/${encodeURIComponent(name)}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
+  const upload = useMutation({ mutationFn: (file: File) => { const form = new FormData(); form.append('file', file); return api<BackupFile>('/api/admin/backups/upload', { form }); }, onSuccess: (f) => { refresh(); toast.ok(`${t('Uploaded')}: ${f.name}`); }, onError: toast.error });
+  const save = useMutation({
+    mutationFn: (s: Partial<Schedule>) => s.id ? api(`/api/admin/backup-schedules/${s.id}`, { method: 'PATCH', body: s }) : api('/api/admin/backup-schedules', { body: s }),
+    onSuccess: () => { refresh(); setEdit(null); }, onError: toast.error,
+  });
+  const delSchedule = useMutation({ mutationFn: (id: string) => api(`/api/admin/backup-schedules/${id}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
+  const runNow = useMutation({ mutationFn: (id: string) => api<Schedule>(`/api/admin/backup-schedules/${id}/run`, { body: {} }), onSuccess: (r) => { refresh(); if (r.lastStatus === 'failed') toast.error(new Error(r.lastError || t('Failed'))); else toast.ok(t('Backup made')); }, onError: toast.error });
+  const doRestore = useMutation({
+    mutationFn: () => api<{ restarting: boolean; safetyBackup: string | null; warnings: string[] }>(`/api/admin/backups/${encodeURIComponent(restore!.file.name)}/restore`, { body: { confirm: true, password: restore!.password || undefined } }),
+    onSuccess: (r) => {
+      setRestore(null);
+      r.warnings.forEach((w) => toast.error(new Error(t(w))));
+      if (!r.restarting) { setRestarting('manual'); return; }
+      setRestarting('wait');
+      // Wait until the server is gone and back, then sign in again: the restore ends all sessions.
+      let down = false;
+      const poll = setInterval(async () => {
+        try { const res = await fetch('/healthz', { cache: 'no-store' }); if (res.ok && down) { clearInterval(poll); window.location.href = '/login'; } else if (!res.ok) down = true; } catch { down = true; }
+      }, 1500);
+    },
+    onError: toast.error,
+  });
+  if (!data) return <Card title={t('Backup')}><Spinner /></Card>;
+  const loc = data.location;
+
+  if (restarting) return (
+    <Card title={t('Restore')}>
+      <div className="flex items-start gap-3 text-sm">
+        <RotateCcw className="mt-0.5 size-5 shrink-0 animate-spin text-brand-600 [animation-duration:2s]" />
+        <div>{restarting === 'wait'
+          ? t('The backup was checked and the current state saved. The server restarts now to apply it. You will be taken to the sign-in page when it is back.')
+          : t('The backup was checked and is staged. Restart the container to apply it.')}
+          <p className="mt-2 text-xs text-zinc-500">{t('If the server does not come back within a minute, start the container again. It needs a restart policy such as "unless-stopped" to restart on its own.')}</p>
+        </div>
+      </div>
+    </Card>
+  );
+
+  return (
+    <>
+      <Card title={t('Backup folder')}>
+        <div className="space-y-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{loc.dir}</span>
+            {loc.writable && loc.free !== null && <span className="text-xs text-zinc-500">{t('{free} free of {total}').replace('{free}', bytes(loc.free)).replace('{total}', bytes(loc.total ?? 0))}</span>}
+            <span className="text-xs text-zinc-500">· {t('Time zone')}: {data.timezone}</span>
+          </div>
+          {!loc.writable && <div className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-red-800 dark:bg-red-500/10 dark:text-red-300"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{t('The folder is not writable. Mount a volume at {dir}, for example "./backup:/backup" in docker compose.').replace('{dir}', loc.dir)}</div>}
+          {loc.writable && loc.sameDevice && <div className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{t('The backups are on the same disk as the data. If that disk is lost, the backups are lost too. Mount a separate volume and set BACKUP_DIR.')}</div>}
+          <div className="grid gap-4 pt-1 sm:grid-cols-2">
+            <FormRow label={t('Backup password')} hint={t('Encrypts new backups (AES-256). Without it, a backup contains the secret key in readable form. Keep the password safe: an encrypted backup cannot be restored without it.')}>{text('backup.password', { type: 'password', autoComplete: 'new-password', placeholder: t('No encryption') })}</FormRow>
+            <FormRow label={t('Mail on failure')} hint={t('Addresses that are told when a scheduled backup fails, separated by commas.')}>{text('backup.notify', { placeholder: 'it@example.com' })}</FormRow>
+          </div>
+          <p className="text-xs text-zinc-500">{t('Save the settings at the top after changing the password or the addresses.')}</p>
+        </div>
+      </Card>
+
+      <Card title={t('Schedules')} actions={<Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEdit({ name: t('Daily'), frequency: 'daily', time: '02:00', weekday: 1, dayOfMonth: 1, keep: 14, enabled: true })}>{t('Add schedule')}</Button>}>
+        <ul className="divide-y rounded-lg border">
+          {data.schedules.map((sc) => (
+            <li key={sc.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{sc.name}</span>{!sc.enabled && <Badge>{t('Paused')}</Badge>}{sc.lastStatus === 'failed' && <Badge color="red" title={sc.lastError ?? ''}>{t('Last run failed')}</Badge>}{sc.lastStatus === 'ok' && <Badge color="green">{t('OK')}</Badge>}</div>
+                <div className="text-xs text-zinc-500">{when(sc)} · {t('keeps {n}').replace('{n}', String(sc.keep))}{sc.nextRunAt && ` · ${t('next')} ${fmtDateTime(sc.nextRunAt)}`}{sc.lastRunAt && ` · ${t('last')} ${fmtDateTime(sc.lastRunAt)}`}</div>
+                {sc.lastStatus === 'failed' && sc.lastError && <div className="text-xs text-red-600 dark:text-red-400">{sc.lastError}</div>}
+              </div>
+              <Button size="sm" icon={<Play className="size-3.5" />} loading={runNow.isPending && runNow.variables === sc.id} onClick={() => runNow.mutate(sc.id)}>{t('Run now')}</Button>
+              <button aria-label={t('Edit')} className="rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" onClick={() => setEdit(sc)}><Pencil className="size-4" /></button>
+              <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => { if (confirm(t('Delete this schedule? Its backups stay.'))) delSchedule.mutate(sc.id); }}><Trash2 className="size-4" /></button>
+            </li>
+          ))}
+          {!data.schedules.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No schedule yet. Backups are only made by hand.')}</li>}
+        </ul>
+      </Card>
+
+      <Card title={t('Backups')} actions={<div className="flex gap-2">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"><Upload className="size-4" />{upload.isPending ? t('Uploading…') : t('Upload')}
+          <input type="file" accept=".gz,.enc,.tgz" className="sr-only" disabled={upload.isPending} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload.mutate(f); }} />
+        </label>
+        <Button size="sm" variant="primary" icon={<Archive className="size-4" />} loading={now.isPending} disabled={!loc.writable} onClick={() => now.mutate()}>{t('Back up now')}</Button>
+      </div>}>
+        <p className="mb-3 text-sm text-zinc-500">{t('A backup holds the database, the attachments, the secret key and the server certificate. Restoring one replaces all current data; the current state is backed up first.')}</p>
+        <ul className="divide-y rounded-lg border">
+          {data.backups.map((f) => (
+            <li key={f.name} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{fmtDateTime(f.createdAt)}</span><Badge>{f.label === 'manual' ? t('By hand') : f.label === 'before-restore' ? t('Before restore') : f.label === 'uploaded' ? t('Uploaded') : f.label.replace(/-[a-f0-9]{6}$/, '')}</Badge>{f.encrypted && <Lock className="size-3.5 text-zinc-400" aria-label={t('Encrypted')} />}</div>
+                <div className="truncate font-mono text-xs text-zinc-500" title={f.name}>{f.name} · {bytes(f.size)}</div>
+              </div>
+              <a href={`/api/admin/backups/${encodeURIComponent(f.name)}/download`} download aria-label={t('Download')} className="rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"><Download className="size-4" /></a>
+              <Button size="sm" icon={<RotateCcw className="size-3.5" />} onClick={() => setRestore({ file: f, password: '', confirm: false })}>{t('Restore')}</Button>
+              <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => { if (confirm(t('Delete this backup for good?'))) del.mutate(f.name); }}><Trash2 className="size-4" /></button>
+            </li>
+          ))}
+          {!data.backups.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No backups yet.')}</li>}
+        </ul>
+      </Card>
+
+      {edit && (
+        <Modal title={t(edit.id ? 'Edit schedule' : 'Add schedule')} onClose={() => setEdit(null)} footer={<><Button variant="ghost" onClick={() => setEdit(null)}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(edit)}>{t('Save')}</Button></>}>
+          <div className="space-y-4">
+            <FormRow label={t('Name')}><input className="input" value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></FormRow>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormRow label={t('How often')}><select className="input" value={edit.frequency} onChange={(e) => setEdit({ ...edit, frequency: e.target.value as Schedule['frequency'] })}>
+                <option value="hourly">{t('Every hour')}</option><option value="daily">{t('Every day')}</option><option value="weekly">{t('Every week')}</option><option value="monthly">{t('Every month')}</option>
+              </select></FormRow>
+              <FormRow label={t(edit.frequency === 'hourly' ? 'Minute' : 'Time')}><input className="input" type="time" value={edit.time} onChange={(e) => setEdit({ ...edit, time: e.target.value })} /></FormRow>
+              {edit.frequency === 'weekly' && <FormRow label={t('Day')}><select className="input" value={edit.weekday} onChange={(e) => setEdit({ ...edit, weekday: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6, 0].map((d) => <option key={d} value={d}>{t(WEEKDAYS[d])}</option>)}</select></FormRow>}
+              {edit.frequency === 'monthly' && <FormRow label={t('Day of the month')}><input className="input" type="number" min={1} max={28} value={edit.dayOfMonth} onChange={(e) => setEdit({ ...edit, dayOfMonth: Number(e.target.value) })} /></FormRow>}
+              <FormRow label={t('Backups to keep')} hint={t('Older ones of this schedule are deleted.')}><input className="input" type="number" min={1} max={1000} value={edit.keep} onChange={(e) => setEdit({ ...edit, keep: Number(e.target.value) })} /></FormRow>
+            </div>
+            <Toggle checked={!!edit.enabled} onChange={(v) => setEdit({ ...edit, enabled: v })} label={t('Active')} />
+            <p className="text-xs text-zinc-500">{edit.frequency && edit.time && when(edit as Schedule)} · {t('Time zone')}: {data.timezone}</p>
+          </div>
+        </Modal>
+      )}
+
+      {restore && (
+        <Modal title={t('Restore backup')} onClose={() => setRestore(null)} footer={<><Button variant="ghost" onClick={() => setRestore(null)}>{t('Cancel')}</Button><Button variant="danger" loading={doRestore.isPending} disabled={!restore.confirm} onClick={() => doRestore.mutate()}>{t('Restore')}</Button></>}>
+          <div className="space-y-4 text-sm">
+            <div className="rounded-lg border px-3 py-2"><div className="font-medium">{fmtDateTime(restore.file.createdAt)}</div><div className="font-mono text-xs text-zinc-500">{restore.file.name}</div></div>
+            <p>{t('All records, settings, users, attachments and the audit log are replaced by the state of this backup. Everybody is signed out. The current state is backed up first, so this can be undone.')}</p>
+            {restore.file.encrypted && <FormRow label={t('Backup password')} hint={data.encrypted ? t('Leave empty to use the saved backup password.') : undefined}><input className="input" type="password" autoComplete="off" value={restore.password} onChange={(e) => setRestore({ ...restore, password: e.target.value })} /></FormRow>}
+            <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={restore.confirm} onChange={(e) => setRestore({ ...restore, confirm: e.target.checked })} /><span>{t('I want to replace the current data with this backup.')}</span></label>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }

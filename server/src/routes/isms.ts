@@ -1,3 +1,4 @@
+import { applyProposal, chat, discardProposal } from '../services/assistant.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
 import { getSettings } from '../services/settings.js';
@@ -16,7 +17,7 @@ import {
 } from '../services/acknowledgements.js';
 import { addValue, cleanDefinition, createKpi, deleteKpi, deleteValue, evaluate, getKpi, listKpis, runKpi, sourceInfo, topdeskTemplateList, updateKpi } from '../services/kpis.js';
 import { checkAll, checkRecord } from '../services/checks.js';
-import { ask, review } from '../services/knowledge.js';
+import { review } from '../services/knowledge.js';
 import { audit } from '../services/audit.js';
 
 const localeOf = (user: AuthUser): 'en' | 'de' => (user.locale === 'de' || user.locale === 'en' ? user.locale : getSettings().general.locale);
@@ -162,8 +163,10 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
   app.post('/api/ai/ask', aiLimit, async (req) => {
     const user = authed(req);
     const body = (req.body || {}) as any;
-    return ask(user, body.question, body.history);
+    return chat(user, body);
   });
+  app.post('/api/ai/apply', async (req) => applyProposal(authed(req), ((req.body || {}) as any).id, req.ip));
+  app.post('/api/ai/discard', async (req) => { discardProposal(authed(req), ((req.body || {}) as any).id); return { ok: true }; });
 
   /** One call for the dashboard tiles of the newer features, each part only for people who may see it. */
   app.get('/api/overview', async (req) => {

@@ -27,6 +27,7 @@ import { runDueKpis } from './services/kpis.js';
 import { registerMcp } from './mcp.js';
 import { buildOpenApi } from './openapi.js';
 import { applyCertificates } from './services/certificates.js';
+import { finishRestore, runDueBackups } from './services/backup.js';
 import { loadServerCertificate, startCertificateRenewal } from './services/tls.js';
 import { seed, seedDemo } from './seed.js';
 import { initWorkflows, runDateTriggers } from './services/workflows.js';
@@ -46,6 +47,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   } as any) as unknown as FastifyInstance;
 
   migrate();
+  finishRestore();
   applyCertificates();
   const stopRenewal = startCertificateRenewal(app.server, app.log);
   app.addHook('onClose', async () => stopRenewal());
@@ -145,8 +147,9 @@ export function startScheduler(app: FastifyInstance): () => void {
   };
   const fast = setInterval(() => { void processOutbox().catch((err) => app.log.error({ err })); }, 15_000);
   const slow = setInterval(tick, 5 * 60_000);
+  const backups = setInterval(() => { void runDueBackups().catch((err) => app.log.error({ err }, 'Backup schedule failed')); }, 60_000);
   setTimeout(tick, 5_000).unref();
-  return () => { clearInterval(fast); clearInterval(slow); };
+  return () => { clearInterval(fast); clearInterval(slow); clearInterval(backups); };
 }
 
 export async function shutdown(app: FastifyInstance): Promise<void> {

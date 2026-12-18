@@ -11,7 +11,7 @@ export type Settings = {
   branding: { name: string; accent: string; logo: string; logoDark: string; mailLogo: string };
   auth: {
     localEnabled: boolean;
-    oidc: { enabled: boolean; issuer: string; clientId: string; clientSecret: string; scopes: string; groupsClaim: string; autoProvision: boolean; buttonLabel: string; defaultGroupId: string };
+    oidc: { enabled: boolean; issuer: string; clientId: string; clientSecret: string; scopes: string; groupsClaim: string; autoProvision: boolean; buttonLabel: string; defaultGroupId: string; domains: string };
   };
   scim: { enabled: boolean };
   mail: {
@@ -19,6 +19,8 @@ export type Settings = {
     smtp: { host: string; port: number; security: 'tls' | 'starttls' | 'none'; user: string; password: string };
     graph: { tenantId: string; clientId: string; clientSecret: string; sender: string };
   };
+  /** Password for encrypted backups (empty: backups are not encrypted) and who hears about failed ones. */
+  backup: { password: string; notify: string };
   ai: { provider: AiProvider; baseUrl: string; apiKey: string; model: string; shareContext: boolean; foundryApi: 'auto' | 'openai' | 'anthropic' };
   integrations: {
     d3: { enabled: boolean; baseUrl: string; apiKey: string; repositoryId: string };
@@ -34,7 +36,7 @@ const defaults: Settings = {
   branding: { name: '', accent: '', logo: '', logoDark: '', mailLogo: '' },
   auth: {
     localEnabled: true,
-    oidc: { enabled: false, issuer: '', clientId: '', clientSecret: '', scopes: 'openid profile email', groupsClaim: 'groups', autoProvision: true, buttonLabel: 'Sign in with Microsoft', defaultGroupId: '' },
+    oidc: { enabled: false, issuer: '', clientId: '', clientSecret: '', scopes: 'openid profile email', groupsClaim: 'groups', autoProvision: true, buttonLabel: 'Sign in with Microsoft', defaultGroupId: '', domains: '' },
   },
   scim: { enabled: false },
   mail: {
@@ -42,6 +44,7 @@ const defaults: Settings = {
     smtp: { host: '', port: 587, security: 'starttls', user: '', password: '' },
     graph: { tenantId: '', clientId: '', clientSecret: '', sender: '' },
   },
+  backup: { password: '', notify: '' },
   ai: { provider: 'none', baseUrl: '', apiKey: '', model: '', shareContext: true, foundryApi: 'auto' },
   integrations: {
     d3: { enabled: false, baseUrl: '', apiKey: '', repositoryId: '' },
@@ -50,7 +53,7 @@ const defaults: Settings = {
   },
 };
 
-const SECRET_PATHS = ['auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password', 'integrations.m365.clientSecret'];
+const SECRET_PATHS = ['backup.password', 'auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password', 'integrations.m365.clientSecret'];
 export const MASK = '********';
 const LOGO = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 
@@ -110,6 +113,11 @@ export function updateSettings(patch: unknown): Settings {
   if (!next.branding.logo) next.branding.mailLogo = '';
   if (next.branding.mailLogo && !(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(next.branding.mailLogo) && next.branding.mailLogo.length < 300_000)) next.branding.mailLogo = '';
   next.auth.oidc.issuer = next.auth.oidc.issuer.trim().replace(/\/+$/, '');
+  next.backup.notify = next.backup.notify.split(/[\s,;]+/).map((m) => m.trim().toLowerCase()).filter(Boolean).join(', ');
+  if (next.backup.notify.split(', ').some((m) => m && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m))) throw new HttpError(400, 'The addresses for backup failures must be email addresses');
+  if (next.backup.password && next.backup.password.length < 12) throw new HttpError(400, 'The backup password needs at least 12 characters');
+  next.auth.oidc.domains = [...new Set(next.auth.oidc.domains.toLowerCase().split(/[\s,;]+/).map((d) => d.replace(/^@/, '').trim()).filter(Boolean))].join(', ');
+  for (const d of ssoDomains(next)) if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d)) throw new HttpError(400, `"${d}" is not a domain name`);
   if (!AI_PROVIDERS.includes(next.ai.provider)) next.ai.provider = 'none';
   const url = (v: string) => v.trim().replace(/\/+$/, '');
   next.ai.baseUrl = url(next.ai.baseUrl);
@@ -136,6 +144,9 @@ export function updateSettings(patch: unknown): Settings {
 }
 
 export const resetSettingsCache = () => { cache = null; };
+
+/** Mail domains whose people sign in with single sign-on. */
+export const ssoDomains = (s: Settings = getSettings()): string[] => s.auth.oidc.domains.split(',').map((d) => d.trim()).filter(Boolean);
 
 /** The name the product shows instead of "Stellwerk", if one is set under Branding. */
 export const productName = (): string => getSettings().branding.name || 'Stellwerk';

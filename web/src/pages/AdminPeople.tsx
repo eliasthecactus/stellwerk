@@ -40,7 +40,7 @@ export function AdminUsers() {
                   <td className="td"><div className="font-medium">{u.name}</div><div className="text-xs text-zinc-500">{u.email}</div></td>
                   <td className="td"><div className="flex flex-wrap gap-1">{u.roles.map((r: any) => <Badge key={r.id} color="blue">{r.name}</Badge>)}</div></td>
                   <td className="td"><div className="flex flex-wrap gap-1">{u.groups.map((g: any) => <Badge key={g.id}>{g.name}</Badge>)}</div></td>
-                  <td className="td"><SourceBadge source={u.source} /></td>
+                  <td className="td"><div className="flex flex-wrap gap-1"><SourceBadge source={u.source} />{u.emergency && <Badge color="amber" title={t('Signs in with its password only. Single sign-on and SCIM never change it.')}>{t('Emergency administrator')}</Badge>}</div></td>
                   <td className="td text-zinc-500 tabular-nums">{u.last_login_at ? fmtDateTime(u.last_login_at) : t('Never')}</td>
                   <td className="td"><Badge color={u.active ? 'green' : 'gray'}>{t(u.active ? 'Active' : 'Inactive')}</Badge></td>
                 </tr>

@@ -218,7 +218,17 @@ const migrations: string[] = [
     created_at TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT ''
   );
   `,
+  `
+  CREATE TABLE backup_schedules (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, frequency TEXT NOT NULL, time TEXT NOT NULL DEFAULT '02:00', weekday INTEGER NOT NULL DEFAULT 1,
+    day_of_month INTEGER NOT NULL DEFAULT 1, keep INTEGER NOT NULL DEFAULT 7, enabled INTEGER NOT NULL DEFAULT 1,
+    next_run_at TEXT, last_run_at TEXT, last_status TEXT, last_error TEXT, last_file TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  `,
 ];
+
+/** The number of migrations this version knows. A backup from a newer version cannot be restored here. */
+export const SCHEMA_VERSION = (): number => migrations.length;
 
 export function migrate(): void {
   db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');

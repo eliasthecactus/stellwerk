@@ -131,3 +131,99 @@ export async function testAi(): Promise<{ ok: true; model: string; answer: strin
   const answer = await complete('Reply with the single word OK.', 'Connection test.');
   return { ok: true, model: getSettings().ai.model, answer: answer.slice(0, 80) };
 }
+
+// ----- conversations with tools (the ISMS chat with changes switched on) -----
+
+export type ToolDef = { name: string; description: string; inputSchema: object };
+export type ToolCall = { id: string; name: string; args: Record<string, unknown> };
+export type ToolResult = { id: string; name: string; content: string; isError?: boolean };
+/** One step of a conversation. `raw` keeps the provider's own form of an answer, so it goes back unchanged. */
+export type ChatTurn = { role: 'user'; text: string } | { role: 'assistant'; text: string; calls: ToolCall[]; raw: unknown } | { role: 'tool'; results: ToolResult[] };
+export type ChatReply = { text: string; calls: ToolCall[]; raw: unknown };
+export type ToolChat = (system: string, turns: ChatTurn[], tools: ToolDef[], ai: Settings['ai']) => Promise<ChatReply>;
+
+let testToolChat: ToolChat | null = null;
+/** Lets tests play the model in a conversation with tools. */
+export const setTestToolChat = (fn: ToolChat | null) => { testToolChat = fn; };
+
+function anthropicError(err: unknown, ai: Settings['ai']): never {
+  if (err instanceof HttpError) throw err;
+  if (err instanceof Anthropic.AuthenticationError) throw new HttpError(502, 'The AI provider rejected the API key');
+  if (err instanceof Anthropic.PermissionDeniedError) throw new HttpError(502, 'The API key may not use this model');
+  if (err instanceof Anthropic.NotFoundError) throw new HttpError(502, `The AI provider does not know the model "${ai.model}"`);
+  if (err instanceof Anthropic.RateLimitError) throw new HttpError(502, 'The AI provider is rate limiting requests. Try again in a moment.');
+  if (err instanceof Anthropic.APIConnectionError) throw new HttpError(502, 'The AI provider could not be reached');
+  if (err instanceof Anthropic.APIError) throw new HttpError(502, `The AI provider answered with an error (${err.status ?? 'no status'}): ${String(err.message).slice(0, 300)}`);
+  throw err;
+}
+
+async function chatAnthropic(system: string, turns: ChatTurn[], tools: ToolDef[], ai: Settings['ai']): Promise<ChatReply> {
+  const client = ai.provider === 'foundry'
+    ? new AnthropicFoundry({ apiKey: ai.apiKey, baseURL: `${ai.baseUrl}/anthropic/`, timeout: 180_000, maxRetries: 1 })
+    : new Anthropic({ apiKey: ai.apiKey, baseURL: ai.baseUrl || undefined, timeout: 180_000, maxRetries: 1 });
+  const messages: Anthropic.MessageParam[] = turns.map((t) =>
+    t.role === 'user' ? { role: 'user', content: t.text }
+    // The assistant's blocks go back exactly as they came, thinking blocks included.
+    : t.role === 'assistant' ? { role: 'assistant', content: t.raw as Anthropic.ContentBlockParam[] }
+    : { role: 'user', content: t.results.map((r) => ({ type: 'tool_result' as const, tool_use_id: r.id, content: r.content, is_error: !!r.isError })) });
+  try {
+    const res = await client.messages.create({
+      model: ai.model, max_tokens: 16000, system, messages,
+      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Anthropic.Tool.InputSchema })),
+    });
+    if (res.stop_reason === 'refusal') throw new HttpError(422, 'The model declined this request');
+    const text = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
+    const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, args: (b.input ?? {}) as Record<string, unknown> }));
+    if (res.stop_reason === 'max_tokens' && !calls.length) throw new HttpError(422, 'The answer got too long. Ask for less at once.');
+    return { text, calls: res.stop_reason === 'max_tokens' ? [] : calls, raw: res.content };
+  } catch (err) { anthropicError(err, ai); }
+}
+
+async function chatOpenAiCompatible(system: string, turns: ChatTurn[], tools: ToolDef[], ai: Settings['ai']): Promise<ChatReply> {
+  const foundry = ai.provider === 'foundry';
+  const base = foundry ? `${ai.baseUrl}/openai/v1` : ai.baseUrl || OPENAI_BASE[ai.provider];
+  if (!base) throw new HttpError(400, 'The AI connection has no address');
+  const messages: any[] = [{ role: 'system', content: system }];
+  for (const t of turns) {
+    if (t.role === 'user') messages.push({ role: 'user', content: t.text });
+    else if (t.role === 'assistant') messages.push(t.raw);
+    else for (const r of t.results) messages.push({ role: 'tool', tool_call_id: r.id, content: r.isError ? `Error: ${r.content}` : r.content });
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(ai.apiKey ? { authorization: `Bearer ${ai.apiKey}` } : {}), ...(foundry ? { 'api-key': ai.apiKey } : {}), ...(ai.provider === 'openrouter' ? { 'x-title': 'Stellwerk ISMS' } : {}) },
+      body: JSON.stringify({ model: ai.model, messages, tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) }),
+      signal: AbortSignal.timeout(180_000),
+    });
+  } catch (err: any) {
+    throw new HttpError(502, err?.name === 'TimeoutError' ? 'The AI provider did not answer in time' : 'The AI provider could not be reached');
+  }
+  const rawText = await res.text();
+  let body: any = null;
+  try { body = JSON.parse(rawText); } catch { /* not JSON */ }
+  if (!res.ok) {
+    const detail = body?.error?.message || body?.error || rawText;
+    if (res.status === 401 || res.status === 403) throw new HttpError(502, 'The AI provider rejected the API key');
+    if (/tool|function/i.test(String(detail))) throw new HttpError(502, `The model "${ai.model}" cannot use tools through this connection. Choose a model that supports function calling, or leave changes switched off.`);
+    throw new HttpError(502, `The AI provider answered with an error (${res.status}): ${String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 300)}`);
+  }
+  const msg = body?.choices?.[0]?.message ?? {};
+  const content = msg.content;
+  const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('') : '';
+  const calls: ToolCall[] = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).map((c: any) => {
+    let args: Record<string, unknown> = {};
+    try { args = JSON.parse(c?.function?.arguments || '{}'); } catch { args = { _unreadable: String(c?.function?.arguments ?? '') }; }
+    return { id: String(c.id), name: String(c?.function?.name ?? ''), args };
+  });
+  return { text, calls, raw: { role: 'assistant', content: content ?? null, ...(msg.tool_calls ? { tool_calls: msg.tool_calls } : {}) } };
+}
+
+/** One model turn of a conversation that may call tools. */
+export async function chatWithTools(system: string, turns: ChatTurn[], tools: ToolDef[]): Promise<ChatReply> {
+  const ai = getSettings().ai;
+  if (!aiStatus().enabled) throw new HttpError(409, 'No AI connection is set up');
+  if (testToolChat) return testToolChat(system, turns, tools, ai);
+  return usesAnthropicApi(ai) ? chatAnthropic(system, turns, tools, ai) : chatOpenAiCompatible(system, turns, tools, ai);
+}

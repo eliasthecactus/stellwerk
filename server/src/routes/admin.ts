@@ -7,8 +7,9 @@ import { hashPassword, now, uuid } from '../crypto.js';
 import { permissionCatalogue } from '../modules.js';
 import { HttpError, actorOf, badRequest, isEmail, need, notFound, str } from '../http.js';
 import { audit, verifyAuditChain } from '../services/audit.js';
-import { maskedSettings, productName, updateSettings } from '../services/settings.js';
+import { maskedSettings, productName, updateSettings, getSettings } from '../services/settings.js';
 import { addCertificates, checkConnection, deleteCertificate, listCertificates } from '../services/certificates.js';
+import { backupLocation, backupPath, createBackup, deleteBackup, deleteSchedule, listBackups, listSchedules, receiveUpload, restoreBackup, runSchedule, saveSchedule } from '../services/backup.js';
 import { cancelCsr, certificateStatus, createCsr, installCertificate, serverCertificatePem, useSelfSigned } from '../services/tls.js';
 import { renderMail, sendNow } from '../services/mail.js';
 import { createApiToken } from '../auth.js';
@@ -18,7 +19,7 @@ const validPermSet = () => new Set(['*', ...permissionCatalogue.map((p) => p.key
 function userView(u: any) {
   return {
     id: u.id, email: u.email, name: u.name, active: !!u.active, source: u.source, external_id: u.external_id, created_at: u.created_at, last_login_at: u.last_login_at,
-    hasPassword: !!u.password_hash,
+    hasPassword: !!u.password_hash, emergency: u.email === config.adminEmail,
     roles: all('SELECT r.id, r.name FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ? ORDER BY r.name', u.id),
     groups: all('SELECT g.id, g.name, gm.source FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.name', u.id),
   };
@@ -78,6 +79,13 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     const u = one<any>('SELECT * FROM users WHERE id = ?', id);
     if (!u) throw notFound('User not found');
     const b = (req.body || {}) as any;
+    if (u.email === config.adminEmail) {
+      // The emergency administrator must stay usable: same address, active, with the Administrator role.
+      if (b.email !== undefined && String(b.email).toLowerCase() !== u.email) throw new HttpError(409, 'The address of the emergency administrator is set with ADMIN_EMAIL and cannot be changed here');
+      if (b.active === false) throw new HttpError(409, 'The emergency administrator cannot be disabled');
+      const adminRole = one<{ id: string }>("SELECT id FROM roles WHERE name = 'Administrator'");
+      if (b.roleIds !== undefined && adminRole && !(Array.isArray(b.roleIds) && b.roleIds.includes(adminRole.id))) throw new HttpError(409, 'The emergency administrator keeps the Administrator role');
+    }
     tx(() => {
       if (b.name !== undefined) run('UPDATE users SET name = ? WHERE id = ?', str(b.name, 'name', { max: 200 }), id);
       if (b.email !== undefined) {
@@ -118,6 +126,7 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     if (id === me.id) throw badRequest('You cannot delete your own account');
     const u = one<any>('SELECT * FROM users WHERE id = ?', id);
     if (!u) throw notFound('User not found');
+    if (u.email === config.adminEmail) throw new HttpError(409, 'The emergency administrator cannot be deleted');
     tx(() => {
       run('DELETE FROM users WHERE id = ?', id);
       assertAdminRemains();
@@ -244,7 +253,7 @@ export function registerAdminRoutes(app: FastifyInstance): void {
   // ----- settings -----
   app.get('/api/admin/settings', async (req) => {
     need(req, 'admin.settings');
-    return { settings: maskedSettings(), baseUrl: config.baseUrl, redirectUri: `${config.baseUrl}/api/auth/oidc/callback`, scimUrl: `${config.baseUrl}/scim/v2` };
+    return { settings: maskedSettings(), adminEmail: config.adminEmail, baseUrl: config.baseUrl, redirectUri: `${config.baseUrl}/api/auth/oidc/callback`, scimUrl: `${config.baseUrl}/scim/v2` };
   });
 
   app.put('/api/admin/settings', async (req) => {
@@ -362,7 +371,43 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     return verifyAuditChain();
   });
 
-  // ----- backup -----
+  // ----- backups and restore -----
+  app.get('/api/admin/backups', async (req) => {
+    need(req, 'admin.settings');
+    return { location: backupLocation(), encrypted: !!getSettings().backup.password, backups: listBackups(), schedules: listSchedules(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  });
+  app.post('/api/admin/backups', async (req, reply) => {
+    need(req, 'admin.settings');
+    reply.code(201);
+    return createBackup('manual', actorOf(req));
+  });
+  app.get('/api/admin/backups/:name/download', async (req, reply) => {
+    need(req, 'admin.settings');
+    const file = backupPath((req.params as any).name);
+    audit({ actor: actorOf(req), action: 'backup.downloaded', entityType: 'settings', summary: path.basename(file) });
+    reply.header('content-type', 'application/octet-stream').header('content-disposition', `attachment; filename="${path.basename(file)}"`).header('content-length', fs.statSync(file).size);
+    return reply.send(fs.createReadStream(file));
+  });
+  app.delete('/api/admin/backups/:name', async (req) => { need(req, 'admin.settings'); deleteBackup((req.params as any).name, actorOf(req)); return { ok: true }; });
+  app.post('/api/admin/backups/upload', async (req, reply) => {
+    need(req, 'admin.settings');
+    const part = await (req as any).file({ limits: { fileSize: 64 * 1024 ** 3 } });
+    if (!part) throw badRequest('No file');
+    reply.code(201);
+    return receiveUpload(part.file, String(part.filename || 'backup'), actorOf(req));
+  });
+  app.post('/api/admin/backups/:name/restore', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
+    need(req, 'admin.settings');
+    const b = (req.body || {}) as any;
+    if (b.confirm !== true) throw badRequest('Confirm the restore');
+    return restoreBackup({ name: (req.params as any).name, password: b.password }, actorOf(req));
+  });
+  app.post('/api/admin/backup-schedules', async (req, reply) => { need(req, 'admin.settings'); reply.code(201); return saveSchedule(null, req.body, actorOf(req)); });
+  app.patch('/api/admin/backup-schedules/:id', async (req) => { need(req, 'admin.settings'); return saveSchedule((req.params as any).id, req.body, actorOf(req)); });
+  app.delete('/api/admin/backup-schedules/:id', async (req) => { need(req, 'admin.settings'); deleteSchedule((req.params as any).id, actorOf(req)); return { ok: true }; });
+  app.post('/api/admin/backup-schedules/:id/run', async (req) => { need(req, 'admin.settings'); return runSchedule((req.params as any).id, actorOf(req)); });
+
+  // Kept for scripts that used it: a copy of the database alone. The archives above are the complete backup.
   app.get('/api/admin/backup', async (req, reply) => {
     need(req, 'admin.settings');
     const file = path.join(config.dataDir, `backup-${uuid()}.db`);

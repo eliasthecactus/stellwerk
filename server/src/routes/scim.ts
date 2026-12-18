@@ -127,6 +127,7 @@ export function registerScimRoutes(app: FastifyInstance): void {
     scim.post('/Users', async (req, reply) => {
       const f = userFields(req.body || {});
       if (!/^[^@\s]+@[^@\s]+$/.test(f.email)) throw new ScimError(400, 'userName must be an email address', 'invalidValue');
+      if (f.email === config.adminEmail) throw new ScimError(409, `${config.adminEmail} is the emergency administrator of this application and is not provisioned`, 'uniqueness');
       const existing = one<any>('SELECT * FROM users WHERE email = ?', f.email);
       if (existing) {
         // A local account with the same address is adopted instead of rejected, so existing users keep their history.
@@ -148,6 +149,12 @@ export function registerScimRoutes(app: FastifyInstance): void {
       if (!u) throw new ScimError(404, 'User not found');
       return u;
     };
+    /** The emergency administrator is never changed or disabled by provisioning, so it works when the identity provider does not. */
+    const writableUser = (id: string) => {
+      const u = getUser(id);
+      if (u.email === config.adminEmail) throw new ScimError(409, `${config.adminEmail} is the emergency administrator of this application and is not managed by provisioning`, 'mutability');
+      return u;
+    };
 
     function saveUser(current: any, f: ReturnType<typeof userFields>) {
       if (f.email !== current.email && one('SELECT 1 FROM users WHERE email = ? AND id != ?', f.email, current.id)) throw new ScimError(409, 'A user with this userName already exists', 'uniqueness');
@@ -160,12 +167,12 @@ export function registerScimRoutes(app: FastifyInstance): void {
     scim.get('/Users/:id', async (req) => userResource(getUser((req.params as any).id)));
 
     scim.put('/Users/:id', async (req) => {
-      const current = getUser((req.params as any).id);
+      const current = writableUser((req.params as any).id);
       return saveUser(current, userFields(req.body || {}, current));
     });
 
     scim.patch('/Users/:id', async (req) => {
-      const current = getUser((req.params as any).id);
+      const current = writableUser((req.params as any).id);
       const patch: any = {};
       for (const op of ((req.body as any)?.Operations || []) as any[]) {
         const kind = String(op.op || '').toLowerCase();
@@ -196,7 +203,7 @@ export function registerScimRoutes(app: FastifyInstance): void {
     });
 
     scim.delete('/Users/:id', async (req, reply) => {
-      const u = getUser((req.params as any).id);
+      const u = writableUser((req.params as any).id);
       // Deprovisioned users are disabled, not erased: their name stays on the records and audit entries they touched.
       run('UPDATE users SET active = 0, updated_at = ? WHERE id = ?', now(), u.id);
       run('DELETE FROM sessions WHERE user_id = ?', u.id);

@@ -41,6 +41,8 @@ export const config = {
   tlsKey: env.TLS_KEY || '',
   webDir: path.resolve(env.WEB_DIR || path.join(import.meta.dirname, '../../web/dist')),
   maxUploadMb: Number(env.MAX_UPLOAD_MB || 25),
+  /** Where backups go. Meant to be a separate mount, so a lost data volume does not take the backups with it. */
+  backupDir: path.resolve(env.BACKUP_DIR || path.join(dataDir, 'backups')),
   logLevel: env.LOG_LEVEL || 'info',
   seedDemo: bool(env.SEED_DEMO, false),
 };

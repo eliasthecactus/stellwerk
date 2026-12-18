@@ -22,7 +22,7 @@ COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/server/package.json server/
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /data /backup && chown node:node /data /backup
 USER node
 VOLUME /data
 EXPOSE 8080

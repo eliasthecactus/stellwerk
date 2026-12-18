@@ -27,8 +27,8 @@ const COLORS: Record<string, string> = {
   amber: 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-400', orange: 'bg-orange-50 text-orange-700 ring-1 ring-orange-600/20 dark:bg-orange-500/10 dark:text-orange-400',
   red: 'bg-red-50 text-red-700 ring-1 ring-red-600/15 dark:bg-red-500/10 dark:text-red-400', purple: 'bg-violet-50 text-violet-700 ring-1 ring-violet-600/15 dark:bg-violet-500/10 dark:text-violet-400',
 };
-export function Badge({ color = 'gray', children }: { color?: string; children: ReactNode }) {
-  return <span className={cx('inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap', COLORS[color] || COLORS.gray)}>{children}</span>;
+export function Badge({ color = 'gray', children, title }: { color?: string; children: ReactNode; title?: string }) {
+  return <span title={title} className={cx('inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap', COLORS[color] || COLORS.gray)}>{children}</span>;
 }
 
 export function Card({ title, actions, children, className, pad = true }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {

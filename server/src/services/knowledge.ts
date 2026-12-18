@@ -90,7 +90,7 @@ Rules:
 
 export type Turn = { role: 'user' | 'assistant'; text: string };
 
-function requireAi(): void {
+export function requireAi(): void {
   if (!aiStatus().enabled) throw new HttpError(409, 'No AI connection is set up');
   if (!getSettings().ai.shareContext) throw new HttpError(409, 'Sending records to the AI provider is switched off in the settings');
 }

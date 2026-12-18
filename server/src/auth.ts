@@ -6,7 +6,7 @@ import { config } from './config.js';
 import { hashPassword, hmac, now, randomToken, safeEqual, sha256, uuid, verifyPassword } from './crypto.js';
 import { HttpError, authed, badRequest, isEmail, str, type AuthUser } from './http.js';
 import { audit } from './services/audit.js';
-import { getSettings, publicBranding } from './services/settings.js';
+import { getSettings, publicBranding, ssoDomains } from './services/settings.js';
 
 const SESSION_COOKIE = 'sw_session';
 const OIDC_COOKIE = 'sw_oidc';
@@ -90,6 +90,8 @@ export function provisionSsoUser(claims: Record<string, any>): string {
   const name = String(claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(' ') || email);
   if (!externalId) throw new Error('The identity provider did not send a subject');
   let user = one<any>('SELECT * FROM users WHERE external_id = ?', externalId) || (isEmail(email) ? one<any>('SELECT * FROM users WHERE email = ?', email) : undefined);
+  // The emergency administrator never signs in through the identity provider, so it works when single sign-on does not.
+  if (email === config.adminEmail || user?.email === config.adminEmail) throw new Error(`${config.adminEmail} is the emergency administrator and signs in with its password.`);
   const sysActor = { id: null, label: 'Single sign-on' };
   if (!user) {
     if (!o.autoProvision) throw new Error('Your account has not been set up in this application yet');
@@ -128,6 +130,17 @@ function readState(value: string | undefined): any | null {
   return p && p.exp > Date.now() ? p : null;
 }
 
+/** How someone with this address signs in. */
+export function signInMethod(email: string): 'password' | 'sso' {
+  const s = getSettings().auth;
+  if (email === config.adminEmail) return 'password';
+  const sso = s.oidc.enabled;
+  if (sso && ssoDomains().includes(email.split('@')[1])) return 'sso';
+  if (s.localEnabled) return 'password';
+  if (sso) return 'sso';
+  return 'password';
+}
+
 export function ensureAdmin(logger: { warn: (m: string) => void }): void {
   if (one('SELECT 1 FROM users LIMIT 1')) return;
   const password = config.adminPassword || randomToken(12);
@@ -150,10 +163,21 @@ export function registerAuth(app: FastifyInstance): void {
     };
   });
 
+  /**
+   * Tells the sign-in page what to ask for after the email address: a password, or a redirect to single sign-on.
+   * The answer depends only on the address and the settings, not on whether an account exists.
+   */
+  app.post('/api/auth/discover', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const email = String(((req.body || {}) as any).email ?? '').trim().toLowerCase();
+    if (!isEmail(email)) throw badRequest('Enter an email address');
+    return { method: signInMethod(email) };
+  });
+
   app.post('/api/auth/login', { config: { rateLimit: { max: 10, timeWindow: '5 minutes' } } }, async (req, reply) => {
     const body = (req.body || {}) as any;
-    if (!getSettings().auth.localEnabled) throw new HttpError(403, 'Password sign-in is disabled. Use single sign-on.');
     const email = str(body.email, 'email').toLowerCase();
+    // The emergency administrator may always use its password, also when password sign-in is switched off.
+    if (!getSettings().auth.localEnabled && email !== config.adminEmail) throw new HttpError(403, 'Password sign-in is disabled. Use single sign-on.');
     const password = str(body.password, 'password', { max: 1000 });
     const u = one<any>('SELECT * FROM users WHERE email = ?', email);
     const ok = verifyPassword(password, u?.password_hash ?? 'scrypt$32768$AAAAAAAAAAAAAAAAAAAAAA==$' + 'A'.repeat(86) + '==');
@@ -173,16 +197,23 @@ export function registerAuth(app: FastifyInstance): void {
     return { ok: true };
   });
 
-  app.get('/api/auth/oidc/login', async (_req, reply) => {
+  app.get('/api/auth/oidc/login', async (req, reply) => {
     const o = getSettings().auth.oidc;
     if (!o.enabled) throw new HttpError(404, 'Single sign-on is not enabled');
-    const { doc } = await discover(o.issuer);
+    let doc: any;
+    try { ({ doc } = await discover(o.issuer)); } catch (err) {
+      // Back to the sign-in page with a message, where the emergency administrator can still use the password.
+      req.log.warn({ err }, 'Identity provider not reachable');
+      const hint = String((req.query as any)?.login_hint ?? '');
+      return reply.redirect(`/login?error=${encodeURIComponent('Single sign-on is not reachable right now. Try again later.')}${isEmail(hint) ? `&email=${encodeURIComponent(hint)}` : ''}`);
+    }
     const state = randomToken(16), nonce = randomToken(16), verifier = randomToken(32);
     reply.setCookie(OIDC_COOKIE, signState({ state, nonce, verifier, exp: Date.now() + 600_000 }), { path: '/api/auth/oidc', httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, maxAge: 600 });
     const url = new URL(doc.authorization_endpoint);
     url.search = new URLSearchParams({
       client_id: o.clientId, response_type: 'code', redirect_uri: redirectUri(), scope: o.scopes, state, nonce,
       code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
+      ...(isEmail(String((req.query as any)?.login_hint ?? '')) ? { login_hint: String((req.query as any).login_hint).toLowerCase() } : {}),
     }).toString();
     return reply.redirect(url.toString());
   });
