@@ -6,9 +6,10 @@ import { api, type ModuleDef } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, FormRow, PageHeader, Spinner, Toggle, useToast } from '../components/ui';
+import { HttpRequestEditor, blankRequest } from '../components/HttpRequestEditor';
 
 const TRIGGER_LABELS: Record<string, string> = { 'record.created': 'A record is created', 'record.updated': 'A record is changed', status_changed: 'The status changes', 'form.submitted': 'A form is submitted', date_reached: 'A date is reached', manual: 'Started by hand' };
-const STEP_LABELS: Record<string, string> = { create_task: 'Create a task', send_mail: 'Send a mail', set_field: 'Set a field', approval: 'Ask for approval', send_form: 'Send a form', add_comment: 'Add a comment', webhook: 'Call a webhook' };
+const STEP_LABELS: Record<string, string> = { create_task: 'Create a task', send_mail: 'Send a mail', set_field: 'Set a field', approval: 'Ask for approval', send_form: 'Send a form', add_comment: 'Add a comment', http_request: 'Call an API (HTTP request)', webhook: 'Call a webhook' };
 const OP_LABELS: Record<string, string> = { eq: '=', ne: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤', contains: 'contains', empty: 'is empty', not_empty: 'is not empty' };
 const RUN_COLOR: Record<string, string> = { completed: 'green', waiting: 'amber', running: 'blue', failed: 'red', rejected: 'gray' };
 
@@ -119,11 +120,39 @@ function StepEditor({ step, onChange, mod, forms }: { step: any; onChange: (s: a
     );
     case 'add_comment': return <FormRow label={t('Body')} hint={hint}><textarea className="input" rows={2} value={step.body || ''} onChange={(e) => set('body', e.target.value)} /></FormRow>;
     case 'webhook': return <FormRow label="URL" hint="Receives a POST with the event, the record and the form answers as JSON."><input className="input" type="url" placeholder="https://" value={step.url || ''} onChange={(e) => set('url', e.target.value)} /></FormRow>;
+    case 'http_request': return <HttpStep step={step} onChange={onChange} fieldOptions={fieldOptions} />;
   }
   return null;
 }
 
-const blank = (type: string): any => ({ create_task: { type, title: '', assignee: 'owner', dueInDays: 7, priority: 'medium' }, send_mail: { type, to: 'owner', subject: '', body: '' }, set_field: { type, field: '', value: '' }, approval: { type, title: '', approver: 'owner' }, send_form: { type, formId: '', dueInDays: 14 }, add_comment: { type, body: '' }, webhook: { type, url: '' } }[type]);
+function HttpStep({ step, onChange, fieldOptions }: { step: any; onChange: (s: any) => void; fieldOptions: { key: string; label: string }[] }) {
+  const save: { path: string; field: string }[] = step.save ?? [];
+  const [recordId, setRecordId] = useState('');
+  return (
+    <div className="space-y-3">
+      <HttpRequestEditor value={step.request ?? blankRequest('POST')} onChange={(r) => onChange({ ...step, request: r })} placeholders testRecordId={recordId} />
+      <FormRow label={t('Test with the record')} hint={t('Reference or ID of a record, to fill the placeholders in the test.')}><input className="input w-56 font-mono text-xs" placeholder="RSK-0001" value={recordId} onChange={(e) => setRecordId(e.target.value)} /></FormRow>
+      <div>
+        <div className="label">{t('Save from the answer into the record')}</div>
+        <div className="space-y-2">
+          {save.map((x, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-2">
+              <input className="input w-56 font-mono text-xs" placeholder="data.id" value={x.path} onChange={(e) => onChange({ ...step, save: save.map((y, j) => (j === i ? { ...y, path: e.target.value } : y)) })} />
+              <span className="text-sm text-zinc-500">→</span>
+              <select className="input w-56" value={x.field} onChange={(e) => onChange({ ...step, save: save.map((y, j) => (j === i ? { ...y, field: e.target.value } : y)) })}><option value="">—</option>{fieldOptions.filter((o) => o.key !== 'owner_id').map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select>
+              <button type="button" aria-label={t('Remove')} className="rounded p-2 text-zinc-400 hover:text-red-600" onClick={() => onChange({ ...step, save: save.filter((_, j) => j !== i) })}><Trash2 className="size-4" /></button>
+            </div>
+          ))}
+          <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => onChange({ ...step, save: [...save, { path: '', field: '' }] })}>{t('Add a value')}</Button>
+          <p className="text-xs text-zinc-500">{t('For example the number of a ticket the call created. The path points into the JSON answer; empty takes the whole answer.')}</p>
+        </div>
+      </div>
+      <Toggle checked={step.failOnError !== false} onChange={(v) => onChange({ ...step, failOnError: v })} label={t('Stop the workflow when the answer is an error (status 400 or higher)')} />
+    </div>
+  );
+}
+
+const blank = (type: string): any => ({ create_task: { type, title: '', assignee: 'owner', dueInDays: 7, priority: 'medium' }, send_mail: { type, to: 'owner', subject: '', body: '' }, set_field: { type, field: '', value: '' }, approval: { type, title: '', approver: 'owner' }, send_form: { type, formId: '', dueInDays: 14 }, add_comment: { type, body: '' }, webhook: { type, url: '' }, http_request: { type, request: blankRequest('POST'), save: [], failOnError: true } }[type]);
 
 export function WorkflowEditor() {
   const { id } = useParams();

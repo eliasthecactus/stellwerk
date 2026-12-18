@@ -56,11 +56,18 @@ export function registerFormRoutes(app: FastifyInstance): void {
   app.delete('/api/forms/:id', async (req) => {
     need(req, 'forms.manage');
     const f = getForm((req.params as any).id);
-    const used = one<{ n: number }>('SELECT COUNT(*) AS n FROM form_requests WHERE form_id = ?', f.id)!.n;
-    // Forms that were already sent keep their evidence: they are archived instead of deleted.
-    if (used) run('UPDATE forms SET active = 0 WHERE id = ?', f.id); else run('DELETE FROM forms WHERE id = ?', f.id);
-    audit({ actor: actorOf(req), action: used ? 'form.archived' : 'form.deleted', entityType: 'form', entityId: f.id, summary: f.name });
-    return { ok: true, archived: !!used };
+    const used = one<{ n: number; submitted: number }>("SELECT COUNT(*) AS n, COALESCE(SUM(status = 'submitted'), 0) AS submitted FROM form_requests WHERE form_id = ?", f.id)!;
+    // Forms that were already sent keep their evidence: they are archived, unless deleting them with every
+    // sent copy and answer is asked for explicitly (?withRequests=true).
+    const all = (req.query as any)?.withRequests === 'true';
+    if (used.n && !all) {
+      run('UPDATE forms SET active = 0 WHERE id = ?', f.id);
+      audit({ actor: actorOf(req), action: 'form.archived', entityType: 'form', entityId: f.id, summary: f.name });
+      return { ok: true, archived: true, requests: used.n, submitted: used.submitted };
+    }
+    run('DELETE FROM forms WHERE id = ?', f.id);
+    audit({ actor: actorOf(req), action: 'form.deleted', entityType: 'form', entityId: f.id, summary: f.name, details: { requestsDeleted: used.n, submittedDeleted: used.submitted } });
+    return { ok: true, archived: false, requests: used.n, submitted: used.submitted };
   });
 
   app.get('/api/form-requests', async (req) => {
@@ -98,6 +105,17 @@ export function registerFormRoutes(app: FastifyInstance): void {
     if (!r) throw notFound('Form request not found');
     if (r.status !== 'submitted') run("UPDATE form_requests SET status = 'revoked' WHERE id = ?", id);
     audit({ actor: actorOf(req), action: 'form.revoked', entityType: 'form_request', entityId: id });
+    return { ok: true };
+  });
+
+  app.delete('/api/form-requests/:id', async (req) => {
+    need(req, 'forms.manage');
+    const { id } = req.params as { id: string };
+    const r = one<any>('SELECT r.id, r.status, r.recipient_email, r.seal, f.name FROM form_requests r JOIN forms f ON f.id = r.form_id WHERE r.id = ?', id);
+    if (!r) throw notFound('Form request not found');
+    // The link stops working with the row. A submitted copy is evidence: the audit log keeps its seal.
+    run('DELETE FROM form_requests WHERE id = ?', id);
+    audit({ actor: actorOf(req), action: 'form-request.deleted', entityType: 'form_request', entityId: id, summary: `${r.name} (${r.recipient_email || 'no address'}, ${r.status})`, details: { status: r.status, seal: r.seal } });
     return { ok: true };
   });
 

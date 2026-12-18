@@ -1,3 +1,4 @@
+import { HttpRequestEditor, blankRequest, type HttpRequest } from '../components/HttpRequestEditor';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,7 +10,7 @@ import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle
 import { OwnerSelect } from '../components/fields';
 
 export type Cond = { all: Cond[] } | { any: Cond[] } | { not: Cond } | { field: string; op: string; value?: unknown };
-export type Measure = { name: string; source: string; aggregate: string; field?: string; filter?: Cond; template?: string; archived?: boolean; query?: string; path?: string; module?: string };
+export type Measure = { name: string; source: string; aggregate: string; field?: string; filter?: Cond; template?: string; archived?: boolean; query?: string; path?: string; module?: string; request?: HttpRequest; itemsPath?: string; nextPath?: string };
 type Definition = { type: 'manual' } | { type: 'computed'; measures: Measure[]; formula: string };
 export type Kpi = {
   id: string; name: string; description: string; unit: string; decimals: number; direction: 'up' | 'down'; target: number | null; warn: number | null; frequency: string; definition: Definition;
@@ -223,7 +224,7 @@ export function CondEditor({ value, onChange, onRemove, ops, listId }: { value: 
   );
 }
 
-const SOURCE_LABEL: Record<string, string> = { topdesk_assets: 'TOPdesk assets', topdesk_incidents: 'TOPdesk tickets', graph: 'Microsoft 365 (Graph)', records: 'Register' };
+const SOURCE_LABEL: Record<string, string> = { topdesk_assets: 'TOPdesk assets', topdesk_incidents: 'TOPdesk tickets', graph: 'Microsoft 365 (Graph)', records: 'Register', http: 'HTTP request (any API)' };
 
 export function MeasureEditor({ m, onChange, onRemove, sources, result }: { m: Measure; onChange: (m: Measure) => void; onRemove?: () => void; sources: Sources; result?: TestResult['measures'][string] }) {
   const { meta } = useApp();
@@ -237,7 +238,7 @@ export function MeasureEditor({ m, onChange, onRemove, sources, result }: { m: M
       <datalist id={listId}>{known.map((f) => <option key={f} value={f} />)}</datalist>
       <div className="flex flex-wrap items-end gap-3">
         <FormRow label={t('Name in the formula')}><input className="input w-28 font-mono" value={m.name} onChange={(e) => onChange({ ...m, name: e.target.value.replace(/[^a-zA-Z0-9_]/g, '') })} /></FormRow>
-        <FormRow label={t('Source')}><select className="input w-52" value={m.source} onChange={(e) => onChange({ name: m.name, aggregate: m.aggregate, source: e.target.value, ...(e.target.value === 'records' ? { module: 'controls' } : {}) })}>{Object.entries(SOURCE_LABEL).map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}</select></FormRow>
+        <FormRow label={t('Source')}><select className="input w-52" value={m.source} onChange={(e) => onChange({ name: m.name, aggregate: m.aggregate, source: e.target.value, ...(e.target.value === 'records' ? { module: 'controls' } : {}), ...(e.target.value === 'http' ? { request: blankRequest() } : {}) })}>{Object.entries(SOURCE_LABEL).map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}</select></FormRow>
         {m.source === 'topdesk_assets' && (
           <FormRow label={t('Asset template')}>
             {templates.data?.length ? <select className="input w-52" value={m.template ?? ''} onChange={(e) => onChange({ ...m, template: e.target.value })}><option value="">{t('All templates')}</option>{templates.data.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}</select>
@@ -249,6 +250,16 @@ export function MeasureEditor({ m, onChange, onRemove, sources, result }: { m: M
       </div>
       {m.source === 'graph' && <div className="mt-3"><FormRow label={t('Graph request')} hint={t('A GET path starting with /v1.0/ or /beta/. Use $select and $filter to keep the answer small. The app registration needs the matching application permission.')}>
         <input className="input font-mono text-xs" placeholder="/v1.0/reports/authenticationMethods/userRegistrationDetails" value={m.path ?? ''} onChange={(e) => onChange({ ...m, path: e.target.value })} /></FormRow></div>}
+      {m.source === 'http' && (
+        <div className="mt-3 space-y-3">
+          <HttpRequestEditor value={m.request ?? blankRequest()} onChange={(r) => onChange({ ...m, request: r })} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormRow label={t('Where the list is in the answer')} hint={t('Path to the list of items, for example data.items. Empty: the answer itself, or the one object it is.')}><input className="input font-mono text-xs" placeholder="data.items" value={m.itemsPath ?? ''} onChange={(e) => onChange({ ...m, itemsPath: e.target.value })} /></FormRow>
+            <FormRow label={t('Next page')} hint={t('Optional. Path to the address of the next page, for example links.next. Followed on the same host only.')}><input className="input font-mono text-xs" placeholder="links.next" value={m.nextPath ?? ''} onChange={(e) => onChange({ ...m, nextPath: e.target.value })} /></FormRow>
+          </div>
+          <p className="text-xs text-zinc-500">{t('Every item of the list can be filtered and counted below. To read a single number, leave the list path empty and use Largest value with the field of the number.')}</p>
+        </div>
+      )}
       {m.source === 'topdesk_incidents' && <div className="mt-3"><FormRow label={t('TOPdesk query (FIQL)')} hint={t('Optional. Narrows the tickets before they are counted, for example closed==false.')}>
         <input className="input font-mono text-xs" placeholder="closed==false" value={m.query ?? ''} onChange={(e) => onChange({ ...m, query: e.target.value })} /></FormRow></div>}
       {m.source === 'topdesk_assets' && <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={!!m.archived} onChange={(e) => onChange({ ...m, archived: e.target.checked })} />{t('Include archived assets')}</label>}

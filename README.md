@@ -10,15 +10,15 @@ A self-hosted information security management system (ISMS). One container holds
 - **Evidence and control testing**: each control gets a test plan (how it is tested, how often). Every test result is a dated piece of evidence that expires. The dashboard shows which controls are proven, which evidence has expired and which tests are due.
 - **Frameworks**: the Swiss IKT-Minimalstandard 2023 with all 108 tasks in their official wording and its rating scale, ISO/IEC 27001 Annex A, NIS 2 and the Swiss Data Protection Act, side by side. Rate each requirement, set targets, map controls, and see one control count for several frameworks. Own frameworks can be added.
 - **Policy acknowledgement**: send an approved policy to groups, users or external people. They confirm through a personal link or in the app. Each confirmation is sealed and tied to the exact version.
-- **KPIs**: figures recorded by hand or computed from TOPdesk, Microsoft 365 (Graph) and the registers, with nested filters, a formula, a target and a trend.
+- **KPIs**: figures recorded by hand or computed from TOPdesk, Microsoft 365 (Graph), the registers or any HTTP API, with nested filters, a formula, a target and a trend.
 - **Reports**: board reports, management reviews, a statement of applicability and a risk treatment plan for any period you choose. Report types are built in an editor from ready-made modules (figures, charts, risk heat map, KPIs, record lists, maturity) and own fields. Present them in the browser, or export PDF and PowerPoint.
 - **Branding**: your own product name, a logo for light and one for dark backgrounds, and an accent colour, across the site, in mails and in reports.
 - **Own certificates**: upload the root certificate of an internal certificate authority, and SMTP, single sign-on, TOPdesk, d.3, the AI connection and webhooks accept servers it signed.
 - **Gap check**: fixed rules name what is missing in a record and across the ISMS (a risk without a control, a control without evidence, a critical supplier never assessed).
 - **Own registers and fields**: add fields to the built-in registers or create registers of your own in the interface.
 - **Links**: any record can be linked to any other (a control mitigates a risk, a risk affects an asset, an asset is provided by a supplier). Comments, attachments and a change history on every record.
-- **Supplier forms with signature**: build questionnaires, send a personal link, and the supplier fills in, signs on screen and submits, without an account. The answers are sealed, so later changes are detected.
-- **Workflows**: react to events (record created, status changed, form submitted, date reached, or started by hand) with steps: create a task, ask for approval, send a mail, send a form, set a field, add a comment, call a webhook.
+- **Supplier forms with signature**: build questionnaires, send a personal link, and the supplier fills in, signs on screen and submits, without an account. The answers are sealed, so later changes are detected. Deleting a form that was sent archives it, so the answers stay as evidence; deleting it with every sent copy, or deleting single copies, is possible and stays in the audit log.
+- **Workflows**: react to events (record created, status changed, form submitted, date reached, or started by hand) with steps: create a task, ask for approval, send a mail, send a form, set a field, add a comment, call any API with your own method, headers and body (and keep values from the answer), or call a webhook.
 - **Roles and groups**: permissions per register (read, create, edit, delete) are bundled into roles. Roles are given to groups or users. Groups and users can come from Entra ID.
 - **Single sign-on**: OpenID Connect (Microsoft Entra ID, Keycloak, Okta, Authentik and others), with group claims.
 - **Provisioning**: SCIM 2.0 for users and groups, written against the behaviour of Entra ID.
@@ -237,12 +237,33 @@ A computed KPI is built from **measures** and a **formula**. A measure takes ite
 | TOPdesk tickets | Incidents, optionally narrowed with a FIQL query |
 | Microsoft 365 (Graph) | The items a Graph GET request returns, for example `/v1.0/reports/authenticationMethods/userRegistrationDetails` |
 | Stellwerk register | The records of any register |
+| HTTP request | The items of the JSON answer of any API, see [HTTP requests](#http-requests) |
 
 Filters are nested groups of conditions (all, at least one, none, not all) with comparisons such as *is*, *contains*, *is one of*, *is checked*, *is empty*, *greater than* or *older than n days*. Fields inside objects and lists are reached with a path such as `location.name`. The formula combines the measures: `100 * encrypted / laptops`, with `pct`, `round`, `min`, `max` and `abs`.
 
 Example, the share of laptops in Bern with BitLocker: two measures on the TOPdesk template *Laptop*, both filtered by `location.name is Bern`, the second also by `bitlocker is checked`, and the formula `pct(b, a)`. *Try it* shows the result, how many items matched and a sample of the items with their field names. Ready-made KPIs exist for MFA registration, administrators without MFA, Intune compliance and encryption, devices without contact, the Secure Score, TOPdesk checkboxes and the registers. The definition can also be edited as JSON.
 
 **Microsoft 365** is connected under *Settings → Integrations*: an app registration with tenant ID, client ID and secret, and the application permissions the KPIs need (for example `AuditLog.Read.All`, `DeviceManagementManagedDevices.Read.All`, `SecurityEvents.Read.All`) with admin consent. Stellwerk only sends GET requests to `graph.microsoft.com`.
+
+## HTTP requests
+
+KPIs and workflow steps can call any API with their own method (GET, POST, PUT, PATCH, DELETE), headers and body.
+
+**Connections** (*Settings → Integrations → HTTP connections*, administrators only) hold a base address, the authentication (bearer token, user name and password, or a key in a header) and headers sent with every request. The secrets are stored encrypted. People who build KPIs and workflows choose a connection and give only the path; they never see the secret, and it is only sent to addresses that start with the connection's base address. A request without a connection is for public addresses and sends no secret. Servers with certificates of an internal CA work once the CA is uploaded under *Certificates*.
+
+**In a KPI**, choose the source *HTTP request*. *Where the list is in the answer* is the path to the list of items, for example `data.items`; empty takes the answer itself. *Next page* is the path to the address of the next page, for example `links.next`, and is followed on the same host only. The items are then filtered and counted like any other source. To take a single number from an answer, leave the list path empty and use *Largest value* with the field of the number.
+
+**In a workflow**, the step *Call an API* sends the request when the workflow runs. Placeholders fill in the record, the form answers and the date. They are escaped for where they stand: URL-encoded in the address, as string content in a JSON body. `{{json record.data.priority}}` inserts a value as JSON (numbers, lists, true/false, text with quotes), `{{raw …}}` unchanged. Values of the answer can be saved into fields of the record, for example the key of a ticket the call created (`ticket.key` → *Description*). An answer with status 400 or higher stops the workflow unless that is switched off.
+
+```json
+{
+  "summary": "{{record.ref}}: {{record.title}}",
+  "priority": {{json record.data.priority}},
+  "link": "{{url}}"
+}
+```
+
+The editors have a test button that sends the request and shows the answer; a test of a POST really creates something on the other side. Answers larger than 10 MB, redirects and link-local addresses (such as the cloud metadata address 169.254.169.254) are refused; requests time out after 20 seconds.
 
 ## Reports
 
@@ -307,6 +328,8 @@ With an AI connection, *AI review* on a record adds what a rule cannot see, and 
 
 Mails are queued and retried. The outbox with errors is shown on the same page.
 
+People get a mail when work is assigned to them: when they become the owner of a record (a task, a risk, a finding and so on), by hand, by a workflow, by a control test or through the API. Not for what they assign to themselves. Each person can switch this off under *Profile*. Approval requests, policy acknowledgements, form returns and failed backups have their own mails.
+
 ## Roles
 
 | Role | Can |
@@ -343,7 +366,7 @@ Tools: `list_modules`, `search_records`, `get_record`, `create_record`, `update_
 - Secrets in the settings are encrypted at rest with a key derived from `SECRET_KEY`.
 - Supplier links are random 256-bit tokens, stored only as hashes. A submitted form is sealed with an HMAC over the questions, answers, signer, time and signature image.
 - The on-screen signature is a simple electronic signature (name, drawn signature, time, IP address, seal). It is not a qualified electronic signature under ZertES or eIDAS.
-- Webhook steps call the URL a workflow manager enters. Give `workflows.manage` only to people you trust with outbound requests from the server.
+- Webhook and HTTP request steps, and HTTP KPIs, call the addresses a workflow or KPI manager enters, also inside your network. Give `workflows.manage` and `kpis.manage` only to people you trust with outbound requests from the server. Credentials belong in connections, which only administrators see and change.
 - The AI, d.3 and TOPdesk connections call the addresses an administrator enters. Give `admin.settings` only to people you trust with outbound requests from the server.
 - The container runs as a non-root user and works with a read-only root filesystem.
 - The AI chat never changes anything by itself. With changes allowed, write tools only produce proposals; applying one runs with the permissions of the person who applies it, and proposals are bound to that person and expire after two hours.

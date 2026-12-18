@@ -250,8 +250,8 @@ export function registerAuth(app: FastifyInstance): void {
 
   app.get('/api/me', async (req) => {
     const u = authed(req);
-    const hasPassword = !!one<any>('SELECT password_hash FROM users WHERE id = ?', u.id)?.password_hash;
-    return { ...u, hasPassword };
+    const row = one<any>('SELECT password_hash, notify_assigned FROM users WHERE id = ?', u.id);
+    return { ...u, hasPassword: !!row?.password_hash, notifyAssigned: !!row?.notify_assigned };
   });
 
   app.patch('/api/me', async (req) => {
@@ -262,7 +262,9 @@ export function registerAuth(app: FastifyInstance): void {
       if (!['en', 'de', null].includes(body.locale)) throw badRequest('locale must be en or de');
       run('UPDATE users SET locale = ? WHERE id = ?', body.locale, u.id);
     }
-    return loadUser(u.id, u.via);
+    if (body.notifyAssigned !== undefined) run('UPDATE users SET notify_assigned = ? WHERE id = ?', body.notifyAssigned ? 1 : 0, u.id);
+    const row = one<any>('SELECT password_hash, notify_assigned FROM users WHERE id = ?', u.id);
+    return { ...loadUser(u.id, u.via), hasPassword: !!row?.password_hash, notifyAssigned: !!row?.notify_assigned };
   });
 
   app.post('/api/me/password', async (req) => {

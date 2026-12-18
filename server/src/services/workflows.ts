@@ -1,3 +1,4 @@
+import { cleanRequest, pick, send } from './requests.js';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { config } from '../config.js';
@@ -10,7 +11,7 @@ import { addComment, createRecord, findRecord, linkRecords, updateRecord, type R
 import { createFormRequest } from './forms.js';
 
 export const TRIGGERS = ['record.created', 'record.updated', 'status_changed', 'form.submitted', 'date_reached', 'manual'] as const;
-export const STEP_TYPES = ['create_task', 'send_mail', 'set_field', 'approval', 'send_form', 'add_comment', 'webhook'] as const;
+export const STEP_TYPES = ['create_task', 'send_mail', 'set_field', 'approval', 'send_form', 'add_comment', 'webhook', 'http_request'] as const;
 export const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'empty', 'not_empty'] as const;
 
 export type Trigger = { type: (typeof TRIGGERS)[number]; module?: string; toStatus?: string; formId?: string; field?: string; daysBefore?: number };
@@ -64,6 +65,15 @@ export function cleanDefinition(input: any): Definition {
         if (!/^https?:\/\//i.test(url)) throw badRequest(`steps[${i}].url must be an http(s) URL`);
         return { type: s.type, url };
       }
+      case 'http_request': {
+        const request = cleanRequest(s.request, `steps[${i}]`);
+        const save = (Array.isArray(s.save) ? s.save : []).slice(0, 10).filter((x: any) => x?.field).map((x: any) => {
+          const field = String(x.field).trim();
+          if (!/^[\w.]{1,80}$/.test(field)) throw badRequest(`steps[${i}]: "${field}" is not a field`);
+          return { path: String(x.path ?? '').trim().slice(0, 200), field };
+        });
+        return { type: s.type, request, save, failOnError: s.failOnError !== false };
+      }
     }
     throw badRequest('Unknown step');
   });
@@ -99,6 +109,9 @@ export function matches(conditions: Condition[], scope: { record: Rec | null; an
   });
 }
 
+/** The placeholders of a workflow for one record, for the test button in the editor. */
+export const sampleScope = (recordId?: string | null) => scopeOf({ recordId: recordId || null, depth: 0, trigger: 'test' });
+
 function scopeOf(ctx: Ctx) {
   const record = ctx.recordId ? findRecord(ctx.recordId) : null;
   const req = ctx.requestId ? one<any>('SELECT * FROM form_requests WHERE id = ?', ctx.requestId) : null;
@@ -108,10 +121,17 @@ function scopeOf(ctx: Ctx) {
   return { record, answers, form, url, today: new Date().toISOString().slice(0, 10) };
 }
 
-export function render(template: string, scope: object): string {
-  return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, path) => {
+export function render(template: string, scope: object, mode: 'text' | 'url' | 'json' = 'text'): string {
+  // {{path}} inserts a value escaped for where it stands: URL-encoded in a URL, as JSON string content in a JSON body.
+  // {{json path}} inserts the value as JSON (with quotes for text), {{raw path}} inserts it unchanged.
+  return template.replace(/\{\{\s*(?:(json|raw|url)\s+)?([\w.]+)\s*\}\}/g, (_, how, path) => {
     const v = lookup(scope, path);
-    return v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    if (how === 'json') return JSON.stringify(v ?? null);
+    const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    if (how === 'raw') return s;
+    if (how === 'url' || mode === 'url') return encodeURIComponent(s);
+    if (mode === 'json') return JSON.stringify(s).slice(1, -1);
+    return s;
   });
 }
 
@@ -155,8 +175,6 @@ async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): 
         data: { description: render(step.description || '', scope), priority: step.priority, due_date: step.dueInDays ? addDays(step.dueInDays) : null },
       }, systemActor, opts);
       if (record) linkRecords(task.id, record.id, 'related', systemActor);
-      const mail = userEmail(task.owner_id);
-      if (mail.length) enqueueMail(mail[0], `New task: ${task.title}`, `A task was assigned to you.\n\n${task.data.description || ''}`.trim(), { label: 'Open task', url: `${config.baseUrl}/m/tasks/${task.id}` });
       return { note: `Created task ${task.ref}` };
     }
     case 'send_mail': {
@@ -188,6 +206,23 @@ async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): 
       });
       if (!res.ok) throw new Error(`Webhook answered with status ${res.status}`);
       return { note: `Webhook delivered (${res.status})` };
+    }
+    case 'http_request': {
+      const res = await send(step.request, (s, mode) => render(s, scope, mode));
+      if (!res.ok && step.failOnError !== false) throw new Error(`${step.request.method} ${res.url} answered with status ${res.status}: ${res.text.slice(0, 200)}`);
+      const saved: string[] = [];
+      if (record && res.ok && step.save?.length) {
+        const answer = res.json !== undefined ? res.json : res.text;
+        const patch: any = { data: {} };
+        for (const s of step.save) {
+          const v = pick(answer, s.path);
+          const value = v === undefined ? null : typeof v === 'object' && v !== null ? JSON.stringify(v) : v;
+          if (['status', 'title'].includes(s.field)) patch[s.field] = value; else patch.data[s.field.replace(/^data\./, '')] = value;
+          saved.push(s.field);
+        }
+        updateRecord(record.id, patch, systemActor, opts);
+      }
+      return { note: `${step.request.method} ${res.url} answered ${res.status}${saved.length ? `, saved ${saved.join(', ')}` : ''}` };
     }
     case 'approval': {
       const approver = String(step.approver);

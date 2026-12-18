@@ -116,7 +116,12 @@ export function FormEditor() {
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['forms'] }); qc.invalidateQueries({ queryKey: ['form'] }); toast.ok(t('Saved')); if (isNew) nav(`/forms/${r.id}`, { replace: true }); },
     onError: toast.error,
   });
-  const remove = useMutation({ mutationFn: () => api(`/api/forms/${id}`, { method: 'DELETE' }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['forms'] }); nav('/forms'); }, onError: toast.error });
+  const [deleting, setDeleting] = useState(false);
+  const remove = useMutation({
+    mutationFn: (withRequests: boolean) => api<{ archived: boolean }>(`/api/forms/${id}${withRequests ? '?withRequests=true' : ''}`, { method: 'DELETE' }),
+    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['forms'] }); qc.invalidateQueries({ queryKey: ['form-requests'] }); toast.ok(t(r.archived ? 'Archived' : 'Deleted')); nav('/forms'); },
+    onError: toast.error,
+  });
   if (!f) return <Spinner />;
   const fields: FormField[] = f.fields;
   const setField = (i: number, patch: Partial<FormField>) => setF({ ...f, fields: fields.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
@@ -125,10 +130,26 @@ export function FormEditor() {
     <>
       <Link to="/forms" className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{t('Forms')}</Link>
       <PageHeader title={isNew ? t('New form') : f.name} actions={manage && <>
-        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}?`)) remove.mutate(); }}>{t('Delete')}</Button>}
+        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (requests.data?.length) setDeleting(true); else if (confirm(`${t('Delete')}?`)) remove.mutate(false); }}>{t('Delete')}</Button>}
         {!isNew && <Button icon={<Send className="size-4" />} onClick={() => setSending(true)}>{t('Send form')}</Button>}
         <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button>
       </>} />
+      {deleting && (() => {
+        const sent = requests.data?.length ?? 0, signed = requests.data?.filter((r) => r.status === 'submitted').length ?? 0;
+        return (
+          <Modal title={t('Delete form')} onClose={() => setDeleting(false)} footer={<>
+            <Button variant="ghost" onClick={() => setDeleting(false)}>{t('Cancel')}</Button>
+            <Button loading={remove.isPending && remove.variables === false} onClick={() => remove.mutate(false)}>{t('Archive')}</Button>
+            <Button variant="danger" loading={remove.isPending && remove.variables === true} onClick={() => { if (confirm(t('Delete the form and all its sent copies for good?'))) remove.mutate(true); }}>{t('Delete everything')}</Button>
+          </>}>
+            <div className="space-y-3 text-sm">
+              <p>{t('This form was sent {n} times; {m} copies were filled in and signed.').replace('{n}', String(sent)).replace('{m}', String(signed))}</p>
+              <p><strong>{t('Archive')}</strong>: {t('the form can no longer be sent, the sent copies and their answers stay as evidence. Open links keep working until they are withdrawn.')}</p>
+              <p><strong>{t('Delete everything')}</strong>: {t('the form, every sent copy and all answers and signatures are deleted. Open links stop working. The audit log keeps that it happened.')}</p>
+            </div>
+          </Modal>
+        );
+      })()}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card title={t('Questions')}>
@@ -201,6 +222,8 @@ export function RequestDetail() {
   const toast = useToast();
   const { data: r } = useQuery({ queryKey: ['form-request', id], queryFn: () => api<any>(`/api/form-requests/${id}`) });
   const revoke = useMutation({ mutationFn: () => api(`/api/form-requests/${id}/revoke`, { method: 'POST' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['form-request'] }), onError: toast.error });
+  const nav = useNavigate();
+  const remove = useMutation({ mutationFn: () => api(`/api/form-requests/${id}`, { method: 'DELETE' }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['form-requests'] }); toast.ok(t('Deleted')); nav('/forms'); }, onError: toast.error });
   if (!r) return <Spinner />;
   return (
     <>
@@ -208,7 +231,8 @@ export function RequestDetail() {
       <PageHeader title={r.formName} subtitle={<>{r.recipientName} {r.recipientEmail && `· ${r.recipientEmail}`} {r.record && <>· <Link className="text-brand-600 hover:underline dark:text-brand-400" to={`/m/${r.record.module}/${r.record.id}`}>{r.record.ref} {r.record.title}</Link></>}</>}
         actions={<><Badge color={statusColor(r.status)}>{t(r.status)}</Badge>
           {r.status !== 'submitted' && r.status !== 'revoked' && can(me, 'forms.manage') && <Button onClick={() => revoke.mutate()}>{t('Withdraw')}</Button>}
-          {r.status === 'submitted' && <Button className="no-print" icon={<Printer className="size-4" />} onClick={() => window.print()}>{t('Print')}</Button>}</>} />
+          {r.status === 'submitted' && <Button className="no-print" icon={<Printer className="size-4" />} onClick={() => window.print()}>{t('Print')}</Button>}
+          {can(me, 'forms.manage') && <Button variant="ghost" className="no-print" icon={<Trash2 className="size-4" />} loading={remove.isPending} onClick={() => { if (confirm(t(r.status === 'submitted' ? 'Delete this filled-in and signed copy for good? It is evidence; the audit log keeps only its seal.' : 'Delete this sent copy? The link stops working.'))) remove.mutate(); }}>{t('Delete')}</Button>}</>} />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={t('Answers')} className="lg:col-span-2"><AnswerList fields={r.form.fields} answers={r.answers} /></Card>
         <div className="space-y-6">

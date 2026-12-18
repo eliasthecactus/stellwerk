@@ -10,17 +10,19 @@ import { moduleMap, type Label } from '../modules.js';
 import { audit } from './audit.js';
 import { getJson, topdeskConfig, topdeskHeaders } from './integrations.js';
 import { getSettings } from './settings.js';
+import { cleanRequest, connectionChoices, fetchItems, type RequestSpec } from './requests.js';
 
 // ----- definition -----
 
 export const OPS = ['eq', 'ne', 'contains', 'not_contains', 'starts_with', 'ends_with', 'in', 'not_in', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty', 'true', 'false', 'older_than_days', 'newer_than_days'] as const;
 export type Op = (typeof OPS)[number];
 export type Cond = { all: Cond[] } | { any: Cond[] } | { not: Cond } | { field: string; op: Op; value?: unknown };
-export const SOURCES = ['topdesk_assets', 'topdesk_incidents', 'graph', 'records'] as const;
+export const SOURCES = ['topdesk_assets', 'topdesk_incidents', 'graph', 'records', 'http'] as const;
 export const AGGREGATES = ['count', 'sum', 'avg', 'min', 'max', 'distinct'] as const;
 export type Measure = {
   name: string; source: (typeof SOURCES)[number]; aggregate: (typeof AGGREGATES)[number]; field?: string; filter?: Cond;
   template?: string; archived?: boolean; query?: string; path?: string; module?: string;
+  request?: RequestSpec; itemsPath?: string; nextPath?: string;
 };
 export type Definition = { type: 'manual' } | { type: 'computed'; measures: Measure[]; formula: string };
 export const FREQUENCIES: Record<string, number> = { manual: 0, hourly: 3_600_000, daily: 86_400_000, weekly: 7 * 86_400_000, monthly: 30 * 86_400_000 };
@@ -58,6 +60,12 @@ export function cleanDefinition(input: any): Definition {
     if (m.source === 'graph') {
       out.path = String(m.path ?? '').trim();
       if (!/^\/(v1\.0|beta)\/[A-Za-z0-9_\-./()'$=&?,:%@ ]{1,900}$/.test(out.path) || out.path.includes('..')) throw badRequest(`${name}: the Graph path must start with /v1.0/ or /beta/`);
+    }
+    if (m.source === 'http') {
+      out.request = cleanRequest(m.request, name);
+      const path = (v: unknown) => String(v ?? '').trim().slice(0, 200);
+      out.itemsPath = path(m.itemsPath); out.nextPath = path(m.nextPath);
+      if (![out.itemsPath, out.nextPath].every((p) => /^[\w@$.\-]*$/.test(p))) throw badRequest(`${name}: a path is written like data.items`);
     }
     if (m.source === 'records') {
       out.module = String(m.module ?? '');
@@ -317,11 +325,12 @@ export async function evaluate(def: Definition): Promise<{ value: number; measur
   const cache = new Map<string, Promise<any[]>>();
   const wanted = (pred: (m: Measure) => boolean) => [...new Set(def.measures.filter(pred).flatMap(fieldsUsed))];
   const fetchFor = (m: Measure): Promise<any[]> => {
-    const key = JSON.stringify([m.source, m.template, m.archived, m.query, m.path, m.module]);
+    const key = JSON.stringify([m.source, m.template, m.archived, m.query, m.path, m.module, m.request, m.itemsPath, m.nextPath]);
     if (!cache.has(key)) {
       cache.set(key, m.source === 'topdesk_assets' ? topdeskAssets(m.template ?? '', !!m.archived, wanted((x) => x.source === 'topdesk_assets' && x.template === m.template))
         : m.source === 'topdesk_incidents' ? topdeskIncidents(m.query ?? '')
         : m.source === 'graph' ? graphItems(m.path!)
+        : m.source === 'http' ? fetchItems(m.request!, m.itemsPath, m.nextPath)
         : Promise.resolve(recordItems(m.module!)));
     }
     return cache.get(key)!;
@@ -498,7 +507,7 @@ export async function sourceInfo() {
   const s = getSettings().integrations;
   return {
     topdesk: s.topdesk.enabled && !!s.topdesk.baseUrl, m365: s.m365.enabled && !!s.m365.tenantId && !!s.m365.clientId,
-    ops: OPS, aggregates: AGGREGATES, frequencies: Object.keys(FREQUENCIES), presets: PRESETS,
+    ops: OPS, aggregates: AGGREGATES, frequencies: Object.keys(FREQUENCIES), presets: PRESETS, connections: connectionChoices(),
   };
 }
 export const topdeskTemplateList = () => topdeskTemplates();

@@ -23,6 +23,7 @@ import { registerReportRoutes } from './routes/reports.js';
 import { loadCustom } from './services/customize.js';
 import { expireEvidence, initAssurance, testReminders } from './services/assurance.js';
 import { acknowledgementHousekeeping, initAcknowledgements } from './services/acknowledgements.js';
+import { initNotifications } from './services/notifications.js';
 import { runDueKpis } from './services/kpis.js';
 import { registerMcp } from './mcp.js';
 import { buildOpenApi } from './openapi.js';
@@ -58,6 +59,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   if (!workflowsReady) { initWorkflows(); workflowsReady = true; }
   initAssurance();
   initAcknowledgements();
+  initNotifications();
   setEventErrorHandler((err) => app.log.error({ err }, 'Event handler failed'));
 
   await app.register(helmet, {

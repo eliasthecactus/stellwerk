@@ -5,7 +5,7 @@ import { api } from '../api';
 import { t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { productName } from '../branding';
-import { Button, Card, FormRow, Modal, PageHeader, useToast } from '../components/ui';
+import { Button, Card, FormRow, Modal, PageHeader, Toggle, useToast } from '../components/ui';
 import { CopyField } from './AdminSettings';
 
 function Tokens() {
@@ -40,8 +40,9 @@ export function Profile() {
   const toast = useToast();
   const [name, setName] = useState(me.name);
   const [locale, setLocaleValue] = useState(me.locale || '');
+  const [notify, setNotify] = useState(me.notifyAssigned !== false);
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
-  const save = useMutation({ mutationFn: () => api('/api/me', { method: 'PATCH', body: { name, locale: locale || null } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error });
+  const save = useMutation({ mutationFn: () => api('/api/me', { method: 'PATCH', body: { name, locale: locale || null, notifyAssigned: notify } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error });
   const change = useMutation({ mutationFn: () => api('/api/me/password', { body: pw }), onSuccess: () => { setPw({ currentPassword: '', newPassword: '' }); toast.ok(t('Saved')); }, onError: toast.error });
   return (
     <>
@@ -51,6 +52,7 @@ export function Profile() {
           <div className="space-y-4">
             <FormRow label={t('Name')}><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></FormRow>
             <FormRow label={t('Language')}><select className="input" value={locale} onChange={(e) => setLocaleValue(e.target.value)}><option value="">Default</option><option value="en">English</option><option value="de">Deutsch</option></select></FormRow>
+            <div><Toggle checked={notify} onChange={setNotify} label={t('Mail me when something is assigned to me')} /><p className="mt-1 text-xs text-zinc-500">{t('A task, risk, finding or any other record of which you become the owner. Not for what you assign to yourself.')}</p></div>
             <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button>
           </div>
         </Card>

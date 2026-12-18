@@ -1,3 +1,4 @@
+import { deleteConnection, listConnections, saveConnection } from '../services/requests.js';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -370,6 +371,12 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     need(req, 'audit.read');
     return verifyAuditChain();
   });
+
+  // ----- HTTP connections for KPIs and workflow steps -----
+  app.get('/api/admin/http-connections', async (req) => { need(req, 'admin.settings'); return listConnections(); });
+  app.post('/api/admin/http-connections', async (req, reply) => { need(req, 'admin.settings'); reply.code(201); return saveConnection(null, req.body, actorOf(req)); });
+  app.put('/api/admin/http-connections/:id', async (req) => { need(req, 'admin.settings'); return saveConnection((req.params as any).id, req.body, actorOf(req)); });
+  app.delete('/api/admin/http-connections/:id', async (req) => { need(req, 'admin.settings'); deleteConnection((req.params as any).id, actorOf(req)); return { ok: true }; });
 
   // ----- backups and restore -----
   app.get('/api/admin/backups', async (req) => {

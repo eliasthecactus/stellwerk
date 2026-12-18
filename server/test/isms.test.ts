@@ -257,6 +257,7 @@ describe('policy acknowledgement', () => {
     expect(g.status).toBe(201);
     groupId = g.body.id;
     const me = (await admin.get('/api/me')).body;
+    await processOutbox(); // earlier mails, for example about control tests assigned to the admin
     sent.length = 0;
     const res = await admin.post('/api/acknowledgements', { policyId: policy.id, groups: [groupId], users: [me.id], externals: [{ name: 'Mara Keller', email: 'Mara@Supplier.example' }, { name: 'Dup', email: 'staff@test.example' }], dueDate: day(14), followGroups: true, message: 'Please read.' });
     expect(res.status).toBe(201);
@@ -300,6 +301,7 @@ describe('policy acknowledgement', () => {
   });
 
   it('reminds, follows new group members and closes', async () => {
+    await processOutbox();
     sent.length = 0;
     expect((await admin.post(`/api/acknowledgements/${campaign.id}/remind`)).body.sent).toBe(1);
     const late = await userWithRole(app, admin, 'Auditor', 'late@test.example');

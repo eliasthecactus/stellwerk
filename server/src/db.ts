@@ -225,6 +225,13 @@ const migrations: string[] = [
     next_run_at TEXT, last_run_at TEXT, last_status TEXT, last_error TEXT, last_file TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE http_connections (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, base_url TEXT NOT NULL, auth_type TEXT NOT NULL DEFAULT 'none',
+    secret TEXT NOT NULL DEFAULT '', headers TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  ALTER TABLE users ADD COLUMN notify_assigned INTEGER NOT NULL DEFAULT 1;
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

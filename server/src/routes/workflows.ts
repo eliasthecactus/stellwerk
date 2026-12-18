@@ -1,10 +1,11 @@
+import { connectionChoices, tryRequest } from '../services/requests.js';
 import type { FastifyInstance } from 'fastify';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { actorOf, authed, badRequest, can, need, notFound, str } from '../http.js';
 import { audit } from '../services/audit.js';
-import { getRecord } from '../services/records.js';
-import { OPS, STEP_TYPES, TRIGGERS, canDecide, cleanDefinition, decideApproval, startRun } from '../services/workflows.js';
+import { findRecord, getRecord } from '../services/records.js';
+import { OPS, STEP_TYPES, TRIGGERS, canDecide, cleanDefinition, decideApproval, render, sampleScope, startRun } from '../services/workflows.js';
 
 const view = (w: any) => ({ id: w.id, name: w.name, description: w.description, enabled: !!w.enabled, definition: parse(w.definition, {}), created_at: w.created_at, updated_at: w.updated_at, runs: w.runs ?? undefined, last_run: w.last_run ?? undefined });
 
@@ -12,6 +13,21 @@ export function registerWorkflowRoutes(app: FastifyInstance): void {
   app.get('/api/workflows/meta', async (req) => {
     authed(req);
     return { triggers: TRIGGERS, stepTypes: STEP_TYPES, operators: OPS };
+  });
+
+  // HTTP requests in KPIs and workflow steps: the connections to choose from, and a test that shows the answer.
+  app.get('/api/http-connections', async (req) => { need(req, 'workflows.manage', 'kpis.manage'); return connectionChoices(); });
+  app.post('/api/http/test', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const user = need(req, 'workflows.manage', 'kpis.manage');
+    const b = (req.body || {}) as any;
+    let scope: object = {};
+    if (b.recordId) {
+      const rec = findRecord(String(b.recordId));
+      if (!rec || !can(user, `${rec.module}.read`)) throw notFound('Record not found');
+      scope = sampleScope(rec.id);
+    }
+    audit({ actor: actorOf(req), action: 'http.tested', entityType: 'settings', summary: `${String(b.request?.method ?? 'GET')} ${String(b.request?.url ?? '').slice(0, 200)}` });
+    return tryRequest(b.request, (s, mode) => render(s, scope, mode));
   });
 
   app.get('/api/workflows', async (req) => {

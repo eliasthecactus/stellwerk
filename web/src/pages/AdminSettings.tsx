@@ -243,6 +243,7 @@ export function AdminSettings() {
                 <div className="border-t pt-4"><Button loading={testIntegration.isPending && testIntegration.variables === 'topdesk'} onClick={() => testIntegration.mutate('topdesk')}>{t('Save and test')}</Button></div>
               </div>
             </Card>
+            <HttpConnections />
           </>
         )}
       </div>
@@ -671,5 +672,70 @@ function Backups({ settings, set, text }: { settings: any; set: (path: string, v
         </Modal>
       )}
     </>
+  );
+}
+
+type Conn = { id: string; name: string; baseUrl: string; authType: string; headers: { name: string; value: string }[]; username: string; headerName: string; hasSecret: boolean };
+
+function HttpConnections() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ['admin-http-connections'], queryFn: () => api<Conn[]>('/api/admin/http-connections') });
+  const [edit, setEdit] = useState<(Partial<Conn> & { token?: string; password?: string; headerValue?: string }) | null>(null);
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['admin-http-connections'] }); qc.invalidateQueries({ queryKey: ['http-connections'] }); };
+  const save = useMutation({
+    mutationFn: () => edit!.id ? api(`/api/admin/http-connections/${edit!.id}`, { method: 'PUT', body: edit }) : api('/api/admin/http-connections', { body: edit }),
+    onSuccess: () => { refresh(); setEdit(null); toast.ok(t('Saved')); }, onError: toast.error,
+  });
+  const del = useMutation({ mutationFn: (id: string) => api(`/api/admin/http-connections/${id}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
+  const AUTH: Record<string, string> = { none: 'No authentication', bearer: 'Bearer token', basic: 'User name and password', header: 'Key in a header' };
+  const secretPlaceholder = edit?.id && edit.hasSecret ? t('Stored. Leave empty to keep it.') : '';
+  return (
+    <Card title={t('HTTP connections')} actions={<Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEdit({ name: '', baseUrl: 'https://', authType: 'bearer', headers: [] })}>{t('Add connection')}</Button>}>
+      <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">{t('Any API that KPIs read from or workflow steps call. The connection keeps the address and the credentials, encrypted. People who build KPIs and workflows pick the connection and never see the secret, and it is only sent to this address.')}</p>
+      <ul className="divide-y rounded-lg border">
+        {(data ?? []).map((c) => (
+          <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+            <div className="min-w-0 flex-1"><div className="font-medium">{c.name}</div><div className="truncate font-mono text-xs text-zinc-500">{c.baseUrl}</div></div>
+            <Badge>{t(AUTH[c.authType] ?? c.authType)}</Badge>
+            <button aria-label={t('Edit')} className="rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" onClick={() => setEdit(c)}><Pencil className="size-4" /></button>
+            <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => { if (confirm(t('Delete this connection? KPIs and workflow steps that use it stop working.'))) del.mutate(c.id); }}><Trash2 className="size-4" /></button>
+          </li>
+        ))}
+        {!data?.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No connection yet.')}</li>}
+      </ul>
+      {edit && (
+        <Modal title={t(edit.id ? 'Edit connection' : 'Add connection')} onClose={() => setEdit(null)} footer={<><Button variant="ghost" onClick={() => setEdit(null)}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button></>}>
+          <div className="space-y-4">
+            <FormRow label={t('Name')}><input className="input" placeholder="Jira" value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></FormRow>
+            <FormRow label={t('Base address')} hint={t('Requests add their path to it, for example https://jira.example.ch/rest/api/2')}><input className="input font-mono text-xs" value={edit.baseUrl ?? ''} onChange={(e) => setEdit({ ...edit, baseUrl: e.target.value })} /></FormRow>
+            <FormRow label={t('Authentication')}><select className="input" value={edit.authType} onChange={(e) => setEdit({ ...edit, authType: e.target.value })}>{Object.entries(AUTH).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select></FormRow>
+            {edit.authType === 'bearer' && <FormRow label={t('Token')}><input className="input" type="password" autoComplete="off" placeholder={secretPlaceholder} value={edit.token ?? ''} onChange={(e) => setEdit({ ...edit, token: e.target.value })} /></FormRow>}
+            {edit.authType === 'basic' && <div className="grid gap-4 sm:grid-cols-2">
+              <FormRow label={t('User name')}><input className="input" autoComplete="off" value={edit.username ?? ''} onChange={(e) => setEdit({ ...edit, username: e.target.value })} /></FormRow>
+              <FormRow label={t('Password')}><input className="input" type="password" autoComplete="off" placeholder={secretPlaceholder} value={edit.password ?? ''} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></FormRow>
+            </div>}
+            {edit.authType === 'header' && <div className="grid gap-4 sm:grid-cols-2">
+              <FormRow label={t('Header')}><input className="input font-mono text-xs" placeholder="X-API-Key" value={edit.headerName ?? ''} onChange={(e) => setEdit({ ...edit, headerName: e.target.value })} /></FormRow>
+              <FormRow label={t('Key')}><input className="input" type="password" autoComplete="off" placeholder={secretPlaceholder} value={edit.headerValue ?? ''} onChange={(e) => setEdit({ ...edit, headerValue: e.target.value })} /></FormRow>
+            </div>}
+            <div>
+              <div className="label">{t('Headers for every request')}</div>
+              <div className="space-y-2">
+                {(edit.headers ?? []).map((h, i) => (
+                  <div key={i} className="flex gap-2">
+                    <input className="input w-48 font-mono text-xs" placeholder="Accept" value={h.name} onChange={(e) => setEdit({ ...edit, headers: edit.headers!.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                    <input className="input font-mono text-xs" placeholder="application/json" value={h.value} onChange={(e) => setEdit({ ...edit, headers: edit.headers!.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} />
+                    <button type="button" aria-label={t('Remove')} className="rounded p-2 text-zinc-400 hover:text-red-600" onClick={() => setEdit({ ...edit, headers: edit.headers!.filter((_, j) => j !== i) })}><Trash2 className="size-4" /></button>
+                  </div>
+                ))}
+                <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setEdit({ ...edit, headers: [...(edit.headers ?? []), { name: '', value: '' }] })}>{t('Add header')}</Button>
+              </div>
+            </div>
+            <p className="text-xs text-zinc-500">{t('An internal certificate authority for this address can be added under Certificates.')}</p>
+          </div>
+        </Modal>
+      )}
+    </Card>
   );
 }
