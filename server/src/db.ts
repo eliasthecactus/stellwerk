@@ -132,6 +132,16 @@ const migrations: string[] = [
   );
   CREATE INDEX outbox_status ON outbox(status);
   `,
+  `
+  CREATE TABLE external_refs (
+    id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+    source TEXT NOT NULL, kind TEXT NOT NULL, external_id TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL DEFAULT '',
+    meta TEXT NOT NULL DEFAULT '{}', created_by TEXT, created_at TEXT NOT NULL,
+    UNIQUE (record_id, source, kind, external_id)
+  );
+  CREATE INDEX external_refs_record ON external_refs(record_id);
+  CREATE INDEX external_refs_external ON external_refs(source, kind, external_id);
+  `,
 ];
 
 export function migrate(): void {

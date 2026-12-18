@@ -1,5 +1,6 @@
 import { all, run, parse } from '../db.js';
 import { encrypt, decrypt } from '../crypto.js';
+import { HttpError } from '../http.js';
 
 export type Settings = {
   general: { orgName: string; locale: 'en' | 'de' };
@@ -13,7 +14,14 @@ export type Settings = {
     smtp: { host: string; port: number; security: 'tls' | 'starttls' | 'none'; user: string; password: string };
     graph: { tenantId: string; clientId: string; clientSecret: string; sender: string };
   };
+  ai: { provider: AiProvider; baseUrl: string; apiKey: string; model: string; shareContext: boolean };
+  integrations: {
+    d3: { enabled: boolean; baseUrl: string; apiKey: string; repositoryId: string };
+    topdesk: { enabled: boolean; baseUrl: string; username: string; password: string };
+  };
 };
+export const AI_PROVIDERS = ['none', 'anthropic', 'openai', 'openrouter', 'litellm'] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 const defaults: Settings = {
   general: { orgName: '', locale: 'en' },
@@ -27,9 +35,14 @@ const defaults: Settings = {
     smtp: { host: '', port: 587, security: 'starttls', user: '', password: '' },
     graph: { tenantId: '', clientId: '', clientSecret: '', sender: '' },
   },
+  ai: { provider: 'none', baseUrl: '', apiKey: '', model: '', shareContext: true },
+  integrations: {
+    d3: { enabled: false, baseUrl: '', apiKey: '', repositoryId: '' },
+    topdesk: { enabled: false, baseUrl: '', username: '', password: '' },
+  },
 };
 
-const SECRET_PATHS = ['auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret'];
+const SECRET_PATHS = ['auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password'];
 export const MASK = '********';
 
 const get = (o: any, path: string) => path.split('.').reduce((x, k) => x?.[k], o);
@@ -78,6 +91,16 @@ export function updateSettings(patch: unknown): Settings {
   if (!['tls', 'starttls', 'none'].includes(next.mail.smtp.security)) next.mail.smtp.security = 'starttls';
   if (!['en', 'de'].includes(next.general.locale)) next.general.locale = 'en';
   next.auth.oidc.issuer = next.auth.oidc.issuer.trim().replace(/\/+$/, '');
+  if (!AI_PROVIDERS.includes(next.ai.provider)) next.ai.provider = 'none';
+  const url = (v: string) => v.trim().replace(/\/+$/, '');
+  next.ai.baseUrl = url(next.ai.baseUrl);
+  next.ai.model = next.ai.model.trim();
+  next.integrations.d3.baseUrl = url(next.integrations.d3.baseUrl);
+  // People paste the address from the browser, which often ends in the API or web path.
+  next.integrations.topdesk.baseUrl = url(next.integrations.topdesk.baseUrl).replace(/\/tas(\/api)?$/, '');
+  for (const [name, v] of [['AI', next.ai.baseUrl], ['d.3', next.integrations.d3.baseUrl], ['TOPdesk', next.integrations.topdesk.baseUrl]]) {
+    if (v && !/^https?:\/\/[^\s/]+/i.test(v)) throw new HttpError(400, `The ${name} address must start with http:// or https://`);
+  }
   const toStore = structuredClone(next);
   for (const p of SECRET_PATHS) { const v = get(toStore, p); if (v) set(toStore, p, encrypt(v)); }
   for (const key of Object.keys(defaults)) {

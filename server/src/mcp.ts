@@ -7,6 +7,8 @@ import { readScope } from './routes/records.js';
 import { RELATIONS, addComment, commentsOf, createRecord, getModule, getRecord, linkRecords, linksOf, listRecords, updateRecord } from './services/records.js';
 import { createFormRequest } from './services/forms.js';
 import { startRun } from './services/workflows.js';
+import { addRef, integrationStatus, refsOf, searchExternal } from './services/integrations.js';
+import { canEditSomething } from './routes/integrations.js';
 
 /**
  * Model Context Protocol endpoint (Streamable HTTP, stateless). AI assistants connect with a personal API token
@@ -19,6 +21,8 @@ type Tool = { name: string; description: string; inputSchema: object; annotation
 const moduleEnum = modules.map((m) => m.key);
 const obj = (properties: object, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const brief = (r: any) => ({ id: r.id, ref: r.ref, module: r.module, title: r.title, status: r.status, owner: r.owner?.name ?? null, data: r.data, updated_at: r.updated_at, url: `${config.baseUrl}/m/${r.module}/${r.id}` });
+
+const refBrief = (r: any) => ({ id: r.id, source: r.source, kind: r.kind, external_id: r.external_id, title: r.title, url: r.url, meta: r.meta });
 
 function readableRecord(user: AuthUser, idOrRef: string) {
   const rec = getRecord(String(idOrRef));
@@ -66,7 +70,7 @@ export const tools: Tool[] = [
     annotations: { readOnlyHint: true },
     run: (a, user) => {
       const rec = readableRecord(user, a.record);
-      return { ...brief(rec), links: linksOf(rec.id).filter((l) => can(user, `${l.record.module}.read`)).map((l) => ({ relation: l.relation, ref: l.record.ref, module: l.record.module, title: l.record.title, status: l.record.status })), comments: commentsOf(rec.id) };
+      return { ...brief(rec), links: linksOf(rec.id).filter((l) => can(user, `${l.record.module}.read`)).map((l) => ({ relation: l.relation, ref: l.record.ref, module: l.record.module, title: l.record.title, status: l.record.status })), references: refsOf(rec.id).map(refBrief), comments: commentsOf(rec.id) };
     },
   },
   {
@@ -109,6 +113,29 @@ export const tools: Tool[] = [
     description: 'Adds a comment to a record.',
     inputSchema: obj({ record: { type: 'string' }, body: { type: 'string' } }, ['record', 'body']),
     run: (a, user, actor) => addComment(readableRecord(user, a.record).id, a.body, actor),
+  },
+  {
+    name: 'search_external',
+    description: 'Searches a connected system: documents in d.3 (source d3, kind document), or assets and tickets in TOPdesk (source topdesk, kind asset or incident). Returns objects that add_reference can attach to a record.',
+    inputSchema: obj({ source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] }, query: { type: 'string' } }, ['source', 'kind', 'query']),
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    run: async (a, user) => {
+      if (!canEditSomething(user)) throw forbidden();
+      return { connected: integrationStatus(), items: await searchExternal(a.source, a.kind, a.query) };
+    },
+  },
+  {
+    name: 'add_reference',
+    description: 'Attaches a d.3 document or a TOPdesk asset or ticket to a record. Give `lookup` (document id, ticket number, asset name or a link) to have the object fetched, or external_id and title from search_external.',
+    inputSchema: obj({
+      record: { type: 'string' }, source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] },
+      lookup: { type: 'string' }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' },
+    }, ['record', 'source', 'kind']),
+    run: async (a, user, actor) => {
+      const rec = readableRecord(user, a.record);
+      if (!can(user, `${rec.module}.update`)) throw forbidden();
+      return refBrief(await addRef(rec.id, a, actor));
+    },
   },
   {
     name: 'isms_overview',

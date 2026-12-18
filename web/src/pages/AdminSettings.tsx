@@ -16,7 +16,7 @@ export function CopyField({ value, mono = true }: { value: string; mono?: boolea
   );
 }
 
-const TABS = [['general', 'General'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail']] as const;
+const TABS = [['general', 'General'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations']] as const;
 
 export function AdminSettings() {
   const { me, directory } = useApp();
@@ -30,8 +30,10 @@ export function AdminSettings() {
   const [newToken, setNewToken] = useState('');
   const [testTo, setTestTo] = useState(me.email);
   useEffect(() => { if (data) setS(structuredClone(data.settings)); }, [data]);
-  const save = useMutation({ mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); qc.invalidateQueries({ queryKey: ['auth-config'] }); toast.ok(t('Saved')); }, onError: toast.error });
+  const save = useMutation({ mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); qc.invalidateQueries({ queryKey: ['auth-config'] }); qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(t('Saved')); }, onError: toast.error });
   const test = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-mail', { body: { to: testTo } }); }, onSuccess: (r) => toast.ok(`${t('Sent')}: ${r.to}`), onError: toast.error });
+  const testAi = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-ai', { body: {} }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(`${t('Connection works')}: ${r.model}`); }, onError: toast.error });
+  const testIntegration = useMutation({ mutationFn: async (source: string) => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-integration', { body: { source } }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(r.message); }, onError: toast.error });
   const createToken = useMutation({ mutationFn: () => api<any>('/api/admin/scim-tokens', { body: { name: `SCIM ${new Date().toISOString().slice(0, 10)}` } }), onSuccess: (r) => { setNewToken(r.token); qc.invalidateQueries({ queryKey: ['scim-tokens'] }); }, onError: toast.error });
   const revoke = useMutation({ mutationFn: (id: string) => api(`/api/admin/scim-tokens/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['scim-tokens'] }), onError: toast.error });
   if (!s || !data) return <Spinner />;
@@ -138,6 +140,54 @@ export function AdminSettings() {
                 ))}
                 {!outbox.data?.length && <li className="px-5 py-4 text-sm text-zinc-500">—</li>}
               </ul>
+            </Card>
+          </>
+        )}
+        {tab === 'ai' && (
+          <Card title={t('AI assistant')}>
+            <div className="space-y-4">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Adds a menu to long text fields that rewrites, expands, shortens, translates or drafts text. Nothing is changed until the person accepts the suggestion.')}</p>
+              <FormRow label={t('Provider')}>
+                <select className="input sm:w-1/2" value={s.ai.provider} onChange={(e) => set('ai.provider', e.target.value)}>
+                  <option value="none">{t('Off')}</option><option value="anthropic">Claude (Anthropic)</option><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option><option value="litellm">LiteLLM</option>
+                </select>
+              </FormRow>
+              {s.ai.provider !== 'none' && (
+                <>
+                  <FormRow label={t('Address')} hint={s.ai.provider === 'litellm' ? t('Address of your LiteLLM proxy, for example https://litellm.example.ch/v1') : t('Leave empty for the standard address of the provider.')}>
+                    {text('ai.baseUrl', { placeholder: s.ai.provider === 'litellm' ? 'https://litellm.example.ch/v1' : s.ai.provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : s.ai.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com' })}
+                  </FormRow>
+                  <FormRow label="API key">{text('ai.apiKey', { type: 'password', autoComplete: 'new-password' })}</FormRow>
+                  <FormRow label={t('Model')} hint={t('The model name as the provider spells it.')}>
+                    {text('ai.model', { placeholder: s.ai.provider === 'anthropic' ? 'claude-opus-5-5' : s.ai.provider === 'openrouter' ? 'anthropic/claude-opus-5.5' : s.ai.provider === 'openai' ? 'gpt-…' : '' })}
+                  </FormRow>
+                  <Toggle checked={s.ai.shareContext} onChange={(v) => set('ai.shareContext', v)} label={t('Send the other fields and links of the record as context')} />
+                  <p className="text-xs text-zinc-500">{t('The text of the field, and with this switch the rest of the record, is sent to the provider. Choose a provider that your data protection rules allow.')}</p>
+                  <div className="border-t pt-4"><Button loading={testAi.isPending} onClick={() => testAi.mutate()}>{t('Save and test')}</Button></div>
+                </>
+              )}
+            </div>
+          </Card>
+        )}
+        {tab === 'integrations' && (
+          <>
+            <Card title="d.velop documents (d.3)" actions={<Toggle checked={s.integrations.d3.enabled} onChange={(v) => set('integrations.d3.enabled', v)} />}>
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Lets people reference d.3 documents on any record. Works with a cloud tenant and with d.3one on your own servers.')}</p>
+                <FormRow label={t('Address')} hint={t('Cloud: https://<tenant>.d-velop.cloud. On your own servers: the address of d.3one.')}>{text('integrations.d3.baseUrl', { placeholder: 'https://tenant.d-velop.cloud' })}</FormRow>
+                <FormRow label="API key" hint={t('Created in d.velop under Configuration, Login options, API keys. Searches run with the rights of this user.')}>{text('integrations.d3.apiKey', { type: 'password', autoComplete: 'new-password' })}</FormRow>
+                <FormRow label="Repository ID" hint={t('Leave empty to use the first repository. The test lists all of them.')}>{text('integrations.d3.repositoryId')}</FormRow>
+                <div className="border-t pt-4"><Button loading={testIntegration.isPending && testIntegration.variables === 'd3'} onClick={() => testIntegration.mutate('d3')}>{t('Save and test')}</Button></div>
+              </div>
+            </Card>
+            <Card title="TOPdesk" actions={<Toggle checked={s.integrations.topdesk.enabled} onChange={(v) => set('integrations.topdesk.enabled', v)} />}>
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Lets people reference TOPdesk assets and tickets on any record.')}</p>
+                <FormRow label={t('Address')}>{text('integrations.topdesk.baseUrl', { placeholder: 'https://company.topdesk.net' })}</FormRow>
+                <FormRow label={t('Operator login')}>{text('integrations.topdesk.username', { autoComplete: 'off' })}</FormRow>
+                <FormRow label={t('Application password')} hint={t('Created in TOPdesk under My settings. The operator needs read access to the REST API, asset management and incidents.')}>{text('integrations.topdesk.password', { type: 'password', autoComplete: 'new-password' })}</FormRow>
+                <div className="border-t pt-4"><Button loading={testIntegration.isPending && testIntegration.variables === 'topdesk'} onClick={() => testIntegration.mutate('topdesk')}>{t('Save and test')}</Button></div>
+              </div>
             </Card>
           </>
         )}

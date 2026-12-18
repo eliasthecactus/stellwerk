@@ -49,7 +49,7 @@ export function buildOpenApi(): object {
     tags: [
       { name: 'Records', description: 'All ISMS registers share one record API. The `module` path parameter selects the register.' },
       { name: 'Links' }, { name: 'Forms', description: 'Questionnaires for suppliers and other external parties, with signature.' },
-      { name: 'Workflows' }, { name: 'Administration' }, { name: 'Account' },
+      { name: 'Workflows' }, { name: 'Integrations', description: 'AI text assistance, and references to d.3 documents and TOPdesk assets and tickets.' }, { name: 'Administration' }, { name: 'Account' },
     ],
     paths: {
       '/api/meta': { get: { tags: ['Records'], summary: 'Modules, fields, statuses and permissions', responses: ok('Metadata') } },
@@ -82,6 +82,18 @@ export function buildOpenApi(): object {
       '/api/search': { get: { tags: ['Records'], summary: 'Search across all registers', parameters: [{ name: 'q', in: 'query', required: true, schema: { type: 'string' } }], responses: ok('Matches', { type: 'array', items: { type: 'object' } }) } },
       '/api/dashboard': { get: { tags: ['Records'], summary: 'Figures for the dashboard', responses: ok('Dashboard') } },
       '/api/my-work': { get: { tags: ['Records'], summary: 'Tasks, owned records and approvals of the current user', responses: ok('Work') } },
+      '/api/integrations': { get: { tags: ['Integrations'], summary: 'Which connections are switched on (AI, d.3, TOPdesk)', responses: ok('Status') } },
+      '/api/integrations/{source}/search': {
+        parameters: [{ name: 'source', in: 'path', required: true, schema: { type: 'string', enum: ['d3', 'topdesk'] } }],
+        get: { tags: ['Integrations'], summary: 'Search documents in d.3, or assets and tickets in TOPdesk', parameters: [{ name: 'kind', in: 'query', required: true, schema: { type: 'string', enum: ['document', 'asset', 'incident'] } }, { name: 'q', in: 'query', required: true, schema: { type: 'string' } }], responses: ok('Matches', { type: 'object', properties: { items: { type: 'array', items: ref('ExternalReference') } } }) },
+      },
+      '/api/records/{module}/{id}/references': {
+        parameters: [moduleParam, recordParam],
+        get: { tags: ['Integrations'], summary: 'External references of a record', responses: ok('References', { type: 'array', items: ref('ExternalReference') }) },
+        post: { tags: ['Integrations'], summary: 'Reference a d.3 document or a TOPdesk asset or ticket', description: 'Give `lookup` (id, ticket number, asset name or a pasted link) to have the object fetched from the other system, or `external_id` and `title` from a search result.', requestBody: json({ type: 'object', required: ['source', 'kind'], properties: { source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] }, lookup: { type: 'string' }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, meta: { type: 'object' } } }), responses: { 201: { description: 'Created', ...json(ref('ExternalReference')) } } },
+      },
+      '/api/references/{id}': { parameters: [idParam], delete: { tags: ['Integrations'], summary: 'Remove an external reference', responses: ok('Deleted') } },
+      '/api/ai/assist': { post: { tags: ['Integrations'], summary: 'Rewrite, expand, shorten or draft the text of a field', description: 'Returns the new text and saves nothing. With `module` and `recordId` the other fields of the record and its links are given to the model as context.', requestBody: json({ type: 'object', required: ['action'], properties: { action: { type: 'string', enum: ['rewrite', 'expand', 'shorten', 'proofread', 'formal', 'simplify', 'translate_de', 'translate_en', 'draft', 'custom'] }, text: { type: 'string' }, instruction: { type: 'string', description: 'Required for `custom`, optional otherwise' }, module: { type: 'string' }, recordId: { type: 'string' }, field: { type: 'string' }, draft: { type: 'object', description: 'Unsaved values of the form: title, status, data' } } }), responses: ok('Text', { type: 'object', properties: { text: { type: 'string' }, model: { type: 'string' } } }) } },
       '/api/links': { post: { tags: ['Links'], summary: 'Link two records', requestBody: json({ type: 'object', required: ['a', 'b'], properties: { a: { type: 'string', description: 'Record id or reference' }, b: { type: 'string' }, relation: { type: 'string', enum: RELATIONS, default: 'related' } } }), responses: { 201: { description: 'Created' } } } },
       '/api/links/{id}': { parameters: [idParam], delete: { tags: ['Links'], summary: 'Remove a link', responses: ok('Deleted') } },
       ...crud('Forms', '/api/forms', 'form', { get: { tags: ['Forms'], summary: 'Get a form', responses: ok('Form') }, put: { tags: ['Forms'], summary: 'Update a form', requestBody: json({ type: 'object' }), responses: ok('Form') }, delete: { tags: ['Forms'], summary: 'Delete or archive a form', responses: ok('Deleted') } }),
@@ -118,6 +130,7 @@ export function buildOpenApi(): object {
             created_by: { type: ['string', 'null'] }, created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
           },
         },
+        ExternalReference: { type: 'object', properties: { id: { type: 'string' }, source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, meta: { type: 'object', additionalProperties: { type: 'string' } } } },
         RecordInput: { type: 'object', properties: { title: { type: 'string' }, status: { type: 'string' }, owner_id: { type: ['string', 'null'] }, data: { type: 'object', description: 'See the `<module>_data` schemas' } } },
         WorkflowInput: {
           type: 'object',

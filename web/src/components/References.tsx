@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink, FileText, HardDrive, Plus, Ticket, X } from 'lucide-react';
+import { api, errorText } from '../api';
+import { L, t } from '../i18n';
+import { Button, Card, Modal, Spinner, cx, useToast } from './ui';
+import { useIntegrations, type Integrations } from './AiAssist';
+
+export type ExternalRef = { id: string; source: 'd3' | 'topdesk'; kind: string; external_id: string; title: string; url: string; meta: Record<string, string> };
+type Item = Omit<ExternalRef, 'id'>;
+
+const icon = (kind: string) => (kind === 'document' ? FileText : kind === 'asset' ? HardDrive : Ticket);
+const sub = (r: Item, label: string) => [label, r.meta.category, r.meta.type, r.meta.status, r.meta.caller, r.meta.filename].filter(Boolean).join(' · ');
+
+function useDebounced<T>(value: T, ms = 300): T {
+  const [v, setV] = useState(value);
+  // Waits for a pause in typing, so the other system is not queried on every keystroke.
+  useEffect(() => { const timer = window.setTimeout(() => setV(value), ms); return () => window.clearTimeout(timer); }, [value, ms]);
+  return v;
+}
+
+function AddReference({ module, recordId, integrations, existing, onClose }: { module: string; recordId: string; integrations: Integrations; existing: ExternalRef[]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const choices = (['d3', 'topdesk'] as const).filter((s) => integrations[s].enabled).flatMap((s) => integrations[s].kinds.map((k) => ({ source: s, kind: k.key, label: `${integrations[s].label}: ${L(k.label)}` })));
+  const [choice, setChoice] = useState(0);
+  const [q, setQ] = useState('');
+  const [direct, setDirect] = useState('');
+  const { source, kind } = choices[choice];
+  const term = useDebounced(q.trim());
+  const search = useQuery({
+    queryKey: ['external-search', source, kind, term], enabled: term.length >= 2, retry: false,
+    queryFn: () => api<{ items: Item[] }>(`/api/integrations/${source}/search?kind=${kind}&q=${encodeURIComponent(term)}`),
+  });
+  const add = useMutation({
+    mutationFn: (body: object) => api(`/api/records/${module}/${recordId}/references`, { body }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); toast.ok(t('Reference added')); setDirect(''); },
+    onError: toast.error,
+  });
+  const has = (i: Item) => existing.some((e) => e.source === i.source && e.kind === i.kind && e.external_id === i.external_id);
+  const hint = kind === 'document' ? 'Full-text search in d.3' : kind === 'asset' ? 'Part of the asset name' : 'Ticket number, or the start of the short description';
+  const directHint = kind === 'document' ? 'Document ID or link' : kind === 'asset' ? 'Exact asset name or link' : 'Ticket number or link';
+  return (
+    <Modal title={t('Add reference')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('Close')}</Button>}>
+      <div className="space-y-3">
+        {choices.length > 1 && (
+          <div className="flex flex-wrap gap-1.5">
+            {choices.map((c, i) => <button key={c.label} type="button" onClick={() => setChoice(i)} className={cx('rounded-lg border px-3 py-1.5 text-sm', i === choice ? 'border-brand-600 bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'border-zinc-300 dark:border-zinc-700')}>{c.label}</button>)}
+          </div>
+        )}
+        <input className="input" autoFocus placeholder={t(hint)} value={q} onChange={(e) => setQ(e.target.value)} />
+        {search.isFetching && <Spinner />}
+        {search.isError && <p className="text-sm text-red-600">{errorText(search.error)}</p>}
+        {search.data && !search.isFetching && search.data.items.length === 0 && <p className="text-sm text-zinc-500">{t('Nothing found.')}</p>}
+        <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border empty:hidden">
+          {(search.data?.items || []).map((r) => {
+            const Icon = icon(r.kind);
+            return (
+              <li key={r.external_id} className="flex items-center gap-2.5 px-3 py-2 text-sm">
+                <Icon className="size-4 shrink-0 text-zinc-400" />
+                <span className="min-w-0 flex-1"><span className="block truncate">{r.title}</span><span className="block truncate text-xs text-zinc-500">{sub(r, r.external_id)}</span></span>
+                {has(r) ? <span className="text-xs text-zinc-400">{t('Added')}</span> : <Button size="sm" loading={add.isPending && (add.variables as any)?.external_id === r.external_id} onClick={() => add.mutate(r)}>{t('Add')}</Button>}
+              </li>
+            );
+          })}
+        </ul>
+        <form className="flex gap-2 border-t pt-3" onSubmit={(e) => { e.preventDefault(); if (direct.trim()) add.mutate({ source, kind, lookup: direct.trim() }); }}>
+          <input className="input" placeholder={t(directHint)} value={direct} onChange={(e) => setDirect(e.target.value)} />
+          <Button type="submit" disabled={!direct.trim()} loading={add.isPending && !!(add.variables as any)?.lookup}>{t('Add')}</Button>
+        </form>
+      </div>
+    </Modal>
+  );
+}
+
+/** Documents in d.3 and assets and tickets in TOPdesk that belong to a record. Hidden when nothing is connected and nothing is referenced. */
+export function ReferencesCard({ module, recordId, references, editable }: { module: string; recordId: string; references: ExternalRef[]; editable: boolean }) {
+  const integrations = useIntegrations();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [adding, setAdding] = useState(false);
+  const remove = useMutation({ mutationFn: (id: string) => api(`/api/references/${id}`, { method: 'DELETE' }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); }, onError: toast.error });
+  const connected = !!integrations && (integrations.d3.enabled || integrations.topdesk.enabled);
+  if (!connected && references.length === 0) return null;
+  const label = (r: ExternalRef) => `${integrations?.[r.source]?.label ?? r.source}${r.meta.number ? '' : ` · ${L(integrations?.[r.source]?.kinds.find((k) => k.key === r.kind)?.label) || r.kind}`}`;
+  return (
+    <>
+      <Card title={t('References')} pad={false} actions={editable && connected && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>{t('Add')}</Button>}>
+        {references.length === 0 ? <p className="p-5 text-sm text-zinc-500">{t('No references yet.')}</p> : (
+          <ul className="divide-y">
+            {references.map((r) => {
+              const Icon = icon(r.kind);
+              return (
+                <li key={r.id} className="group flex items-center gap-2 px-5 py-2.5 text-sm">
+                  <Icon className="size-3.5 shrink-0 text-zinc-400" />
+                  <a href={r.url || undefined} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1">
+                    <span className="block truncate text-xs text-zinc-500">{sub(r, label(r))}</span>
+                    <span className="flex items-center gap-1 hover:text-brand-600 dark:hover:text-brand-400"><span className="truncate">{r.title}</span>{r.url && <ExternalLink className="size-3 shrink-0 text-zinc-400" />}</span>
+                  </a>
+                  {editable && <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-red-600 focus:opacity-100" onClick={() => remove.mutate(r.id)}><X className="size-3.5" /></button>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+      {adding && integrations && <AddReference module={module} recordId={recordId} integrations={integrations} existing={references} onClose={() => setAdding(false)} />}
+    </>
+  );
+}

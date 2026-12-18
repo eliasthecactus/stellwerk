@@ -10,6 +10,7 @@ import { audit } from '../services/audit.js';
 import {
   RELATIONS, addComment, commentsOf, createRecord, deleteRecord, getModule, getRecord, linkRecords, linksOf, listRecords, unlink, updateRecord, type Rec,
 } from '../services/records.js';
+import { refsOf } from '../services/integrations.js';
 
 /** Users with read permission see everything. Users who may only create see what they created or own. */
 export function readScope(user: AuthUser, module: string): 'all' | 'own' {
@@ -18,7 +19,7 @@ export function readScope(user: AuthUser, module: string): 'all' | 'own' {
   throw forbidden();
 }
 
-function readable(req: FastifyRequest, idOrRef: string, module?: string): Rec {
+export function readable(req: FastifyRequest, idOrRef: string, module?: string): Rec {
   const user = authed(req);
   const rec = getRecord(idOrRef, module);
   if (readScope(user, rec.module) === 'own' && rec.created_by !== user.id && rec.owner_id !== user.id) throw notFound('Record not found');
@@ -97,7 +98,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const rec = readable(req, id, module);
     const links = linksOf(rec.id).filter((l) => can(user, `${l.record.module}.read`));
     return {
-      ...rec, links, comments: commentsOf(rec.id),
+      ...rec, links, comments: commentsOf(rec.id), references: refsOf(rec.id),
       attachments: all('SELECT a.id, a.filename, a.mime, a.size, a.created_at, u.name AS uploaded_by FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.record_id = ? ORDER BY a.created_at', rec.id),
       created_by_name: rec.created_by ? one<any>('SELECT name FROM users WHERE id = ?', rec.created_by)?.name ?? null : null,
       can: { update: can(user, `${rec.module}.update`), delete: can(user, `${rec.module}.delete`) },

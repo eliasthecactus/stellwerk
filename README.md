@@ -15,6 +15,8 @@ A self-hosted information security management system (ISMS). One container holds
 - **Provisioning**: SCIM 2.0 for users and groups, written against the behaviour of Entra ID.
 - **Mail**: SMTP, SMTPS or Exchange Online through Microsoft Graph.
 - **API and MCP**: everything the web app does goes through the REST API (OpenAPI 3.1, reference at `/api/docs`). AI assistants connect through the Model Context Protocol at `/mcp`.
+- **AI assistant**: long text fields get a menu that rewrites, expands, shortens, corrects, translates or drafts text, using the rest of the record as context. Works with Claude, OpenAI, OpenRouter or your own LiteLLM proxy, with any model.
+- **d.3 and TOPdesk**: reference d.velop documents (d.3) and TOPdesk assets and tickets on any record.
 - **Audit log**: every change is recorded in a hash chain that can be verified.
 - English and German interface, light and dark theme.
 
@@ -83,6 +85,33 @@ Leave password sign-in on until SSO is tested, so you cannot lock yourself out.
 
 Provisioned groups appear under *Groups*, where you give them roles. Users removed in Entra ID are disabled, not erased, so their name stays on the records they touched.
 
+## AI assistant
+
+*Settings → AI assistant* connects one provider:
+
+| Provider | Address | Model, for example |
+| --- | --- | --- |
+| Claude (Anthropic) | leave empty | `claude-opus-5-5` |
+| OpenAI | leave empty | the model name from OpenAI |
+| OpenRouter | leave empty | `anthropic/claude-opus-5.5`, any model OpenRouter offers |
+| LiteLLM | your proxy, for example `https://litellm.example.ch/v1` | the model name configured in the proxy |
+
+Any other service that speaks the OpenAI chat completions protocol works through the OpenAI or LiteLLM entry with its own address.
+
+Once a provider is set, the long text fields of every record show an **AI** button: improve wording, expand, shorten, fix spelling, more formal, plain language, translate, write a draft from the record, or a free instruction. The answer appears as a suggestion below the field. Nothing changes until someone chooses *Replace text* or *Insert below*, and the record is only saved with the normal *Save*.
+
+What is sent to the provider: the text of the field and, if *Send the other fields and links of the record as context* is on, the other fields of the record and the titles of its linked records and references. Choose a provider that your data protection rules allow, or point the assistant at a LiteLLM proxy in your own network. The API key is stored encrypted and all calls are made by the server, never by the browser.
+
+## d.3 and TOPdesk
+
+*Settings → Integrations*. Both connections only read. Stellwerk stores the reference (id, title, link), the object itself stays where it is.
+
+**d.velop documents (d.3)**: the address of the cloud tenant (`https://<tenant>.d-velop.cloud`) or of d.3one on your own servers, and an API key of a user who may read the documents (in d.velop: *Configuration → Login options → API keys*). Leave the repository ID empty to use the first repository; *Save and test* lists all of them. Searching is the d.3 full-text search, and a document can also be added by its ID or by pasting its link.
+
+**TOPdesk**: the address (`https://company.topdesk.net`), an operator login and an application password, the same kind of access [TopFeed](https://github.com/eliasthecactus/topfeed) uses. The operator needs read access to the REST API, asset management and incidents. Assets are found by a part of their name. Tickets are found by number or by the start of their short description (TOPdesk offers no "contains" search), or added by number or link.
+
+When a connection is on, every record shows a *References* card. Adding and removing needs the edit permission of the register and is written to the history of the record. Searches run with the rights of the configured account, so only people who may edit records can search.
+
 ## Mail
 
 *Settings → Mail* offers two ways:
@@ -120,7 +149,7 @@ For MCP clients, the endpoint is `<BASE_URL>/mcp` (Streamable HTTP) with the sam
 claude mcp add --transport http stellwerk https://isms.example.com/mcp --header "Authorization: Bearer swk_..."
 ```
 
-Tools: `list_modules`, `search_records`, `get_record`, `create_record`, `update_record`, `link_records`, `add_comment`, `isms_overview`, `my_work`, `list_workflows`, `run_workflow`, `list_forms`, `send_form`. Changes made through MCP are marked as such in the audit log.
+Tools: `list_modules`, `search_records`, `get_record`, `create_record`, `update_record`, `link_records`, `add_comment`, `isms_overview`, `my_work`, `list_workflows`, `run_workflow`, `search_external`, `add_reference`, `list_forms`, `send_form`. Changes made through MCP are marked as such in the audit log.
 
 ## Security notes
 
@@ -129,6 +158,7 @@ Tools: `list_modules`, `search_records`, `get_record`, `create_record`, `update_
 - Supplier links are random 256-bit tokens, stored only as hashes. A submitted form is sealed with an HMAC over the questions, answers, signer, time and signature image.
 - The on-screen signature is a simple electronic signature (name, drawn signature, time, IP address, seal). It is not a qualified electronic signature under ZertES or eIDAS.
 - Webhook steps call the URL a workflow manager enters. Give `workflows.manage` only to people you trust with outbound requests from the server.
+- The AI, d.3 and TOPdesk connections call the addresses an administrator enters. Give `admin.settings` only to people you trust with outbound requests from the server.
 - The container runs as a non-root user and works with a read-only root filesystem.
 
 ## Development

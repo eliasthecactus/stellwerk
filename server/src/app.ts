@@ -17,6 +17,7 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
 import { registerFormRoutes } from './routes/forms.js';
 import { registerScimRoutes } from './routes/scim.js';
+import { registerIntegrationRoutes } from './routes/integrations.js';
 import { registerMcp } from './mcp.js';
 import { buildOpenApi } from './openapi.js';
 import { seed, seedDemo } from './seed.js';
@@ -77,6 +78,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerWorkflowRoutes(app);
   registerFormRoutes(app);
   registerScimRoutes(app);
+  registerIntegrationRoutes(app);
   registerMcp(app);
 
   const spec = buildOpenApi();

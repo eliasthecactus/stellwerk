@@ -8,8 +8,9 @@ import { can, useApp, useModule } from '../app-context';
 import { Badge, Button, Card, Empty, Modal, Spinner, cx, useToast } from '../components/ui';
 import { FieldValue, OwnerSelect, RecordForm, StatusBadge } from '../components/fields';
 import { SendFormModal } from './Forms';
+import { ReferencesCard, type ExternalRef } from '../components/References';
 
-type Detail = Rec & { links: any[]; comments: any[]; attachments: any[]; created_by_name: string | null; can: { update: boolean; delete: boolean } };
+type Detail = Rec & { links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean } };
 
 function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
   const { meta } = useApp();
@@ -193,6 +194,8 @@ export function RecordDetail() {
               </ul>
             )}
           </Card>
+
+          <ReferencesCard module={mod.key} recordId={rec.id} references={rec.references ?? []} editable={editable} />
 
           {canForms && (
             <Card title={t('Forms')} pad={false} actions={can(me, 'forms.manage') && <Button size="sm" variant="ghost" icon={<FileSignature className="size-3.5" />} onClick={() => setSending(true)}>{t('Send form')}</Button>}>

@@ -3,6 +3,7 @@ import type { Field, ModuleDef, Option, Rec } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { Badge, Button, FormRow, Markdown, cx } from './ui';
+import { AiAssist, type AiContext } from './AiAssist';
 
 export function StatusBadge({ mod, status }: { mod: ModuleDef | undefined; status: string }) {
   const s = mod?.statuses.find((x) => x.value === status);
@@ -37,10 +38,12 @@ export function FieldValue({ field, value, compact }: { field: Field; value: any
   }
 }
 
-export function FieldInput({ field, value, onChange }: { field: Field; value: any; onChange: (v: any) => void }) {
+export function FieldInput({ field, value, onChange, ai }: { field: Field; value: any; onChange: (v: any) => void; ai?: AiContext }) {
+  // Long text fields get the assistant menu when the form says which record they belong to.
+  const assisted = (el: React.ReactElement) => (ai ? <AiAssist value={value ?? ''} onChange={onChange} context={{ ...ai, field: field.key }}>{el}</AiAssist> : el);
   switch (field.type) {
-    case 'textarea': return <textarea className="input min-h-20" rows={3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
-    case 'markdown': return <textarea className="input min-h-40 font-mono text-[13px]" rows={8} value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder="Markdown" />;
+    case 'textarea': return assisted(<textarea className={cx('input min-h-20', ai && 'pr-14')} rows={3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />);
+    case 'markdown': return assisted(<textarea className={cx('input min-h-40 font-mono text-[13px]', ai && 'pr-14')} rows={8} value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder="Markdown" />);
     case 'select': return (
       <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
         <option value="">—</option>
@@ -110,7 +113,7 @@ export function RecordForm({ mod, initial, full, onSubmit, onCancel, busy }: { m
           <div key={f.key} className={cx(wide(f) && 'sm:col-span-2', f.section && 'sm:col-span-2')}>
             {f.section && <h3 className="mt-2 mb-3 border-b pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{L(f.section)}</h3>}
             <div className={cx(f.section && !wide(f) && 'sm:w-1/2 sm:pr-2')}>
-              <FormRow label={L(f.label)} required={f.required}><FieldInput field={f} value={draft.data[f.key]} onChange={(v) => set(f.key, v)} /></FormRow>
+              <FormRow label={L(f.label)} required={f.required}><FieldInput field={f} value={draft.data[f.key]} onChange={(v) => set(f.key, v)} ai={{ module: mod.key, recordId: initial?.id, draft: { title: draft.title, status: draft.status, data: draft.data } }} /></FormRow>
             </div>
           </div>
         ))}
