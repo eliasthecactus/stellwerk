@@ -1,4 +1,5 @@
 import type { Label } from './api';
+import { more } from './i18n.de';
 
 export type Locale = 'en' | 'de';
 let current: Locale = 'en';
@@ -71,7 +72,7 @@ const de: Record<string, string> = {
   'Record': 'Eintrag', 'Archive': 'Archivieren', 'Archived': 'Archiviert', 'Notes': 'Notizen', 'Page not found': 'Seite nicht gefunden',
 };
 
-export const t = (s: string): string => (current === 'de' ? de[s] ?? s : s);
+export const t = (s: string): string => (current === 'de' ? de[s] ?? more[s] ?? s : s);
 export const L = (label: Label | undefined | null): string => (label ? label[current] || label.en : '');
 
 export const fmtDate = (s: string | null | undefined): string => {

@@ -178,6 +178,15 @@ export function AdminSettings() {
         )}
         {tab === 'integrations' && (
           <>
+            <Card title="Microsoft 365" actions={<Toggle checked={s.integrations.m365.enabled} onChange={(v) => set('integrations.m365.enabled', v)} />}>
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Lets KPIs read figures from Microsoft Graph, for example how many users have MFA or how many devices are compliant. Stellwerk only sends GET requests.')}</p>
+                <FormRow label={t('Tenant ID')}>{text('integrations.m365.tenantId', { placeholder: '00000000-0000-0000-0000-000000000000' })}</FormRow>
+                <FormRow label={t('Application (client) ID')}>{text('integrations.m365.clientId')}</FormRow>
+                <FormRow label={t('Client secret')} hint={t('Register an app in Entra ID and grant it application permissions for what the KPIs read, for example AuditLog.Read.All, DeviceManagementManagedDevices.Read.All or SecurityEvents.Read.All, with admin consent.')}>{text('integrations.m365.clientSecret', { type: 'password', autoComplete: 'new-password' })}</FormRow>
+                <div className="border-t pt-4"><Button loading={testIntegration.isPending && testIntegration.variables === 'm365'} onClick={() => testIntegration.mutate('m365')}>{t('Save and test')}</Button></div>
+              </div>
+            </Card>
             <Card title="d.velop documents (d.3)" actions={<Toggle checked={s.integrations.d3.enabled} onChange={(v) => set('integrations.d3.enabled', v)} />}>
               <div className="space-y-4">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Lets people reference d.3 documents on any record. Works with a cloud tenant and with d.3one on your own servers.')}</p>

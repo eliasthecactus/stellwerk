@@ -25,8 +25,8 @@ export const errorText = (e: unknown): string => {
 
 export type Label = { en: string; de: string };
 export type Option = { value: string; label: Label; color?: string };
-export type Field = { key: string; label: Label; type: string; options?: Option[]; required?: boolean; list?: boolean; computed?: boolean; section?: Label };
-export type ModuleDef = { key: string; prefix: string; label: Label; labelPlural: Label; icon: string; group: string; description: Label; statuses: Option[]; closedStatuses: string[]; fields: Field[] };
+export type Field = { key: string; label: Label; type: string; options?: Option[]; required?: boolean; list?: boolean; computed?: boolean; section?: Label; help?: Label; custom?: boolean };
+export type ModuleDef = { key: string; prefix: string; label: Label; labelPlural: Label; icon: string; group: string; description: Label; statuses: Option[]; closedStatuses: string[]; fields: Field[]; custom?: boolean };
 export type Meta = { version: string; modules: ModuleDef[]; permissions: { key: string; label: Label }[]; relations: string[] };
 export type Me = { id: string; email: string; name: string; locale: string | null; permissions: string[]; groups: string[]; hasPassword: boolean };
 export type Rec = { id: string; module: string; ref: string; title: string; status: string; owner_id: string | null; owner: { id: string; name: string } | null; data: Record<string, any>; created_at: string; updated_at: string; created_by: string | null };

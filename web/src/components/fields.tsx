@@ -113,7 +113,7 @@ export function RecordForm({ mod, initial, full, onSubmit, onCancel, busy }: { m
           <div key={f.key} className={cx(wide(f) && 'sm:col-span-2', f.section && 'sm:col-span-2')}>
             {f.section && <h3 className="mt-2 mb-3 border-b pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{L(f.section)}</h3>}
             <div className={cx(f.section && !wide(f) && 'sm:w-1/2 sm:pr-2')}>
-              <FormRow label={L(f.label)} required={f.required}><FieldInput field={f} value={draft.data[f.key]} onChange={(v) => set(f.key, v)} ai={{ module: mod.key, recordId: initial?.id, draft: { title: draft.title, status: draft.status, data: draft.data } }} /></FormRow>
+              <FormRow label={L(f.label)} required={f.required} hint={f.help ? L(f.help) : undefined}><FieldInput field={f} value={draft.data[f.key]} onChange={(v) => set(f.key, v)} ai={{ module: mod.key, recordId: initial?.id, draft: { title: draft.title, status: draft.status, data: draft.data } }} /></FormRow>
             </div>
           </div>
         ))}

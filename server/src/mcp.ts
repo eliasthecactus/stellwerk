@@ -9,6 +9,11 @@ import { createFormRequest } from './services/forms.js';
 import { startRun } from './services/workflows.js';
 import { addRef, integrationStatus, refsOf, searchExternal } from './services/integrations.js';
 import { canEditSomething } from './routes/integrations.js';
+import { assuranceSummary, recordEvidence } from './services/assurance.js';
+import { assessRequirement, getFramework, listFrameworks } from './services/frameworks.js';
+import { addValue, listKpis } from './services/kpis.js';
+import { checkAll, checkRecord } from './services/checks.js';
+import { listCampaigns } from './services/acknowledgements.js';
 
 /**
  * Model Context Protocol endpoint (Streamable HTTP, stateless). AI assistants connect with a personal API token
@@ -18,7 +23,6 @@ const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 type Tool = { name: string; description: string; inputSchema: object; annotations?: object; run: (args: any, user: AuthUser, actor: Actor) => unknown | Promise<unknown> };
 
-const moduleEnum = modules.map((m) => m.key);
 const obj = (properties: object, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const brief = (r: any) => ({ id: r.id, ref: r.ref, module: r.module, title: r.title, status: r.status, owner: r.owner?.name ?? null, data: r.data, updated_at: r.updated_at, url: `${config.baseUrl}/m/${r.module}/${r.id}` });
 
@@ -52,7 +56,7 @@ export const tools: Tool[] = [
     name: 'search_records',
     description: 'Searches one register. Returns matching records with their data. Use `open` to leave out closed records.',
     inputSchema: obj({
-      module: { type: 'string', enum: moduleEnum }, search: { type: 'string', description: 'Free text, matched against title, reference and content' },
+      module: { type: 'string', description: 'Register key from list_modules, for example risks' }, search: { type: 'string', description: 'Free text, matched against title, reference and content' },
       status: { type: 'string', description: 'One status or several separated by commas' }, open: { type: 'boolean' },
       mine: { type: 'boolean', description: 'Only records owned by the token user' }, limit: { type: 'integer', minimum: 1, maximum: 200 },
     }, ['module']),
@@ -77,7 +81,7 @@ export const tools: Tool[] = [
     name: 'create_record',
     description: 'Creates a record in a register, for example a risk, an incident or accident report, a supplier or a task. Field keys come from list_modules.',
     inputSchema: obj({
-      module: { type: 'string', enum: moduleEnum }, title: { type: 'string' }, status: { type: 'string' },
+      module: { type: 'string', description: 'Register key from list_modules, for example risks' }, title: { type: 'string' }, status: { type: 'string' },
       owner_email: { type: 'string', description: 'Email of the responsible user' }, data: { type: 'object', description: 'Field values by field key' },
     }, ['module', 'title']),
     run: (a, user, actor) => {
@@ -135,6 +139,84 @@ export const tools: Tool[] = [
       const rec = readableRecord(user, a.record);
       if (!can(user, `${rec.module}.update`)) throw forbidden();
       return refBrief(await addRef(rec.id, a, actor));
+    },
+  },
+  {
+    name: 'record_evidence',
+    description: 'Records the result of a control test as evidence and links it to the control. The control then counts as proven until the evidence expires.',
+    inputSchema: obj({
+      control: { type: 'string', description: 'Control id or reference, for example CTL-0042' }, result: { type: 'string', enum: ['pass', 'partial', 'fail'] },
+      method: { type: 'string', enum: ['test', 'inspection', 'sample', 'report', 'interview', 'automated'] }, description: { type: 'string', description: 'What was checked and found' },
+      collected_on: { type: 'string', description: 'YYYY-MM-DD, default today' }, valid_until: { type: 'string', description: 'YYYY-MM-DD, default from the test frequency of the control' },
+    }, ['control', 'result']),
+    run: (a, user, actor) => {
+      if (!can(user, 'evidence.create')) throw forbidden();
+      const control = readableRecord(user, a.control);
+      return brief(recordEvidence(control.id, a, actor));
+    },
+  },
+  {
+    name: 'control_assurance',
+    description: 'How many controls are proven by valid evidence, which tests are due and which controls have expired or failed evidence.',
+    inputSchema: obj({}), annotations: { readOnlyHint: true },
+    run: (_a, user) => { if (!can(user, 'controls.read')) throw forbidden(); return assuranceSummary(); },
+  },
+  {
+    name: 'list_frameworks',
+    description: 'Lists the frameworks (IKT-Minimalstandard, ISO 27001 Annex A, NIS 2, DSG and own ones) with average maturity, target and coverage by controls.',
+    inputSchema: obj({}), annotations: { readOnlyHint: true },
+    run: (_a, user) => { if (!can(user, 'frameworks.read') && !can(user, 'frameworks.manage')) throw forbidden(); return listFrameworks(); },
+  },
+  {
+    name: 'get_framework',
+    description: 'Returns one framework with all requirements, their maturity rating, target, note and the controls mapped to them.',
+    inputSchema: obj({ framework: { type: 'string', description: 'Framework id or key, for example ikt-minimalstandard' } }, ['framework']), annotations: { readOnlyHint: true },
+    run: (a, user) => { if (!can(user, 'frameworks.read') && !can(user, 'frameworks.manage')) throw forbidden(); return getFramework(String(a.framework)); },
+  },
+  {
+    name: 'assess_requirement',
+    description: 'Rates one requirement of a framework: maturity on the scale of the framework, target, whether it applies, and a note.',
+    inputSchema: obj({
+      framework: { type: 'string' }, requirement: { type: 'string', description: 'Requirement id or code, for example PR.AC-1' },
+      maturity: { type: ['integer', 'null'] }, target: { type: ['number', 'null'] }, applicable: { type: 'boolean' }, note: { type: 'string' },
+    }, ['framework', 'requirement']),
+    run: (a, user, actor) => { if (!can(user, 'frameworks.manage')) throw forbidden(); const { framework, requirement, ...rest } = a; return assessRequirement(String(framework), String(requirement), rest, actor); },
+  },
+  {
+    name: 'list_kpis',
+    description: 'Lists the KPIs with their latest value, target and status.',
+    inputSchema: obj({}), annotations: { readOnlyHint: true },
+    run: (_a, user) => {
+      if (!can(user, 'kpis.read') && !can(user, 'kpis.manage')) throw forbidden();
+      return listKpis().map(({ trend: _t, definition, ...k }) => ({ ...k, computed: definition.type === 'computed' }));
+    },
+  },
+  {
+    name: 'record_kpi_value',
+    description: 'Records a value for a KPI by hand.',
+    inputSchema: obj({ kpi: { type: 'string', description: 'KPI id from list_kpis' }, value: { type: 'number' }, date: { type: 'string', description: 'YYYY-MM-DD, default now' }, note: { type: 'string' } }, ['kpi', 'value']),
+    run: (a, user, actor) => { if (!can(user, 'kpis.manage')) throw forbidden(); const k = addValue(String(a.kpi), a, actor); return { id: k.id, name: k.name, latest: k.latest, status: k.status }; },
+  },
+  {
+    name: 'find_gaps',
+    description: 'Runs the built-in "what is missing" checks: risks without controls, controls without evidence, suppliers never assessed and so on. Give `record` to check one record, or nothing for the whole ISMS.',
+    inputSchema: obj({ record: { type: 'string', description: 'Record id or reference' }, severity: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Only findings of at least this severity' } }),
+    annotations: { readOnlyHint: true },
+    run: (a, user) => {
+      if (a.record) { const rec = readableRecord(user, a.record); return { record: rec.ref, findings: checkRecord(rec.id).map((f) => ({ severity: f.severity, code: f.code, message: f.message.en })) }; }
+      const rank = { high: 0, medium: 1, low: 2 } as Record<string, number>;
+      const min = rank[a.severity] ?? 2;
+      const all = checkAll((m) => can(user, `${m.key}.read`));
+      return { counts: all.counts, items: all.items.map((i) => ({ record: i.record.ref, title: i.record.title, module: i.record.module, findings: i.findings.filter((f) => rank[f.severity] <= min).map((f) => ({ severity: f.severity, message: f.message.en })) })).filter((i) => i.findings.length).slice(0, 200) };
+    },
+  },
+  {
+    name: 'list_acknowledgements',
+    description: 'Lists the policy acknowledgement campaigns with how many people have confirmed.',
+    inputSchema: obj({}), annotations: { readOnlyHint: true },
+    run: (_a, user) => {
+      if (!can(user, 'acknowledgements.read') && !can(user, 'acknowledgements.manage')) throw forbidden();
+      return listCampaigns().map((c) => ({ id: c.id, policy: c.policy_ref, title: c.policy_title, version: c.version, status: c.status, due_date: c.due_date, total: c.total, acknowledged: c.acknowledged, rate: c.rate, overdue: c.overdue }));
     },
   },
   {

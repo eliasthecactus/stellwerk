@@ -8,6 +8,12 @@ import { can, useApp } from '../app-context';
 import { Button, Card, PageHeader, Spinner, cx } from '../components/ui';
 import { StatusBadge } from '../components/fields';
 import { CreateRecordModal } from './ModuleList';
+import { MaturityBar, type FrameworkBrief } from './Frameworks';
+import { KpiTile, type Kpi } from './Kpis';
+import { Progress, type Campaign } from './Acknowledgements';
+import { ASSURANCE, SEVERITY } from '../components/RecordExtras';
+
+type Overview = { assurance: { counts: Record<string, number>; applicable: number; testsDue: any[]; attention: any[] } | null; frameworks: FrameworkBrief[]; kpis: Kpi[]; campaigns: Campaign[]; gaps: { counts: Record<string, number>; total: number }; mine: number };
 
 type Cell = { l: number; i: number; n: number };
 
@@ -53,6 +59,7 @@ const BAR: Record<string, string> = { gray: 'bg-zinc-400', slate: 'bg-slate-400'
 export function Dashboard() {
   const { me, meta } = useApp();
   const { data } = useQuery({ queryKey: ['dashboard'], queryFn: () => api<any>('/api/dashboard') });
+  const overview = useQuery({ queryKey: ['overview'], queryFn: () => api<Overview>('/api/overview') });
   const [kind, setKind] = useState<'inherent' | 'residual'>('inherent');
   const [report, setReport] = useState(false);
   const incidents = meta.modules.find((m) => m.key === 'incidents');
@@ -63,6 +70,8 @@ export function Dashboard() {
   const months: { month: string; n: number }[] = data.incidentsByMonth;
   const maxMonth = Math.max(1, ...months.map((m) => m.n));
   const severity = incidents?.fields.find((f) => f.key === 'severity');
+  const o = overview.data;
+  const ikt = o?.frameworks.find((f) => f.key === 'ikt-minimalstandard') ?? o?.frameworks.find((f) => f.stats.assessed > 0);
 
   return (
     <>
@@ -84,7 +93,66 @@ export function Dashboard() {
         </div>
       )}
 
+      {o && o.mine > 0 && (
+        <Link to="/work" className="card mb-6 flex items-center gap-3 border-brand-300 bg-brand-50 px-5 py-3 text-sm dark:border-brand-700 dark:bg-brand-500/10">
+          <span className="flex-1 font-medium">{o.mine} {t(o.mine === 1 ? 'policy is waiting for your confirmation' : 'policies are waiting for your confirmation')}</span><span className="text-brand-700 underline dark:text-brand-300">{t('Read and confirm')}</span>
+        </Link>
+      )}
+      {o && o.kpis.length > 0 && <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{o.kpis.slice(0, 8).map((k) => <KpiTile key={k.id} k={k} />)}</div>}
+
       <div className="grid gap-6 lg:grid-cols-2">
+        {o?.assurance && o.assurance.applicable > 0 && (
+          <Card title={t('Controls proven by evidence')} actions={<Link className="text-xs text-brand-600 hover:underline dark:text-brand-400" to="/m/controls?f.assurance=proven">{t('Show')}</Link>}>
+            <div className="mb-4 flex items-baseline gap-2">
+              <span className="text-3xl font-semibold tabular-nums">{Math.round((o.assurance.counts.proven / o.assurance.applicable) * 100)}%</span>
+              <span className="text-sm text-zinc-500">{o.assurance.counts.proven} / {o.assurance.applicable} {t('applicable controls')}</span>
+            </div>
+            <div className="space-y-2.5">
+              {(['proven', 'stale', 'failed', 'missing'] as const).map((k) => (
+                <Link key={k} to={`/m/controls?f.assurance=${k}`} className="block hover:opacity-80"><Bar label={t(ASSURANCE[k][0])} value={o.assurance!.counts[k]} max={o.assurance!.applicable} color={BAR[ASSURANCE[k][1]]} /></Link>
+              ))}
+            </div>
+            {o.assurance.testsDue.length > 0 && (
+              <div className="mt-5 border-t pt-4">
+                <div className="mb-2 text-xs font-medium text-zinc-500">{t('Tests due')}</div>
+                <ul className="space-y-1.5">
+                  {o.assurance.testsDue.slice(0, 5).map((c: any) => (
+                    <li key={c.id}><Link to={`/m/controls/${c.id}`} className="flex items-center gap-2 text-sm hover:text-brand-600 dark:hover:text-brand-400"><span className="min-w-0 flex-1 truncate">{c.title}</span><span className={cx('shrink-0 text-xs tabular-nums', c.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500')}>{fmtDate(c.next_test)}</span></Link></li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Card>
+        )}
+        {ikt && (
+          <Card title={`${ikt.name} ${ikt.version}`} actions={<Link className="text-xs text-brand-600 hover:underline dark:text-brand-400" to={`/frameworks/${ikt.key}`}>{t('Open')}</Link>}>
+            <div className="mb-4 flex items-baseline gap-2">
+              <span className="text-3xl font-semibold tabular-nums">{ikt.stats.average === null ? '—' : ikt.stats.average.toFixed(1)}</span><span className="text-sm text-zinc-500">/ {ikt.max} {t('average maturity')}{ikt.stats.target !== null ? ` · ${t('Target')} ${ikt.stats.target.toFixed(1)}` : ''}</span>
+            </div>
+            <div className="space-y-2.5">
+              {ikt.groups.map((g) => (
+                <div key={g.code} className="grid grid-cols-[minmax(0,9rem)_1fr_2.5rem] items-center gap-3 text-sm">
+                  <span className="truncate text-zinc-600 dark:text-zinc-400">{L(g.title)}</span><MaturityBar value={g.stats.average} target={g.stats.target} max={ikt.max} /><span className="text-right tabular-nums">{g.stats.average === null ? '—' : g.stats.average.toFixed(1)}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-4 text-xs text-zinc-500">{ikt.stats.assessed} / {ikt.stats.applicable} {t('rated')}{ikt.stats.belowTarget ? ` · ${ikt.stats.belowTarget} ${t('below target')}` : ''}</p>
+          </Card>
+        )}
+        {o && o.gaps.total > 0 && (
+          <Card title={t('Gaps')} actions={<Link className="text-xs text-brand-600 hover:underline dark:text-brand-400" to="/gaps">{t('Show')}</Link>}>
+            <div className="grid grid-cols-3 gap-3">
+              {(['high', 'medium', 'low'] as const).map((s) => { const S = SEVERITY[s]; return <Link key={s} to="/gaps" className="rounded-lg border p-3 hover:border-brand-300"><div className="flex items-center gap-1.5 text-xs text-zinc-500"><S.icon className={cx('size-4', S.tone)} />{t(S.label)}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{o.gaps.counts[s]}</div></Link>; })}
+            </div>
+          </Card>
+        )}
+        {o && o.campaigns.length > 0 && (
+          <Card title={t('Policy acknowledgements')} actions={<Link className="text-xs text-brand-600 hover:underline dark:text-brand-400" to="/acknowledgements">{t('Show')}</Link>}>
+            <ul className="space-y-3">
+              {o.campaigns.slice(0, 5).map((c) => <li key={c.id}><Link to={`/acknowledgements/${c.id}`} className="block hover:opacity-80"><div className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{c.policy_title} <span className="text-zinc-500">v{c.version}</span></span>{c.overdue && <span className="shrink-0 text-xs font-medium text-red-600 dark:text-red-400">{t('overdue')}</span>}</div><Progress c={c} className="mt-1" /></Link></li>)}
+            </ul>
+          </Card>
+        )}
         {count('risks') && (
           <Card title={t('Risk matrix')} actions={
             <div className="flex rounded-lg border p-0.5 text-xs">

@@ -32,7 +32,7 @@ function checkSource(source: string, kind: string): asserts source is Source {
   if (!s.kinds.some((k) => k.key === kind)) throw badRequest(`kind must be one of ${s.kinds.map((k) => k.key).join(', ')} for ${source}`);
 }
 
-async function getJson(name: string, url: string, headers: Record<string, string>, opts: { allow?: number[] } = {}): Promise<any> {
+export async function getJson(name: string, url: string, headers: Record<string, string>, opts: { allow?: number[] } = {}): Promise<any> {
   let res: Response;
   try {
     res = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(20_000) });
@@ -114,12 +114,12 @@ async function d3Lookup(idOrUrl: string): Promise<ExternalItem | null> {
 // ----- TOPdesk -----
 // Same access as TopFeed uses: operator login and application password (Basic auth), asset management API and incident API.
 
-function topdeskConfig() {
+export function topdeskConfig() {
   const c = getSettings().integrations.topdesk;
   if (!c.enabled || !c.baseUrl) throw new HttpError(409, 'The TOPdesk connection is not set up');
   return c;
 }
-const topdeskHeaders = (c: { username: string; password: string }) => ({ accept: 'application/json', authorization: 'Basic ' + Buffer.from(`${c.username}:${c.password}`, 'utf8').toString('base64') });
+export const topdeskHeaders = (c: { username: string; password: string }) => ({ accept: 'application/json', authorization: 'Basic ' + Buffer.from(`${c.username}:${c.password}`, 'utf8').toString('base64') });
 
 function topdeskAsset(base: string, o: any): ExternalItem {
   const id = String(o.id ?? o.unid);

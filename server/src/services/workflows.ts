@@ -248,7 +248,7 @@ function enabledWorkflows(): { id: string; def: Definition }[] {
 }
 
 async function onEvent(e: AppEvent): Promise<void> {
-  if (e.depth >= MAX_DEPTH) return;
+  if (e.depth >= MAX_DEPTH || e.type === 'record.deleted' || e.type === 'link.changed') return;
   for (const { id, def } of enabledWorkflows()) {
     const t = def.trigger;
     let hit = false;

@@ -18,6 +18,11 @@ import { registerWorkflowRoutes } from './routes/workflows.js';
 import { registerFormRoutes } from './routes/forms.js';
 import { registerScimRoutes } from './routes/scim.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
+import { registerIsmsRoutes } from './routes/isms.js';
+import { loadCustom } from './services/customize.js';
+import { expireEvidence, initAssurance, testReminders } from './services/assurance.js';
+import { acknowledgementHousekeeping, initAcknowledgements } from './services/acknowledgements.js';
+import { runDueKpis } from './services/kpis.js';
 import { registerMcp } from './mcp.js';
 import { buildOpenApi } from './openapi.js';
 import { seed, seedDemo } from './seed.js';
@@ -37,10 +42,13 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   } as any) as unknown as FastifyInstance;
 
   migrate();
+  loadCustom();
   seed();
   ensureAdmin(app.log);
   seedDemo();
   if (!workflowsReady) { initWorkflows(); workflowsReady = true; }
+  initAssurance();
+  initAcknowledgements();
   setEventErrorHandler((err) => app.log.error({ err }, 'Event handler failed'));
 
   await app.register(helmet, {
@@ -79,10 +87,12 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerFormRoutes(app);
   registerScimRoutes(app);
   registerIntegrationRoutes(app);
+  registerIsmsRoutes(app);
   registerMcp(app);
 
   const spec = buildOpenApi();
-  app.get('/api/openapi.json', async () => spec);
+  // Registers added in the interface show up here at once. The interactive page is rebuilt when the server starts.
+  app.get('/api/openapi.json', async () => buildOpenApi());
   await app.register(swagger, { mode: 'static', specification: { document: spec as any } });
   await app.register(swaggerUi, { routePrefix: '/api/docs', uiConfig: { docExpansion: 'list', deepLinking: true, persistAuthorization: true }, staticCSP: true });
 
@@ -113,7 +123,11 @@ export function startScheduler(app: FastifyInstance): () => void {
     busy = true;
     try {
       await processOutbox();
+      expireEvidence();
+      testReminders();
       await runDateTriggers();
+      acknowledgementHousekeeping();
+      await runDueKpis();
       run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString());
     } catch (err) {
       app.log.error({ err }, 'Scheduler tick failed');

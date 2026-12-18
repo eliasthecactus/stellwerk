@@ -8,19 +8,29 @@ export type FieldType = 'text' | 'textarea' | 'markdown' | 'select' | 'number' |
 export type Field = {
   key: string; label: Label; type: FieldType; options?: Option[]; required?: boolean;
   list?: boolean; help?: Label; computed?: boolean; section?: Label;
+  /** Added by an administrator in the interface, not part of the product. */
+  custom?: boolean;
 };
 export type ModuleDef = {
   key: string; prefix: string; label: Label; labelPlural: Label; icon: string; group: 'register' | 'assurance' | 'work';
   description: Label; statuses: Option[]; closedStatuses: string[]; fields: Field[];
   compute?: (data: Record<string, any>) => void;
+  /** A register created by an administrator in the interface. */
+  custom?: boolean;
 };
 
 const L = (en: string, de: string): Label => ({ en, de });
 const o = (value: string, en: string, de: string, color?: string): Option => ({ value, label: L(en, de), color });
 
+/** Test frequency of a control, with the number of months between two tests. */
+export const TEST_FREQUENCIES: [string, string, string, number][] = [
+  ['monthly', 'Monthly', 'Monatlich', 1], ['quarterly', 'Quarterly', 'Vierteljährlich', 3], ['semiannual', 'Every six months', 'Halbjährlich', 6],
+  ['annual', 'Yearly', 'Jährlich', 12], ['biennial', 'Every two years', 'Alle zwei Jahre', 24],
+];
+
 const levels = [o('low', 'Low', 'Tief', 'green'), o('medium', 'Medium', 'Mittel', 'amber'), o('high', 'High', 'Hoch', 'orange'), o('critical', 'Critical', 'Kritisch', 'red')];
 
-export const modules: ModuleDef[] = [
+const builtin: ModuleDef[] = [
   {
     key: 'assets', prefix: 'AST', icon: 'box', group: 'register',
     label: L('Asset', 'Asset'), labelPlural: L('Assets', 'Assets'),
@@ -84,8 +94,34 @@ export const modules: ModuleDef[] = [
       { key: 'applicable', label: L('Applicable', 'Anwendbar'), type: 'boolean', section: L('Statement of applicability', 'Erklärung zur Anwendbarkeit') },
       { key: 'justification', label: L('Justification', 'Begründung'), type: 'textarea' },
       { key: 'implementation', label: L('Implementation', 'Umsetzung'), type: 'markdown' },
-      { key: 'evidence', label: L('Evidence', 'Nachweis'), type: 'textarea' },
+      { key: 'evidence', label: L('Evidence notes', 'Hinweise zum Nachweis'), type: 'textarea' },
       { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date' },
+      { key: 'test_procedure', label: L('How it is tested', 'Wie geprüft wird'), type: 'textarea', section: L('Testing', 'Prüfung'),
+        help: L('What the tester checks and what counts as evidence.', 'Was geprüft wird und was als Nachweis gilt.') },
+      { key: 'test_frequency', label: L('Test frequency', 'Prüfintervall'), type: 'select', options: TEST_FREQUENCIES.map(([v, en, de]) => o(v, en, de)) },
+      { key: 'next_test', label: L('Next test due', 'Nächste Prüfung fällig'), type: 'date', list: true },
+      { key: 'last_tested', label: L('Last tested', 'Zuletzt geprüft'), type: 'date', computed: true },
+      { key: 'assurance', label: L('Assurance', 'Nachweisstand'), type: 'select', computed: true, list: true, options: [
+        o('proven', 'Proven', 'Nachgewiesen', 'green'), o('stale', 'Evidence expired', 'Nachweis abgelaufen', 'amber'), o('failed', 'Test failed', 'Prüfung nicht bestanden', 'red'),
+        o('missing', 'No evidence', 'Kein Nachweis', 'gray'), o('not_required', 'Not required', 'Nicht erforderlich', 'slate')] },
+    ],
+  },
+  {
+    key: 'evidence', prefix: 'EVD', icon: 'badge-check', group: 'assurance',
+    label: L('Evidence', 'Nachweis'), labelPlural: L('Evidence', 'Nachweise'),
+    description: L('Dated proof that a control works: test results, samples, reports. Each piece expires.', 'Datierte Belege, dass eine Massnahme wirkt: Prüfergebnisse, Stichproben, Berichte. Jeder Nachweis läuft ab.'),
+    statuses: [o('valid', 'Valid', 'Gültig', 'green'), o('expired', 'Expired', 'Abgelaufen', 'amber'), o('withdrawn', 'Withdrawn', 'Zurückgezogen', 'slate')],
+    closedStatuses: ['expired', 'withdrawn'],
+    fields: [
+      { key: 'result', label: L('Result', 'Ergebnis'), type: 'select', required: true, list: true, options: [
+        o('pass', 'Passed', 'Bestanden', 'green'), o('partial', 'Passed with findings', 'Bestanden mit Feststellungen', 'amber'), o('fail', 'Failed', 'Nicht bestanden', 'red')] },
+      { key: 'method', label: L('Method', 'Methode'), type: 'select', list: true, options: [
+        o('test', 'Test', 'Test'), o('inspection', 'Inspection', 'Einsichtnahme'), o('sample', 'Sample', 'Stichprobe'), o('report', 'Report or export', 'Bericht oder Export'),
+        o('interview', 'Interview', 'Befragung'), o('automated', 'Automated check', 'Automatische Prüfung')] },
+      { key: 'collected_on', label: L('Collected on', 'Erhoben am'), type: 'date', required: true, list: true },
+      { key: 'valid_until', label: L('Valid until', 'Gültig bis'), type: 'date', list: true,
+        help: L('Left empty, the date follows from the test frequency of the control.', 'Bleibt das Feld leer, ergibt sich das Datum aus dem Prüfintervall der Massnahme.') },
+      { key: 'description', label: L('What was checked and found', 'Was geprüft und festgestellt wurde'), type: 'textarea' },
     ],
   },
   {
@@ -196,7 +232,32 @@ export const modules: ModuleDef[] = [
   },
 ];
 
-export const moduleMap = new Map(modules.map((m) => [m.key, m]));
+/**
+ * The registers as they are in use: the built-in ones with the fields an administrator added, followed by the
+ * registers an administrator created. Both collections are rebuilt in place, so every importer sees changes at once.
+ */
+export const modules: ModuleDef[] = [];
+export const moduleMap = new Map<string, ModuleDef>();
+export const builtinKeys = new Set(builtin.map((m) => m.key));
+export const builtinPrefixes = new Set(builtin.map((m) => m.prefix));
+
+export function applyCustom(customModules: ModuleDef[] = [], customFields: Record<string, Field[]> = {}): void {
+  modules.length = 0;
+  moduleMap.clear();
+  for (const b of builtin) {
+    const extra = (customFields[b.key] ?? []).map((f, i) => ({ ...f, custom: true, ...(i === 0 && !f.section ? { section: L('Additional fields', 'Weitere Angaben') } : {}) }));
+    modules.push({ ...b, fields: [...b.fields, ...extra] });
+  }
+  for (const c of customModules) modules.push({ ...c, custom: true, fields: c.fields.map((f) => ({ ...f, custom: true })) });
+  for (const m of modules) moduleMap.set(m.key, m);
+  permissionCatalogue.length = 0;
+  permissionCatalogue.push(...modules.flatMap((m) => [
+    { key: `${m.key}.read`, label: L(`${m.labelPlural.en}: read`, `${m.labelPlural.de}: lesen`) },
+    { key: `${m.key}.create`, label: L(`${m.labelPlural.en}: create`, `${m.labelPlural.de}: erfassen`) },
+    { key: `${m.key}.update`, label: L(`${m.labelPlural.en}: edit`, `${m.labelPlural.de}: bearbeiten`) },
+    { key: `${m.key}.delete`, label: L(`${m.labelPlural.en}: delete`, `${m.labelPlural.de}: löschen`) },
+  ]), ...FIXED_PERMISSIONS);
+}
 
 export class ValidationError extends Error {
   constructor(public issues: string[]) { super(issues.join('; ')); }
@@ -258,19 +319,24 @@ export function validateData(mod: ModuleDef, input: Record<string, unknown>, exi
   return out;
 }
 
-/** Permission catalogue: per-module CRUD plus a few administrative rights. */
-export const permissionCatalogue: { key: string; label: Label }[] = [
-  ...modules.flatMap((m) => [
-    { key: `${m.key}.read`, label: L(`${m.labelPlural.en}: read`, `${m.labelPlural.de}: lesen`) },
-    { key: `${m.key}.create`, label: L(`${m.labelPlural.en}: create`, `${m.labelPlural.de}: erfassen`) },
-    { key: `${m.key}.update`, label: L(`${m.labelPlural.en}: edit`, `${m.labelPlural.de}: bearbeiten`) },
-    { key: `${m.key}.delete`, label: L(`${m.labelPlural.en}: delete`, `${m.labelPlural.de}: löschen`) },
-  ]),
+/** Rights that do not belong to one register. */
+const FIXED_PERMISSIONS: { key: string; label: Label }[] = [
   { key: 'forms.read', label: L('Forms: read', 'Formulare: lesen') },
   { key: 'forms.manage', label: L('Forms: build and send', 'Formulare: erstellen und versenden') },
   { key: 'workflows.read', label: L('Workflows: read', 'Workflows: lesen') },
   { key: 'workflows.manage', label: L('Workflows: manage', 'Workflows: verwalten') },
+  { key: 'frameworks.read', label: L('Frameworks: read', 'Rahmenwerke: lesen') },
+  { key: 'frameworks.manage', label: L('Frameworks: map and assess', 'Rahmenwerke: zuordnen und bewerten') },
+  { key: 'kpis.read', label: L('KPIs: read', 'Kennzahlen: lesen') },
+  { key: 'kpis.manage', label: L('KPIs: define and record', 'Kennzahlen: definieren und erfassen') },
+  { key: 'acknowledgements.read', label: L('Acknowledgements: read', 'Kenntnisnahmen: lesen') },
+  { key: 'acknowledgements.manage', label: L('Acknowledgements: start and close campaigns', 'Kenntnisnahmen: Kampagnen starten und schliessen') },
   { key: 'audit.read', label: L('Audit log: read', 'Audit-Log: lesen') },
   { key: 'admin.users', label: L('Administer users, groups and roles', 'Benutzer, Gruppen und Rollen verwalten') },
-  { key: 'admin.settings', label: L('Administer settings', 'Einstellungen verwalten') },
+  { key: 'admin.settings', label: L('Administer settings, registers and fields', 'Einstellungen, Register und Felder verwalten') },
 ];
+
+/** Permission catalogue: per-register rights plus the fixed ones. Rebuilt by applyCustom. */
+export const permissionCatalogue: { key: string; label: Label }[] = [];
+
+applyCustom();

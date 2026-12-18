@@ -126,6 +126,7 @@ export function deleteRecord(id: string, actor: Actor): void {
     run('UPDATE records SET deleted_at = ? WHERE id = ?', now(), rec.id);
     audit({ actor, action: 'record.deleted', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}` });
   });
+  emit({ type: 'record.deleted', record: rec, actorId: actor.id, depth: 0 });
 }
 
 export type ListQuery = {
@@ -183,6 +184,7 @@ export function linkRecords(aId: string, bId: string, relation: string, actor: A
   const id = uuid();
   run('INSERT INTO links (id, a_id, b_id, relation, created_by, created_at) VALUES (?,?,?,?,?,?)', id, a.id, b.id, relation, actor.id, now());
   audit({ actor, action: 'link.created', entityType: a.module, entityId: a.id, summary: `${a.ref} ${relation} ${b.ref}`, details: { other: b.id } });
+  emit({ type: 'link.changed', a, b, relation, depth: 0 });
   return { id, a, b, relation };
 }
 
@@ -192,6 +194,7 @@ export function unlink(linkId: string, actor: Actor): void {
   const a = findRecord(l.a_id), b = findRecord(l.b_id);
   run('DELETE FROM links WHERE id = ?', linkId);
   audit({ actor, action: 'link.deleted', entityType: a?.module ?? 'record', entityId: l.a_id, summary: `${a?.ref ?? '?'} ${l.relation} ${b?.ref ?? '?'}` });
+  if (a && b) emit({ type: 'link.changed', a, b, relation: l.relation, depth: 0 });
 }
 
 export type LinkView = { id: string; relation: string; direction: 'out' | 'in'; record: Pick<Rec, 'id' | 'module' | 'ref' | 'title' | 'status'> };

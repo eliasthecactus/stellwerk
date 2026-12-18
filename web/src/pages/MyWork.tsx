@@ -22,7 +22,8 @@ export function MyWork() {
   });
   if (!data) return <Spinner />;
   const today = new Date().toISOString().slice(0, 10);
-  const nothing = !data.approvals.length && !data.tasks.length && !data.owned.length;
+  const toConfirm: any[] = (data.acknowledgements ?? []).filter((a: any) => a.status === 'pending');
+  const nothing = !data.approvals.length && !data.tasks.length && !data.owned.length && !toConfirm.length;
   const row = (r: any) => (
     <li key={r.id}>
       <Link to={`/m/${r.module}/${r.id}`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
@@ -38,6 +39,21 @@ export function MyWork() {
       <PageHeader title={t('My work')} />
       {nothing && <Card><Empty title={t('Nothing is waiting for you.')} /></Card>}
       <div className="space-y-6">
+        {toConfirm.length > 0 && (
+          <Card title={`${t('Policies to confirm')} (${toConfirm.length})`} pad={false}>
+            <ul className="divide-y">
+              {toConfirm.map((a) => (
+                <li key={a.id}>
+                  <Link to={`/acknowledgements/mine/${a.id}`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                    <span className="flex-1 truncate font-medium">{a.title} <span className="font-normal text-zinc-500">v{a.version}</span></span>
+                    {a.due_date && <span className={cx('text-xs tabular-nums', a.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500')}>{t('Due')} {fmtDate(a.due_date)}</span>}
+                    <Button size="sm" variant="primary">{t('Read and confirm')}</Button>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
         {data.approvals.length > 0 && (
           <Card title={`${t('Approvals')} (${data.approvals.length})`} pad={false}>
             <ul className="divide-y">

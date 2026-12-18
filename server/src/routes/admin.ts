@@ -11,7 +11,7 @@ import { maskedSettings, updateSettings } from '../services/settings.js';
 import { renderMail, sendNow } from '../services/mail.js';
 import { createApiToken } from '../auth.js';
 
-const validPerms = new Set(['*', ...permissionCatalogue.map((p) => p.key), ...permissionCatalogue.map((p) => p.key.split('.')[0] + '.*')]);
+const validPermSet = () => new Set(['*', ...permissionCatalogue.map((p) => p.key), ...permissionCatalogue.map((p) => p.key.split('.')[0] + '.*')]);
 
 function userView(u: any) {
   return {
@@ -191,7 +191,7 @@ export function registerAdminRoutes(app: FastifyInstance): void {
   // ----- roles -----
   const roleView = (r: any) => ({ id: r.id, name: r.name, description: r.description, builtin: !!r.builtin, permissions: parse<string[]>(r.permissions, []) });
   const cleanPerms = (v: unknown): string[] => {
-    if (!Array.isArray(v) || v.some((p) => !validPerms.has(p))) throw badRequest('permissions contains an unknown permission');
+    if (!Array.isArray(v) || v.some((p) => !validPermSet().has(p))) throw badRequest('permissions contains an unknown permission');
     return [...new Set(v as string[])];
   };
 

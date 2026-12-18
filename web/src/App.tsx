@@ -17,6 +17,20 @@ import { Workflows, WorkflowEditor } from './pages/Workflows';
 import { AdminUsers, AdminGroups, AdminRoles } from './pages/AdminPeople';
 import { AdminSettings, AdminAudit } from './pages/AdminSettings';
 import { Profile, Developers } from './pages/Profile';
+import { Frameworks, FrameworkDetail } from './pages/Frameworks';
+import { Kpis, KpiDetail } from './pages/Kpis';
+import { Acknowledgements, CampaignDetail, MyAcknowledgement, PublicAcknowledgement } from './pages/Acknowledgements';
+import { Ask, Gaps } from './pages/Insight';
+import { AdminRegisters } from './pages/AdminRegisters';
+
+/** Opens a record by its reference, for example /r/RSK-0003. Answers of the AI link here. */
+function ByReference() {
+  const ref = useLocation().pathname.split('/').pop() ?? '';
+  const { data } = useQuery({ queryKey: ['search', ref], queryFn: () => api<any[]>(`/api/search?q=${encodeURIComponent(ref)}`) });
+  if (!data) return <Spinner />;
+  const hit = data.find((r) => r.ref === ref);
+  return hit ? <Navigate to={`/m/${hit.module}/${hit.id}`} replace /> : <Empty title={t('Page not found')} />;
+}
 
 export type AuthConfig = { version: string; orgName: string; locale: Locale; localEnabled: boolean; oidc: { enabled: boolean; buttonLabel: string } };
 
@@ -42,6 +56,17 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/forms/:id" element={<FormEditor />} />
           <Route path="/workflows" element={<Workflows />} />
           <Route path="/workflows/:id" element={<WorkflowEditor />} />
+          <Route path="/r/:ref" element={<ByReference />} />
+          <Route path="/frameworks" element={<Frameworks />} />
+          <Route path="/frameworks/:key" element={<FrameworkDetail />} />
+          <Route path="/kpis" element={<Kpis />} />
+          <Route path="/kpis/:id" element={<KpiDetail />} />
+          <Route path="/acknowledgements" element={<Acknowledgements />} />
+          <Route path="/acknowledgements/mine/:id" element={<MyAcknowledgement />} />
+          <Route path="/acknowledgements/:id" element={<CampaignDetail />} />
+          <Route path="/gaps" element={<Gaps />} />
+          <Route path="/ask" element={<Ask />} />
+          <Route path="/admin/registers" element={<AdminRegisters />} />
           <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/groups" element={<AdminGroups />} />
           <Route path="/admin/roles" element={<AdminRoles />} />
@@ -58,9 +83,9 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
 
 export function App() {
   const loc = useLocation();
-  const isPublicForm = loc.pathname.startsWith('/f/');
+  const isPublicForm = loc.pathname.startsWith('/f/') || loc.pathname.startsWith('/a/');
   const cfg = useQuery({ queryKey: ['auth-config'], queryFn: () => api<AuthConfig>('/api/auth/config'), enabled: !isPublicForm });
-  if (isPublicForm) return <Routes><Route path="/f/:token" element={<PublicForm />} /></Routes>;
+  if (isPublicForm) return <Routes><Route path="/f/:token" element={<PublicForm />} /><Route path="/a/:token" element={<PublicAcknowledgement />} /></Routes>;
   if (!cfg.data) return <Spinner />;
   if (loc.pathname === '/login') { setLocale(cfg.data.locale); return <Login cfg={cfg.data} />; }
   return <Shell cfg={cfg.data} />;

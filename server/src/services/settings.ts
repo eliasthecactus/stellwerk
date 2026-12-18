@@ -18,6 +18,7 @@ export type Settings = {
   integrations: {
     d3: { enabled: boolean; baseUrl: string; apiKey: string; repositoryId: string };
     topdesk: { enabled: boolean; baseUrl: string; username: string; password: string };
+    m365: { enabled: boolean; tenantId: string; clientId: string; clientSecret: string };
   };
 };
 export const AI_PROVIDERS = ['none', 'anthropic', 'openai', 'openrouter', 'litellm', 'foundry'] as const;
@@ -39,10 +40,11 @@ const defaults: Settings = {
   integrations: {
     d3: { enabled: false, baseUrl: '', apiKey: '', repositoryId: '' },
     topdesk: { enabled: false, baseUrl: '', username: '', password: '' },
+    m365: { enabled: false, tenantId: '', clientId: '', clientSecret: '' },
   },
 };
 
-const SECRET_PATHS = ['auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password'];
+const SECRET_PATHS = ['auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password', 'integrations.m365.clientSecret'];
 export const MASK = '********';
 
 const get = (o: any, path: string) => path.split('.').reduce((x, k) => x?.[k], o);
@@ -98,6 +100,9 @@ export function updateSettings(patch: unknown): Settings {
   if (!['auto', 'openai', 'anthropic'].includes(next.ai.foundryApi)) next.ai.foundryApi = 'auto';
   // For Foundry the address is the resource itself. People often paste it with the path of one of its APIs.
   if (next.ai.provider === 'foundry') next.ai.baseUrl = next.ai.baseUrl.replace(/\/(openai|anthropic|models|api\/projects)(\/.*)?$/i, '');
+  next.integrations.m365.tenantId = next.integrations.m365.tenantId.trim();
+  next.integrations.m365.clientId = next.integrations.m365.clientId.trim();
+  if (next.integrations.m365.tenantId && !/^[\w.-]+$/.test(next.integrations.m365.tenantId)) throw new HttpError(400, 'The Microsoft 365 tenant must be a tenant ID or a domain name');
   next.integrations.d3.baseUrl = url(next.integrations.d3.baseUrl);
   // People paste the address from the browser, which often ends in the API or web path.
   next.integrations.topdesk.baseUrl = url(next.integrations.topdesk.baseUrl).replace(/\/tas(\/api)?$/, '');

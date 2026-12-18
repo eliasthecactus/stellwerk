@@ -1,3 +1,4 @@
+import { testM365 } from '../services/kpis.js';
 import type { FastifyInstance } from 'fastify';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
@@ -13,7 +14,7 @@ const clip = (v: unknown, max = 1500): string => {
 };
 
 /** What the model gets to know about the record: its other fields, and the titles of linked records the user may read. */
-function recordContext(user: AuthUser, moduleKey: string, field: string, rec: Rec | null, draft: { title?: unknown; status?: unknown; data?: unknown }): string {
+export function recordContext(user: AuthUser, moduleKey: string, field: string, rec: Rec | null, draft: { title?: unknown; status?: unknown; data?: unknown }): string {
   const m = getModule(moduleKey);
   const data: Record<string, unknown> = { ...(rec?.data ?? {}), ...(draft.data && typeof draft.data === 'object' ? (draft.data as object) : {}) };
   const lines = [`Register: ${m.label.en}`];
@@ -45,7 +46,8 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
   app.get('/api/integrations', async (req) => {
     authed(req);
     const ai = aiStatus();
-    return { ai: { enabled: ai.enabled, actions: AI_ACTIONS }, ...integrationStatus() };
+    const s = getSettings();
+    return { ai: { enabled: ai.enabled, actions: AI_ACTIONS, context: ai.enabled && s.ai.shareContext }, ...integrationStatus(), m365: { enabled: s.integrations.m365.enabled && !!s.integrations.m365.tenantId } };
   });
 
   app.get('/api/integrations/:source/search', async (req) => {
@@ -105,7 +107,8 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
 
   app.post('/api/admin/settings/test-integration', async (req) => {
     need(req, 'admin.settings');
-    const res = await testIntegration(String((req.body as any)?.source ?? ''));
+    const source = String((req.body as any)?.source ?? '');
+    const res = source === 'm365' ? await testM365() : await testIntegration(source);
     audit({ actor: actorOf(req), action: 'integration.tested', entityType: 'settings', summary: String((req.body as any)?.source) });
     return res;
   });

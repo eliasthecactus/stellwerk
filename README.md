@@ -7,6 +7,12 @@ A self-hosted information security management system (ISMS). One container holds
 ## What it does
 
 - **Registers**: assets, risks (with a 5×5 matrix, inherent and residual), controls with a statement of applicability, policies, incidents and accidents, suppliers, audits, findings and tasks. ISO/IEC 27001:2022 Annex A (93 controls) is preloaded.
+- **Evidence and control testing**: each control gets a test plan (how it is tested, how often). Every test result is a dated piece of evidence that expires. The dashboard shows which controls are proven, which evidence has expired and which tests are due.
+- **Frameworks**: the Swiss IKT-Minimalstandard 2023 with all 108 tasks in their official wording and its rating scale, ISO/IEC 27001 Annex A, NIS 2 and the Swiss Data Protection Act, side by side. Rate each requirement, set targets, map controls, and see one control count for several frameworks. Own frameworks can be added.
+- **Policy acknowledgement**: send an approved policy to groups, users or external people. They confirm through a personal link or in the app. Each confirmation is sealed and tied to the exact version.
+- **KPIs**: figures recorded by hand or computed from TOPdesk, Microsoft 365 (Graph) and the registers, with nested filters, a formula, a target and a trend.
+- **Gap check**: fixed rules name what is missing in a record and across the ISMS (a risk without a control, a control without evidence, a critical supplier never assessed).
+- **Own registers and fields**: add fields to the built-in registers or create registers of your own in the interface.
 - **Links**: any record can be linked to any other (a control mitigates a risk, a risk affects an asset, an asset is provided by a supplier). Comments, attachments and a change history on every record.
 - **Supplier forms with signature**: build questionnaires, send a personal link, and the supplier fills in, signs on screen and submits, without an account. The answers are sealed, so later changes are detected.
 - **Workflows**: react to events (record created, status changed, form submitted, date reached, or started by hand) with steps: create a task, ask for approval, send a mail, send a form, set a field, add a comment, call a webhook.
@@ -15,7 +21,7 @@ A self-hosted information security management system (ISMS). One container holds
 - **Provisioning**: SCIM 2.0 for users and groups, written against the behaviour of Entra ID.
 - **Mail**: SMTP, SMTPS or Exchange Online through Microsoft Graph.
 - **API and MCP**: everything the web app does goes through the REST API (OpenAPI 3.1, reference at `/api/docs`). AI assistants connect through the Model Context Protocol at `/mcp`.
-- **AI assistant**: long text fields get a menu that rewrites, expands, shortens, corrects, translates or drafts text, using the rest of the record as context. Works with Claude, OpenAI, OpenRouter, Microsoft Foundry (Azure) or your own LiteLLM proxy, with any model.
+- **AI assistant**: long text fields get a menu that rewrites, expands, shortens, corrects, translates or drafts text, using the rest of the record as context. It also reviews a record for what is missing and answers questions across the whole ISMS. Works with Claude, OpenAI, OpenRouter, Microsoft Foundry (Azure) or your own LiteLLM proxy, with any model.
 - **d.3 and TOPdesk**: reference d.velop documents (d.3) and TOPdesk assets and tickets on any record.
 - **Audit log**: every change is recorded in a hash chain that can be verified.
 - English and German interface, light and dark theme.
@@ -115,6 +121,75 @@ What is sent to the provider: the text of the field and, if *Send the other fiel
 
 When a connection is on, every record shows a *References* card. Adding and removing needs the edit permission of the register and is written to the history of the record. Searches run with the rights of the configured account, so only people who may edit records can search.
 
+## Evidence and control testing
+
+Open a control and fill in *How it is tested* and *Test frequency* (monthly to every two years). *Record test result* stores the outcome (passed, passed with remarks, failed), the method, the date and what was found as a record in the *Evidence* register and links it to the control. Files and d.3 documents can be attached to it.
+
+A control is then one of:
+
+| State | Meaning |
+| --- | --- |
+| Proven | The latest test passed and the evidence is still valid |
+| Evidence expired | The last valid evidence has run out |
+| Test failed | The latest test failed. A retest is planned 30 days later |
+| No evidence | Nothing has been recorded |
+| Not required | The control is excluded in the statement of applicability |
+
+Evidence is valid until the next test is due, unless you set another date. Two weeks before a test is due, the owner of the control gets a task.
+
+## Frameworks
+
+*Assurance → Frameworks*. Four catalogues are built in:
+
+- **IKT-Minimalstandard 2023** of the Swiss Confederation: 5 functions, 23 categories and 108 tasks, following the NIST Cybersecurity Framework, each rated from 0 (not implemented) to 4 (dynamic).
+- **ISO/IEC 27001:2022 Annex A**: the 93 controls, mapped one to one to the control register.
+- **NIS 2**, Article 21 and the reporting duties, and the **Swiss Data Protection Act (DSG)**, as short checklists.
+
+For each requirement you set the maturity, a note, whether it applies, and optionally its own target. The framework has a default target. *Apply suggested mappings* links each IKT measure to the Annex A controls that usually cover it, and every mapping can be changed. A requirement then shows whether it has a control, whether that control is implemented and whether it is proven by evidence. *Save snapshot* freezes the ratings, so the next assessment shows the change per function. The assessment exports as CSV.
+
+Own frameworks (a customer contract, an internal standard) are pasted in as a list.
+
+For the IKT-Minimalstandard, each task shows its official German wording next to a short title in our own words. The wording, the category names and the rating scale were checked against the 2023 edition. Source: Bundesamt für wirtschaftliche Landesversorgung (BWL), *IKT-Minimalstandard 2023*, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); line breaks of the print layout were removed. The suggested mappings to Annex A are ours, not part of the standard. For ISO 27001, NIS 2 and the DSG the titles are short summaries in our own words, so work with the original documents for the exact text.
+
+## Policy acknowledgement
+
+Every time a policy is set to *Approved*, its title, version, summary and text are frozen as a version. *Request acknowledgement* on the policy sends that version to:
+
+- **groups**, including groups that come from Entra ID through SCIM. With *Also ask people who join these groups later*, new members are added on their own.
+- **users**
+- **external people**, entered as name and email address. They need no account.
+
+Everyone gets a mail with a personal link. Signed-in users can also confirm under *My work*. A confirmation stores who confirmed, when, how (signed in or by link, with the name they typed) and from which address, sealed with a keyed hash over the content of the version. If a confirmation is changed afterwards, the seal no longer matches and the page says so. Reminders go out every few days, and the list exports as CSV.
+
+## KPIs
+
+*Assurance → KPIs*. A KPI has a unit, a direction (higher or lower is better), a target and a warning value. Its values are either typed in, or computed on a schedule (hourly to monthly).
+
+A computed KPI is built from **measures** and a **formula**. A measure takes items from a source, keeps those that match a filter and counts them (or sums, averages, takes the minimum, maximum or the number of different values of a field):
+
+| Source | Items |
+| --- | --- |
+| TOPdesk assets | The assets of a template, with their fields |
+| TOPdesk tickets | Incidents, optionally narrowed with a FIQL query |
+| Microsoft 365 (Graph) | The items a Graph GET request returns, for example `/v1.0/reports/authenticationMethods/userRegistrationDetails` |
+| Stellwerk register | The records of any register |
+
+Filters are nested groups of conditions (all, at least one, none, not all) with comparisons such as *is*, *contains*, *is one of*, *is checked*, *is empty*, *greater than* or *older than n days*. Fields inside objects and lists are reached with a path such as `location.name`. The formula combines the measures: `100 * encrypted / laptops`, with `pct`, `round`, `min`, `max` and `abs`.
+
+Example, the share of laptops in Bern with BitLocker: two measures on the TOPdesk template *Laptop*, both filtered by `location.name is Bern`, the second also by `bitlocker is checked`, and the formula `pct(b, a)`. *Try it* shows the result, how many items matched and a sample of the items with their field names. Ready-made KPIs exist for MFA registration, administrators without MFA, Intune compliance and encryption, devices without contact, the Secure Score, TOPdesk checkboxes and the registers. The definition can also be edited as JSON.
+
+**Microsoft 365** is connected under *Settings → Integrations*: an app registration with tenant ID, client ID and secret, and the application permissions the KPIs need (for example `AuditLog.Read.All`, `DeviceManagementManagedDevices.Read.All`, `SecurityEvents.Read.All`) with admin consent. Stellwerk only sends GET requests to `graph.microsoft.com`.
+
+## Gap check and questions
+
+Every record shows *What is missing*, and *Assurance → Gaps* lists the findings across all registers you may read, by severity. The rules are fixed and need no AI. Examples: a risk that is to be reduced but has no control, a high risk without a residual rating, an implemented control without evidence, an exclusion without a justification, an approved policy that was never sent for acknowledgement, a critical supplier that was never assessed, a resolved incident without a root cause.
+
+With an AI connection, *AI review* on a record adds what a rule cannot see, and *Ask the ISMS* answers questions such as "Which high risks have no control that is proven by evidence?". The model receives a digest of the registers, frameworks, KPIs and gaps the asking person may read, and names the records it relies on. Both need *Send the other fields and links of the record as context* to be on.
+
+## Registers and fields
+
+*Administration → Registers and fields*. Add fields to a built-in register (text, long text, selection, number, date, yes or no, email, link, rating), or create a register of your own with a name, a prefix for its references, statuses and fields. Own registers get everything the built-in ones have: lists and filters, links, comments, attachments, workflows, permissions per role, CSV export, the API and MCP. Removing a field keeps its values, and the type of a saved field cannot change. A register can only be deleted while it is empty.
+
 ## Mail
 
 *Settings → Mail* offers two ways:
@@ -129,8 +204,8 @@ Mails are queued and retried. The outbox with errors is shown on the same page.
 | Role | Can |
 | --- | --- |
 | Administrator | Everything, including users and settings |
-| ISMS Manager | All registers, forms, workflows, audit log |
-| Contributor | Read, create and edit in all registers |
+| ISMS Manager | All registers, frameworks, KPIs, acknowledgements, forms, workflows, audit log |
+| Contributor | Read, create and edit in all registers, record evidence, read frameworks, KPIs and acknowledgements |
 | Auditor | Read everything, including the audit log |
 | Employee | Report incidents and accidents (and see their own), read policies, work on tasks |
 
@@ -152,7 +227,7 @@ For MCP clients, the endpoint is `<BASE_URL>/mcp` (Streamable HTTP) with the sam
 claude mcp add --transport http stellwerk https://isms.example.com/mcp --header "Authorization: Bearer swk_..."
 ```
 
-Tools: `list_modules`, `search_records`, `get_record`, `create_record`, `update_record`, `link_records`, `add_comment`, `isms_overview`, `my_work`, `list_workflows`, `run_workflow`, `search_external`, `add_reference`, `list_forms`, `send_form`. Changes made through MCP are marked as such in the audit log.
+Tools: `list_modules`, `search_records`, `get_record`, `create_record`, `update_record`, `link_records`, `add_comment`, `isms_overview`, `my_work`, `list_workflows`, `run_workflow`, `search_external`, `add_reference`, `list_forms`, `send_form`, `record_evidence`, `control_assurance`, `list_frameworks`, `get_framework`, `assess_requirement`, `list_kpis`, `record_kpi_value`, `find_gaps`, `list_acknowledgements`. Changes made through MCP are marked as such in the audit log.
 
 ## Security notes
 
@@ -189,6 +264,16 @@ npm test
 Layout: `server/` (Fastify, SQLite, TypeScript) and `web/` (React, Vite, Tailwind). The registers are defined once in [server/src/modules.ts](server/src/modules.ts). Validation, the API description, the MCP tools and the screens are derived from that file, so a new field or register is a change in one place.
 
 Releases: pushing a tag `v1.2.3` runs the tests, builds the image for amd64 and arm64, pushes it to GHCR and creates a GitHub release.
+
+## Roadmap
+
+- **Audit-ready reports**: statement of applicability, risk treatment plan, framework assessment and a management review pack as PDF and Word, each from a frozen snapshot, so a report can be reproduced later exactly as it was issued.
+- KPI values as automatic evidence for a control (for example the MFA rate as evidence for the authentication control).
+- Recurring acknowledgement, for example once a year for the same policy.
+
+## What has not been tested against real systems
+
+The automated tests run against local stand-ins. Entra ID single sign-on and SCIM, Exchange Online, d.3, TOPdesk (references and KPI sources), Microsoft Graph for KPIs and the AI providers have not been tried against the real services yet. Expect small corrections on first contact, and please report them.
 
 ## About this project
 

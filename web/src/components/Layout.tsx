@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search as SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search as SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow, type LucideIcon } from 'lucide-react';
 
-const Icons = { Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search: SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow };
+const Icons = { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search: SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow };
 import { api } from '../api';
 import { L, t } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -100,7 +100,14 @@ export function Layout({ children }: { children: ReactNode }) {
         <NavItem to="/work" icon={Icons.Inbox}>{t('My work')}</NavItem>
       </div>
       {group('register').length > 0 && <Group title={t('Registers')}>{group('register').map((m) => <NavItem key={m.key} to={`/m/${m.key}`} icon={iconFor(m.icon)}>{L(m.labelPlural)}</NavItem>)}</Group>}
-      {group('assurance').length > 0 && <Group title={t('Assurance')}>{group('assurance').map((m) => <NavItem key={m.key} to={`/m/${m.key}`} icon={iconFor(m.icon)}>{L(m.labelPlural)}</NavItem>)}</Group>}
+      <Group title={t('Assurance')}>
+        {group('assurance').map((m) => <NavItem key={m.key} to={`/m/${m.key}`} icon={iconFor(m.icon)}>{L(m.labelPlural)}</NavItem>)}
+        {(can(me, 'frameworks.read') || can(me, 'frameworks.manage')) && <NavItem to="/frameworks" icon={Icons.LibraryBig}>{t('Frameworks')}</NavItem>}
+        {(can(me, 'kpis.read') || can(me, 'kpis.manage')) && <NavItem to="/kpis" icon={Icons.Gauge}>{t('KPIs')}</NavItem>}
+        {(can(me, 'acknowledgements.read') || can(me, 'acknowledgements.manage')) && <NavItem to="/acknowledgements" icon={Icons.Stamp}>{t('Acknowledgements')}</NavItem>}
+        <NavItem to="/gaps" icon={Icons.ListChecks}>{t('Gaps')}</NavItem>
+        <NavItem to="/ask" icon={Icons.MessageCircleQuestion}>{t('Ask the ISMS')}</NavItem>
+      </Group>
       {(group('work').length > 0 || can(me, 'forms.read') || can(me, 'forms.manage') || can(me, 'workflows.read') || can(me, 'workflows.manage')) && (
         <Group title={t('Work')}>
           {group('work').map((m) => <NavItem key={m.key} to={`/m/${m.key}`} icon={iconFor(m.icon)}>{L(m.labelPlural)}</NavItem>)}
@@ -114,6 +121,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {can(me, 'admin.users') && <NavItem to="/admin/groups" icon={Icons.UsersRound}>{t('Groups')}</NavItem>}
           {can(me, 'admin.users') && <NavItem to="/admin/roles" icon={Icons.KeyRound}>{t('Roles')}</NavItem>}
           {can(me, 'audit.read') && <NavItem to="/admin/audit" icon={Icons.ScrollText}>{t('Audit log')}</NavItem>}
+          {can(me, 'admin.settings') && <NavItem to="/admin/registers" icon={Icons.SlidersHorizontal}>{t('Registers and fields')}</NavItem>}
           {can(me, 'admin.settings') && <NavItem to="/admin/settings" icon={Icons.Settings}>{t('Settings')}</NavItem>}
         </Group>
       )}

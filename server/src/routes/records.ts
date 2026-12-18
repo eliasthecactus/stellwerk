@@ -11,6 +11,7 @@ import {
   RELATIONS, addComment, commentsOf, createRecord, deleteRecord, getModule, getRecord, linkRecords, linksOf, listRecords, unlink, updateRecord, type Rec,
 } from '../services/records.js';
 import { refsOf } from '../services/integrations.js';
+import { mine } from '../services/acknowledgements.js';
 
 /** Users with read permission see everything. Users who may only create see what they created or own. */
 export function readScope(user: AuthUser, module: string): 'all' | 'own' {
@@ -231,7 +232,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
       : [];
     const due: any[] = [];
     for (const m of visible) {
-      for (const f of m.fields.filter((x) => x.type === 'date' && ['review_date', 'due_date', 'contract_end'].includes(x.key))) {
+      for (const f of m.fields.filter((x) => x.type === 'date' && ['review_date', 'due_date', 'contract_end', 'valid_until'].includes(x.key))) {
         const closed = m.closedStatuses.length ? `AND status NOT IN (${m.closedStatuses.map(() => '?').join(',')})` : '';
         due.push(...all<any>(
           `SELECT id, module, ref, title, status, json_extract(data, '$.${f.key}') AS date FROM records
@@ -255,6 +256,6 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const owned = all<any>(
       "SELECT id, module, ref, title, status, json_extract(data,'$.due_date') AS due_date, updated_at FROM records WHERE owner_id = ? AND deleted_at IS NULL ORDER BY module, updated_at DESC LIMIT 300", user.id,
     ).filter((r) => { const m = modules.find((x) => x.key === r.module); return m && !m.closedStatuses.includes(r.status); });
-    return { approvals, tasks: owned.filter((r) => r.module === 'tasks'), owned: owned.filter((r) => r.module !== 'tasks') };
+    return { approvals, tasks: owned.filter((r) => r.module === 'tasks'), owned: owned.filter((r) => r.module !== 'tasks'), acknowledgements: mine(user) };
   });
 }

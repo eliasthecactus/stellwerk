@@ -142,6 +142,62 @@ const migrations: string[] = [
   CREATE INDEX external_refs_record ON external_refs(record_id);
   CREATE INDEX external_refs_external ON external_refs(source, kind, external_id);
   `,
+  `
+  CREATE TABLE custom_registers (key TEXT PRIMARY KEY, definition TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+  CREATE TABLE custom_fields (module TEXT NOT NULL, key TEXT NOT NULL, definition TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (module, key));
+
+  CREATE TABLE frameworks (
+    id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, version TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '{}',
+    builtin INTEGER NOT NULL DEFAULT 0, scale TEXT NOT NULL, groups TEXT NOT NULL DEFAULT '[]', default_target REAL,
+    position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+  );
+  CREATE TABLE requirements (
+    id TEXT PRIMARY KEY, framework_id TEXT NOT NULL REFERENCES frameworks(id) ON DELETE CASCADE, code TEXT NOT NULL, grp TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '{}', suggest TEXT NOT NULL DEFAULT '[]', position INTEGER NOT NULL DEFAULT 0,
+    applicable INTEGER NOT NULL DEFAULT 1, maturity INTEGER, target REAL, note TEXT NOT NULL DEFAULT '', assessed_by TEXT, assessed_at TEXT,
+    UNIQUE (framework_id, code)
+  );
+  CREATE TABLE requirement_controls (
+    requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
+    control_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, created_at TEXT NOT NULL, PRIMARY KEY (requirement_id, control_id)
+  );
+  CREATE INDEX requirement_controls_control ON requirement_controls(control_id);
+  CREATE TABLE framework_snapshots (
+    id TEXT PRIMARY KEY, framework_id TEXT NOT NULL REFERENCES frameworks(id) ON DELETE CASCADE, taken_at TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
+    average REAL, target REAL, data TEXT NOT NULL DEFAULT '{}', created_by TEXT
+  );
+
+  CREATE TABLE policy_versions (
+    id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, version TEXT NOT NULL, title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', content_hash TEXT NOT NULL, approved_by TEXT, created_at TEXT NOT NULL
+  );
+  CREATE INDEX policy_versions_record ON policy_versions(record_id, created_at);
+  CREATE TABLE ack_campaigns (
+    id TEXT PRIMARY KEY, policy_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, version_id TEXT NOT NULL REFERENCES policy_versions(id) ON DELETE CASCADE,
+    message TEXT NOT NULL DEFAULT '', due_date TEXT, reminder_days INTEGER NOT NULL DEFAULT 7, audience TEXT NOT NULL DEFAULT '{}',
+    follow_groups INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'active', created_by TEXT, created_at TEXT NOT NULL, closed_at TEXT
+  );
+  CREATE INDEX ack_campaigns_policy ON ack_campaigns(policy_id);
+  CREATE TABLE ack_recipients (
+    id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES ack_campaigns(id) ON DELETE CASCADE, user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL COLLATE NOCASE, external INTEGER NOT NULL DEFAULT 0, token_hash TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending', sent_at TEXT, reminded_at TEXT, reminders INTEGER NOT NULL DEFAULT 0, opened_at TEXT,
+    acknowledged_at TEXT, ack TEXT, seal TEXT, UNIQUE (campaign_id, email)
+  );
+  CREATE INDEX ack_recipients_user ON ack_recipients(user_id, status);
+
+  CREATE TABLE kpis (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT '', decimals INTEGER NOT NULL DEFAULT 0,
+    direction TEXT NOT NULL DEFAULT 'up', target REAL, warn REAL, frequency TEXT NOT NULL DEFAULT 'manual', definition TEXT NOT NULL DEFAULT '{}',
+    owner_id TEXT REFERENCES users(id) ON DELETE SET NULL, pinned INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1,
+    last_run_at TEXT, last_error TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  CREATE TABLE kpi_values (
+    id TEXT PRIMARY KEY, kpi_id TEXT NOT NULL REFERENCES kpis(id) ON DELETE CASCADE, ts TEXT NOT NULL, value REAL NOT NULL, note TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'manual', details TEXT NOT NULL DEFAULT '{}', created_by TEXT, created_at TEXT NOT NULL
+  );
+  CREATE INDEX kpi_values_kpi ON kpi_values(kpi_id, ts);
+  `,
 ];
 
 export function migrate(): void {

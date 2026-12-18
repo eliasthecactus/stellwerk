@@ -1,9 +1,13 @@
-import { one, run, tx } from './db.js';
+import { one, parse, run, tx } from './db.js';
 import { now, uuid } from './crypto.js';
 import { modules } from './modules.js';
 import { config } from './config.js';
-import { systemActor } from './http.js';
-import { createRecord, linkRecords } from './services/records.js';
+import { systemActor, type Actor } from './http.js';
+import { createRecord, linkRecords, updateRecord } from './services/records.js';
+import { expireEvidence, recordEvidence } from './services/assurance.js';
+import { applySuggestions, assessRequirement, getFramework, seedFrameworks, updateFramework } from './services/frameworks.js';
+import { PRESETS, createKpi, runKpi } from './services/kpis.js';
+import { createCampaign } from './services/acknowledgements.js';
 import { cleanDefinition } from './services/workflows.js';
 import { cleanFormFields } from './services/forms.js';
 
@@ -12,11 +16,18 @@ const markSeeded = (key: string) => run('INSERT OR IGNORE INTO settings (key, va
 
 const all = (suffixes: string[]) => modules.flatMap((m) => suffixes.map((s) => `${m.key}.${s}`));
 
+// Rights that came with evidence, frameworks, KPIs and acknowledgements. Installations from before get them added once.
+const NEW_PERMS: Record<string, string[]> = {
+  'ISMS Manager': ['evidence.*', 'frameworks.*', 'kpis.*', 'acknowledgements.*'],
+  Contributor: ['evidence.read', 'evidence.create', 'evidence.update', 'frameworks.read', 'kpis.read', 'acknowledgements.read'],
+  Auditor: ['evidence.read', 'frameworks.read', 'kpis.read', 'acknowledgements.read'],
+};
+
 const ROLES: [string, string, string[]][] = [
   ['Administrator', 'Full access, including users and settings.', ['*']],
-  ['ISMS Manager', 'Runs the ISMS: all registers, forms, workflows and the audit log.', [...modules.map((m) => `${m.key}.*`), 'forms.manage', 'forms.read', 'workflows.manage', 'workflows.read', 'audit.read']],
-  ['Contributor', 'Maintains records in all registers, without deleting.', [...all(['read', 'create', 'update']), 'forms.read', 'workflows.read']],
-  ['Auditor', 'Read-only access to everything, including the audit log.', [...all(['read']), 'forms.read', 'workflows.read', 'audit.read']],
+  ['ISMS Manager', 'Runs the ISMS: all registers, forms, workflows and the audit log.', [...modules.map((m) => `${m.key}.*`), 'forms.manage', 'forms.read', 'workflows.manage', 'workflows.read', 'audit.read', ...NEW_PERMS['ISMS Manager']]],
+  ['Contributor', 'Maintains records in all registers, without deleting.', [...all(['read', 'create', 'update']), 'forms.read', 'workflows.read', ...NEW_PERMS.Contributor]],
+  ['Auditor', 'Read-only access to everything, including the audit log.', [...all(['read']), 'forms.read', 'workflows.read', 'audit.read', ...NEW_PERMS.Auditor]],
   ['Employee', 'Reports incidents and accidents, reads policies and works on assigned tasks.', ['incidents.create', 'policies.read', 'tasks.read', 'tasks.update']],
 ];
 
@@ -97,6 +108,16 @@ export function seed(): void {
       markSeeded('iso27001');
     });
   }
+  if (!seeded('rights-0.3')) {
+    tx(() => {
+      for (const [name, perms] of Object.entries(NEW_PERMS)) {
+        const role = one<{ id: string; permissions: string }>('SELECT id, permissions FROM roles WHERE name = ? AND builtin = 1', name);
+        if (role) run('UPDATE roles SET permissions = ? WHERE id = ?', JSON.stringify([...new Set([...parse<string[]>(role.permissions, []), ...perms])]), role.id);
+      }
+      markSeeded('rights-0.3');
+    });
+  }
+  tx(() => seedFrameworks(ANNEX_A));
   if (!seeded('starter')) {
     tx(() => {
       const formId = uuid();
@@ -189,4 +210,50 @@ export function seedDemo(): void {
   linkRecords(task.id, r1.id, 'related', systemActor);
   linkRecords(pol.id, ctl('A.5.1'), 'evidence_for', systemActor);
   linkRecords(inc.id, ctl('A.6.3'), 'related', systemActor);
+  seedDemoAssurance(o, ctl, pol.id);
+}
+
+/** Demo content for control testing, the IKT-Minimalstandard, KPIs and acknowledgements. */
+function seedDemoAssurance(o: string, ctl: (id: string) => string, policyId: string): void {
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const admin: Actor = { id: o, label: 'Demo' };
+  const plan = (id: string, frequency: string, procedure: string) => updateRecord(ctl(id), { data: { test_frequency: frequency, test_procedure: procedure } }, systemActor, { depth: 99 });
+  plan('A.8.13', 'quarterly', 'Restore one production database to the test environment and compare row counts.');
+  plan('A.5.15', 'semiannual', 'Sample 25 accounts and compare their rights with the approved role.');
+  plan('A.8.7', 'quarterly', 'Export the endpoint protection report and check coverage and signature age.');
+  plan('A.8.5', 'annual', 'Check that MFA is enforced for all users in the identity provider.');
+  plan('A.7.2', 'annual', 'Walk through the entrances and test badge readers.');
+  recordEvidence(ctl('A.8.13'), { result: 'pass', method: 'test', collected_on: day(-20), description: 'ERP database restored in 42 minutes, row counts identical.' }, admin);
+  recordEvidence(ctl('A.5.15'), { result: 'partial', method: 'sample', collected_on: day(-70), description: '25 accounts sampled, 2 with rights beyond their role. Both corrected.' }, admin);
+  recordEvidence(ctl('A.8.7'), { result: 'pass', method: 'report', collected_on: day(-130), valid_until: day(-40), description: 'Coverage 99.2 %, no signature older than 3 days.' }, admin);
+  recordEvidence(ctl('A.7.2'), { result: 'fail', method: 'inspection', collected_on: day(-10), description: 'Side entrance reader accepted a revoked badge.' }, admin);
+  expireEvidence();
+  const ikt = getFramework('ikt-minimalstandard');
+  applySuggestions(ikt.id, systemActor);
+  updateFramework(ikt.id, { defaultTarget: 3 }, systemActor);
+  // A plausible first self-assessment: identification and protection further along than detection and recovery.
+  const base: Record<string, number[]> = { ID: [3, 2, 3, 2, 3, 2], PR: [3, 3, 2, 3, 2, 3, 2], DE: [2, 1, 2, 2, 1], RS: [2, 2, 1, 2, 3], RC: [1, 2, 1] };
+  ikt.requirements.forEach((r, i) => {
+    const levels = base[r.code.slice(0, 2)];
+    if (r.code === 'RC.CO-2') return assessRequirement(ikt.id, r.id, { applicable: false, note: 'Covered by corporate communications, outside the scope of the ISMS.' }, systemActor);
+    if (r.code.startsWith('RC.IM')) return undefined;
+    return assessRequirement(ikt.id, r.id, { maturity: levels[i % levels.length] }, systemActor);
+  });
+  run("INSERT INTO framework_snapshots (id, framework_id, taken_at, label, average, target, data, created_by) VALUES (?,?,?,?,?,?,?,?)", uuid(), ikt.id, new Date(Date.now() - 365 * 86_400_000).toISOString(), 'Self-assessment last year', 1.74, 3,
+    JSON.stringify({ groups: { ID: { average: 2.1, target: 3 }, PR: { average: 2.0, target: 3 }, DE: { average: 1.3, target: 3 }, RS: { average: 1.5, target: 3 }, RC: { average: 1.0, target: 3 } }, requirements: {} }), 'Demo');
+  const kpi = (preset: string, values: number[], extra: object = {}) => {
+    const p = PRESETS.find((x) => x.key === preset)!;
+    const k = createKpi({ name: p.name.en, description: p.description.en, unit: p.unit, direction: p.direction, target: p.target, definition: { type: 'manual' }, pinned: true, owner_id: o, ...extra }, systemActor);
+    values.forEach((v, i) => run('INSERT INTO kpi_values (id, kpi_id, ts, value, note, source, created_at) VALUES (?,?,?,?,?,?,?)', uuid(), k.id, new Date(Date.now() - (values.length - 1 - i) * 30 * 86_400_000).toISOString(), v, '', 'manual', now()));
+  };
+  kpi('m365_mfa', [81, 84, 88, 91, 93, 96, 97], { warn: 95 });
+  kpi('intune_encrypted', [88, 90, 91, 95, 97, 98, 99], { warn: 95 });
+  kpi('m365_admins_no_mfa', [4, 3, 3, 1, 1, 0, 0]);
+  const live = PRESETS.find((x) => x.key === 'controls_proven')!;
+  const k = createKpi({ name: live.name.en, description: live.description.en, unit: '%', decimals: 1, direction: 'up', target: 90, warn: 50, frequency: 'daily', definition: live.definition, pinned: true, owner_id: o }, systemActor);
+  void runKpi(k.id);
+  const staff = uuid();
+  run('INSERT INTO groups (id, name, description, created_at, updated_at) VALUES (?,?,?,?,?)', staff, 'All staff', 'Everyone with an account.', now(), now());
+  run('INSERT INTO group_members (group_id, user_id) VALUES (?,?)', staff, o);
+  createCampaign({ policyId, groups: [staff], externals: [{ name: 'Mara Keller', email: 'security@nordlicht.example' }, { name: 'Jonas Frei', email: 'jonas.frei@papierwerk.example' }], dueDate: day(21), message: 'Please read the updated policy. It applies to everyone who works with our information.' }, admin);
 }

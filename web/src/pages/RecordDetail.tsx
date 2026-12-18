@@ -9,6 +9,7 @@ import { Badge, Button, Card, Empty, Modal, Spinner, cx, useToast } from '../com
 import { FieldValue, OwnerSelect, RecordForm, StatusBadge } from '../components/fields';
 import { SendFormModal } from './Forms';
 import { ReferencesCard, type ExternalRef } from '../components/References';
+import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
 
 type Detail = Rec & { links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean } };
 
@@ -177,6 +178,10 @@ export function RecordDetail() {
               </div>
             </dl>
           </Card>
+
+          <GapsCard rec={rec} />
+          {mod.key === 'controls' && <ControlAssuranceCard rec={rec} />}
+          {mod.key === 'policies' && <PolicyAcknowledgementCard rec={rec} />}
 
           <Card title={t('Links')} pad={false} actions={editable && <Button size="sm" variant="ghost" icon={<Link2 className="size-3.5" />} onClick={() => setLinking(true)}>{t('Add link')}</Button>}>
             {rec.links.length === 0 ? <p className="p-5 text-sm text-zinc-500">{t('No links yet.')}</p> : (
