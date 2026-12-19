@@ -179,22 +179,24 @@ async function chatAnthropic(system: string, turns: ChatTurn[], tools: ToolDef[]
   } catch (err) { anthropicError(err, ai); }
 }
 
-async function chatOpenAiCompatible(system: string, turns: ChatTurn[], tools: ToolDef[], ai: Settings['ai']): Promise<ChatReply> {
-  const foundry = ai.provider === 'foundry';
-  const base = foundry ? `${ai.baseUrl}/openai/v1` : ai.baseUrl || OPENAI_BASE[ai.provider];
-  if (!base) throw new HttpError(400, 'The AI connection has no address');
-  const messages: any[] = [{ role: 'system', content: system }];
-  for (const t of turns) {
-    if (t.role === 'user') messages.push({ role: 'user', content: t.text });
-    else if (t.role === 'assistant') messages.push(t.raw);
-    else for (const r of t.results) messages.push({ role: 'tool', tool_call_id: r.id, content: r.isError ? `Error: ${r.content}` : r.content });
-  }
+/**
+ * Models that take function tools only on the Responses API, as their provider said when asked on chat completions.
+ * Remembered while the server runs, so the refused request is sent once per model and not on every turn.
+ */
+const toolsViaResponses = new Set<string>();
+/** "Function tools with reasoning_effort are not supported for … in /v1/chat/completions. To use function tools, use /v1/responses …" */
+export const wantsResponsesApi = (status: number, detail: string) => status === 400 && /\/responses/i.test(detail) && /tool|function/i.test(detail);
+
+type Sent = { res: Response; rawText: string; body: any };
+const detailOf = (r: Sent) => { const d = r.body?.error?.message || r.body?.error || r.rawText; return String(typeof d === 'string' ? d : JSON.stringify(d)); };
+
+async function postJson(send: typeof fetch, url: string, ai: Settings['ai'], payload: object): Promise<Sent> {
   let res: Response;
   try {
-    res = await fetch(`${base}/chat/completions`, {
+    res = await send(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(ai.apiKey ? { authorization: `Bearer ${ai.apiKey}` } : {}), ...(foundry ? { 'api-key': ai.apiKey } : {}), ...(ai.provider === 'openrouter' ? { 'x-title': 'Stellwerk ISMS' } : {}) },
-      body: JSON.stringify({ model: ai.model, messages, tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) }),
+      headers: { 'content-type': 'application/json', ...(ai.apiKey ? { authorization: `Bearer ${ai.apiKey}` } : {}), ...(ai.provider === 'foundry' ? { 'api-key': ai.apiKey } : {}), ...(ai.provider === 'openrouter' ? { 'x-title': 'Stellwerk ISMS' } : {}) },
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(180_000),
     });
   } catch (err: any) {
@@ -203,21 +205,78 @@ async function chatOpenAiCompatible(system: string, turns: ChatTurn[], tools: To
   const rawText = await res.text();
   let body: any = null;
   try { body = JSON.parse(rawText); } catch { /* not JSON */ }
-  if (!res.ok) {
-    const detail = body?.error?.message || body?.error || rawText;
-    if (res.status === 401 || res.status === 403) throw new HttpError(502, 'The AI provider rejected the API key');
-    if (/tool|function/i.test(String(detail))) throw new HttpError(502, `The model "${ai.model}" cannot use tools through this connection. Choose a model that supports function calling, or leave changes switched off.`);
-    throw new HttpError(502, `The AI provider answered with an error (${res.status}): ${String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 300)}`);
+  return { res, rawText, body };
+}
+
+function refused(r: Sent, ai: Settings['ai']): never {
+  const said = detailOf(r).slice(0, 400);
+  if (r.res.status === 401 || r.res.status === 403) throw new HttpError(502, 'The AI provider rejected the API key');
+  // The provider's own words stay in the message: "tool" also appears in errors that have nothing to do with a missing capability.
+  if (/tool|function/i.test(said)) throw new HttpError(502, `The AI provider refused the request with tools for the model "${ai.model}" (${r.res.status}): ${said}`);
+  throw new HttpError(502, `The AI provider answered with an error (${r.res.status}): ${said.slice(0, 300)}`);
+}
+
+const textOf = (content: unknown): string => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('') : '');
+const argsOf = (json: unknown): Record<string, unknown> => { try { return JSON.parse(typeof json === 'string' && json ? json : '{}'); } catch { return { _unreadable: String(json ?? '') }; } };
+/** An assistant turn is kept as the provider gave it. The two APIs give different shapes; a turn from the Responses API is a list of items. */
+const isResponsesTurn = (raw: unknown): raw is any[] => Array.isArray(raw);
+
+async function chatOpenAiCompatible(system: string, turns: ChatTurn[], tools: ToolDef[], ai: Settings['ai'], send: typeof fetch = fetch): Promise<ChatReply> {
+  const base = ai.provider === 'foundry' ? `${ai.baseUrl}/openai/v1` : ai.baseUrl || OPENAI_BASE[ai.provider];
+  if (!base) throw new HttpError(400, 'The AI connection has no address');
+  const key = `${base}|${ai.model}`;
+  if (toolsViaResponses.has(key)) return chatResponses(base, system, turns, tools, ai, send);
+  const messages: any[] = [{ role: 'system', content: system }];
+  for (const t of turns) {
+    if (t.role === 'user') messages.push({ role: 'user', content: t.text });
+    else if (t.role === 'assistant') {
+      messages.push(isResponsesTurn(t.raw)
+        ? { role: 'assistant', content: t.text || null, ...(t.calls.length ? { tool_calls: t.calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) } : {}) }
+        : t.raw);
+    } else for (const r of t.results) messages.push({ role: 'tool', tool_call_id: r.id, content: r.isError ? `Error: ${r.content}` : r.content });
   }
-  const msg = body?.choices?.[0]?.message ?? {};
-  const content = msg.content;
-  const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('') : '';
-  const calls: ToolCall[] = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).map((c: any) => {
-    let args: Record<string, unknown> = {};
-    try { args = JSON.parse(c?.function?.arguments || '{}'); } catch { args = { _unreadable: String(c?.function?.arguments ?? '') }; }
-    return { id: String(c.id), name: String(c?.function?.name ?? ''), args };
+  const answer = await postJson(send, `${base}/chat/completions`, ai, { model: ai.model, messages, tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) });
+  if (!answer.res.ok) {
+    // Some reasoning models take function tools only on the Responses API, and say so. From then on they are asked there.
+    if (wantsResponsesApi(answer.res.status, detailOf(answer))) {
+      toolsViaResponses.add(key);
+      return chatResponses(base, system, turns, tools, ai, send);
+    }
+    refused(answer, ai);
+  }
+  const msg = answer.body?.choices?.[0]?.message ?? {};
+  const calls: ToolCall[] = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).map((c: any) => ({ id: String(c.id), name: String(c?.function?.name ?? ''), args: argsOf(c?.function?.arguments) }));
+  return { text: textOf(msg.content), calls, raw: { role: 'assistant', content: msg.content ?? null, ...(msg.tool_calls ? { tool_calls: msg.tool_calls } : {}) } };
+}
+
+/**
+ * The same conversation on the Responses API. Nothing is stored at the provider: each request carries the whole
+ * conversation, and the model's reasoning travels along encrypted, because a function call is only accepted back
+ * together with the reasoning that led to it.
+ */
+async function chatResponses(base: string, system: string, turns: ChatTurn[], tools: ToolDef[], ai: Settings['ai'], send: typeof fetch): Promise<ChatReply> {
+  const input: any[] = [];
+  for (const t of turns) {
+    if (t.role === 'user') input.push({ role: 'user', content: t.text });
+    else if (t.role === 'assistant') {
+      if (isResponsesTurn(t.raw)) input.push(...t.raw);
+      else {
+        // A turn that was answered on chat completions, from before the model was moved over.
+        if (t.text) input.push({ role: 'assistant', content: t.text });
+        for (const c of t.calls) input.push({ type: 'function_call', call_id: c.id, name: c.name, arguments: JSON.stringify(c.args) });
+      }
+    } else for (const r of t.results) input.push({ type: 'function_call_output', call_id: r.id, output: r.isError ? `Error: ${r.content}` : r.content });
+  }
+  const answer = await postJson(send, `${base}/responses`, ai, {
+    model: ai.model, instructions: system, input, store: false, include: ['reasoning.encrypted_content'],
+    tools: tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.inputSchema })),
   });
-  return { text, calls, raw: { role: 'assistant', content: content ?? null, ...(msg.tool_calls ? { tool_calls: msg.tool_calls } : {}) } };
+  if (!answer.res.ok) refused(answer, ai);
+  const output: any[] = Array.isArray(answer.body?.output) ? answer.body.output : [];
+  const text = output.filter((o) => o?.type === 'message').map((o) => textOf(o.content)).join('');
+  const calls: ToolCall[] = output.filter((o) => o?.type === 'function_call').map((o) => ({ id: String(o.call_id), name: String(o.name ?? ''), args: argsOf(o.arguments) }));
+  if (answer.body?.status === 'incomplete' && !calls.length) throw new HttpError(422, 'The answer got too long. Ask for less at once.');
+  return { text, calls, raw: output };
 }
 
 /** One model turn of a conversation that may call tools. */
@@ -227,3 +286,6 @@ export async function chatWithTools(system: string, turns: ChatTurn[], tools: To
   if (testToolChat) return testToolChat(system, turns, tools, ai);
   return usesAnthropicApi(ai) ? chatAnthropic(system, turns, tools, ai) : chatOpenAiCompatible(system, turns, tools, ai);
 }
+
+/** For tests: the OpenAI-compatible tool conversation against a stand-in for the provider. */
+export const chatOpenAiCompatibleWith = (send: typeof fetch, system: string, turns: ChatTurn[], tools: ToolDef[], ai: Settings['ai']) => chatOpenAiCompatible(system, turns, tools, ai, send);
