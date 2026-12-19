@@ -14,7 +14,7 @@ export const ICONS = ['box', 'flame', 'shield-check', 'badge-check', 'file-text'
   'key-round', 'lock', 'users', 'building-2', 'graduation-cap', 'scale', 'gavel', 'book-open', 'landmark', 'life-buoy', 'map-pin', 'wrench', 'bug', 'cloud', 'network', 'calendar'];
 const GROUPS = ['register', 'assurance', 'work'];
 // Names that would collide with permissions or routes that are not registers.
-const RESERVED = new Set(['forms', 'workflows', 'frameworks', 'kpis', 'acknowledgements', 'audit', 'admin', 'records', 'api', 'meta', 'links', 'search']);
+const RESERVED = new Set(['forms', 'workflows', 'frameworks', 'kpis', 'acknowledgements', 'audit', 'admin', 'records', 'api', 'meta', 'links', 'search', 'reports', 'docs', 'access']);
 
 export const slug = (s: string, max = 40) =>
   s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, max).replace(/_+$/, '');

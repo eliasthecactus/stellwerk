@@ -128,6 +128,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </Group>
       )}
       <div className="mt-auto space-y-0.5 pt-5">
+        <NavItem to="/docs" icon={Icons.BookOpen}>{t('Documentation')}</NavItem>
         <NavItem to="/developers" icon={Icons.Code2}>{t('API & MCP')}</NavItem>
         <div className="px-2.5 pt-2 text-[11px] text-zinc-400">v{meta.version}</div>
       </div>

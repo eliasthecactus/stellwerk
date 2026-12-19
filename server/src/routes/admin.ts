@@ -8,6 +8,7 @@ import { hashPassword, now, uuid } from '../crypto.js';
 import { permissionCatalogue } from '../modules.js';
 import { HttpError, actorOf, badRequest, isEmail, need, notFound, str } from '../http.js';
 import { audit, verifyAuditChain } from '../services/audit.js';
+import { lockoutCheck } from '../access.js';
 import { maskedSettings, productName, updateSettings, getSettings } from '../services/settings.js';
 import { addCertificates, checkConnection, deleteCertificate, listCertificates } from '../services/certificates.js';
 import { backupLocation, backupPath, createBackup, deleteBackup, deleteSchedule, listBackups, listSchedules, receiveUpload, restoreBackup, runSchedule, saveSchedule } from '../services/backup.js';
@@ -259,8 +260,11 @@ export function registerAdminRoutes(app: FastifyInstance): void {
 
   app.put('/api/admin/settings', async (req) => {
     need(req, 'admin.settings');
-    updateSettings(req.body);
+    const before = JSON.stringify(getSettings().access);
+    const { access } = updateSettings(req.body, lockoutCheck(req));
     audit({ actor: actorOf(req), action: 'settings.updated', entityType: 'settings', summary: 'Settings changed' });
+    // Who may reach the server is worth its own line in the log, with the rules as they are now.
+    if (JSON.stringify(access) !== before) audit({ actor: actorOf(req), action: 'access.updated', entityType: 'settings', summary: `Access rules ${access.enabled ? 'on' : 'off'}: ${access.rules.length} rules, otherwise ${access.defaultAction}`, details: access });
     return { settings: maskedSettings() };
   });
 

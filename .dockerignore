@@ -3,6 +3,6 @@
 data
 .git
 .github
-docs
+docs/.vitepress
 *.md
 **/test

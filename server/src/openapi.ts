@@ -2,6 +2,7 @@ import { config } from './config.js';
 import { productName } from './services/settings.js';
 import { modules, type Field } from './modules.js';
 import { RELATIONS } from './services/records.js';
+import { AREAS } from './services/acl.js';
 
 function fieldSchema(f: Field): object {
   const base: any = { description: f.label.en };
@@ -20,6 +21,15 @@ const json = (schema: object) => ({ content: { 'application/json': { schema } } 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const ok = (description: string, schema: object = { type: 'object' }) => ({ 200: { description, ...json(schema) } });
 const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
+/** For operations that work without signing in. */
+const open = { security: [] };
+
+/** The group an operation is listed under, from its path. The first match counts. */
+const TAGS: [string, string][] = [
+  ['/api/public', 'Public links'], ['/api/auth', 'Sign-in'], ['/api/openapi.json', 'Sign-in'], ['/api/me', 'Account'], ['/api/admin/backup', 'Backup'], ['/api/admin/access', 'Access'], ['/api/admin', 'Administration'],
+  ['/api/ai', 'Integrations'], ['/api/report', 'Reports'], ['/api/workflows', 'Workflows'], ['/api/forms', 'Forms'], ['/api/directory', 'Records'],
+];
+const tagOf = (path: string): string => TAGS.find(([prefix]) => path.startsWith(prefix))?.[1] ?? 'Assurance';
 
 /** Builds the OpenAPI 3.1 description of the REST API from the module registry. */
 export function buildOpenApi(): object {
@@ -43,14 +53,22 @@ export function buildOpenApi(): object {
     openapi: '3.1.0',
     info: {
       title: `${productName()} ISMS API`, version: config.version,
-      description: `REST API of the ${productName()} information security management system.` + '\n\nAuthenticate with a personal API token (`Authorization: Bearer swk_...`), created under *Profile → API tokens*. A token acts with the permissions of its user. The same token works for the MCP endpoint at `/mcp`.',
+      description: [
+        `REST API of the ${productName()} information security management system. Everything the web app does goes through it.`,
+        '**Signing in.** Create a personal API token under *Profile → API tokens* and send it as `Authorization: Bearer swk_...`. A token acts with the permissions of its user. Press *Authorize* on this page to try calls with it. If you are signed in to the web app in this browser, calls from this page work without a token: they use your session.',
+        '**Errors.** Failed calls answer with a JSON object `{ "error": "…", "details": […] }` and the matching status: 400 for input that does not hold, 401 without sign-in, 403 without the permission or from a network the access rules do not allow, 404 for what does not exist.',
+        '**Beyond REST.** AI assistants connect through the Model Context Protocol at `/mcp` with the same token. Identity providers provision users and groups through SCIM 2.0 at `/scim/v2`. This description is also available as JSON at `/api/openapi.json`.',
+      ].join('\n\n'),
     },
     servers: [{ url: config.baseUrl }],
-    security: [{ bearer: [] }],
+    security: [{ bearer: [] }, { session: [] }],
     tags: [
       { name: 'Records', description: 'All ISMS registers share one record API. The `module` path parameter selects the register.' },
       { name: 'Links' }, { name: 'Forms', description: 'Questionnaires for suppliers and other external parties, with signature.' },
-      { name: 'Workflows' }, { name: 'Integrations', description: 'AI text assistance, and references to d.3 documents and TOPdesk assets and tickets.' }, { name: 'Assurance', description: 'Control tests and evidence, frameworks with maturity ratings, policy acknowledgements, KPIs and gap checks.' }, { name: 'Administration' }, { name: 'Backup', description: 'Backups to BACKUP_DIR, schedules and restore.' }, { name: 'Account' },
+      { name: 'Workflows' }, { name: 'Integrations', description: 'AI text assistance, and references to d.3 documents and TOPdesk assets and tickets.' }, { name: 'Assurance', description: 'Control tests and evidence, frameworks with maturity ratings, policy acknowledgements, KPIs and gap checks.' },
+      { name: 'Reports', description: 'Report types and the reports made from them.' }, { name: 'Administration' }, { name: 'Access', description: 'Which networks and reverse proxies may reach which part of the server. The rules themselves are part of the settings.' },
+      { name: 'Backup', description: 'Backups to BACKUP_DIR, schedules and restore.' }, { name: 'Account' }, { name: 'Sign-in', description: 'What the sign-in page uses. Scripts use an API token instead.' },
+      { name: 'Public links', description: 'What the personal links in mails use: forms to fill in and sign, and policies to confirm. The token in the link is the only key.' },
     ],
     paths: {
       '/api/meta': { get: { tags: ['Records'], summary: 'Modules, fields, statuses and permissions', responses: ok('Metadata') } },
@@ -118,7 +136,7 @@ export function buildOpenApi(): object {
         ['post', '/api/acknowledgements/{id}/close', 'Close a campaign'],
         ['get', '/api/acknowledgements/{id}/export.csv', 'Export the recipients with their confirmations'],
         ['get', '/api/acknowledgements/mine', 'What the current user has to confirm'],
-        ['post', '/api/acknowledgements/mine/{id}/confirm', 'Confirm as the signed-in user', { required: ['confirm'], properties: { confirm: { const: true } } }],
+        ['post', '/api/acknowledgements/mine/{rid}/confirm', 'Confirm as the signed-in user', { required: ['confirm'], properties: { confirm: { const: true } } }],
         ['get', '/api/kpis', 'KPIs with latest value, status and trend'],
         ['post', '/api/kpis', 'Create a KPI', { required: ['name'], properties: { name: { type: 'string' }, unit: { type: 'string' }, direction: { enum: ['up', 'down'] }, target: { type: ['number', 'null'] }, warn: { type: ['number', 'null'] }, frequency: { enum: ['manual', 'hourly', 'daily', 'weekly', 'monthly'] }, definition: { type: 'object', description: 'Either {"type":"manual"} or {"type":"computed","measures":[…],"formula":"100 * a / b"}' } } }],
         ['get', '/api/kpis/{id}', 'A KPI with its values'],
@@ -149,10 +167,59 @@ export function buildOpenApi(): object {
         ['get', '/api/admin/registers', 'Registers with their additional fields'],
         ['post', '/api/admin/registers', 'Create a register', { required: ['labelPlural', 'label', 'prefix'], properties: { label: { type: 'object' }, labelPlural: { type: 'object' }, prefix: { type: 'string' }, statuses: { type: 'array', items: { type: 'object' } }, fields: { type: 'array', items: { type: 'object' } } } }],
         ['patch', '/api/admin/registers/{key}', 'Change a register or the additional fields of a built-in one', { properties: { fields: { type: 'array', items: { type: 'object' } } } }],
-      ] as [string, string, string, object?][]).reduce((acc, [method, path, summary, body]) => {
+        ['delete', '/api/admin/registers/{key}', 'Delete an own register that holds no records'],
+        ['get', '/api/frameworks/requirements', 'Every requirement of every framework, for pickers'],
+        ['delete', '/api/frameworks/{id}', 'Delete an own framework'],
+        ['get', '/api/policies/{id}/versions/{vid}', 'One approved version of a policy with its text'],
+        ['get', '/api/acknowledgements/mine/{rid}', 'The policy text the current user is asked to confirm'],
+        ['delete', '/api/acknowledgements/{id}/recipients/{rid}', 'Take a recipient who has not confirmed out of a campaign'],
+        ['get', '/api/kpis/sources', 'Sources and fields a computed KPI can use'],
+        ['get', '/api/kpis/sources/topdesk-templates', 'Ready-made TOPdesk measures'],
+        ['delete', '/api/kpis/{id}', 'Delete a KPI with its values'],
+        ['delete', '/api/kpis/{id}/values/{vid}', 'Delete one recorded value'],
+        ['post', '/api/ai/apply', 'Apply one change the assistant proposed in /api/ai/ask', { required: ['id'], properties: { id: { type: 'string' } } }],
+        ['post', '/api/ai/discard', 'Drop a proposed change', { required: ['id'], properties: { id: { type: 'string' } } }],
+        ['get', '/api/overview', 'Dashboard tiles for assurance, frameworks, KPIs, acknowledgements and gaps, each only for people who may see it'],
+        ['get', '/api/reports/previous', 'The report of the same type before a date, to copy texts from', undefined, { parameters: [{ name: 'type', in: 'query', required: true, schema: { type: 'string' } }, { name: 'before', in: 'query', schema: { type: 'string', format: 'date' } }] }],
+        ['get', '/api/workflows/meta', 'Triggers, step types and condition operators the workflow editor offers'],
+        ['get', '/api/forms/meta', 'Question types a form can have'],
+        ['get', '/api/directory', 'Active users and groups, for pickers'],
+        ['post', '/api/admin/settings/test-mail', 'Send a test mail with the saved mail settings', { properties: { to: { type: 'string', format: 'email' } } }],
+        ['post', '/api/admin/settings/test-ai', 'Check the connection to the AI provider'],
+        ['post', '/api/admin/settings/test-integration', 'Check the connection to d.3, TOPdesk or Microsoft 365', { required: ['source'], properties: { source: { enum: ['d3', 'topdesk', 'm365'] } } }],
+        ['get', '/api/admin/outbox', 'The last 100 mails with their delivery state'],
+        ['get', '/api/admin/scim-tokens', 'Secret tokens for SCIM provisioning (never the token itself)'],
+        ['post', '/api/admin/scim-tokens', 'Create a SCIM token; the answer shows it once', { required: ['name'], properties: { name: { type: 'string' } } }],
+        ['delete', '/api/admin/scim-tokens/{id}', 'Revoke a SCIM token'],
+        ['get', '/api/admin/certificates', 'Trusted certificates of own certificate authorities'],
+        ['post', '/api/admin/certificates', 'Add trusted certificates', { required: ['content'], properties: { content: { type: 'string', description: 'One or more certificates in PEM form' }, name: { type: 'string' } } }],
+        ['delete', '/api/admin/certificates/{id}', 'Remove a trusted certificate'],
+        ['post', '/api/admin/certificates/check', 'Connect to a server and say whether its certificate is trusted', { required: ['target'], properties: { target: { type: 'string', description: 'Host, host:port or URL' } } }],
+        ['get', '/api/admin/server-certificate', 'The certificate the server presents, and a pending signing request'],
+        ['get', '/api/admin/server-certificate/pem', 'Download the certificate the server presents'],
+        ['post', '/api/admin/server-certificate/csr', 'Make a key and a certificate signing request for your certificate authority', { required: ['commonName'], properties: { commonName: { type: 'string' }, altNames: { type: 'array', items: { type: 'string' } }, organization: { type: 'string' }, unit: { type: 'string' }, locality: { type: 'string' }, state: { type: 'string' }, country: { type: 'string', description: 'Two letters' } } }],
+        ['delete', '/api/admin/server-certificate/csr', 'Drop the pending signing request'],
+        ['post', '/api/admin/server-certificate', 'Install the certificate your certificate authority issued, or a certificate with its key', { properties: { certificate: { type: 'string', description: 'PEM, with the chain' }, key: { type: 'string', description: 'PEM. Leave out to use the key of the pending signing request' } } }],
+        ['post', '/api/admin/server-certificate/self-signed', 'Go back to a self-signed certificate'],
+        ['get', '/api/admin/access', 'How this request arrived (address, proxy), whether the access rules are enforced, and the last refused requests'],
+        ['post', '/api/admin/access/test', 'Try an address against the access rules, saved or not: the result for every area', { required: ['ip'], properties: { ip: { type: 'string', examples: ['203.0.113.7'] }, via: { type: 'string', description: 'Id of a proxy. Left out: connected directly' }, access: ref('Access') } }],
+        ['get', '/api/auth/config', 'What the sign-in page needs: name, branding, language and the sign-in methods', undefined, open],
+        ['post', '/api/auth/discover', 'How someone with this address signs in: password or single sign-on', { required: ['email'], properties: { email: { type: 'string', format: 'email' } } }, open],
+        ['post', '/api/auth/login', 'Sign in with email and password; sets the session cookie', { required: ['email', 'password'], properties: { email: { type: 'string', format: 'email' }, password: { type: 'string', format: 'password' } } }, open],
+        ['post', '/api/auth/logout', 'End the browser session'],
+        ['get', '/api/auth/oidc/login', 'Start single sign-on: redirects to the identity provider', undefined, { ...open, parameters: [{ name: 'login_hint', in: 'query', schema: { type: 'string', format: 'email' } }], responses: { 302: { description: 'Redirect' } } }],
+        ['get', '/api/auth/oidc/callback', 'Where the identity provider sends the browser back to', undefined, { ...open, responses: { 302: { description: 'Redirect into the app, or to the sign-in page with an error' } } }],
+        ['post', '/api/me/password', 'Change the own password (browser session only)', { required: ['newPassword'], properties: { currentPassword: { type: 'string', format: 'password' }, newPassword: { type: 'string', format: 'password', minLength: 10 } } }],
+        ['delete', '/api/me/tokens/{id}', 'Revoke a personal API token'],
+        ['get', '/api/public/forms/{token}', 'A sent form as its recipient sees it', undefined, open],
+        ['put', '/api/public/forms/{token}', 'Save the answers as a draft', { properties: { answers: { type: 'object' } } }, open],
+        ['post', '/api/public/forms/{token}/submit', 'Submit the answers, with the signature if the form asks for one', { properties: { answers: { type: 'object' }, signature: { type: 'object', properties: { name: { type: 'string', description: 'Full name of the person who signs' }, image: { type: 'string', description: 'The drawn signature, a PNG as a data URL' } } } } }, open],
+        ['get', '/api/public/acknowledgements/{token}', 'A policy as an external recipient sees it', undefined, open],
+        ['post', '/api/public/acknowledgements/{token}/confirm', 'Confirm a policy through the personal link', { required: ['confirm', 'name'], properties: { confirm: { const: true }, name: { type: 'string', description: 'Full name of the person who confirms' } } }, open],
+        ['get', '/api/openapi.json', 'This description, with the registers as they are now', undefined, open],
+      ] as [string, string, string, object?, object?][]).reduce((acc, [method, path, summary, body, extra]) => {
         const params = [...path.matchAll(/\{(\w+)\}/g)].map((m) => ({ name: m[1], in: 'path', required: true, schema: { type: 'string' } }));
-        const tag = path.startsWith('/api/admin') ? 'Administration' : path.startsWith('/api/ai') ? 'Integrations' : 'Assurance';
-        (acc[path] ??= { ...(params.length ? { parameters: params } : {}) })[method] = { tags: [tag], summary, ...(body ? { requestBody: json({ type: 'object', ...body }) } : {}), responses: path.endsWith('.csv') ? { 200: { description: 'CSV file', content: { 'text/csv': {} } } } : ok('Result') };
+        (acc[path] ??= { ...(params.length ? { parameters: params } : {}) })[method] = { tags: [tagOf(path)], summary, ...(body ? { requestBody: json({ type: 'object', ...body }) } : {}), responses: path.endsWith('.csv') ? { 200: { description: 'CSV file', content: { 'text/csv': {} } } } : ok('Result'), ...extra };
         return acc;
       }, {} as Record<string, any>)),
       '/api/links': { post: { tags: ['Links'], summary: 'Link two records', requestBody: json({ type: 'object', required: ['a', 'b'], properties: { a: { type: 'string', description: 'Record id or reference' }, b: { type: 'string' }, relation: { type: 'string', enum: RELATIONS, default: 'related' } } }), responses: { 201: { description: 'Created' } } } },
@@ -189,10 +256,16 @@ export function buildOpenApi(): object {
       '/api/admin/backup-schedules/{id}': { parameters: [idParam], patch: { tags: ['Backup'], summary: 'Change a backup schedule', requestBody: json({ type: 'object' }), responses: ok('Schedule') }, delete: { tags: ['Backup'], summary: 'Delete a backup schedule', responses: ok('Deleted') } },
       '/api/admin/backup-schedules/{id}/run': { parameters: [idParam], post: { tags: ['Backup'], summary: 'Run a backup schedule now', responses: ok('Schedule') } },
       '/api/me': { get: { tags: ['Account'], summary: 'Current user and permissions', responses: ok('User') }, patch: { tags: ['Account'], summary: 'Change name, language and whether assignments are mailed', requestBody: json({ type: 'object', properties: { name: { type: 'string' }, locale: { enum: ['en', 'de', null] }, notifyAssigned: { type: 'boolean' } } }), responses: ok('User') } },
-      '/api/me/tokens': { get: { tags: ['Account'], summary: 'List personal API tokens', responses: ok('Tokens', { type: 'array', items: { type: 'object' } }) } },
+      '/api/me/tokens': {
+        get: { tags: ['Account'], summary: 'List personal API tokens', responses: ok('Tokens', { type: 'array', items: { type: 'object' } }) },
+        post: { tags: ['Account'], summary: 'Create a personal API token (browser session only); the answer shows it once', requestBody: json({ type: 'object', required: ['name'], properties: { name: { type: 'string' }, expiresInDays: { type: 'integer', description: '0 or left out: never expires' } } }), responses: ok('Token', { type: 'object', properties: { id: { type: 'string' }, token: { type: 'string' } } }) },
+      },
     },
     components: {
-      securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'Personal API token' } },
+      securitySchemes: {
+        bearer: { type: 'http', scheme: 'bearer', description: 'Personal API token, created under Profile → API tokens' },
+        session: { type: 'apiKey', in: 'cookie', name: 'sw_session', description: 'Browser session of the web app. Writes also need the header `X-Requested-With`.' },
+      },
       schemas: {
         Record: {
           type: 'object',
@@ -204,6 +277,15 @@ export function buildOpenApi(): object {
           },
         },
         ExternalReference: { type: 'object', properties: { id: { type: 'string' }, source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, meta: { type: 'object', additionalProperties: { type: 'string' } } } },
+        Access: {
+          type: 'object', description: 'Trusted reverse proxies and the access rules. The first enabled rule that matches a request decides.',
+          properties: {
+            enabled: { type: 'boolean' }, defaultAction: { enum: ['allow', 'deny'], description: 'For requests no rule matches' },
+            proxies: { type: 'array', items: { type: 'object', required: ['name', 'addresses'], properties: { id: { type: 'string' }, name: { type: 'string' }, addresses: { type: 'array', items: { type: 'string', examples: ['10.0.0.5', '172.16.0.0/24'] } } } } },
+            networks: { type: 'array', items: { type: 'object', required: ['name', 'ranges'], properties: { id: { type: 'string' }, name: { type: 'string' }, ranges: { type: 'array', items: { type: 'string', examples: ['10.0.0.0/8', '2001:db8::/32'] } } } } },
+            rules: { type: 'array', items: { type: 'object', required: ['name'], properties: { id: { type: 'string' }, name: { type: 'string' }, enabled: { type: 'boolean', default: true }, action: { enum: ['allow', 'deny'] }, via: { type: 'array', description: '`direct` or proxy ids. Empty: any way', items: { type: 'string' } }, from: { type: 'array', description: 'Network ids. Empty: any address', items: { type: 'string' } }, areas: { type: 'array', description: 'Empty: all areas', items: { enum: [...AREAS] } } } } },
+          },
+        },
         RecordInput: { type: 'object', properties: { title: { type: 'string' }, status: { type: 'string' }, owner_id: { type: ['string', 'null'] }, data: { type: 'object', description: 'See the `<module>_data` schemas' } } },
         WorkflowInput: {
           type: 'object',

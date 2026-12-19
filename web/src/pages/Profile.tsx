@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Plus, Trash2 } from 'lucide-react';
@@ -81,12 +82,12 @@ export function Developers() {
       <PageHeader title={t('API & MCP')} subtitle={t('Everything in {name} is available through the REST API, and to AI assistants through the Model Context Protocol.').replace('{name}', productName(branding))} />
       <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
         <Card title="REST API" actions={<a href="/api/docs" target="_blank" rel="noreferrer"><Button size="sm" icon={<ExternalLink className="size-3.5" />}>API reference</Button></a>}>
-          <p className="mb-3 text-sm text-zinc-500">Create a token in your profile and send it as bearer token. The OpenAPI document is at <a className="text-brand-600 underline dark:text-brand-400" href="/api/openapi.json" target="_blank" rel="noreferrer">/api/openapi.json</a>.</p>
+          <p className="mb-3 text-sm text-zinc-500">Create a token in your profile and send it as bearer token. The OpenAPI document is at <a className="text-brand-600 underline dark:text-brand-400" href="/api/openapi.json" target="_blank" rel="noreferrer">/api/openapi.json</a>. The API reference (Swagger) lists every operation and lets you try calls with your session or a token. <Link className="text-brand-600 underline dark:text-brand-400" to="/docs/developers/api">{t('Documentation')}</Link></p>
           <pre className={pre}>{curl}</pre>
           <pre className={`${pre} mt-3`}>{create}</pre>
         </Card>
         <Card title="MCP">
-          <p className="mb-3 text-sm text-zinc-500">Streamable HTTP endpoint for MCP clients such as Claude. The assistant acts with the permissions of the token owner, and every change is in the audit log.</p>
+          <p className="mb-3 text-sm text-zinc-500">Streamable HTTP endpoint for MCP clients such as Claude. The assistant acts with the permissions of the token owner, and every change is in the audit log. <Link className="text-brand-600 underline dark:text-brand-400" to="/docs/developers/mcp">{t('Documentation')}</Link></p>
           <CopyField value={`${origin}/mcp`} />
           <pre className={`${pre} mt-3`}>{mcp}</pre>
           <pre className={`${pre} mt-3`}>{`claude mcp add --transport http stellwerk ${origin}/mcp \\\n  --header "Authorization: Bearer swk_…"`}</pre>

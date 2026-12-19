@@ -1,0 +1,194 @@
+# Gap check and AI
+
+Stellwerk helps you find what is missing in two ways. The gap check applies fixed rules to your records and needs no AI. The AI assistant, when an administrator has connected a provider, helps with writing, reviews single records and answers questions across the ISMS.
+
+Connecting a provider and deciding whether records may be sent to it is described in [AI](../admin/ai.md). This page covers the use.
+
+## The gap check
+
+The gap check asks what an auditor would ask: is there an owner, is the review overdue, does the risk have a control, is the control proven. The rules are fixed and their results are reproducible.
+
+Gaps have three severities: *Serious*, *Medium* and *Minor*.
+
+### Where gaps appear
+
+- **On a record:** the card *What is missing* lists the gaps of this record. When nothing is found it says *The checks found nothing.*
+- **On the *Gaps* page:** all gaps across the registers you may read.
+- **On the dashboard:** the card *Gaps* with the counts per severity.
+
+### The Gaps page
+
+The three tiles at the top show the number of *Serious*, *Medium* and *Minor* gaps. Click a tile to set how much is listed: serious gaps only, serious and medium gaps, or all gaps. The drop-down *Register* limits the list to one register and shows the number of gaps per register.
+
+Each entry is a record with its gaps. Click it to open the record and fix them. The list shows up to 300 records.
+
+### The rules
+
+Records in a closed status are mostly left out.
+
+**All registers**
+
+| Gap | Severity |
+| --- | --- |
+| No owner (not checked for evidence and incidents) | Minor |
+| Review date or due date has passed | Medium |
+| A required field is empty | Minor |
+
+**Assets**
+
+| Gap | Severity |
+| --- | --- |
+| No classification | Minor |
+| Protection needs not rated | Minor |
+| A protection need of 4 or 5, and no risk linked | Medium |
+
+**Risks**
+
+| Gap | Severity |
+| --- | --- |
+| Treatment is *Mitigate* and no control is linked | Serious |
+| No treatment decided although the risk is past *Identified* | Medium |
+| Score of 15 or more without a residual rating | Medium |
+| Treatment is *Accept* with a score of 15 or more | Medium |
+| Treatment is *Mitigate* and there is no treatment plan | Minor |
+| Residual score higher than the inherent score | Minor |
+| No asset linked | Minor |
+
+**Controls**
+
+| Gap | Severity |
+| --- | --- |
+| Implemented, and the last test failed | Serious |
+| Not started, while an open risk is linked with `mitigates` | Serious |
+| Excluded without justification | Medium |
+| Implemented, and the evidence has expired | Medium |
+| Implemented, and there is no evidence | Medium |
+| The test is overdue | Medium |
+| Implemented without a description of the implementation | Minor |
+| Implemented without a test frequency | Minor |
+| Not mapped to any framework requirement | Minor |
+
+**Evidence**
+
+| Gap | Severity |
+| --- | --- |
+| Not linked to a control as evidence | Medium |
+| Valid, with neither a description nor a document | Medium |
+
+**Policies**
+
+| Gap | Severity |
+| --- | --- |
+| Approved without text or document | Medium |
+| No version | Minor |
+| Approved without a review date | Minor |
+| Never sent for acknowledgement | Minor |
+
+**Incidents & accidents**
+
+| Gap | Severity |
+| --- | --- |
+| Severity high or critical, open, and no owner | Serious |
+| Resolved without a root cause | Medium for high and critical incidents, otherwise Minor |
+| Personal data involved and the authority not notified | Medium |
+| High or critical incident resolved without lessons learned | Minor |
+| Open for more than 30 days | Minor |
+
+**Suppliers**
+
+| Gap | Severity |
+| --- | --- |
+| Never assessed | Serious for high and critical suppliers, otherwise Minor. A submitted form counts as an assessment. |
+| Last assessment too old: more than one year for critical suppliers, more than two years otherwise | Medium |
+| The contract has ended | Medium |
+| No criticality | Minor |
+| No contact email | Minor |
+
+**Audits, findings and tasks**
+
+| Gap | Severity |
+| --- | --- |
+| Finding without corrective action | Medium |
+| Major or minor nonconformity without root cause | Minor |
+| Finding without due date | Minor |
+| Completed audit without summary | Minor |
+| Open task without due date | Minor |
+
+## The AI menu on text fields
+
+When an AI provider is connected, long text fields in the record form show the button *AI*.
+
+| Entry | What it does |
+| --- | --- |
+| *Write a draft from the record* | Shown when the field is empty: drafts the field from the rest of the record |
+| *Draft from these notes* | Shown when the field has text: turns your notes into a draft |
+| *Improve wording* | Clearer and better structured, same meaning |
+| *Expand* | More detail and precision |
+| *Shorten* | Down to the essentials |
+| *Fix spelling and grammar* | Corrects errors and changes nothing else |
+| *More formal* | A formal, factual tone that suits a policy or an audit record |
+| *Plain language* | For readers outside IT and security |
+| *Translate to German*, *Translate to English* | Translates the text |
+
+The entries from *Improve wording* onwards need text in the field. You can also give your own instruction under *Tell the assistant what to do…* and click *Go*.
+
+The result appears under *Suggestion*:
+
+| Button | Effect |
+| --- | --- |
+| *Replace text* | Puts the suggestion in place of the field's text |
+| *Insert below* | Adds the suggestion below the existing text. Shown when the field has text. |
+| *Discard* | Drops the suggestion |
+
+Nothing is stored until you save the record with *Save*.
+
+> [!NOTE]
+> The assistant writes from what is in the record. Check facts, figures and names before you save.
+
+## AI review of a record
+
+The card *What is missing* has the button *AI review*. It is shown when sending records to the AI provider is switched on. The review reads the record the way an internal auditor would and lists what is missing, unclear, inconsistent or not credible: at most eight points, the most important first. It does not repeat what the fixed rules found already.
+
+The review is a text for you to read. It changes nothing in the record.
+
+## Ask the ISMS
+
+*Ask the ISMS* in the sidebar answers questions across your records, frameworks, KPIs and gaps. It needs an AI connection with sending records switched on. Otherwise the page says *No AI connection is set up*.
+
+Type a question and click *Ask*, or pick one under *Try one of these*, for example:
+
+- Which high risks have no control that is proven by evidence?
+- Where are we furthest below target in the IKT-Minimalstandard?
+- Which suppliers are critical and when were they last assessed?
+- Summarise the incidents of the last three months.
+
+Things to know:
+
+- Answers are built only from what you may read. The assistant does not see registers your role excludes.
+- References such as `RSK-0007` in an answer are links to the records.
+- You can ask follow-up questions. The conversation is kept until you click *New conversation* or leave the page.
+- Check the records an answer names before you rely on it.
+
+### Letting the assistant propose changes
+
+By default the page is read only: the assistant answers questions and changes nothing. To let it prepare changes, switch on *Allow changes in this conversation*. The switch applies to the current conversation only. A new conversation starts read only again.
+
+With the switch on you can describe a change, for example "Create a task for the owner of RSK-0007 to update the treatment plan, due in two weeks". The assistant does not carry it out. It answers with one proposal per change, each showing what would be done and with which values.
+
+| Button | Effect |
+| --- | --- |
+| *Apply* | Carries out this one proposal. It is then marked *Applied*, with a link to the record. |
+| *Discard* | Drops this proposal. It is marked *Discarded*. |
+| *Apply all* | Shown when several proposals are open: applies them one after the other |
+
+The kinds of proposals are: create a record, change a record, link records, add a comment, add a reference, record evidence, assess a framework requirement, record a KPI value, create, change or publish a report, run a workflow, and send a form.
+
+Rules:
+
+- Nothing changes until you apply a proposal.
+- A proposal is applied with your permissions. If you may not make the change yourself, applying fails and the proposal shows the error. It can be applied again later, for example after the permission was granted.
+- Every applied change is written to the audit log.
+- A proposal belongs to the person who received it and expires after two hours.
+
+> [!WARNING]
+> Read each proposal before you apply it, in particular the record it refers to and the values it sets. The assistant can misunderstand a request.

@@ -5,6 +5,7 @@
  *   docker exec -it stellwerk node server/dist/cli.js backup
  *   docker exec -it stellwerk node server/dist/cli.js list-backups
  *   docker exec -it stellwerk node server/dist/cli.js restore <file> [--password <backup password>]
+ *   docker exec -it stellwerk node server/dist/cli.js access-off
  */
 import { applyPendingRestore } from './restore-boot.js';
 
@@ -26,7 +27,11 @@ const USAGE = `Usage: node server/dist/cli.js <command>
       Lists the backups in BACKUP_DIR.
 
   restore <name or path> [--password <backup password>] [--no-safety-backup]
-      Checks a backup and stages it. It is applied at the next start of the server: restart the container.`;
+      Checks a backup and stages it. It is applied at the next start of the server: restart the container.
+
+  access-off
+      Switches the access rules off (Settings, Access) after a lockout. The rules stay as they are.
+      Restart the container afterwards.`;
 
 async function main(): Promise<number> {
   if (!command || command === 'help' || command === '--help') { out(USAGE); return command ? 0 : 1; }
@@ -88,6 +93,16 @@ async function main(): Promise<number> {
     if (r.safetyBackup) out(`The current state was backed up first: ${r.safetyBackup}`);
     for (const w of r.warnings) out(`Note: ${w}`);
     out('Restart the container to apply it, for example: docker restart stellwerk');
+    return 0;
+  }
+
+  if (command === 'access-off') {
+    const { getSettings, updateSettings } = await import('./services/settings.js');
+    const { audit } = await import('./services/audit.js');
+    if (!getSettings().access.enabled) { out('The access rules are already switched off.'); return 0; }
+    updateSettings({ access: { enabled: false } });
+    audit({ actor, action: 'settings.updated', entityType: 'settings', summary: 'Access rules switched off (command line)' });
+    out('The access rules are switched off. Restart the container so the running server notices, for example: docker restart stellwerk');
     return 0;
   }
 

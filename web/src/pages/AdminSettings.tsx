@@ -5,6 +5,7 @@ import { api } from '../api';
 import { applyBranding, toPngDataUrl } from '../branding';
 import { fmtDateTime, getLocale, t } from '../i18n';
 import { useApp } from '../app-context';
+import { AccessSettings } from './AdminAccess';
 import { Badge, Button, Card, FormRow, Modal, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
 
 export function CopyField({ value, mono = true }: { value: string; mono?: boolean }) {
@@ -17,7 +18,7 @@ export function CopyField({ value, mono = true }: { value: string; mono?: boolea
   );
 }
 
-const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations'], ['certificates', 'Certificates'], ['backup', 'Backup']] as const;
+const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations'], ['certificates', 'Certificates'], ['access', 'Access'], ['backup', 'Backup']] as const;
 
 export function AdminSettings() {
   const { me, directory } = useApp();
@@ -39,7 +40,7 @@ export function AdminSettings() {
     toPngDataUrl(logo, { height: 72, maxWidth: 440 }).then((png) => { if (!gone && png) setS((prev: any) => prev.branding.logo === logo ? { ...prev, branding: { ...prev.branding, mailLogo: png.url } } : prev); });
     return () => { gone = true; };
   }, [logo, mailLogo]);
-  const save = useMutation({ mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); qc.invalidateQueries({ queryKey: ['auth-config'] }); qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(t('Saved')); }, onError: toast.error });
+  const save = useMutation({ mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); qc.invalidateQueries({ queryKey: ['auth-config'] }); qc.invalidateQueries({ queryKey: ['integrations'] }); qc.invalidateQueries({ queryKey: ['access-info'] }); toast.ok(t('Saved')); }, onError: toast.error });
   const test = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-mail', { body: { to: testTo } }); }, onSuccess: (r) => toast.ok(`${t('Sent')}: ${r.to}`), onError: toast.error });
   const testAi = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-ai', { body: {} }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(`${t('Connection works')}: ${r.model}`); }, onError: toast.error });
   const testIntegration = useMutation({ mutationFn: async (source: string) => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-integration', { body: { source } }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(r.message); }, onError: toast.error });
@@ -92,6 +93,7 @@ export function AdminSettings() {
           </Card>
         )}
         {tab === 'certificates' && <><ServerCertificate /><Certificates /></>}
+        {tab === 'access' && <AccessSettings access={s.access} onChange={(v) => set('access', v)} />}
         {tab === 'backup' && <Backups settings={s} set={set} text={text} />}
         {tab === 'sso' && (
           <>

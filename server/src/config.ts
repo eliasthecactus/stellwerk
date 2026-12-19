@@ -35,6 +35,8 @@ export const config = {
   adminEmail: (env.ADMIN_EMAIL || 'admin@example.com').toLowerCase(),
   adminPassword: env.ADMIN_PASSWORD || '',
   trustProxy: bool(env.TRUST_PROXY, false),
+  /** `ACCESS_CONTROL=off` stops the access rules from being enforced: the way back in after a lockout. */
+  accessControl: bool(env.ACCESS_CONTROL, true),
   cookieSecure: bool(env.COOKIE_SECURE, !env.BASE_URL || env.BASE_URL.startsWith('https://')),
   sessionHours: Number(env.SESSION_HOURS || 12),
   tlsCert: env.TLS_CERT || '',

@@ -2,6 +2,8 @@
 
 A self-hosted information security management system (ISMS). One container holds the API, the web app and the database.
 
+**Documentation: <https://eliasthecactus.github.io/stellwerk/>**, and inside the web app under *Documentation*. The pages are in [docs/](docs/index.md).
+
 ![Dashboard](docs/dashboard.jpg)
 
 ## What it does
@@ -23,7 +25,8 @@ A self-hosted information security management system (ISMS). One container holds
 - **Single sign-on**: OpenID Connect (Microsoft Entra ID, Keycloak, Okta, Authentik and others), with group claims.
 - **Provisioning**: SCIM 2.0 for users and groups, written against the behaviour of Entra ID.
 - **Mail**: SMTP, SMTPS or Exchange Online through Microsoft Graph.
-- **API and MCP**: everything the web app does goes through the REST API (OpenAPI 3.1, reference at `/api/docs`). AI assistants connect through the Model Context Protocol at `/mcp`.
+- **Access rules**: decide which networks, through which reverse proxy, may reach the web app, the REST API, MCP, SCIM, the API reference and the personal links in mails. See [Access control](docs/admin/access-control.md).
+- **API and MCP**: everything the web app does goes through the REST API (OpenAPI 3.1, complete Swagger reference at `/api/docs`, usable with a token or the browser session). AI assistants connect through the Model Context Protocol at `/mcp`.
 - **AI assistant**: long text fields get a menu that rewrites, expands, shortens, corrects, translates or drafts text, using the rest of the record as context. It also reviews a record for what is missing and answers questions across the whole ISMS. Works with Claude, OpenAI, OpenRouter, Microsoft Foundry (Azure) or your own LiteLLM proxy, with any model.
 - **d.3 and TOPdesk**: reference d.velop documents (d.3) and TOPdesk assets and tickets on any record.
 - **Audit log**: every change is recorded in a hash chain that can be verified.
@@ -62,7 +65,8 @@ Environment variables cover what must be known before the first start. Everythin
 | `DATA_DIR` | `/data` | Database, attachments and the secret key. |
 | `BACKUP_DIR` | `DATA_DIR/backups` | Where backups go. Mount a separate volume here (see [Backup and restore](#backup-and-restore)). |
 | `SECRET_KEY` | generated into `DATA_DIR/secret.key` | Protects stored secrets and seals form submissions. At least 32 characters. |
-| `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy, so client addresses are read from `X-Forwarded-For`. |
+| `TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy, so client addresses are read from `X-Forwarded-For`. Ignored once proxies are listed under *Settings → Access*: then only those are believed. |
+| `ACCESS_CONTROL` | `on` | `off` stops the access rules from being enforced, the way back in after a lockout. |
 | `COOKIE_SECURE` | `true` when `BASE_URL` is https | Marks the session cookie as secure. |
 | `TLS_CERT`, `TLS_KEY` | | Paths to a mounted certificate (with chain) and key. They take precedence over the settings and are reloaded when the files change. |
 | `TLS_HOSTNAMES` | | More names for the self-signed certificate, separated by commas. |
@@ -350,7 +354,7 @@ Create a token under *Profile → API tokens*. It acts with your permissions.
 curl -H "Authorization: Bearer swk_..." "https://isms.example.com/api/records/risks?open=true"
 ```
 
-The interactive reference is at `/api/docs`, the OpenAPI document at `/api/openapi.json`.
+The interactive reference (Swagger) is at `/api/docs`, the OpenAPI document at `/api/openapi.json`. Both describe every route and follow registers added in the interface. More in [REST API](docs/developers/api.md).
 
 For MCP clients, the endpoint is `<BASE_URL>/mcp` (Streamable HTTP) with the same token:
 
@@ -395,6 +399,8 @@ npm test
 ```
 
 Layout: `server/` (Fastify, SQLite, TypeScript) and `web/` (React, Vite, Tailwind). The registers are defined once in [server/src/modules.ts](server/src/modules.ts). Validation, the API description, the MCP tools and the screens are derived from that file, so a new field or register is a change in one place.
+
+Documentation: the Markdown files in `docs/` are built into the web app and published on GitHub Pages by `.github/workflows/docs.yml` (once: repository *Settings → Pages → Source: GitHub Actions*). Preview with `npx vitepress@1.6.4 dev docs`.
 
 Releases: pushing a tag `v1.2.3` runs the tests, builds the image for amd64 and arm64, pushes it to GHCR and creates a GitHub release.
 

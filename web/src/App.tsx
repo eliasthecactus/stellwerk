@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { Suspense, lazy, useEffect, useMemo } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, type Directory, type Me, type Meta } from './api';
@@ -25,6 +25,9 @@ import { AdminRegisters } from './pages/AdminRegisters';
 import { applyBranding, type Branding } from './branding';
 import { Reports, ReportView } from './pages/Reports';
 import { ReportTypeEditor } from './pages/ReportTypeEditor';
+
+// The documentation and its Markdown renderer are loaded when someone opens it.
+const Docs = lazy(() => import('./pages/Docs'));
 
 /** Opens a record by its reference, for example /r/RSK-0003. Answers of the AI link here. */
 function ByReference() {
@@ -80,6 +83,7 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/admin/audit" element={<AdminAudit />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/developers" element={<Developers />} />
+          <Route path="/docs/*" element={<Suspense fallback={<Spinner />}><Docs /></Suspense>} />
           <Route path="*" element={<Empty title={t('Page not found')} />} />
         </Routes>
       </Layout>

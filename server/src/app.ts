@@ -21,11 +21,13 @@ import { registerIntegrationRoutes } from './routes/integrations.js';
 import { registerIsmsRoutes } from './routes/isms.js';
 import { registerReportRoutes } from './routes/reports.js';
 import { loadCustom } from './services/customize.js';
+import { productName } from './services/settings.js';
 import { expireEvidence, initAssurance, testReminders } from './services/assurance.js';
 import { acknowledgementHousekeeping, initAcknowledgements } from './services/acknowledgements.js';
 import { initNotifications } from './services/notifications.js';
 import { runDueKpis } from './services/kpis.js';
 import { registerMcp } from './mcp.js';
+import { registerAccess, registerAccessRoutes, trustsProxy } from './access.js';
 import { buildOpenApi } from './openapi.js';
 import { applyCertificates } from './services/certificates.js';
 import { finishRestore, runDueBackups } from './services/backup.js';
@@ -35,6 +37,10 @@ import { initWorkflows, runDateTriggers } from './services/workflows.js';
 import { setEventErrorHandler, settle } from './services/events.js';
 import { processOutbox } from './services/mail.js';
 
+declare module 'fastify' {
+  interface FastifyInstance { routeList: { method: string; url: string }[] }
+}
+
 let workflowsReady = false;
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
@@ -42,10 +48,16 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   const https = await loadServerCertificate();
   const app = Fastify({
     logger: opts.logger === false ? false : { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie'] },
-    trustProxy: config.trustProxy,
+    // Forwarding headers count from the proxies named under Settings, Access. Without any, TRUST_PROXY decides.
+    trustProxy: trustsProxy,
     bodyLimit: 2 * 1024 * 1024,
     https,
   } as any) as unknown as FastifyInstance;
+
+  // Every route that gets registered, so the API description can be checked for completeness.
+  const routes: { method: string; url: string }[] = [];
+  app.addHook('onRoute', (r) => { for (const method of [r.method].flat()) routes.push({ method, url: r.url }); });
+  app.decorate('routeList', routes);
 
   migrate();
   finishRestore();
@@ -73,6 +85,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     hsts: config.cookieSecure,
     crossOriginEmbedderPolicy: false,
   });
+  // Before sign-in and everything else: a network that may not reach an area gets no further.
+  registerAccess(app);
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
   await app.register(multipart, { limits: { fileSize: config.maxUploadMb * 1024 * 1024, files: 1 } });
@@ -101,12 +115,22 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerIsmsRoutes(app);
   registerReportRoutes(app);
   registerMcp(app);
+  registerAccessRoutes(app);
 
-  const spec = buildOpenApi();
-  // Registers added in the interface show up here at once. The interactive page is rebuilt when the server starts.
+  // The description is built for every request, so registers added in the interface show up at once.
   app.get('/api/openapi.json', async () => buildOpenApi());
-  await app.register(swagger, { mode: 'static', specification: { document: spec as any } });
-  await app.register(swaggerUi, { routePrefix: '/api/docs', uiConfig: { docExpansion: 'list', deepLinking: true, persistAuthorization: true }, staticCSP: true });
+  await app.register(swagger, { mode: 'static', specification: { document: buildOpenApi() as any } });
+  await app.register(swaggerUi, {
+    routePrefix: '/api/docs', staticCSP: true,
+    // The bar with the address field is of no use here: there is one description, this one.
+    theme: { title: `${productName()} API reference`, css: [{ filename: 'stellwerk.css', content: '.swagger-ui .topbar { display: none }' }] },
+    transformSpecification: () => buildOpenApi() as any, transformSpecificationClone: false,
+    uiConfig: {
+      docExpansion: 'none', deepLinking: true, persistAuthorization: true, filter: true, tryItOutEnabled: true, displayRequestDuration: true, defaultModelsExpandDepth: 0,
+      // Someone signed in to the web app can try calls with that session. Writes then need this header (see auth.ts).
+      requestInterceptor: ((request: any) => { request.headers['X-Requested-With'] = 'swagger'; return request; }) as any,
+    },
+  });
 
   // The built frontend is served by the same process. Unknown paths fall back to the single-page app.
   const hasWeb = fs.existsSync(path.join(config.webDir, 'index.html'));

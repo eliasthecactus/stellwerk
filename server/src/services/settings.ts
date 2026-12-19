@@ -1,6 +1,7 @@
 import { all, run, parse } from '../db.js';
 import { encrypt, decrypt } from '../crypto.js';
 import { HttpError } from '../http.js';
+import { accessDefaults, normalizeAccess, type Access } from './acl.js';
 
 export type Settings = {
   general: { orgName: string; locale: 'en' | 'de' };
@@ -27,6 +28,8 @@ export type Settings = {
     topdesk: { enabled: boolean; baseUrl: string; username: string; password: string };
     m365: { enabled: boolean; tenantId: string; clientId: string; clientSecret: string };
   };
+  /** Trusted reverse proxies and the rules for who may reach which part of the server. */
+  access: Access;
 };
 export const AI_PROVIDERS = ['none', 'anthropic', 'openai', 'openrouter', 'litellm', 'foundry'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
@@ -51,6 +54,7 @@ const defaults: Settings = {
     topdesk: { enabled: false, baseUrl: '', username: '', password: '' },
     m365: { enabled: false, tenantId: '', clientId: '', clientSecret: '' },
   },
+  access: accessDefaults,
 };
 
 const SECRET_PATHS = ['backup.password', 'auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password', 'integrations.m365.clientSecret'];
@@ -67,6 +71,8 @@ const set = (o: any, path: string, v: unknown) => {
 
 /** Merges stored values over defaults, keeping the shape and types of the defaults. */
 function merge(base: any, over: any): any {
+  // Lists are replaced as a whole. What is in them is checked where they are saved.
+  if (Array.isArray(base)) return structuredClone(Array.isArray(over) ? over : base);
   if (typeof base !== 'object' || base === null) return typeof over === typeof base ? over : base;
   const out: any = {};
   for (const k of Object.keys(base)) out[k] = over && k in over ? merge(base[k], over[k]) : structuredClone(base[k]);
@@ -95,9 +101,11 @@ export function maskedSettings(): Settings {
   return s;
 }
 
-export function updateSettings(patch: unknown): Settings {
+/** `check` sees the settings as they would be saved and may refuse them by throwing. */
+export function updateSettings(patch: unknown, check?: (next: Settings) => void): Settings {
   const current = getSettings();
   const next = merge(current, patch) as Settings;
+  next.access = normalizeAccess(next.access);
   for (const p of SECRET_PATHS) if (get(next, p) === MASK) set(next, p, get(current, p));
   if (!['none', 'smtp', 'graph'].includes(next.mail.transport)) next.mail.transport = 'none';
   if (!['tls', 'starttls', 'none'].includes(next.mail.smtp.security)) next.mail.smtp.security = 'starttls';
@@ -134,6 +142,7 @@ export function updateSettings(patch: unknown): Settings {
   for (const [name, v] of [['AI', next.ai.baseUrl], ['d.3', next.integrations.d3.baseUrl], ['TOPdesk', next.integrations.topdesk.baseUrl]]) {
     if (v && !/^https?:\/\/[^\s/]+/i.test(v)) throw new HttpError(400, `The ${name} address must start with http:// or https://`);
   }
+  check?.(next);
   const toStore = structuredClone(next);
   for (const p of SECRET_PATHS) { const v = get(toStore, p); if (v) set(toStore, p, encrypt(v)); }
   for (const key of Object.keys(defaults)) {
