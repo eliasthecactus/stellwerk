@@ -695,4 +695,6 @@ export const more: Record<string, string> = {
   'You do not have access to this.': 'Sie haben keinen Zugriff darauf.',
   'This could not be loaded.': 'Das konnte nicht geladen werden.',
   'Try again': 'Erneut versuchen',
+  'The last changes could not be saved.': 'Die letzten Änderungen konnten nicht gespeichert werden.',
+  'Not saved. Your changes are kept here, check the connection.': 'Nicht gespeichert. Ihre Änderungen bleiben hier erhalten, prüfen Sie die Verbindung.',
 };

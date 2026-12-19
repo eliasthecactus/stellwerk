@@ -11,6 +11,7 @@ import { useIntegrations } from '../components/AiAssist';
 import { FORMATS, tx, type Definition, type FieldDef, type Format, type Resolved } from '../report/model';
 import { layout } from '../report/layout';
 import { PageView, Scaled } from '../report/render';
+import { useReportAutosave } from '../report/autosave';
 
 export type TypeInfo = { id: string; key: string | null; name: string; description: string; builtin: boolean; format: Format; pages: number; fields: number; updatedAt: string; definition?: Definition };
 type ReportRow = { id: string; type_id: string; type_name: string; title: string; language: string; period_start: string; period_end: string; status: string; created_by_name: string; updated_at: string; published_at: string | null };
@@ -362,30 +363,23 @@ export function ReportView() {
   const q = useQuery({ queryKey: ['report', id], queryFn: () => api<Report>(`/api/reports/${id}`), placeholderData: keepPreviousData });
   const report = q.data;
   const [values, setValues] = useState<Record<string, any> | null>(null);
-  const [saving, setSaving] = useState<'idle' | 'pending' | 'saved'>('idle');
   const [presenting, setPresenting] = useState(false);
   const [settings, setSettings] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const pending = useRef<Record<string, any>>({});
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => { setValues(null); pending.current = {}; }, [id]);
+  const { saving, change: queue, flush } = useReportAutosave(id, toast.error);
+  useEffect(() => { setValues(null); }, [id]);
   useEffect(() => { if (report && report.id === id && values === null) setValues(report.values ?? {}); }, [report, id, values]);
-  const flush = useCallback(async () => {
-    clearTimeout(timer.current);
-    const body = pending.current;
-    if (!Object.keys(body).length) return;
-    pending.current = {};
-    try { await api(`/api/reports/${id}`, { method: 'PATCH', body: { values: body } }); await qc.invalidateQueries({ queryKey: ['report', id] }); setSaving('saved'); }
-    catch (e) { pending.current = { ...body, ...pending.current }; setSaving('idle'); toast.error(e); }
-  }, [id, qc, toast]);
-  useEffect(() => () => { void flush(); }, [flush]);
   const change = (key: string, v: any) => {
     setValues((x) => { const next = { ...(x ?? {}) }; if (v === null) delete next[key]; else next[key] = v; return next; });
-    pending.current[key] = v; setSaving('pending');
-    clearTimeout(timer.current); timer.current = setTimeout(flush, 800);
+    queue(key, v);
+  };
+  /** Sends what is still unsaved and returns the report as the server has it now. Rejects when saving failed. */
+  const saved = async (): Promise<Report> => {
+    try { await flush(); } catch (e) { throw new Error(`${t('The last changes could not be saved.')} ${errorText(e)}`); }
+    return qc.getQueryData<Report>(['report', id]) ?? report!;
   };
   const act = useMutation({
-    mutationFn: async (what: 'publish' | 'reopen' | 'delete') => { await flush(); return what === 'delete' ? api(`/api/reports/${id}`, { method: 'DELETE' }) : api(`/api/reports/${id}/${what}`, { body: {} }); },
+    mutationFn: async (what: 'publish' | 'reopen' | 'delete') => { if (what === 'publish') await saved(); return what === 'delete' ? api(`/api/reports/${id}`, { method: 'DELETE' }) : api(`/api/reports/${id}/${what}`, { body: {} }); },
     onSuccess: (_r, what) => { qc.invalidateQueries({ queryKey: ['reports'] }); if (what === 'delete') nav('/reports'); else { setValues(null); qc.invalidateQueries({ queryKey: ['report', id] }); } }, onError: toast.error,
   });
   const pages = useMemo(() => (report ? layout(report.definition, report.data) : []), [report]);
@@ -396,18 +390,22 @@ export function ReportView() {
   const fields = report.definition.fields;
   const pptx = async () => {
     setExporting(true);
-    try { await flush(); const { exportPptx } = await import('../report/pptx'); await exportPptx(report.definition, report.data, branding, fileName(report.title)); }
+    try { const now = await saved(); const { exportPptx } = await import('../report/pptx'); await exportPptx(now.definition, now.data, branding, fileName(now.title)); }
     catch (e) { toast.error(e); } finally { setExporting(false); }
+  };
+  const print = async () => {
+    // The pages to print are drawn from the saved report, so they get a moment to follow it.
+    try { await saved(); await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 50))); window.print(); } catch (e) { toast.error(e); }
   };
   return (
     <>
       <div className="no-print">
         <PageHeader
           title={<span className="flex flex-wrap items-center gap-3"><Link to="/reports" aria-label={t('Back')} className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"><ArrowLeft className="size-5" /></Link>{report.title}{report.status === 'published' ? <Badge color="green">{t('Published')}</Badge> : <Badge color="amber">{t('Draft')}</Badge>}</span>}
-          subtitle={<>{report.typeName} · {report.data.periodLabel}{report.status === 'published' && report.publishedAt ? ` · ${t('published')} ${fmtDateTime(report.publishedAt)}${report.publishedBy ? `, ${report.publishedBy}` : ''}` : editable ? ` · ${saving === 'pending' ? t('Saving…') : saving === 'saved' ? t('Saved') : t('Shows current data until published')}` : ''}</>}
+          subtitle={<>{report.typeName} · {report.data.periodLabel}{report.status === 'published' && report.publishedAt ? ` · ${t('published')} ${fmtDateTime(report.publishedAt)}${report.publishedBy ? `, ${report.publishedBy}` : ''}` : editable ? ` · ${saving === 'pending' ? t('Saving…') : saving === 'saved' ? t('Saved') : saving === 'failed' ? '' : t('Shows current data until published')}` : ''}{editable && saving === 'failed' && <span className="font-medium text-red-600 dark:text-red-400">{t('Not saved. Your changes are kept here, check the connection.')} <button className="underline" onClick={() => { flush().catch(toast.error); }}>{t('Try again')}</button></span>}</>}
           actions={<>
             <Button icon={<Presentation className="size-4" />} onClick={() => setPresenting(true)}>{t('Present')}</Button>
-            <Button icon={<Printer className="size-4" />} onClick={async () => { await flush(); window.print(); }}>PDF</Button>
+            <Button icon={<Printer className="size-4" />} onClick={print}>PDF</Button>
             <Button icon={<FileDown className="size-4" />} loading={exporting} onClick={pptx}>PowerPoint</Button>
             {editable && <Button onClick={() => setSettings(true)}>{t('Period and title')}</Button>}
             {editable && <Button variant="primary" icon={<Lock className="size-4" />} loading={act.isPending && act.variables === 'publish'} onClick={() => { if (confirm(t('Publish this report? Its layout and data are frozen as they are now.'))) act.mutate('publish'); }}>{t('Publish')}</Button>}
