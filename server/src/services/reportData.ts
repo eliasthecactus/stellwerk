@@ -54,8 +54,19 @@ export class Ctx {
     const rows = all<any>(
       // A report is read by more people than a restricted record: it counts, but its title stays out.
       `SELECT r.id, r.ref, CASE WHEN r.restricted_to IS NULL THEN r.title ELSE 'Restricted record' END AS title, r.status, r.owner_id, r.data, r.created_at, r.updated_at FROM records r
-       WHERE r.module = ? AND r.created_at <= ? AND (r.deleted_at IS NULL OR r.deleted_at > ?)`, module, until, until);
-    const byId = new Map<string, any>(rows.map((r) => [r.id, { ...r, data: parse<Record<string, any>>(r.data, {}) }]));
+       WHERE r.module = ? AND r.created_at <= ?`, module, until);
+    // Whether a record was in the register on that day follows from its deletions and restorations up to then:
+    // one that was deleted in March and restored in June was not there in April. `deleted_at` only knows today.
+    const gone = new Map<string, boolean>();
+    const logged = new Set<string>();
+    for (const a of all<{ entity_id: string; action: string; ts: string }>(
+      "SELECT entity_id, action, ts FROM audit_log WHERE entity_type = ? AND action IN ('record.deleted', 'record.restored') ORDER BY seq", module)) {
+      logged.add(a.entity_id);
+      if (a.ts <= until) gone.set(a.entity_id, a.action === 'record.deleted');
+    }
+    const deletedNow = new Map(all<{ id: string; deleted_at: string }>('SELECT id, deleted_at FROM records WHERE module = ? AND deleted_at IS NOT NULL', module).map((r) => [r.id, r.deleted_at]));
+    const there = (id: string) => (logged.has(id) ? !gone.get(id) : !deletedNow.has(id) || deletedNow.get(id)! > until);
+    const byId = new Map<string, any>(rows.filter((r) => there(r.id)).map((r) => [r.id, { ...r, data: parse<Record<string, any>>(r.data, {}) }]));
     if (date < todayStr()) {
       for (const a of all<{ entity_id: string; details: string }>(
         "SELECT entity_id, details FROM audit_log WHERE entity_type = ? AND action = 'record.updated' AND ts > ? ORDER BY seq DESC", module, until)) {
@@ -400,13 +411,17 @@ export function maturity(ctx: Ctx, o: { framework?: string; level?: string }) {
 export function assuranceData(ctx: Ctx, kind: string) {
   if (kind === 'acknowledgements') {
     if (!ctx.allowed('acknowledgements.read') && !ctx.allowed('acknowledgements.manage')) return { kind, rows: [] };
-    // Confirmations carry their time, so the count is the one at the end of the period.
+    // Confirmations and recipients carry their time, so both counts are those at the end of the period: people
+    // added later change neither. Recipients who were removed since then are gone and no longer counted.
     const until = endOf(ctx.period.end);
+    const asked = new Map(all<{ id: string; n: number }>(
+      'SELECT r.campaign_id AS id, COUNT(*) AS n FROM ack_recipients r JOIN ack_campaigns c ON c.id = r.campaign_id WHERE COALESCE(r.sent_at, c.created_at) <= ? OR (r.acknowledged_at IS NOT NULL AND r.acknowledged_at <= ?) GROUP BY r.campaign_id', until, until).map((r) => [r.id, r.n]));
     const confirmed = new Map(all<{ id: string; n: number }>('SELECT campaign_id AS id, COUNT(*) AS n FROM ack_recipients WHERE acknowledged_at IS NOT NULL AND acknowledged_at <= ? GROUP BY campaign_id', until).map((r) => [r.id, r.n]));
     const rows = listCampaigns().filter((c: any) => c.created_at.slice(0, 10) <= ctx.period.end && (c.status === 'active' || (c.closed_at ?? c.created_at).slice(0, 10) >= ctx.period.start))
       .slice(0, 30).map((c: any) => {
-        const acknowledged = Math.min(confirmed.get(c.id) ?? 0, c.total);
-        return { ref: c.policy_ref, title: c.policy_title ?? c.title ?? '', version: c.version ?? '', total: c.total, acknowledged, rate: c.total ? Math.round((100 * acknowledged) / c.total) : 0, due: c.due_date, status: c.closed_at && c.closed_at > until ? 'active' : c.status };
+        const total = asked.get(c.id) ?? 0;
+        const acknowledged = Math.min(confirmed.get(c.id) ?? 0, total);
+        return { ref: c.policy_ref, title: c.policy_title ?? c.title ?? '', version: c.version ?? '', total, acknowledged, rate: total ? Math.round((100 * acknowledged) / total) : 0, due: c.due_date, status: c.closed_at && c.closed_at > until ? 'active' : c.status };
       });
     return { kind, rows };
   }

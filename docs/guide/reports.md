@@ -36,7 +36,8 @@ A report can cover a period that ended long ago. Its figures are then those of t
 
 - Registers are put back to that day from the change history.
 - Whether a control was proven is worked out from the evidence and its validity on that day.
-- Framework maturity uses the ratings of that day, and policy acknowledgements count the confirmations given until then.
+- Framework maturity uses the ratings of that day. Policy acknowledgements count the confirmations given until then, out of the recipients the campaign had until then: people added later do not change the rate of a past period. Recipients who were removed since are no longer counted.
+- A record that was in the recycle bin on that day is left out, also when it has been restored since. A record that was deleted for good is in no report.
 - The comparison is the end of the comparison period you chose. With the comparison switched off, no figure shows a change.
 
 Two things cannot be put back: the *Gaps* block always shows today's checks and says so with the date, and long texts that were changed since keep today's wording.

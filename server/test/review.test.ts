@@ -205,7 +205,29 @@ describe('review findings', () => {
     expect(nextDue('2020-01-06', 'weekly', '2020-01-06')).toBe('2020-01-13');
     expect(nextDue(null, 'yearly', '2020-05-05')).toBe('2021-05-05');
     expect(nextDue('2020-01-31', '', '2020-02-10')).toBeNull();
+    // The series keeps the day it started with: after a February on the 28th, March is the 31st again.
+    expect(nextDue('2021-02-28', 'monthly', '2021-02-28', '2021-01-31')).toBe('2021-03-31');
+    expect(nextDue('2021-02-28', 'monthly', '2021-02-28')).toBe('2021-03-28');
+    expect(nextDue('2021-04-30', 'monthly', '2021-04-12', '2021-01-31')).toBe('2021-05-31');
+    // Closed early: the follower is the next date, not the same one again.
+    expect(nextDue('2021-02-28', 'monthly', '2021-02-10', '2021-01-31')).toBe('2021-03-31');
+    // A due date moved by hand starts a new rhythm.
+    expect(nextDue('2021-02-15', 'monthly', '2021-02-15', '2021-01-31')).toBe('2021-03-15');
     expect(made.links.map((l: any) => l.record.id).sort()).toEqual([control.id, first.id].sort());
+
+    // A series that starts on the 31st comes back to the 31st after February, task after task.
+    const year = new Date().getFullYear() + 2;
+    let task = (await admin.post('/api/records/tasks', { title: 'Month end', data: { due_date: `${year}-01-31`, recurrence: 'monthly' } })).body;
+    const dues: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await admin.patch(`/api/records/tasks/${task.id}`, { status: 'done' });
+      await settle();
+      const seen = task.id;
+      const all = await followers(task.id);
+      task = (await admin.get(`/api/records/tasks/${all.find((t: any) => t.status === 'open' && t.id !== seen).id}`)).body;
+      dues.push(task.data.due_date.slice(5));
+    }
+    expect([dues[0].slice(0, 2), dues[1], dues[2]]).toEqual(['02', '03-31', '04-30']);
 
     // Reopened and closed again: still one follower.
     await admin.patch(`/api/records/tasks/${first.id}`, { status: 'open' });
@@ -719,12 +741,35 @@ describe('review findings', () => {
       const campaign = await admin.post('/api/acknowledgements', { policyId: policy.id, users: [me.id] });
       expect(campaign.status).toBe(201);
       run('UPDATE ack_campaigns SET created_at = ? WHERE id = ?', ago(50), campaign.body.id);
+      run('UPDATE ack_recipients SET sent_at = ? WHERE campaign_id = ?', ago(50), campaign.body.id);
       const mine = (await admin.get('/api/acknowledgements/mine')).body;
       expect((await admin.post(`/api/acknowledgements/mine/${mine[0].id}/confirm`, { confirm: true })).status).toBe(200);
       const then = (await report({ start: day(-45), end: day(-30) })).acks.rows;
       expect(then.map((r: any) => [r.total, r.acknowledged, r.rate])).toEqual([[1, 0, 0]]);
       expect((await report({ start: day(-30), end: day(0) })).acks.rows.map((r: any) => [r.acknowledged, r.rate])).toEqual([[1, 100]]);
       expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM ack_recipients WHERE status = 'acknowledged'")!.n).toBe(1);
+
+      // Somebody added to the campaign today does not change the rate of a past period.
+      const late = (await admin.post('/api/admin/users', { email: 'late-reader@test.example', name: 'Late reader', password: 'another-long-password', roleIds: [] })).body;
+      expect((await admin.post(`/api/acknowledgements/${campaign.body.id}/recipients`, { users: [late.id] })).status).toBeLessThan(300);
+      run('UPDATE ack_recipients SET acknowledged_at = ? WHERE campaign_id = ? AND acknowledged_at IS NOT NULL', ago(40), campaign.body.id);
+      expect((await report({ start: day(-45), end: day(-30) })).acks.rows.map((r: any) => [r.total, r.acknowledged, r.rate])).toEqual([[1, 1, 100]]);
+      expect((await report({ start: day(-30), end: day(0) })).acks.rows.map((r: any) => [r.total, r.acknowledged, r.rate])).toEqual([[2, 1, 50]]);
+    });
+
+    it('leaves a record out of the days on which it was in the recycle bin', async () => {
+      const open = async (from: number, to: number) => (await report({ start: day(from), end: day(to) })).open.value;
+      const base = [await open(-90, -70), await open(-60, -30), await open(-30, 0)];
+      const risk = (await admin.post('/api/records/risks', { title: 'Deleted for a while', data: { likelihood: 2, impact: 2 } })).body;
+      run('UPDATE records SET created_at = ? WHERE id = ?', ago(100), risk.id);
+      await admin.del(`/api/records/risks/${risk.id}`);
+      run("UPDATE audit_log SET ts = ? WHERE action = 'record.deleted' AND entity_id = ?", ago(60), risk.id);
+      expect((await admin.post(`/api/recycle-bin/${risk.id}/restore`, {})).status).toBe(200);
+      run("UPDATE audit_log SET ts = ? WHERE action = 'record.restored' AND entity_id = ?", ago(20), risk.id);
+      // There before the deletion, gone while deleted, back after the restoration.
+      expect([await open(-90, -70), await open(-60, -30), await open(-30, 0)]).toEqual([base[0] + 1, base[1], base[2] + 1]);
+      await admin.del(`/api/records/risks/${risk.id}`);
+      await admin.del(`/api/recycle-bin/${risk.id}`);
     });
   });
 });
