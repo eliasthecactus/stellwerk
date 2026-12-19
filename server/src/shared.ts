@@ -44,3 +44,11 @@ export type RecycleBin = { items: DeletedRecord[]; total: number; can: { purge: 
  * else changed after the version the caller started from.
  */
 export type EditConflict = { conflict: true; version: number; fields: { key: string; by: string; at: string; theirs: unknown }[] };
+
+/** What a notification is about. The browser turns it into a sentence. */
+export type NotificationKind = 'assigned' | 'approval' | 'comment' | 'approved' | 'rejected';
+
+export type Notification = { id: string; kind: NotificationKind; title: string; ref: string | null; link: string; actor: string | null; created_at: string; read_at: string | null };
+
+/** GET /api/notifications: the latest notifications of the current user and how many are unread. */
+export type Notifications = { items: Notification[]; unread: number };

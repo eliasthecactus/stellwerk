@@ -7,6 +7,7 @@ import { badRequest, notFound, forbidden, can, isEmail, systemActor, type AuthUs
 import { audit } from './audit.js';
 import { subscribe, type AppEvent } from './events.js';
 import { enqueueMail } from './mail.js';
+import { membersOf, notify } from './inbox.js';
 import { addComment, createRecord, findRecord, linkRecords, updateRecord, type Rec } from './records.js';
 import { createFormRequest } from './forms.js';
 
@@ -237,6 +238,7 @@ async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): 
         id, runId, index, record?.id ?? null, title, render(step.description || '', scope), userId, groupId, 'pending', now());
       const to = userId ? userEmail(userId) : recipients(`group:${groupId}`, record);
       for (const addr of to) enqueueMail(addr, `Approval requested: ${title}`, `Your decision is requested${record ? ` for ${record.ref} ${record.title}` : ''}.`, { label: 'Review and decide', url: `${config.baseUrl}/work` });
+      notify(userId ? [userId] : membersOf(groupId!), { kind: 'approval', title, ref: record?.ref, link: '/work', recordId: record?.id });
       return { wait: true, note: `Waiting for approval "${title}"` };
     }
   }
@@ -345,6 +347,9 @@ export async function decideApproval(id: string, decision: 'approved' | 'rejecte
   if (!canDecide(user, a)) throw forbidden('This approval is not assigned to you');
   run('UPDATE approvals SET status = ?, decided_by = ?, decided_at = ?, comment = ? WHERE id = ?', decision, user.id, now(), comment.slice(0, 5000), id);
   audit({ actor: { id: user.id, label: user.name, ip }, action: `approval.${decision}`, entityType: 'approval', entityId: id, summary: a.title, details: { comment, record: a.record_id } });
+  // The owner of the record learns how it was decided.
+  const about = a.record_id ? one<{ id: string; module: string; ref: string; owner_id: string | null }>('SELECT id, module, ref, owner_id FROM records WHERE id = ? AND deleted_at IS NULL', a.record_id) : null;
+  if (about) notify([about.owner_id], { kind: decision, title: a.title, ref: about.ref, link: `/m/${about.module}/${about.id}`, recordId: about.id, actorId: user.id });
   if (a.record_id && findRecord(a.record_id)) {
     run('INSERT INTO comments (id, record_id, user_id, body, created_at) VALUES (?,?,?,?,?)', uuid(), a.record_id, user.id,
       `${decision === 'approved' ? 'Approved' : 'Rejected'}: ${a.title}${comment ? `\n\n${comment}` : ''}`, now());

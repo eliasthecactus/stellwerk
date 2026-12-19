@@ -263,6 +263,15 @@ const migrations: string[] = [
   `
   ALTER TABLE workflow_runs ADD COLUMN definition TEXT;
   `,
+  // The notification centre. A notification outlives the record it points to only as a line of text.
+  `
+  CREATE TABLE notifications (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+    title TEXT NOT NULL, ref TEXT, link TEXT NOT NULL, record_id TEXT REFERENCES records(id) ON DELETE CASCADE,
+    actor TEXT, created_at TEXT NOT NULL, read_at TEXT
+  );
+  CREATE INDEX notifications_user ON notifications(user_id, created_at);
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

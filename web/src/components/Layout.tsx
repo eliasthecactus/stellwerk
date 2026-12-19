@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Presentation, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search as SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow, type LucideIcon, Trash2 } from 'lucide-react';
+import { NotificationBell } from './Notifications';
 
 const Icons = { Trash2, BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Presentation, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search: SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow };
 import { api } from '../api';
@@ -154,6 +155,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <button className={cx('rounded-lg p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800', !wide && 'lg:hidden')} onClick={() => setMenu(true)} aria-label="Menu"><Icons.Menu className="size-5" /></button>
           <Search />
           <div className="ml-auto flex items-center gap-1">
+            <NotificationBell />
             <button onClick={toggleTheme} aria-label={dark ? t('Light') : t('Dark')} title={dark ? t('Light') : t('Dark')} className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
               {dark ? <Icons.Sun className="size-4" /> : <Icons.Moon className="size-4" />}
             </button>

@@ -211,6 +211,37 @@ describe('review findings', () => {
     expect(await followers(next.id)).toHaveLength(1);
   });
 
+  it('tells people in the notification centre what lands on their desk, and nobody about their own doing', async () => {
+    const other = await userWithRole(app, admin, 'Contributor', 'bell@test.example');
+    const userId = other.id;
+    const feed = async (c: Client = other.client) => (await c.get('/api/notifications')).body;
+    expect(await feed()).toEqual({ items: [], unread: 0 });
+
+    const task = (await admin.post('/api/records/tasks', { title: 'Check the firewall rules', owner_id: userId })).body;
+    await settle();
+    await admin.post(`/api/records/tasks/${task.id}/comments`, { body: 'Please before Friday.' });
+    // Their own comment is not news to them, but it is to the person who wrote before.
+    await other.client.post(`/api/records/tasks/${task.id}/comments`, { body: 'Will do.' });
+
+    const mine = await feed();
+    expect(mine.unread).toBe(2);
+    expect(mine.items.map((n: any) => n.kind)).toEqual(['comment', 'assigned']);
+    expect(mine.items[1]).toMatchObject({ ref: task.ref, title: 'Check the firewall rules', actor: 'Administrator', link: `/m/tasks/${task.id}`, read_at: null });
+    expect((await feed(admin)).items.filter((n: any) => n.ref === task.ref).map((n: any) => n.kind)).toEqual(['comment']);
+
+    // Read one, then all. Nobody can mark somebody else's notifications.
+    await admin.post('/api/notifications/read', { ids: [mine.items[0].id] });
+    expect((await feed()).unread).toBe(2);
+    expect((await other.client.post('/api/notifications/read', { ids: [mine.items[0].id] })).body.unread).toBe(1);
+    expect((await other.client.post('/api/notifications/read', {})).body.unread).toBe(0);
+    expect((await other.client.post('/api/notifications/read', { ids: 'x' })).status).toBe(400);
+
+    // A purged record takes its notifications with it.
+    await admin.del(`/api/records/tasks/${task.id}`);
+    await admin.del(`/api/recycle-bin/${task.id}`);
+    expect((await feed()).items).toEqual([]);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

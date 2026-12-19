@@ -87,6 +87,8 @@ export function buildOpenApi(): object {
         },
         post: { tags: ['Records'], summary: 'Create a record', requestBody: json(ref('RecordInput')), responses: { 201: { description: 'Created', ...json(ref('Record')) } } },
       },
+      '/api/notifications': { get: { tags: ['Records'], summary: 'The latest notifications of the current user and the number of unread ones', responses: ok('Notifications') } },
+      '/api/notifications/read': { post: { tags: ['Records'], summary: 'Mark notifications as read', description: 'With `ids` only those, without all of them.', requestBody: json({ type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } } }), responses: ok('Notifications') } },
       '/api/recycle-bin': { get: { tags: ['Records'], summary: 'Deleted records of the registers the caller may delete in', responses: ok('Deleted records', { type: 'object', properties: { total: { type: 'integer' }, items: { type: 'array', items: { type: 'object' } }, can: { type: 'object', properties: { purge: { type: 'boolean' } } } } }) } },
       '/api/recycle-bin/{id}/restore': { parameters: [recordParam], post: { tags: ['Records'], summary: 'Put a deleted record back', description: 'The record returns with its fields, links, comments, attachments and history. Needs the delete permission of its register.', responses: ok('Record', ref('Record')) } },
       '/api/recycle-bin/{id}': { parameters: [recordParam], delete: { tags: ['Records'], summary: 'Delete a record for good', description: 'Removes a deleted record with its links, comments and attachments. This cannot be undone. Needs admin.settings.', responses: ok('Deleted') } },

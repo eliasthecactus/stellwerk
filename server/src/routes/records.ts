@@ -15,7 +15,8 @@ import { appetiteSummary } from '../services/riskAcceptance.js';
 import { refsOf } from '../services/integrations.js';
 import { mine } from '../services/acknowledgements.js';
 import { dueItems } from '../services/reminders.js';
-import type { MyWork, OwnedRecord, PendingApproval, RecycleBin } from '../shared.js';
+import type { MyWork, Notifications, OwnedRecord, PendingApproval, RecycleBin } from '../shared.js';
+import { markRead, notificationsOf } from '../services/inbox.js';
 
 /** How many tasks and how many other records the page "My work" lists at most. */
 const MY_WORK_PAGE = 300;
@@ -158,6 +159,18 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const l = linkRecords(a.id, b.id, body.relation || 'related', actorOf(req));
     reply.code(201);
     return { id: l.id, relation: l.relation, a: { id: a.id, ref: a.ref }, b: { id: b.id, ref: b.ref } };
+  });
+
+  // ----- notification centre -----
+
+  app.get('/api/notifications', async (req): Promise<Notifications> => notificationsOf(authed(req).id));
+
+  app.post('/api/notifications/read', async (req) => {
+    const user = authed(req);
+    const ids = ((req.body || {}) as { ids?: unknown }).ids;
+    if (ids !== undefined && (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string'))) throw badRequest('ids must be a list of notification ids');
+    markRead(user.id, ids as string[] | undefined);
+    return notificationsOf(user.id);
   });
 
   // ----- recycle bin -----

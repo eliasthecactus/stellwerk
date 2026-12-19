@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { one } from '../db.js';
 import { subscribe, type AppEvent } from './events.js';
 import { enqueueMail } from './mail.js';
+import { notify } from './inbox.js';
 import { getModule } from './records.js';
 import { getSettings, productName } from './settings.js';
 
@@ -25,6 +26,8 @@ function onEvent(e: AppEvent): void {
   else if (e.type === 'record.updated' && e.changes.owner_id) ownerId = e.record.owner_id;
   if (!ownerId || (e.type !== 'record.created' && e.type !== 'record.updated')) return;
   if (ownerId === e.actorId) return;
+  // In the interface everybody is told, also those who switched the mails off.
+  notify([ownerId], { kind: 'assigned', title: e.record.title, ref: e.record.ref, link: `/m/${e.record.module}/${e.record.id}`, recordId: e.record.id, actorId: e.actorId });
   const user = one<{ email: string; name: string; locale: string | null; notify_assigned: number; active: number }>('SELECT email, name, locale, notify_assigned, active FROM users WHERE id = ?', ownerId);
   if (!user || !user.active || !user.notify_assigned) return;
   const by = e.actorId ? one<{ name: string }>('SELECT name FROM users WHERE id = ?', e.actorId)?.name ?? null : null;

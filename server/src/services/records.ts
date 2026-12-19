@@ -4,6 +4,7 @@ import { moduleMap, validateData, ValidationError, type ModuleDef } from '../mod
 import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
+import { notify } from './inbox.js';
 import type { DeletedRecord, EditConflict } from '../shared.js';
 
 export type RecordRow = {
@@ -332,6 +333,9 @@ export function addComment(recordId: string, body: unknown, actor: Actor) {
   const c = { id: uuid(), record_id: rec.id, user_id: actor.id, body: body.trim().slice(0, 20_000), created_at: now() };
   run('INSERT INTO comments (id, record_id, user_id, body, created_at) VALUES (?,?,?,?,?)', c.id, c.record_id, c.user_id, c.body, c.created_at);
   audit({ actor, action: 'comment.created', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} comment` });
+  // The owner hears about a comment, and so does whoever wrote on this record before.
+  notify([rec.owner_id, ...all<{ user_id: string }>('SELECT DISTINCT user_id FROM comments WHERE record_id = ? AND user_id IS NOT NULL', rec.id).map((x) => x.user_id)],
+    { kind: 'comment', title: rec.title, ref: rec.ref, link: `/m/${rec.module}/${rec.id}`, recordId: rec.id, actorId: actor.id });
   return { ...c, user_name: actor.label };
 }
 
