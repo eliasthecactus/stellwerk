@@ -32,3 +32,9 @@ export type WorkflowRun = {
   id: string; status: 'running' | 'waiting' | 'completed' | 'failed' | 'rejected'; started_at: string; finished_at: string | null; step_index: number;
   log: WorkflowRunLog[]; record: { id: string; ref: string; title: string; module: string } | null;
 };
+
+/** A deleted record in the recycle bin. */
+export type DeletedRecord = { id: string; module: string; ref: string; title: string; status: string; owner: string | null; deleted_at: string; deleted_by: string | null };
+
+/** GET /api/recycle-bin. `can.purge` says whether this person may delete for good. */
+export type RecycleBin = { items: DeletedRecord[]; total: number; can: { purge: boolean } };

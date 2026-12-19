@@ -183,7 +183,7 @@ export function BulkBar({ mod, ids, clear }: { mod: ModuleDef; ids: string[]; cl
           )}
         </>
       )}
-      {can(me, `${mod.key}.delete`) && <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} disabled={bulk.isPending} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${ids.length} ${L(mod.labelPlural)}?`, body: t('The records leave all lists, reports from today on and the records linked to them. Their comments, attachments and history go with them.'), action: t('Delete') })) bulk.mutate({ delete: true }); }}>{t('Delete')}</Button>}
+      {can(me, `${mod.key}.delete`) && <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} disabled={bulk.isPending} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${ids.length} ${L(mod.labelPlural)}?`, body: t('The records leave all lists, reports and the records linked to them. They can be put back from the recycle bin, with everything that belongs to them.'), action: t('Delete') })) bulk.mutate({ delete: true }); }}>{t('Delete')}</Button>}
       <button className="ml-auto text-xs text-zinc-500 hover:underline" onClick={clear}>{t('Clear selection')}</button>
     </div>
   );

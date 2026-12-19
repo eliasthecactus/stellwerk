@@ -8,14 +8,14 @@ import { modules, permissionCatalogue } from '../modules.js';
 import { actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import {
-  RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getModule, getRecord, linkRecords, linksOf, listRecords, unlink, updateRecord, visibleSql, type Rec,
+  RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getDeleted, getModule, getRecord, linkRecords, linksOf, listDeleted, listRecords, purgeRecord, restoreRecord, unlink, updateRecord, visibleSql, type Rec,
 } from '../services/records.js';
 import { deadlinesOf, openDeadlines } from '../services/deadlines.js';
 import { appetiteSummary } from '../services/riskAcceptance.js';
 import { refsOf } from '../services/integrations.js';
 import { mine } from '../services/acknowledgements.js';
 import { dueItems } from '../services/reminders.js';
-import type { MyWork, OwnedRecord, PendingApproval } from '../shared.js';
+import type { MyWork, OwnedRecord, PendingApproval, RecycleBin } from '../shared.js';
 
 /** How many tasks and how many other records the page "My work" lists at most. */
 const MY_WORK_PAGE = 300;
@@ -153,6 +153,30 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const l = linkRecords(a.id, b.id, body.relation || 'related', actorOf(req));
     reply.code(201);
     return { id: l.id, relation: l.relation, a: { id: a.id, ref: a.ref }, b: { id: b.id, ref: b.ref } };
+  });
+
+  // ----- recycle bin -----
+  // Whoever may delete in a register sees what was deleted there and may put it back. Deleting for good is for administrators.
+
+  app.get('/api/recycle-bin', async (req): Promise<RecycleBin> => {
+    const user = authed(req);
+    return { ...listDeleted(modules.filter((m) => can(user, `${m.key}.delete`)).map((m) => m.key), user), can: { purge: can(user, 'admin.settings') } };
+  });
+
+  /** A deleted record as this person may handle it: same register rights and visibility as before it was deleted. */
+  const inBin = (req: FastifyRequest): Rec => {
+    const user = authed(req);
+    const rec = getDeleted((req.params as { id: string }).id);
+    if (!can(user, `${rec.module}.delete`) || !canSee(user, rec)) throw notFound('This record is not in the recycle bin');
+    return rec;
+  };
+
+  app.post('/api/recycle-bin/:id/restore', async (req) => restoreRecord(inBin(req).id, actorOf(req)));
+
+  app.delete('/api/recycle-bin/:id', async (req) => {
+    need(req, 'admin.settings');
+    for (const file of purgeRecord(inBin(req).id, actorOf(req))) fs.rmSync(path.join(config.filesDir, file), { force: true });
+    return { ok: true };
   });
 
   app.delete('/api/links/:id', async (req) => {

@@ -74,7 +74,16 @@ Commas, semicolons and tabs are recognised as separators. A file may hold up to 
 
 To change a record, open it and click *Edit*. *Status* and *Owner* can also be changed directly in the card on the right of the record. These two changes are saved immediately.
 
-*Delete* removes the record after the confirmation *Delete this record?*.
+*Delete* asks first and names the record. A deleted record leaves all lists, reports and linked records and moves to the recycle bin.
+
+### Recycle bin
+
+*Recycle bin* in the navigation lists the deleted records of the registers you may delete in, with who deleted them and when.
+
+- *Restore* puts a record back as it was, with its links, comments, attachments and history. A restored control or piece of evidence counts again for control assurance.
+- *Delete for good* removes a record with its links, comments and attachments. This cannot be undone and needs the permission to administer settings. The audit log keeps its entries about the record.
+
+Deleted records stay in the recycle bin until somebody deletes them for good. Nothing is emptied automatically.
 
 > [!NOTE]
 > What you can do depends on your role, per register: read, create, update and delete. If you may create but not read records in a register, you see only the records you created or own, and the form shows only the *Title* and the fields. See [Permissions](../admin/permissions.md).

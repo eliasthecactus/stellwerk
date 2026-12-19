@@ -4,6 +4,7 @@ import { moduleMap, validateData, ValidationError, type ModuleDef } from '../mod
 import { badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
+import type { DeletedRecord } from '../shared.js';
 
 export type RecordRow = {
   id: string; module: string; ref: string; title: string; status: string; owner_id: string | null;
@@ -172,6 +173,54 @@ export function deleteRecord(id: string, actor: Actor): void {
     audit({ actor, action: 'record.deleted', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}` });
   });
   emit({ type: 'record.deleted', record: rec, actorId: actor.id, depth: 0 });
+}
+
+// ----- recycle bin -----
+// Deleting a record only marks it. Until somebody deletes it for good it can be put back with everything that hangs on it.
+
+/** Deleted records of the given registers that this person could see before, the latest deletion first. */
+export function listDeleted(moduleKeys: string[], viewer: Viewer, limit = 500): { items: DeletedRecord[]; total: number } {
+  if (!moduleKeys.length) return { items: [], total: 0 };
+  const v = visibleSql(viewer);
+  const where = `r.deleted_at IS NOT NULL AND r.module IN (${moduleKeys.map(() => '?').join(',')}) AND ${v.sql}`;
+  const params = [...moduleKeys, ...v.params];
+  const items = all<DeletedRecord>(
+    `SELECT r.id, r.module, r.ref, r.title, r.status, u.name AS owner, r.deleted_at,
+       (SELECT a.actor FROM audit_log a WHERE a.entity_id = r.id AND a.action = 'record.deleted' ORDER BY a.seq DESC LIMIT 1) AS deleted_by
+     FROM records r LEFT JOIN users u ON u.id = r.owner_id WHERE ${where} ORDER BY r.deleted_at DESC LIMIT ?`, ...params, limit);
+  return { items, total: one<{ n: number }>(`SELECT COUNT(*) AS n FROM records r WHERE ${where}`, ...params)!.n };
+}
+
+/** A deleted record, or "not found" also when it exists but is not in the bin. */
+export function getDeleted(idOrRef: string): Rec {
+  const id = idOrRef;
+  const r = one<RecordRow>(`${SELECT} WHERE (r.id = ? OR r.ref = ?) AND r.deleted_at IS NOT NULL`, id, id.toUpperCase());
+  if (!r) throw notFound('This record is not in the recycle bin');
+  return hydrate(r);
+}
+
+/** Puts a deleted record back as it was: its fields, links, comments, attachments and history were never removed. */
+export function restoreRecord(id: string, actor: Actor): Rec {
+  const rec = getDeleted(id);
+  tx(() => {
+    run('UPDATE records SET deleted_at = NULL WHERE id = ?', rec.id);
+    audit({ actor, action: 'record.restored', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}` });
+  });
+  // What is derived from the record follows (a control's assurance, for one). The depth keeps workflows out: nothing about the record changed.
+  emit({ type: 'record.updated', record: rec, previous: rec, changes: {}, actorId: actor.id, depth: 99, bulk: true });
+  return rec;
+}
+
+/** Removes a deleted record for good, with its links, comments and attachments. Returns the ids of the attachment files to remove from disk. */
+export function purgeRecord(id: string, actor: Actor): string[] {
+  const rec = getDeleted(id);
+  const files = all<{ id: string }>('SELECT id FROM attachments WHERE record_id = ?', rec.id).map((a) => a.id);
+  tx(() => {
+    run('DELETE FROM workflow_fired WHERE record_id = ?', rec.id);
+    run('DELETE FROM records WHERE id = ?', rec.id);
+    audit({ actor, action: 'record.purged', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}`, details: { attachments: files.length } });
+  });
+  return files;
 }
 
 export type ListQuery = {

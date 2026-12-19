@@ -97,6 +97,53 @@ describe('review findings', () => {
     expect(work.ownedTotal).toBe(310);
     expect(work.owned.every((r: any) => r.status === 'active')).toBe(true);
   });
+  it('puts a deleted record back with everything that belongs to it, and removes it for good only for administrators', async () => {
+    const risk = (await admin.post('/api/records/risks', { title: 'Deleted by mistake', data: { likelihood: 3, impact: 3 } })).body;
+    const asset = (await admin.post('/api/records/tasks', { title: 'Patch the file server' })).body;
+    await admin.post(`/api/records/risks/${risk.id}/comments`, { body: 'Keep me' });
+    const linked = await admin.post('/api/links', { a: risk.id, b: asset.id, relation: 'affects' });
+    expect(linked.body.id, JSON.stringify(linked.body)).toBeTruthy();
+    expect((await admin.del(`/api/records/risks/${risk.id}`)).status).toBe(200);
+    expect((await admin.get(`/api/records/risks/${risk.id}`)).status).toBe(404);
+    expect((await admin.get(`/api/records/tasks/${asset.id}`)).body.links).toHaveLength(0);
+
+    const bin = (await admin.get('/api/recycle-bin')).body;
+    expect(bin.can.purge).toBe(true);
+    expect(bin.items.find((r: any) => r.id === risk.id)).toMatchObject({ ref: risk.ref, module: 'risks', deleted_by: 'Administrator' });
+
+    // A contributor may not delete, so the bin is empty for them and they can neither restore nor purge.
+    const other = await userWithRole(app, admin, 'Contributor', 'nobin@test.example');
+    expect((await other.client.get('/api/recycle-bin')).body.items).toEqual([]);
+    expect((await other.client.post(`/api/recycle-bin/${risk.id}/restore`)).status).toBe(404);
+    expect((await other.client.del(`/api/recycle-bin/${risk.id}`)).status).toBe(403);
+    // A record that is not deleted is not in the bin.
+    expect((await admin.post(`/api/recycle-bin/${asset.id}/restore`)).status).toBe(404);
+
+    expect((await admin.post(`/api/recycle-bin/${risk.id}/restore`)).status).toBe(200);
+    const back = (await admin.get(`/api/records/risks/${risk.id}`)).body;
+    expect(back.comments.map((c: any) => c.body)).toEqual(['Keep me']);
+    expect(back.links.map((l: any) => l.record.id)).toEqual([asset.id]);
+    expect((await admin.get(`/api/records/risks/${risk.id}/activity`)).body.map((a: any) => a.action)).toEqual(expect.arrayContaining(['record.deleted', 'record.restored']));
+
+    await admin.del(`/api/records/risks/${risk.id}`);
+    expect((await admin.del(`/api/recycle-bin/${risk.id}`)).status).toBe(200);
+    expect((await admin.get('/api/recycle-bin')).body.items.some((r: any) => r.id === risk.id)).toBe(false);
+    expect(one('SELECT 1 AS x FROM records WHERE id = ?', risk.id)).toBeFalsy();
+    expect(one('SELECT 1 AS x FROM comments WHERE record_id = ?', risk.id)).toBeFalsy();
+    expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM audit_log WHERE entity_id = ? AND action = 'record.purged'", risk.id)!.n).toBe(1);
+  });
+
+  it('counts evidence again for its control once it is restored', async () => {
+    const c = (await admin.post('/api/records/controls', { title: 'Backup check', status: 'implemented', data: { test_frequency: 'annual' } })).body;
+    const e = (await admin.post(`/api/controls/${c.id}/evidence`, { result: 'pass', description: 'Restore worked.' })).body;
+    const state = async () => (await admin.get(`/api/records/controls/${c.id}`)).body.data.assurance;
+    expect(await state()).toBe('proven');
+    await admin.del(`/api/records/evidence/${e.id}`);
+    expect(await state()).toBe('missing');
+    await admin.post(`/api/recycle-bin/${e.id}/restore`);
+    expect(await state()).toBe('proven');
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

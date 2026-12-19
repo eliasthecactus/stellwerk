@@ -70,7 +70,7 @@ export function RecordDetail() {
   const requests = useQuery({ queryKey: ['form-requests', id], queryFn: () => api<any[]>(`/api/form-requests?recordId=${rec!.id}`), enabled: !!rec && canForms });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); qc.invalidateQueries({ queryKey: ['my-work'] }); };
   const patch = useMutation({ mutationFn: (b: any) => api(`/api/records/${module}/${rec!.id}`, { method: 'PATCH', body: b }), onSuccess: () => { refresh(); setEditing(false); }, onError: toast.error });
-  const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); nav(list ?? `/m/${module}`); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ['recycle-bin'] }); toast.ok(t('Moved to the recycle bin')); nav(list ?? `/m/${module}`); }, onError: toast.error });
   const addComment = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}/comments`, { body: { body: comment } }), onSuccess: () => { setComment(''); refresh(); }, onError: toast.error });
   const unlink = useMutation({ mutationFn: (linkId: string) => api(`/api/links/${linkId}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
   const upload = useMutation({
@@ -100,7 +100,7 @@ export function RecordDetail() {
         </div>
         <div className="no-print flex flex-wrap items-center gap-2">
           {editable && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>{t('Edit')}</Button>}
-          {rec.can.delete && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')} ${rec.ref}?`, body: `${rec.title}\n\n${t('The record leaves all lists, reports from today on and the records linked to it. Its comments, attachments and history go with it.')}`, action: t('Delete') })) remove.mutate(); }}>{t('Delete')}</Button>}
+          {rec.can.delete && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')} ${rec.ref}?`, body: `${rec.title}\n\n${t('The record leaves all lists, reports and the records linked to it. It can be put back from the recycle bin, with everything that belongs to it.')}`, action: t('Delete') })) remove.mutate(); }}>{t('Delete')}</Button>}
         </div>
       </div>
 
