@@ -14,9 +14,13 @@ How to work with records in general is described in [Records](./records.md).
 | Policies | `POL` | *Registers* | Policies, standards, procedures and guidelines |
 | Incidents & accidents | `INC` | *Registers* | Security incidents, data breaches, accidents and near misses |
 | Suppliers | `SUP` | *Registers* | Suppliers, their criticality and their assessment |
+| Security objectives | `OBJ` | *Registers* | What the ISMS is to achieve, how it is measured and by when |
+| Business impact analyses | `BIA` | *Registers* | Per process: what an outage costs and how fast it must be back |
 | Evidence | `EVD` | *Assurance* | Results of control tests |
 | Audits | `AUD` | *Assurance* | Internal and external audits and management reviews |
 | Findings | `FND` | *Assurance* | Nonconformities, observations and opportunities for improvement |
+| Corrective actions | `CAP` | *Assurance* | From nonconformity to proof that the fix worked |
+| Audit programme | `APG` | *Assurance* | Which areas are audited how often, when last and when next |
 | Tasks | `TSK` | *Work* | Follow-up work with owner and due date |
 
 In the lists below, fields marked with an asterisk are required. Statuses marked "(closed)" take the record out of the open counts.
@@ -223,6 +227,72 @@ Statuses: *Open*, *In progress*, *Resolved*, *Verified* (closed), *Closed* (clos
 | *Description* | |
 | *Root cause*, *Corrective action* | |
 | *Due date* | |
+
+## Security objectives
+
+Statuses: Planned, On track, At risk, Achieved (closed), Missed (closed), Dropped (closed).
+
+| Field | Content |
+| --- | --- |
+| *Objective* | What is to be achieved and why it matters |
+| *Measured by* | The KPI or figure that shows progress, by name |
+| *Starting value*, *Target value*, *Current value* | Free text, so units and ranges fit |
+| *What it needs* | People, budget and means |
+| *To be achieved by*, *Next review* | Both dates appear in *My work* and in reminders |
+
+Link an objective to the risks, controls and tasks that serve it. *Measured by* names a KPI; it is not connected to the KPI's values, so update *Current value* at each review.
+
+## Business impact analyses
+
+One record per process or service. Statuses: Draft, Approved, Outdated, Retired (closed).
+
+| Field | Content |
+| --- | --- |
+| *Process or service* | |
+| *Criticality* | Low, Medium, High, Critical |
+| *Impact of an outage* | Financial, legal, operational and on reputation, over time |
+| *MTD (hours)* | Maximum tolerable downtime: after this the damage is no longer acceptable |
+| *RTO (hours)* | Recovery time objective: when it is to run again |
+| *RPO (hours)* | Recovery point objective: how much data may be lost at most |
+| *Recovery objectives* | Computed: Consistent, RTO longer than MTD, or Incomplete while one of the three figures is missing |
+| *Depends on*, *Emergency operation* | |
+| *Next review* | |
+
+Link the assets and suppliers the process depends on, so an outage of one of them leads to the processes it affects.
+
+## Corrective actions
+
+One record per nonconformity that needs more than a quick fix. Statuses: Open, Cause analysis, In progress, Implemented, Effective (closed), Not effective, Closed (closed).
+
+| Section | Field | Content |
+| --- | --- | --- |
+| | *Source* | Audit finding, Incident, Management review, Risk assessment, Complaint, Other |
+| | *Nonconformity* | What was found, and against which requirement |
+| | *Correction* | What was done at once to contain it |
+| | *Root cause* | Why it happened, and whether it can happen elsewhere |
+| | *Corrective action* | What removes the cause |
+| | *To be implemented by* | |
+| *Effectiveness* | *Effectiveness check on* | The date on which somebody checks whether it worked |
+| *Effectiveness* | *Result of the check* | Effective, Partly effective, Not effective |
+| *Effectiveness* | *How it was checked* | |
+
+A corrective action stays open until its effectiveness was checked: *Implemented* still counts as open and its check date is reminded. *Not effective* is open as well, because the cause is still there. Link the finding or incident it came from.
+
+## Audit programme
+
+One record per area that is audited regularly. The audits themselves are in the register *Audits*; link each audit to its programme item. Statuses: Planned, Scheduled, Done for this cycle, Dropped (closed).
+
+| Field | Content |
+| --- | --- |
+| *Area and scope* | The process, site, system or clauses to be audited |
+| *Audit criteria* | For example ISO/IEC 27001 clauses 4 to 10, or a policy |
+| *Type* | Internal audit, External audit, Supplier audit, Management review |
+| *Frequency* | Every year, Every two years, Every three years, When needed |
+| *Why this frequency* | Importance of the area, changes and results of earlier audits |
+| *Auditor* | Somebody who does not audit their own work |
+| *Last audited*, *Next audit* | *Next audit* appears in *My work* and in reminders |
+
+After an audit, set *Last audited* and the new *Next audit* and put the status back to *Planned*. The dates are not moved automatically.
 
 ## Tasks
 

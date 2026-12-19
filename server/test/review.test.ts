@@ -436,6 +436,35 @@ describe('review findings', () => {
     await admin.del(`/api/frameworks/${fw.id}`);
   });
 
+  it('has the ISMS registers: objectives, impact analyses with checked recovery objectives, corrective actions and the audit programme', async () => {
+    const meta = (await admin.get('/api/meta')).body.modules.map((m: any) => m.key);
+    expect(meta).toEqual(expect.arrayContaining(['objectives', 'bia', 'corrective_actions', 'audit_programme']));
+
+    const bia = async (data: object) => (await admin.post('/api/records/bia', { title: 'Payroll', data })).body;
+    expect((await bia({ mtd_hours: 72, rto_hours: 24, rpo_hours: 4 })).data.objectives_met).toBe('consistent');
+    expect((await bia({ mtd_hours: 8, rto_hours: 24, rpo_hours: 4 })).data.objectives_met).toBe('rto_over_mtd');
+    const open = await bia({ mtd_hours: 8 });
+    expect(open.data.objectives_met).toBe('incomplete');
+    expect((await admin.patch(`/api/records/bia/${open.id}`, { data: { rto_hours: 4, rpo_hours: 1, objectives_met: 'rto_over_mtd' } })).body.data.objectives_met).toBe('consistent');
+
+    // A corrective action that is implemented is still open until its effectiveness was checked: the check date is due.
+    const me = (await admin.get('/api/me')).body;
+    const due = async () => (await admin.get('/api/my-work')).body.due.filter((d: any) => d.module === 'corrective_actions').map((d: any) => [d.ref, d.field]);
+    const cap = (await admin.post('/api/records/corrective_actions', { title: 'Offboarding misses accounts', status: 'implemented', owner_id: me.id, data: { source: 'audit', review_date: day(3) } })).body;
+    expect(cap.ref).toMatch(/^CAP-/);
+    expect(await due()).toEqual([[cap.ref, 'review_date']]);
+    await admin.patch(`/api/records/corrective_actions/${cap.id}`, { status: 'effective', data: { effectiveness: 'effective' } });
+    expect(await due()).toEqual([]);
+
+    // The built-in roles reach the new registers like the others: an auditor reads, and does not write.
+    const roles = (await admin.get('/api/admin/roles')).body as { name: string; permissions: string[] }[];
+    const rights = (name: string) => roles.find((r) => r.name === name)!.permissions.filter((p) => p.startsWith('objectives.') || p.startsWith('bia.')).sort();
+    expect(rights('Auditor')).toEqual(['bia.read', 'objectives.read']);
+    expect(rights('Contributor')).toEqual(['bia.create', 'bia.read', 'bia.update', 'objectives.create', 'objectives.read', 'objectives.update']);
+    expect((await admin.post('/api/records/objectives', { title: 'Phishing click rate below 3 %', status: 'on_track', data: { measure: 'Phishing click rate', target: '< 3 %', due_date: day(200) } })).status).toBe(201);
+    expect((await admin.post('/api/records/audit_programme', { title: 'Access management', data: { frequency: 'yearly', type: 'internal', due_date: day(90) } })).body.ref).toMatch(/^APG-/);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });
