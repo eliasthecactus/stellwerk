@@ -11,7 +11,8 @@ import { getSettings } from './settings.js';
  */
 export type Source = 'd3' | 'topdesk';
 export type ExternalItem = { source: Source; kind: string; external_id: string; title: string; url: string; meta: Record<string, string> };
-export type ExternalRef = ExternalItem & { id: string; record_id: string; created_at: string; created_by_name: string | null };
+/** `seen_at`: when the object was last found in the other system. `gone_at`: since when it is missing there; title and details are then the copy kept here. */
+export type ExternalRef = ExternalItem & { id: string; record_id: string; created_at: string; created_by_name: string | null; seen_at: string | null; gone_at: string | null };
 
 export const SOURCES: Record<Source, { label: string; kinds: { key: string; label: { en: string; de: string } }[] }> = {
   d3: { label: 'd.3', kinds: [{ key: 'document', label: { en: 'Document', de: 'Dokument' } }] },
@@ -229,7 +230,33 @@ export async function testIntegration(source: string): Promise<{ ok: true; messa
 const refView = (r: any): ExternalRef => ({ ...r, meta: parse(r.meta, {}) });
 
 export function refsOf(recordId: string): ExternalRef[] {
-  return all<any>('SELECT r.id, r.record_id, r.source, r.kind, r.external_id, r.title, r.url, r.meta, r.created_at, u.name AS created_by_name FROM external_refs r LEFT JOIN users u ON u.id = r.created_by WHERE r.record_id = ? ORDER BY r.source, r.kind, r.title COLLATE NOCASE', recordId).map(refView);
+  return all<any>('SELECT r.id, r.record_id, r.source, r.kind, r.external_id, r.title, r.url, r.meta, r.created_at, r.seen_at, r.gone_at, u.name AS created_by_name FROM external_refs r LEFT JOIN users u ON u.id = r.created_by WHERE r.record_id = ? ORDER BY r.source, r.kind, r.title COLLATE NOCASE', recordId).map(refView);
+}
+
+/**
+ * Reads the TOPdesk objects referenced on a record again, at most every `maxAgeMinutes`, and only reads: nothing is
+ * ever written to TOPdesk. What is found refreshes the copy kept here. What TOPdesk no longer has is marked as gone
+ * and keeps its last copy. If TOPdesk cannot be reached, nothing changes.
+ */
+export async function refreshRefs(recordId: string, maxAgeMinutes = 15): Promise<ExternalRef[]> {
+  const c = getSettings().integrations.topdesk;
+  if (c.enabled && c.baseUrl) {
+    const before = new Date(Date.now() - maxAgeMinutes * 60_000).toISOString();
+    const due = all<any>("SELECT * FROM external_refs WHERE record_id = ? AND source = 'topdesk' AND (checked_at IS NULL OR checked_at < ?) LIMIT 30", recordId, before).filter((r) => isUuid(r.external_id));
+    await Promise.all(due.map(async (r) => {
+      let item: ExternalItem | null;
+      try { item = await topdeskLookup(r.kind, r.external_id); } catch { return; }
+      const at = now();
+      if (!item) { run('UPDATE external_refs SET checked_at = ?, gone_at = COALESCE(gone_at, ?) WHERE id = ?', at, at, r.id); return; }
+      // The answer for one object carries fewer details than a search result, so what is known stays unless it changed.
+      const meta: Record<string, string> = { ...parse(r.meta, {}), ...item.meta };
+      if (r.kind === 'asset' && !item.meta.archived) delete meta.archived;
+      if (r.kind === 'incident' && !item.meta.closed) delete meta.closed;
+      const title = item.title && item.title !== item.external_id ? item.title : r.title;
+      run('UPDATE external_refs SET title = ?, url = ?, meta = ?, checked_at = ?, seen_at = ?, gone_at = NULL WHERE id = ?', title, item.url || r.url, JSON.stringify(meta), at, at, r.id);
+    }));
+  }
+  return refsOf(recordId);
 }
 
 export type RefInput = { source?: unknown; kind?: unknown; external_id?: unknown; title?: unknown; url?: unknown; meta?: unknown; lookup?: unknown };
@@ -261,8 +288,9 @@ export async function addRef(recordId: string, input: RefInput, actor: Actor): P
   const existing = one<any>('SELECT id FROM external_refs WHERE record_id = ? AND source = ? AND kind = ? AND external_id = ?', recordId, item.source, item.kind, item.external_id);
   if (existing) throw new HttpError(409, 'This reference already exists on the record');
   const id = uuid();
-  run('INSERT INTO external_refs (id, record_id, source, kind, external_id, title, url, meta, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    id, recordId, item.source, item.kind, item.external_id, item.title, item.url, JSON.stringify(item.meta), actor.id, now());
+  const at = now();
+  run('INSERT INTO external_refs (id, record_id, source, kind, external_id, title, url, meta, created_by, created_at, checked_at, seen_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+    id, recordId, item.source, item.kind, item.external_id, item.title, item.url, JSON.stringify(item.meta), actor.id, at, at, at);
   audit({ actor, action: 'reference.added', entityType: 'record', entityId: recordId, summary: `${SOURCES[item.source].label} ${item.kind}: ${item.title}` });
   return refsOf(recordId).find((r) => r.id === id)!;
 }

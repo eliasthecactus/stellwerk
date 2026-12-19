@@ -20,6 +20,8 @@ import { registerScimRoutes } from './routes/scim.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
 import { registerIsmsRoutes } from './routes/isms.js';
 import { registerReportRoutes } from './routes/reports.js';
+import { registerExtraRoutes } from './routes/extras.js';
+import { sendDigests, sendReminders } from './services/reminders.js';
 import { loadCustom } from './services/customize.js';
 import { productName } from './services/settings.js';
 import { expireEvidence, initAssurance, testReminders } from './services/assurance.js';
@@ -114,6 +116,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerIntegrationRoutes(app);
   registerIsmsRoutes(app);
   registerReportRoutes(app);
+  registerExtraRoutes(app);
   registerMcp(app);
   registerAccessRoutes(app);
 
@@ -164,6 +167,8 @@ export function startScheduler(app: FastifyInstance): () => void {
       await runDateTriggers();
       acknowledgementHousekeeping();
       await runDueKpis();
+      sendReminders();
+      sendDigests();
       run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString());
     } catch (err) {
       app.log.error({ err }, 'Scheduler tick failed');

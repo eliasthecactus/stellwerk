@@ -8,8 +8,10 @@ import { modules, permissionCatalogue } from '../modules.js';
 import { actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import {
-  RELATIONS, addComment, commentsOf, createRecord, deleteRecord, getModule, getRecord, linkRecords, linksOf, listRecords, unlink, updateRecord, type Rec,
+  RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getModule, getRecord, linkRecords, linksOf, listRecords, unlink, updateRecord, visibleSql, type Rec,
 } from '../services/records.js';
+import { deadlinesOf, openDeadlines } from '../services/deadlines.js';
+import { appetiteSummary } from '../services/riskAcceptance.js';
 import { refsOf } from '../services/integrations.js';
 import { mine } from '../services/acknowledgements.js';
 
@@ -24,6 +26,8 @@ export function readable(req: FastifyRequest, idOrRef: string, module?: string):
   const user = authed(req);
   const rec = getRecord(idOrRef, module);
   if (readScope(user, rec.module) === 'own' && rec.created_by !== user.id && rec.owner_id !== user.id) throw notFound('Record not found');
+  // A restricted record does not exist for people outside its groups.
+  if (!canSee(user, rec)) throw notFound('Record not found');
   return rec;
 }
 
@@ -34,7 +38,7 @@ function queryOf(req: FastifyRequest, user: AuthUser, module: string) {
   return {
     search: q.search || q.q || undefined, status: q.status || undefined, owner: q.owner === 'me' ? user.id : q.owner || undefined,
     open: q.open === 'true' || q.open === '1', filters, sort: q.sort, order: q.order, limit: Number(q.limit) || undefined, offset: Number(q.offset) || undefined,
-    restrictToUser: readScope(user, module) === 'own' ? user.id : undefined,
+    restrictToUser: readScope(user, module) === 'own' ? user.id : undefined, viewer: user,
   };
 }
 
@@ -97,25 +101,26 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const { module, id } = req.params as { module: string; id: string };
     const user = authed(req);
     const rec = readable(req, id, module);
-    const links = linksOf(rec.id).filter((l) => can(user, `${l.record.module}.read`));
+    const links = linksOf(rec.id, user).filter((l) => can(user, `${l.record.module}.read`));
     return {
       ...rec, links, comments: commentsOf(rec.id), references: refsOf(rec.id),
       attachments: all('SELECT a.id, a.filename, a.mime, a.size, a.created_at, u.name AS uploaded_by FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.record_id = ? ORDER BY a.created_at', rec.id),
       created_by_name: rec.created_by ? one<any>('SELECT name FROM users WHERE id = ?', rec.created_by)?.name ?? null : null,
       can: { update: can(user, `${rec.module}.update`), delete: can(user, `${rec.module}.delete`) },
+      ...(rec.module === 'incidents' ? { deadlines: deadlinesOf(rec) } : {}),
     };
   });
 
   app.patch('/api/records/:module/:id', async (req) => {
     const { module, id } = req.params as { module: string; id: string };
     need(req, `${module}.update`);
-    return updateRecord(getRecord(id, module).id, (req.body || {}) as any, actorOf(req));
+    return updateRecord(readable(req, id, module).id, (req.body || {}) as any, actorOf(req));
   });
 
   app.delete('/api/records/:module/:id', async (req) => {
     const { module, id } = req.params as { module: string; id: string };
     need(req, `${module}.delete`);
-    deleteRecord(getRecord(id, module).id, actorOf(req));
+    deleteRecord(readable(req, id, module).id, actorOf(req));
     return { ok: true };
   });
 
@@ -137,6 +142,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const body = (req.body || {}) as any;
     if (typeof body.a !== 'string' || typeof body.b !== 'string') throw badRequest('a and b are required');
     const a = getRecord(body.a), b = getRecord(body.b);
+    if (!canSee(user, a) || !canSee(user, b)) throw notFound('Record not found');
     if (!can(user, `${a.module}.update`)) throw forbidden();
     if (!can(user, `${b.module}.read`)) throw forbidden();
     const l = linkRecords(a.id, b.id, body.relation || 'related', actorOf(req));
@@ -200,9 +206,10 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const mods = modules.filter((m) => can(user, `${m.key}.read`)).map((m) => m.key);
     if (!mods.length) return [];
     const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
+    const v = visibleSql(user, '');
     return all(
       `SELECT id, module, ref, title, status FROM records WHERE deleted_at IS NULL AND module IN (${mods.map(() => '?').join(',')})
-       AND (title LIKE ? ESCAPE '\\' OR ref LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT 20`, ...mods, like, like);
+       AND (title LIKE ? ESCAPE '\\' OR ref LIKE ? ESCAPE '\\') AND ${v.sql} ORDER BY updated_at DESC LIMIT 20`, ...mods, like, like, ...v.params);
   });
 
   app.get('/api/dashboard', async (req) => {
@@ -231,12 +238,13 @@ export function registerRecordRoutes(app: FastifyInstance): void {
       ? all("SELECT substr(created_at, 1, 7) AS month, COUNT(*) AS n FROM records WHERE module = 'incidents' AND deleted_at IS NULL AND created_at >= date('now', '-11 months', 'start of month') GROUP BY month ORDER BY month")
       : [];
     const due: any[] = [];
+    const vis = visibleSql(user, '');
     for (const m of visible) {
       for (const f of m.fields.filter((x) => x.type === 'date' && ['review_date', 'due_date', 'contract_end', 'valid_until'].includes(x.key))) {
         const closed = m.closedStatuses.length ? `AND status NOT IN (${m.closedStatuses.map(() => '?').join(',')})` : '';
         due.push(...all<any>(
           `SELECT id, module, ref, title, status, json_extract(data, '$.${f.key}') AS date FROM records
-           WHERE module = ? AND deleted_at IS NULL ${closed} AND json_extract(data, '$.${f.key}') <= ? ORDER BY date LIMIT 20`, m.key, ...m.closedStatuses, soon,
+           WHERE module = ? AND deleted_at IS NULL ${closed} AND json_extract(data, '$.${f.key}') <= ? AND ${vis.sql} ORDER BY date LIMIT 20`, m.key, ...m.closedStatuses, soon, ...vis.params,
         ).map((r) => ({ ...r, field: f.key, overdue: r.date < today })));
       }
     }
@@ -244,7 +252,11 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const recent = can(user, 'audit.read')
       ? all("SELECT seq, ts, actor, action, entity_type, entity_id, summary FROM audit_log WHERE action NOT LIKE 'auth.%' ORDER BY seq DESC LIMIT 12")
       : [];
-    return { counts, matrix, residual, incidentsBySeverity, incidentsByMonth, due: due.slice(0, 25), recent };
+    return {
+      counts, matrix, residual, incidentsBySeverity, incidentsByMonth, due: due.slice(0, 25), recent,
+      appetite: sees('risks') ? appetiteSummary(user) : { appetite: 0, above: [], unaccepted: 0 },
+      deadlines: sees('incidents') ? openDeadlines(user).slice(0, 20) : [],
+    };
   });
 
   app.get('/api/my-work', async (req) => {

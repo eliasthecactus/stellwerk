@@ -232,6 +232,33 @@ const migrations: string[] = [
   );
   ALTER TABLE users ADD COLUMN notify_assigned INTEGER NOT NULL DEFAULT 1;
   `,
+  `
+  ALTER TABLE records ADD COLUMN restricted_to TEXT;
+  ALTER TABLE external_refs ADD COLUMN checked_at TEXT;
+  ALTER TABLE external_refs ADD COLUMN seen_at TEXT;
+  ALTER TABLE external_refs ADD COLUMN gone_at TEXT;
+  ALTER TABLE users ADD COLUMN notify_due INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN digest_sent_on TEXT;
+  ALTER TABLE users ADD COLUMN totp_secret TEXT;
+  ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN totp_recovery TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE saved_views (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, module TEXT NOT NULL, name TEXT NOT NULL,
+    query TEXT NOT NULL DEFAULT '{}', shared INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+  );
+  CREATE INDEX saved_views_module ON saved_views(module, user_id);
+  CREATE TABLE reminders_sent (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+    key TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (user_id, record_id, key)
+  );
+  CREATE TABLE risk_acceptances (
+    id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, statement TEXT NOT NULL, seal TEXT NOT NULL,
+    score INTEGER, accepted_by TEXT REFERENCES users(id) ON DELETE SET NULL, accepted_by_name TEXT NOT NULL, accepted_at TEXT NOT NULL,
+    valid_until TEXT, reason TEXT NOT NULL DEFAULT '', revoked_at TEXT, revoked_by TEXT
+  );
+  CREATE INDEX risk_acceptances_record ON risk_acceptances(record_id, accepted_at);
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

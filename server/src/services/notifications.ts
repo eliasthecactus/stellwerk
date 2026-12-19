@@ -18,6 +18,8 @@ export function initNotifications(): void {
 const label = (l: { en: string; de: string } | undefined, locale: string) => (l ? (locale === 'de' ? l.de : l.en) : '');
 
 function onEvent(e: AppEvent): void {
+  // Imports and bulk changes touch many records at once: no mail per record.
+  if ((e.type === 'record.created' || e.type === 'record.updated') && e.bulk) return;
   let ownerId: string | null = null;
   if (e.type === 'record.created') ownerId = e.record.owner_id;
   else if (e.type === 'record.updated' && e.changes.owner_id) ownerId = e.record.owner_id;

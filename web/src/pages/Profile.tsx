@@ -1,12 +1,13 @@
 import { Link } from 'react-router';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import qrcode from 'qrcode-generator';
 import { api } from '../api';
 import { t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { productName } from '../branding';
-import { Button, Card, FormRow, Modal, PageHeader, Toggle, useToast } from '../components/ui';
+import { Badge, Button, Card, FormRow, Modal, PageHeader, Toggle, useToast } from '../components/ui';
 import { CopyField } from './AdminSettings';
 
 function Tokens() {
@@ -35,6 +36,62 @@ function Tokens() {
   );
 }
 
+/** Second factor for password sign-in: set up with an authenticator app, confirm with a code, keep the recovery codes. */
+function SecondFactor() {
+  const { me } = useApp();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [password, setPassword] = useState('');
+  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const refresh = () => qc.invalidateQueries({ queryKey: ['me'] });
+  const start = useMutation({ mutationFn: () => api<{ secret: string; uri: string }>('/api/me/totp/setup', { body: { password } }), onSuccess: (r) => { setSetup(r); setPassword(''); setCode(''); }, onError: toast.error });
+  const enable = useMutation({ mutationFn: () => api<{ recoveryCodes: string[] }>('/api/me/totp/enable', { body: { code } }), onSuccess: (r) => { setSetup(null); setCode(''); setCodes(r.recoveryCodes); refresh(); }, onError: toast.error });
+  const disable = useMutation({ mutationFn: () => api('/api/me/totp/disable', { body: { password, code } }), onSuccess: () => { setRemoving(false); setPassword(''); setCode(''); refresh(); toast.ok(t('Saved')); }, onError: toast.error });
+  const qr = (uri: string) => { const q = qrcode(0, 'M'); q.addData(uri); q.make(); return q.createDataURL(4, 8); };
+  if (!me.hasPassword) return null;
+  return (
+    <Card title={<span className="flex items-center gap-2">{t('Second factor')}{me.totpEnabled && <Badge color="green">{t('On')}</Badge>}</span>}>
+      {me.totpEnabled ? (
+        <div className="space-y-3 text-sm">
+          <p className="flex items-start gap-2 text-zinc-600 dark:text-zinc-400"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-500" />{t('Signing in with your password also asks for a code from your authenticator app.')} {me.recoveryCodesLeft} {t('recovery codes left.')}</p>
+          {!removing ? <Button onClick={() => setRemoving(true)}>{t('Remove second factor')}</Button> : (
+            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); disable.mutate(); }}>
+              <FormRow label={t('Current password')}><input className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></FormRow>
+              <FormRow label={t('Code')}><input className="input font-mono" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value)} /></FormRow>
+              <div className="flex gap-2"><Button type="submit" variant="danger" loading={disable.isPending}>{t('Remove second factor')}</Button><Button onClick={() => setRemoving(false)}>{t('Cancel')}</Button></div>
+            </form>
+          )}
+        </div>
+      ) : (
+        <form className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); start.mutate(); }}>
+          <p className="text-zinc-600 dark:text-zinc-400">{t('Protect the password sign-in with a code from an authenticator app (any app for time-based codes). Single sign-on is not affected: there your identity provider asks for the second factor.')}</p>
+          <FormRow label={t('Current password')}><input className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></FormRow>
+          <Button type="submit" variant="primary" loading={start.isPending}>{t('Set up')}</Button>
+        </form>
+      )}
+      {setup && (
+        <Modal title={t('Second factor')} onClose={() => setSetup(null)} footer={<><Button onClick={() => setSetup(null)}>{t('Cancel')}</Button><Button variant="primary" loading={enable.isPending} disabled={code.trim().length < 6} onClick={() => enable.mutate()}>{t('Switch on')}</Button></>}>
+          <div className="space-y-4 text-sm">
+            <p className="text-zinc-600 dark:text-zinc-400">{t('Scan the code with your authenticator app, or type the key in. Then enter the 6-digit code the app shows.')}</p>
+            <img src={qr(setup.uri)} alt={t('QR code for the authenticator app')} className="mx-auto rounded-lg border bg-white" width={196} height={196} />
+            <CopyField value={setup.secret} />
+            <FormRow label={t('Code')}><input className="input text-center font-mono tracking-widest" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} /></FormRow>
+          </div>
+        </Modal>
+      )}
+      {codes && (
+        <Modal title={t('Recovery codes')} onClose={() => setCodes(null)} footer={<Button variant="primary" onClick={() => setCodes(null)}>{t('I have saved them')}</Button>}>
+          <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">{t('Keep these codes somewhere safe, not on your phone. Each one signs you in once if you lose the app. They are not shown again.')}</p>
+          <pre className="rounded-lg bg-zinc-100 p-4 text-center font-mono text-sm leading-7 dark:bg-zinc-800">{codes.join('\n')}</pre>
+        </Modal>
+      )}
+    </Card>
+  );
+}
+
 export function Profile() {
   const { me } = useApp();
   const qc = useQueryClient();
@@ -42,8 +99,9 @@ export function Profile() {
   const [name, setName] = useState(me.name);
   const [locale, setLocaleValue] = useState(me.locale || '');
   const [notify, setNotify] = useState(me.notifyAssigned !== false);
+  const [due, setDue] = useState(me.notifyDue !== false);
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
-  const save = useMutation({ mutationFn: () => api('/api/me', { method: 'PATCH', body: { name, locale: locale || null, notifyAssigned: notify } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error });
+  const save = useMutation({ mutationFn: () => api('/api/me', { method: 'PATCH', body: { name, locale: locale || null, notifyAssigned: notify, notifyDue: due } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error });
   const change = useMutation({ mutationFn: () => api('/api/me/password', { body: pw }), onSuccess: () => { setPw({ currentPassword: '', newPassword: '' }); toast.ok(t('Saved')); }, onError: toast.error });
   return (
     <>
@@ -54,6 +112,7 @@ export function Profile() {
             <FormRow label={t('Name')}><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></FormRow>
             <FormRow label={t('Language')}><select className="input" value={locale} onChange={(e) => setLocaleValue(e.target.value)}><option value="">Default</option><option value="en">English</option><option value="de">Deutsch</option></select></FormRow>
             <div><Toggle checked={notify} onChange={setNotify} label={t('Mail me when something is assigned to me')} /><p className="mt-1 text-xs text-zinc-500">{t('A task, risk, finding or any other record of which you become the owner. Not for what you assign to yourself.')}</p></div>
+            <div><Toggle checked={due} onChange={setDue} label={t('Mail me about what is due')} /><p className="mt-1 text-xs text-zinc-500">{t('A reminder when a date of one of your records comes close or has passed, and a summary once a week.')}</p></div>
             <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button>
           </div>
         </Card>
@@ -64,6 +123,7 @@ export function Profile() {
             <Button type="submit" loading={change.isPending}>{t('Change password')}</Button>
           </form>
         </Card>
+        <SecondFactor />
         <div className="lg:col-span-2"><Tokens /></div>
       </div>
     </>

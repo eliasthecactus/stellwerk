@@ -51,7 +51,8 @@ export class Ctx {
     const mod = this.module(module);
     const until = endOf(date);
     const rows = all<any>(
-      `SELECT r.id, r.ref, r.title, r.status, r.owner_id, r.data, r.created_at, r.updated_at FROM records r
+      // A report is read by more people than a restricted record: it counts, but its title stays out.
+      `SELECT r.id, r.ref, CASE WHEN r.restricted_to IS NULL THEN r.title ELSE 'Restricted record' END AS title, r.status, r.owner_id, r.data, r.created_at, r.updated_at FROM records r
        WHERE r.module = ? AND r.created_at <= ? AND (r.deleted_at IS NULL OR r.deleted_at > ?)`, module, until, until);
     const byId = new Map<string, any>(rows.map((r) => [r.id, { ...r, data: parse<Record<string, any>>(r.data, {}) }]));
     if (date < todayStr()) {

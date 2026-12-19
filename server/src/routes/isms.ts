@@ -53,7 +53,7 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
 
   app.put('/api/controls/:id/requirements', async (req) => {
     need(req, 'frameworks.manage');
-    const control = getRecord((req.params as any).id, 'controls');
+    const control = readable(req, (req.params as any).id, 'controls');
     return setControlRequirements(control.id, (req.body as any)?.requirements, actorOf(req));
   });
 
@@ -144,7 +144,7 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
   // ----- gaps and AI -----
   app.get('/api/checks', async (req) => {
     const user = authed(req);
-    return checkAll((m) => can(user, `${m.key}.read`));
+    return checkAll((m) => can(user, `${m.key}.read`), user);
   });
   app.get('/api/records/:module/:id/check', async (req) => {
     const { module, id } = req.params as any;

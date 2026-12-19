@@ -24,6 +24,48 @@ Open a register in the sidebar to see its records.
 
 The columns are *Reference*, *Title*, *Status*, the list fields of the register, *Owner* and *Updated*.
 
+### Saved views
+
+A view remembers the search, the filters and the sorting of a list.
+
+1. Set the list up the way you need it.
+2. Click *Views*, enter a name and click *Save*.
+3. Open the view again from the same menu.
+
+Tick *Show this view to everyone* to offer it to all who may read the register. A shared view can be removed by the person who saved it and by administrators.
+
+### Changing several records at once
+
+Tick the box in front of the records, or the box in the header for all records on the page. A bar appears above the list:
+
+- **Set status** and **Set owner** apply at once to all ticked records.
+- A **date field** of the register (for example *Next review*) is set with *Set*.
+- **Delete** removes the ticked records after a confirmation.
+
+Up to 500 records can be changed in one go. Each record is checked like a single edit: records you may not change, or that would become invalid, are left out and counted as *failed*. Every change is in the history of its record. Owners get no assignment mail for a change made this way.
+
+## Importing from a spreadsheet
+
+*Import* in the header of a register takes records from a CSV file or from cells copied out of a spreadsheet. You need the right to create records in the register, and to update them if the file changes existing ones.
+
+1. Click *Import*. Choose a CSV file, or copy the cells in your spreadsheet and paste them into the field. The first line holds the column names.
+2. Click *Check*. Each column is matched to a field by its name, in English or German. Correct the match where needed, or choose *Leave out*.
+3. The check lists every row as *new*, *update* or *error*, with the reason. Nothing is saved yet.
+4. Click *Import*. Rows with errors are left out.
+
+| Column | Meaning |
+| --- | --- |
+| `ref` or *Reference* | Updates the record with this reference. Rows without it create records. Empty cells keep the value the record has. |
+| *Title* | Required for new records |
+| *Status* | The name or key of a status. Empty: the first status of the register. |
+| *Owner* | Email address or name of a user |
+| A field of the register | Choice fields take the label or the key, dates `2026-11-05` or `05.11.2026`, yes/no fields `yes`, `no`, `ja`, `nein`, `1` or `0` |
+
+Commas, semicolons and tabs are recognised as separators. A file may hold up to 2000 rows and 2 MB.
+
+> [!NOTE]
+> Excel files (`.xlsx`) are not read directly. Save the sheet as CSV, or copy the cells and paste them.
+
 ## Creating and editing
 
 1. Open the register and click *New*.
@@ -82,6 +124,21 @@ Rules:
 
 > [!TIP]
 > The relations `mitigates` and `evidence_for` carry meaning for the gap check and for control assurance. Use them where they apply instead of `related`.
+
+## Restricting who sees a record
+
+Some records are not for everyone who may read the register: a personnel incident, a risk about a named supplier, a finding under investigation. Such a record can be restricted.
+
+1. Open the record. In the card on the right, click *Change* next to *Visible to*.
+2. Click *Restrict* and choose the groups that may see the record. Without a group, only the owner, the person who created it and administrators see it.
+3. *Open to everyone* lifts the restriction.
+
+You need the right to edit the record. For everybody else a restricted record does not exist: it is missing in lists, the search, links on other records, the gap check, the CSV export, the API, MCP and the answers of the AI assistant. In the list, a lock marks restricted records.
+
+Tasks that a workflow creates for a restricted record are restricted in the same way.
+
+> [!WARNING]
+> Figures still count restricted records: the tiles and charts of the dashboard, KPIs and the numbers in reports. Lists in reports show *Restricted record* instead of the title. A mail that a workflow sends about a restricted record is not held back, so check the workflows of the register before you rely on a restriction.
 
 ## Comments
 

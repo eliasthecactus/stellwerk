@@ -21,7 +21,7 @@ const validPermSet = () => new Set(['*', ...permissionCatalogue.map((p) => p.key
 function userView(u: any) {
   return {
     id: u.id, email: u.email, name: u.name, active: !!u.active, source: u.source, external_id: u.external_id, created_at: u.created_at, last_login_at: u.last_login_at,
-    hasPassword: !!u.password_hash, emergency: u.email === config.adminEmail,
+    hasPassword: !!u.password_hash, secondFactor: !!u.totp_enabled, emergency: u.email === config.adminEmail,
     roles: all('SELECT r.id, r.name FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ? ORDER BY r.name', u.id),
     groups: all('SELECT g.id, g.name, gm.source FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.name', u.id),
   };

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Download, Plus, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Lock, Plus, Search, Upload, X } from 'lucide-react';
 import { api, type ModuleDef, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
 import { FieldValue, RecordForm, StatusBadge, optionOf } from '../components/fields';
+import { BulkBar, ImportModal, ViewsMenu } from '../components/ListTools';
 
 export function CreateRecordModal({ mod, onClose }: { mod: ModuleDef; onClose: () => void }) {
   const { me } = useApp();
@@ -33,6 +34,8 @@ export function ModuleList() {
   const { me } = useApp();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const [searchText, setSearchText] = useState(params.get('search') || '');
   const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); p.delete('offset'); setParams(p, { replace: true }); };
   const query = new URLSearchParams(params);
@@ -49,15 +52,23 @@ export function ModuleList() {
     <th className="th"><button className="inline-flex items-center gap-1 uppercase hover:text-zinc-800 dark:hover:text-zinc-200" onClick={() => sortBy(k)}>{children}{sort === k && (order === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}</button></th>
   );
   const selectFilters = mod.fields.filter((f) => f.type === 'select' && f.list).slice(0, 2);
+  const mayBulk = can(me, `${mod.key}.update`) || can(me, `${mod.key}.delete`);
+  const shown = data?.items.map((r) => r.id) ?? [];
+  // Only what is on the page counts as ticked: a filter or page change drops the rest.
+  const chosen = picked.filter((id) => shown.includes(id));
+  const allChosen = shown.length > 0 && chosen.length === shown.length;
 
   return (
     <>
       <PageHeader title={L(mod.labelPlural)} subtitle={L(mod.description)} actions={
         <>
+          <ViewsMenu mod={mod} params={params} apply={(p) => { setSearchText(p.get('search') || ''); setParams(p, { replace: true }); }} />
+          {(can(me, `${mod.key}.create`) || can(me, `${mod.key}.update`)) && <Button icon={<Upload className="size-4" />} onClick={() => setImporting(true)}>{t('Import')}</Button>}
           <a href={`/api/records/${mod.key}/export.csv?${new URLSearchParams([...params.entries()].filter(([k]) => k !== 'offset' && k !== 'limit'))}`} download><Button icon={<Download className="size-4" />}>{t('Export CSV')}</Button></a>
           {can(me, `${mod.key}.create`) && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>{t('New')}</Button>}
         </>} />
       {creating && <CreateRecordModal mod={mod} onClose={() => setCreating(false)} />}
+      {importing && <ImportModal mod={mod} onClose={() => setImporting(false)} />}
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-2 border-b p-3">
           <form className="relative min-w-48 flex-1" onSubmit={(e) => { e.preventDefault(); set('search', searchText.trim() || null); }}>
@@ -85,19 +96,21 @@ export function ModuleList() {
             })}
           </div>
         )}
+        {chosen.length > 0 && <BulkBar mod={mod} ids={chosen} clear={() => setPicked([])} />}
         {!data ? <Spinner /> : data.items.length === 0 ? (
           <Empty title={params.toString() ? t('Nothing matches these filters.') : t('No entries yet')} action={can(me, `${mod.key}.create`) && !params.toString() ? <Button variant="primary" onClick={() => setCreating(true)} icon={<Plus className="size-4" />}>{t('New')}</Button> : undefined} />
         ) : (
           <div className={cx('overflow-x-auto', isFetching && 'opacity-60')}>
             <table className="w-full">
               <thead className="border-b bg-zinc-50/60 dark:bg-zinc-800/30">
-                <tr><Th k="ref">{t('Reference')}</Th><Th k="title">{t('Title')}</Th><Th k="status">{t('Status')}</Th>{cols.map((f) => <Th key={f.key} k={f.key}>{L(f.label)}</Th>)}<Th k="owner">{t('Owner')}</Th><Th k="updated_at">{t('Updated')}</Th></tr>
+                <tr>{mayBulk && <th className="th w-8"><input type="checkbox" className="accent-brand-600" aria-label={t('Select all')} checked={allChosen} onChange={() => setPicked(allChosen ? [] : shown)} /></th>}<Th k="ref">{t('Reference')}</Th><Th k="title">{t('Title')}</Th><Th k="status">{t('Status')}</Th>{cols.map((f) => <Th key={f.key} k={f.key}>{L(f.label)}</Th>)}<Th k="owner">{t('Owner')}</Th><Th k="updated_at">{t('Updated')}</Th></tr>
               </thead>
               <tbody className="divide-y">
                 {data.items.map((r) => (
                   <tr key={r.id} className="group hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
+                    {mayBulk && <td className="td w-8"><input type="checkbox" className="accent-brand-600" aria-label={`${t('Select')} ${r.ref}`} checked={chosen.includes(r.id)} onChange={(e) => setPicked(e.target.checked ? [...chosen, r.id] : chosen.filter((x) => x !== r.id))} /></td>}
                     <td className="td font-mono text-xs whitespace-nowrap text-zinc-500">{r.ref}</td>
-                    <td className="td max-w-md"><Link to={`/m/${mod.key}/${r.id}`} className="line-clamp-1 font-medium group-hover:text-brand-600 dark:group-hover:text-brand-400">{r.title}</Link></td>
+                    <td className="td max-w-md"><Link to={`/m/${mod.key}/${r.id}`} className="flex items-center gap-1.5 font-medium group-hover:text-brand-600 dark:group-hover:text-brand-400">{r.restricted_to && <Lock className="size-3.5 shrink-0 text-zinc-400" aria-label={t('Restricted')} />}<span className="line-clamp-1">{r.title}</span></Link></td>
                     <td className="td"><StatusBadge mod={mod} status={r.status} /></td>
                     {cols.map((f) => <td key={f.key} className="td whitespace-nowrap"><FieldValue field={f} value={r.data[f.key]} compact /></td>)}
                     <td className="td whitespace-nowrap text-zinc-600 dark:text-zinc-400">{r.owner?.name || <span className="text-zinc-400">—</span>}</td>

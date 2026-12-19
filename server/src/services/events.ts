@@ -1,8 +1,8 @@
 import type { Rec } from './records.js';
 
 export type AppEvent =
-  | { type: 'record.created'; record: Rec; actorId: string | null; depth: number }
-  | { type: 'record.updated'; record: Rec; previous: Rec; changes: Record<string, [unknown, unknown]>; actorId: string | null; depth: number }
+  | { type: 'record.created'; record: Rec; actorId: string | null; depth: number; bulk?: boolean }
+  | { type: 'record.updated'; record: Rec; previous: Rec; changes: Record<string, [unknown, unknown]>; actorId: string | null; depth: number; bulk?: boolean }
   | { type: 'record.deleted'; record: Rec; actorId: string | null; depth: number }
   | { type: 'link.changed'; a: Rec; b: Rec; relation: string; depth: number }
   | { type: 'form.submitted'; requestId: string; formId: string; record: Rec | null; depth: number };

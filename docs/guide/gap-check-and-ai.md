@@ -34,6 +34,17 @@ Records in a closed status are mostly left out.
 | Review date or due date has passed | Medium |
 | A required field is empty | Minor |
 
+**Risks and incidents, if switched on in the settings**
+
+| Gap | Severity |
+| --- | --- |
+| The score of a risk is above the risk appetite and nobody has accepted it | Major |
+| A risk has the status *Accepted* without a formal acceptance in force | Medium |
+| A reporting deadline of an incident has passed without a report | Major |
+| A reporting deadline of an incident is running | Medium |
+
+See [Registers](./registers.md) for the risk appetite and the reporting deadlines.
+
 **Assets**
 
 | Gap | Severity |

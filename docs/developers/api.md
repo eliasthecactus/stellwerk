@@ -135,6 +135,7 @@ The other parts of the system have their own operations. The reference has the d
 
 | Group in the reference | Covers |
 | --- | --- |
+| Records | Besides the records themselves: import from CSV, changes to several records at once, saved views, the acceptance of a risk and the reporting deadlines of an incident |
 | Assurance | Control evidence, frameworks and ratings, policy acknowledgements, KPIs and their values, gap checks |
 | Reports | Report types and reports, including publishing |
 | Forms | Forms and the copies sent to people |

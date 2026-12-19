@@ -18,7 +18,7 @@ export function CopyField({ value, mono = true }: { value: string; mono?: boolea
   );
 }
 
-const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['ai', 'AI assistant'], ['integrations', 'Integrations'], ['certificates', 'Certificates'], ['access', 'Access'], ['backup', 'Backup']] as const;
+const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['isms', 'Risk and incidents'], ['ai', 'AI assistant'], ['integrations', 'Integrations'], ['certificates', 'Certificates'], ['access', 'Access'], ['backup', 'Backup']] as const;
 
 export function AdminSettings() {
   const { me, directory } = useApp();
@@ -246,6 +246,53 @@ export function AdminSettings() {
               </div>
             </Card>
             <HttpConnections />
+          </>
+        )}
+        {tab === 'mail' && (
+          <Card title={t('Reminders')}>
+            <div className="space-y-4">
+              <div><Toggle checked={s.notifications.reminders} onChange={(v) => set('notifications.reminders', v)} label={t('Remind owners when a date comes close or has passed')} />
+                <p className="mt-1 text-xs text-zinc-500">{t('Due dates, review dates, contract ends, expiring evidence and reporting deadlines of incidents. One mail when the date comes close, one when it has passed. Everybody can switch this off in their profile.')}</p></div>
+              <FormRow label={t('Days ahead')}><input className="input w-24" type="number" min={1} max={60} value={s.notifications.reminderDays} onChange={(e) => set('notifications.reminderDays', Number(e.target.value))} /></FormRow>
+              <div className="border-t pt-4"><Toggle checked={s.notifications.digest} onChange={(v) => set('notifications.digest', v)} label={t('Send a weekly summary')} />
+                <p className="mt-1 text-xs text-zinc-500">{t('What is overdue, what is due in the next seven days, and which approvals and policies wait. People with nothing on their desk get no mail.')}</p></div>
+              <div className="flex gap-3">
+                <FormRow label={t('Weekday')}><select className="input w-auto" value={s.notifications.digestWeekday} onChange={(e) => set('notifications.digestWeekday', Number(e.target.value))}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => <option key={d} value={i}>{t(d)}</option>)}</select></FormRow>
+                <FormRow label={t('From (hour, server time)')}><input className="input w-24" type="number" min={0} max={23} value={s.notifications.digestHour} onChange={(e) => set('notifications.digestHour', Number(e.target.value))} /></FormRow>
+              </div>
+            </div>
+          </Card>
+        )}
+        {tab === 'isms' && (
+          <>
+            <Card title={t('Risk appetite')}>
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('The highest score (likelihood times impact, 1 to 25) a risk may have without a decision. A risk above it shows up in the gap check and on the dashboard until it is treated down or formally accepted. The score after treatment counts if it is rated. 0: no appetite.')}</p>
+                <FormRow label={t('Highest acceptable score')}><input className="input w-24" type="number" min={0} max={25} value={s.risk.appetite} onChange={(e) => set('risk.appetite', Number(e.target.value))} /></FormRow>
+                <p className="text-xs text-zinc-500">{t('Who may accept a risk is decided by the permission "Risks: accept formally" (roles ISMS Manager and Administrator).')}</p>
+              </div>
+            </Card>
+            <Card title={t('Reporting deadlines of incidents')} actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => set('incidents.deadlines', [...s.incidents.deadlines, { id: '', name: '', hours: 24, enabled: true, applies: 'severe' }])}>{t('Add')}</Button>}>
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Switch on the duties that apply to your organisation, or add your own (a contract, an insurer). The clock starts when the incident was detected. Which duties apply is a legal question this list cannot answer for you.')}</p>
+                {s.incidents.deadlines.map((d: any, i: number) => (
+                  <div key={i} className="space-y-2 rounded-lg border p-3">
+                    <div className="flex items-center gap-2">
+                      <Toggle checked={d.enabled} onChange={(v) => set(`incidents.deadlines.${i}.enabled`, v)} />
+                      <input className="input" aria-label={t('Name')} placeholder={t('Name')} value={d.name} onChange={(e) => set(`incidents.deadlines.${i}.name`, e.target.value)} />
+                      <button aria-label={t('Delete')} className="rounded p-1.5 text-zinc-400 hover:text-red-600" onClick={() => set('incidents.deadlines', s.incidents.deadlines.filter((_: any, n: number) => n !== i))}><Trash2 className="size-4" /></button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <input className="input w-24" type="number" min={1} aria-label={t('Hours')} value={d.hours} onChange={(e) => set(`incidents.deadlines.${i}.hours`, Number(e.target.value))} /><span className="text-zinc-500">{t('hours, for')}</span>
+                      <select className="input w-auto" aria-label={t('Applies to')} value={d.applies} onChange={(e) => set(`incidents.deadlines.${i}.applies`, e.target.value)}>
+                        <option value="all">{t('all incidents')}</option><option value="severe">{t('severity high or critical')}</option>
+                        <option value="security_severe">{t('security incidents, data breaches and outages of severity high or critical')}</option><option value="personal_data">{t('incidents with personal data')}</option>
+                      </select>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
           </>
         )}
       </div>

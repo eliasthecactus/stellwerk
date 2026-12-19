@@ -55,6 +55,7 @@ Sets a new password for the account in `ADMIN_EMAIL`. In detail, the command:
 - creates the account if it does not exist;
 - sets the password;
 - enables the account if it was disabled;
+- removes its second factor;
 - gives it the role *Administrator*;
 - ends all its sessions;
 - writes the reset to the audit log, with the actor *Command line*.

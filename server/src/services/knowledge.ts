@@ -4,6 +4,7 @@
  */
 import { all, parse } from '../db.js';
 import { HttpError, badRequest, can, type AuthUser } from '../http.js';
+import { visibleSql } from './records.js';
 import { modules, type ModuleDef } from '../modules.js';
 import { aiStatus, complete } from './ai.js';
 import { assuranceSummary } from './assurance.js';
@@ -24,12 +25,13 @@ function shown(mod: ModuleDef, key: string, raw: unknown): string {
 
 export function ismsDigest(user: AuthUser, question: string): string {
   const readable = modules.filter((m) => can(user, `${m.key}.read`));
+  const vis = visibleSql(user);
   const words = [...new Set((question.toLowerCase().match(/[\p{L}\d][\p{L}\d.-]{2,}/gu) ?? []).filter((w) => !STOP.has(w)))].slice(0, 30);
   const parts: string[] = [`Today is ${new Date().toISOString().slice(0, 10)}.`];
   const scored: { score: number; text: string }[] = [];
   let budget = 110_000;
   for (const m of readable) {
-    const rows = all<any>('SELECT r.id, r.ref, r.title, r.status, r.data, r.updated_at, u.name AS owner FROM records r LEFT JOIN users u ON u.id = r.owner_id WHERE r.module = ? AND r.deleted_at IS NULL ORDER BY r.ref LIMIT 600', m.key);
+    const rows = all<any>('SELECT r.id, r.ref, r.title, r.status, r.data, r.updated_at, u.name AS owner FROM records r LEFT JOIN users u ON u.id = r.owner_id WHERE r.module = ? AND r.deleted_at IS NULL AND ' + vis.sql + ' ORDER BY r.ref LIMIT 600', m.key, ...vis.params);
     if (!rows.length) continue;
     const lines: string[] = [];
     for (const r of rows) {
@@ -42,7 +44,7 @@ export function ismsDigest(user: AuthUser, question: string): string {
       if (score > 0) {
         const full = m.fields.filter((f) => data[f.key] !== null && data[f.key] !== undefined && data[f.key] !== '').map((f) => `  ${f.label.en}: ${clip(shown(m, f.key, data[f.key]), 1200)}`);
         const links = all<any>(
-          `SELECT l.relation, o.ref, o.title, o.module FROM links l JOIN records o ON o.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END WHERE (l.a_id = ? OR l.b_id = ?) AND o.deleted_at IS NULL LIMIT 25`, r.id, r.id, r.id,
+          `SELECT l.relation, o.ref, o.title, o.module FROM links l JOIN records o ON o.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END WHERE (l.a_id = ? OR l.b_id = ?) AND o.deleted_at IS NULL AND ${visibleSql(user, 'o').sql} LIMIT 25`, r.id, r.id, r.id, ...visibleSql(user, 'o').params,
         ).filter((l) => can(user, `${l.module}.read`)).map((l) => `  linked (${l.relation}): ${l.ref} ${clip(l.title, 100)}`);
         scored.push({ score, text: [`${r.ref} ${r.title} (${m.label.en}, ${status})`, ...full, ...links].join('\n') });
       }

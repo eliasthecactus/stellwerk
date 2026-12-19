@@ -5,7 +5,7 @@ import { productName } from './services/settings.js';
 import { modules } from './modules.js';
 import { HttpError, can, forbidden, notFound, type Actor, type AuthUser } from './http.js';
 import { readScope } from './routes/records.js';
-import { RELATIONS, addComment, commentsOf, createRecord, getModule, getRecord, linkRecords, linksOf, listRecords, updateRecord } from './services/records.js';
+import { RELATIONS, addComment, canSee, commentsOf, createRecord, getModule, getRecord, linkRecords, linksOf, listRecords, updateRecord } from './services/records.js';
 import { createFormRequest } from './services/forms.js';
 import { startRun } from './services/workflows.js';
 import { addRef, integrationStatus, refsOf, searchExternal } from './services/integrations.js';
@@ -35,6 +35,7 @@ const refBrief = (r: any) => ({ id: r.id, source: r.source, kind: r.kind, extern
 function readableRecord(user: AuthUser, idOrRef: string) {
   const rec = getRecord(String(idOrRef));
   if (readScope(user, rec.module) === 'own' && rec.created_by !== user.id && rec.owner_id !== user.id) throw notFound('Record not found');
+  if (!canSee(user, rec)) throw notFound('Record not found');
   return rec;
 }
 
@@ -67,7 +68,7 @@ export const tools: Tool[] = [
     annotations: { readOnlyHint: true },
     run: (a, user) => {
       getModule(a.module);
-      const r = listRecords(a.module, { search: a.search, status: a.status, open: a.open, owner: a.mine ? user.id : undefined, limit: a.limit ?? 50, restrictToUser: readScope(user, a.module) === 'own' ? user.id : undefined });
+      const r = listRecords(a.module, { search: a.search, status: a.status, open: a.open, owner: a.mine ? user.id : undefined, limit: a.limit ?? 50, viewer: user, restrictToUser: readScope(user, a.module) === 'own' ? user.id : undefined });
       return { total: r.total, records: r.items.map(brief) };
     },
   },
@@ -78,7 +79,7 @@ export const tools: Tool[] = [
     annotations: { readOnlyHint: true },
     run: (a, user) => {
       const rec = readableRecord(user, a.record);
-      return { ...brief(rec), links: linksOf(rec.id).filter((l) => can(user, `${l.record.module}.read`)).map((l) => ({ relation: l.relation, ref: l.record.ref, module: l.record.module, title: l.record.title, status: l.record.status })), references: refsOf(rec.id).map(refBrief), comments: commentsOf(rec.id) };
+      return { ...brief(rec), links: linksOf(rec.id, user).filter((l) => can(user, `${l.record.module}.read`)).map((l) => ({ relation: l.relation, ref: l.record.ref, module: l.record.module, title: l.record.title, status: l.record.status })), references: refsOf(rec.id).map(refBrief), comments: commentsOf(rec.id) };
     },
   },
   {
@@ -100,7 +101,7 @@ export const tools: Tool[] = [
     description: 'Changes the title, status, owner or field values of a record. Only the given fields change.',
     inputSchema: obj({ record: { type: 'string' }, title: { type: 'string' }, status: { type: 'string' }, owner_email: { type: ['string', 'null'] }, data: { type: 'object' } }, ['record']),
     run: (a, user, actor) => {
-      const rec = getRecord(String(a.record));
+      const rec = readableRecord(user, a.record);
       if (!can(user, `${rec.module}.update`)) throw forbidden();
       return brief(updateRecord(rec.id, { title: a.title, status: a.status, owner_id: ownerId(a.owner_email), data: a.data }, actor));
     },
@@ -110,7 +111,7 @@ export const tools: Tool[] = [
     description: `Links two records, for example a control that mitigates a risk. Relations: ${RELATIONS.join(', ')}.`,
     inputSchema: obj({ from: { type: 'string' }, to: { type: 'string' }, relation: { type: 'string', enum: RELATIONS } }, ['from', 'to']),
     run: (a, user, actor) => {
-      const from = getRecord(String(a.from)), to = getRecord(String(a.to));
+      const from = readableRecord(user, a.from), to = readableRecord(user, a.to);
       if (!can(user, `${from.module}.update`) || !can(user, `${to.module}.read`)) throw forbidden();
       const l = linkRecords(from.id, to.id, a.relation || 'related', actor);
       return { id: l.id, from: from.ref, to: to.ref, relation: l.relation };
@@ -210,7 +211,7 @@ export const tools: Tool[] = [
       if (a.record) { const rec = readableRecord(user, a.record); return { record: rec.ref, findings: checkRecord(rec.id).map((f) => ({ severity: f.severity, code: f.code, message: f.message.en })) }; }
       const rank = { high: 0, medium: 1, low: 2 } as Record<string, number>;
       const min = rank[a.severity] ?? 2;
-      const all = checkAll((m) => can(user, `${m.key}.read`));
+      const all = checkAll((m) => can(user, `${m.key}.read`), user);
       return { counts: all.counts, items: all.items.map((i) => ({ record: i.record.ref, title: i.record.title, module: i.record.module, findings: i.findings.filter((f) => rank[f.severity] <= min).map((f) => ({ severity: f.severity, message: f.message.en })) })).filter((i) => i.findings.length).slice(0, 200) };
     },
   },
@@ -285,10 +286,10 @@ export const tools: Tool[] = [
         byStatus: Object.fromEntries(all<any>('SELECT status, COUNT(*) AS n FROM records WHERE module = ? AND deleted_at IS NULL GROUP BY status', m.key).map((r) => [r.status, r.n])),
       }));
       const topRisks = visible.some((m) => m.key === 'risks')
-        ? listRecords('risks', { open: true, sort: 'score', order: 'desc', limit: 10 }).items.map((r) => ({ ref: r.ref, title: r.title, status: r.status, score: r.data.score, residual: r.data.residual_score }))
+        ? listRecords('risks', { viewer: user, open: true, sort: 'score', order: 'desc', limit: 10 }).items.map((r) => ({ ref: r.ref, title: r.title, status: r.status, score: r.data.score, residual: r.data.residual_score }))
         : [];
       const openIncidents = visible.some((m) => m.key === 'incidents')
-        ? listRecords('incidents', { open: true, limit: 20 }).items.map((r) => ({ ref: r.ref, title: r.title, status: r.status, severity: r.data.severity, type: r.data.type }))
+        ? listRecords('incidents', { viewer: user, open: true, limit: 20 }).items.map((r) => ({ ref: r.ref, title: r.title, status: r.status, severity: r.data.severity, type: r.data.type }))
         : [];
       return { registers, topRisks, openIncidents };
     },

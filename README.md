@@ -16,6 +16,11 @@ A self-hosted information security management system (ISMS). One container holds
 - **Reports**: board reports, management reviews, a statement of applicability and a risk treatment plan for any period you choose. Report types are built in an editor from ready-made modules (figures, charts, risk heat map, KPIs, record lists, maturity) and own fields. Present them in the browser, or export PDF and PowerPoint.
 - **Branding**: your own product name, a logo for light and one for dark backgrounds, and an accent colour, across the site, in mails and in reports.
 - **Own certificates**: upload the root certificate of an internal certificate authority, and SMTP, single sign-on, TOPdesk, d.3, the AI connection and webhooks accept servers it signed.
+- **Import and bulk edit**: fill a register from a CSV file or from cells pasted out of a spreadsheet, with a check before anything is saved. Change status, owner or a date of many records at once, and save filters as views.
+- **Reminders**: owners get a mail when a due date, review date, contract end or expiring evidence comes close or has passed, and a weekly summary of what is on their desk.
+- **Risk appetite and acceptance**: set the highest acceptable score. Risks above it stay visible until they are treated down or formally accepted, with a sealed statement of who accepted what, why and until when.
+- **Reporting deadlines**: an incident shows the time left for each duty you switched on (Swiss Information Security Act, NIS2, GDPR or your own), and who reported when.
+- **Restricted records**: limit a sensitive record to its owner and chosen groups.
 - **Gap check**: fixed rules name what is missing in a record and across the ISMS (a risk without a control, a control without evidence, a critical supplier never assessed).
 - **Own registers and fields**: add fields to the built-in registers or create registers of your own in the interface.
 - **Links**: any record can be linked to any other (a control mitigates a risk, a risk affects an asset, an asset is provided by a supplier). Comments, attachments and a change history on every record.
@@ -23,12 +28,13 @@ A self-hosted information security management system (ISMS). One container holds
 - **Workflows**: react to events (record created, status changed, form submitted, date reached, or started by hand) with steps: create a task, ask for approval, send a mail, send a form, set a field, add a comment, call any API with your own method, headers and body (and keep values from the answer), or call a webhook.
 - **Roles and groups**: permissions per register (read, create, edit, delete) are bundled into roles. Roles are given to groups or users. Groups and users can come from Entra ID.
 - **Single sign-on**: OpenID Connect (Microsoft Entra ID, Keycloak, Okta, Authentik and others), with group claims.
+- **Second factor**: time-based codes from an authenticator app for accounts that sign in with a password, with recovery codes.
 - **Provisioning**: SCIM 2.0 for users and groups, written against the behaviour of Entra ID.
 - **Mail**: SMTP, SMTPS or Exchange Online through Microsoft Graph.
 - **Access rules**: decide which networks, through which reverse proxy, may reach the web app, the REST API, MCP, SCIM, the API reference and the personal links in mails. See [Access control](docs/admin/access-control.md).
 - **API and MCP**: everything the web app does goes through the REST API (OpenAPI 3.1, complete Swagger reference at `/api/docs`, usable with a token or the browser session). AI assistants connect through the Model Context Protocol at `/mcp`.
 - **AI assistant**: long text fields get a menu that rewrites, expands, shortens, corrects, translates or drafts text, using the rest of the record as context. It also reviews a record for what is missing and answers questions across the whole ISMS. Works with Claude, OpenAI, OpenRouter, Microsoft Foundry (Azure) or your own LiteLLM proxy, with any model.
-- **d.3 and TOPdesk**: reference d.velop documents (d.3) and TOPdesk assets and tickets on any record.
+- **d.3 and TOPdesk**: reference d.velop documents (d.3) and TOPdesk assets and tickets on any record. A referenced TOPdesk asset keeps a copy, so it stays readable after it is removed there.
 - **Audit log**: every change is recorded in a hash chain that can be verified.
 - English and German interface, light and dark theme.
 

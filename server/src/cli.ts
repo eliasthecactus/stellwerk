@@ -18,7 +18,7 @@ const USAGE = `Usage: node server/dist/cli.js <command>
 
   reset-admin [--password <new password>]
       Sets a new password for the emergency administrator (ADMIN_EMAIL), enables the account, gives it the
-      Administrator role and ends its sessions. Without --password a random one is printed.
+      Administrator role, removes its second factor and ends its sessions. Without --password a random one is printed.
 
   backup
       Makes a backup into BACKUP_DIR now.
@@ -54,7 +54,7 @@ async function main(): Promise<number> {
       run("INSERT INTO users (id, email, name, active, source, created_at, updated_at) VALUES (?,?,?,1,'local',?,?)", uuid(), config.adminEmail, 'Administrator', now(), now());
       user = one<any>('SELECT * FROM users WHERE email = ?', config.adminEmail);
     }
-    run('UPDATE users SET password_hash = ?, active = 1, updated_at = ? WHERE id = ?', hashPassword(password), now(), user.id);
+    run("UPDATE users SET password_hash = ?, active = 1, totp_secret = NULL, totp_enabled = 0, totp_recovery = '[]', totp_last_step = 0, updated_at = ? WHERE id = ?", hashPassword(password), now(), user.id);
     const role = one<{ id: string }>("SELECT id FROM roles WHERE name = 'Administrator'");
     if (role) run('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?,?)', user.id, role.id);
     run('DELETE FROM sessions WHERE user_id = ?', user.id);

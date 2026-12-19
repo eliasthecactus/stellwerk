@@ -10,8 +10,9 @@ import { FieldValue, OwnerSelect, RecordForm, StatusBadge } from '../components/
 import { SendFormModal } from './Forms';
 import { ReferencesCard, type ExternalRef } from '../components/References';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
+import { DeadlinesCard, RiskAcceptanceCard, VisibilityRow, type Deadline } from '../components/RecordPanels';
 
-type Detail = Rec & { links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean } };
+type Detail = Rec & { links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean }; deadlines?: Deadline[] };
 
 function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
   const { meta } = useApp();
@@ -150,7 +151,7 @@ export function RecordDetail() {
                         {Object.entries(a.details.changes as Record<string, [any, any]>).map(([k, [from, to]]) => {
                           const f = mod.fields.find((x) => x.key === k);
                           const show = (v: any) => (v === null || v === '' ? '—' : k === 'status' ? L(mod.statuses.find((s) => s.value === v)?.label) || v : f?.options ? L(f.options.find((o) => o.value === v)?.label) || String(v) : String(v));
-                          return <li key={k}><span className="font-medium">{f ? L(f.label) : t(k === 'status' ? 'Status' : k === 'title' ? 'Title' : k === 'owner_id' ? 'Owner' : k)}</span>: <span className="line-through opacity-70">{show(from)}</span> → {show(to)}</li>;
+                          return <li key={k}><span className="font-medium">{f ? L(f.label) : t(k === 'status' ? 'Status' : k === 'title' ? 'Title' : k === 'owner_id' ? 'Owner' : k === 'restricted_to' ? 'Visible to' : k)}</span>: <span className="line-through opacity-70">{show(from)}</span> → {show(to)}</li>;
                         })}
                       </ul>
                     )}
@@ -172,6 +173,7 @@ export function RecordDetail() {
                 <dt className="label">{t('Owner')}</dt>
                 <dd>{editable ? <OwnerSelect value={rec.owner_id} onChange={(v) => patch.mutate({ owner_id: v })} /> : rec.owner?.name || '—'}</dd>
               </div>
+              <VisibilityRow rec={rec} editable={editable} onChange={(v) => patch.mutate({ restricted_to: v })} />
               <div className="grid grid-cols-2 gap-3 text-xs text-zinc-500">
                 <div><div className="font-medium">{t('Created')}</div>{fmtDate(rec.created_at)}{rec.created_by_name ? ` · ${rec.created_by_name}` : ''}</div>
                 <div><div className="font-medium">{t('Updated')}</div>{fmtDateTime(rec.updated_at)}</div>
@@ -179,6 +181,8 @@ export function RecordDetail() {
             </dl>
           </Card>
 
+          {mod.key === 'incidents' && <DeadlinesCard rec={rec} deadlines={rec.deadlines ?? []} editable={editable} />}
+          {mod.key === 'risks' && <RiskAcceptanceCard rec={rec} />}
           <GapsCard rec={rec} />
           {mod.key === 'controls' && <ControlAssuranceCard rec={rec} />}
           {mod.key === 'policies' && <PolicyAcknowledgementCard rec={rec} />}

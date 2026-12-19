@@ -7,6 +7,7 @@ import { hashPassword, hmac, now, randomToken, safeEqual, sha256, uuid, verifyPa
 import { HttpError, authed, badRequest, isEmail, str, type AuthUser } from './http.js';
 import { audit } from './services/audit.js';
 import { getSettings, publicBranding, ssoDomains } from './services/settings.js';
+import { verifySecondFactor } from './services/totp.js';
 
 const SESSION_COOKIE = 'sw_session';
 const OIDC_COOKIE = 'sw_oidc';
@@ -151,6 +152,15 @@ export function ensureAdmin(logger: { warn: (m: string) => void }): void {
   if (!config.adminPassword) logger.warn(`\n\n  First start: created administrator ${config.adminEmail} with password ${password}\n  Sign in and change it. This message is shown only once.\n`);
 }
 
+/** What the profile page shows about the own account. */
+function account(userId: string) {
+  const row = one<any>('SELECT password_hash, notify_assigned, notify_due, totp_enabled, totp_recovery FROM users WHERE id = ?', userId);
+  return {
+    hasPassword: !!row?.password_hash, notifyAssigned: !!row?.notify_assigned, notifyDue: !!row?.notify_due,
+    totpEnabled: !!row?.totp_enabled, recoveryCodesLeft: row?.totp_enabled ? parse<string[]>(row.totp_recovery, []).length : 0,
+  };
+}
+
 export function registerAuth(app: FastifyInstance): void {
   app.decorateRequest('user', null);
   app.addHook('onRequest', async (req) => { authenticate(req); });
@@ -185,8 +195,19 @@ export function registerAuth(app: FastifyInstance): void {
       audit({ actor: { id: u?.id ?? null, label: email, ip: req.ip }, action: 'auth.login_failed', entityType: 'user', entityId: u?.id, summary: email });
       throw new HttpError(401, 'Email or password is not correct');
     }
+    // The second factor is asked for only after the password was right, so it tells nobody which accounts have one.
+    let second = '';
+    if (u.totp_enabled) {
+      if (body.code === undefined || body.code === null || body.code === '') throw new HttpError(401, 'Enter the code from your authenticator app', { totp: true });
+      const how = verifySecondFactor(u.id, String(body.code));
+      if (!how) {
+        audit({ actor: { id: u.id, label: email, ip: req.ip }, action: 'auth.login_failed', entityType: 'user', entityId: u.id, summary: `${email} (second factor)` });
+        throw new HttpError(401, 'The code is not correct', { totp: true });
+      }
+      second = how === 'recovery' ? ' with a recovery code' : ' with second factor';
+    }
     createSession(reply, u.id, req);
-    audit({ actor: { id: u.id, label: u.name, ip: req.ip }, action: 'auth.login', entityType: 'user', entityId: u.id, summary: 'Password sign-in' });
+    audit({ actor: { id: u.id, label: u.name, ip: req.ip }, action: 'auth.login', entityType: 'user', entityId: u.id, summary: `Password sign-in${second}` });
     return { ok: true };
   });
 
@@ -250,8 +271,7 @@ export function registerAuth(app: FastifyInstance): void {
 
   app.get('/api/me', async (req) => {
     const u = authed(req);
-    const row = one<any>('SELECT password_hash, notify_assigned FROM users WHERE id = ?', u.id);
-    return { ...u, hasPassword: !!row?.password_hash, notifyAssigned: !!row?.notify_assigned };
+    return { ...u, ...account(u.id) };
   });
 
   app.patch('/api/me', async (req) => {
@@ -263,8 +283,8 @@ export function registerAuth(app: FastifyInstance): void {
       run('UPDATE users SET locale = ? WHERE id = ?', body.locale, u.id);
     }
     if (body.notifyAssigned !== undefined) run('UPDATE users SET notify_assigned = ? WHERE id = ?', body.notifyAssigned ? 1 : 0, u.id);
-    const row = one<any>('SELECT password_hash, notify_assigned FROM users WHERE id = ?', u.id);
-    return { ...loadUser(u.id, u.via), hasPassword: !!row?.password_hash, notifyAssigned: !!row?.notify_assigned };
+    if (body.notifyDue !== undefined) run('UPDATE users SET notify_due = ? WHERE id = ?', body.notifyDue ? 1 : 0, u.id);
+    return { ...loadUser(u.id, u.via), ...account(u.id) };
   });
 
   app.post('/api/me/password', async (req) => {

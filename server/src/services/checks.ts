@@ -4,12 +4,16 @@
  */
 import { all, parse } from '../db.js';
 import { moduleMap, modules, type Label, type ModuleDef } from '../modules.js';
+import { deadlinesOf } from './deadlines.js';
+import { visibleSql, type Viewer } from './records.js';
+import { acceptanceIndex, effectiveScore } from './riskAcceptance.js';
+import { getSettings } from './settings.js';
 
 export type Severity = 'high' | 'medium' | 'low';
 export type Finding = { code: string; severity: Severity; message: Label };
 type Row = { id: string; module: string; ref: string; title: string; status: string; owner_id: string | null; data: Record<string, any>; created_at: string; updated_at: string };
 type LinkBrief = { relation: string; module: string; status: string };
-type Ctx = { today: string; links: Map<string, LinkBrief[]>; mapped: Set<string>; campaigns: Set<string>; documents: Set<string>; answered: Set<string> };
+type Ctx = { appetite: number; accepted: ReturnType<typeof acceptanceIndex>; today: string; links: Map<string, LinkBrief[]>; mapped: Set<string>; campaigns: Set<string>; documents: Set<string>; answered: Set<string> };
 
 const L = (en: string, de: string): Label => ({ en, de });
 const date = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
@@ -26,6 +30,7 @@ export function buildContext(): Ctx {
   }
   const ids = (sql: string) => new Set(all<{ id: string }>(sql).map((r) => r.id));
   return {
+    appetite: getSettings().risk.appetite, accepted: acceptanceIndex(),
     today: new Date().toISOString().slice(0, 10), links,
     mapped: ids('SELECT DISTINCT control_id AS id FROM requirement_controls'),
     campaigns: ids('SELECT DISTINCT policy_id AS id FROM ack_campaigns'),
@@ -145,6 +150,22 @@ export function checkRow(r: Row, c: Ctx): Finding[] {
     for (const f of mod.fields) if (f.required && !f.computed && empty(r.data[f.key])) add(`required.${f.key}`, 'low', `"${f.label.en}" is empty.`, `"${f.label.de}" ist leer.`);
   }
   RULES[r.module]?.(r, c, has, add);
+  if (r.module === 'risks' && r.status !== 'closed') {
+    const score = effectiveScore(r.data);
+    const acc = c.accepted.get(r.id);
+    const current = acc?.current(score) ?? false;
+    if (c.appetite > 0 && score !== null && score > c.appetite && !current) {
+      add('risk.above_appetite', 'high', `The score of ${score} is above the risk appetite of ${c.appetite}, and nobody has accepted the risk.`, `Der Risikowert von ${score} liegt über dem Risikoappetit von ${c.appetite}, und niemand hat das Risiko akzeptiert.`);
+    } else if (r.status === 'accepted' && !current) {
+      add('risk.acceptance_missing', 'medium', acc?.lapsed ? 'The acceptance has run out or no longer covers the score.' : 'Marked as accepted, but there is no formal acceptance.', acc?.lapsed ? 'Die Akzeptanz ist abgelaufen oder deckt den Risikowert nicht mehr.' : 'Als akzeptiert markiert, aber ohne formelle Akzeptanz.');
+    }
+  }
+  if (r.module === 'incidents') {
+    for (const d of deadlinesOf(r)) {
+      if (d.state === 'overdue') add(`incident.deadline.${d.rule}`, 'high', `Reporting deadline passed without a report: ${d.name}.`, `Meldefrist ohne Meldung abgelaufen: ${d.name}.`);
+      else if (d.state === 'open') add(`incident.deadline.${d.rule}`, 'medium', `A reporting deadline runs (${Math.max(0, Math.round(d.hoursLeft))} h left): ${d.name}.`, `Eine Meldefrist läuft (noch ${Math.max(0, Math.round(d.hoursLeft))} Std.): ${d.name}.`);
+    }
+  }
   const rank = { high: 0, medium: 1, low: 2 };
   return out.sort((a, b) => rank[a.severity] - rank[b.severity]);
 }
@@ -157,14 +178,15 @@ export function checkRecord(recordId: string): Finding[] {
 }
 
 /** All findings over the registers a user may read, the most serious first. */
-export function checkAll(readable: (m: ModuleDef) => boolean) {
+export function checkAll(readable: (m: ModuleDef) => boolean, viewer?: Viewer) {
+  const vis = viewer ? visibleSql(viewer, '') : { sql: '1 = 1', params: [] };
   const ctx = buildContext();
   const counts = { high: 0, medium: 0, low: 0 };
   const byModule: { module: string; records: number; findings: number; high: number }[] = [];
   const items: { record: { id: string; module: string; ref: string; title: string; status: string }; findings: Finding[] }[] = [];
   for (const m of modules.filter(readable)) {
     let n = 0, high = 0, records = 0;
-    for (const raw of all<any>('SELECT id, module, ref, title, status, owner_id, data, created_at, updated_at FROM records WHERE module = ? AND deleted_at IS NULL ORDER BY ref', m.key)) {
+    for (const raw of all<any>('SELECT id, module, ref, title, status, owner_id, data, created_at, updated_at FROM records WHERE module = ? AND deleted_at IS NULL AND ' + vis.sql + ' ORDER BY ref', m.key, ...vis.params)) {
       const r = rowOf(raw);
       const findings = checkRow(r, ctx);
       if (!findings.length) continue;

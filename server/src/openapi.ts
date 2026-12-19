@@ -27,7 +27,7 @@ const open = { security: [] };
 /** The group an operation is listed under, from its path. The first match counts. */
 const TAGS: [string, string][] = [
   ['/api/public', 'Public links'], ['/api/auth', 'Sign-in'], ['/api/openapi.json', 'Sign-in'], ['/api/me', 'Account'], ['/api/admin/backup', 'Backup'], ['/api/admin/access', 'Access'], ['/api/admin', 'Administration'],
-  ['/api/ai', 'Integrations'], ['/api/report', 'Reports'], ['/api/workflows', 'Workflows'], ['/api/forms', 'Forms'], ['/api/directory', 'Records'],
+  ['/api/ai', 'Integrations'], ['/api/report', 'Reports'], ['/api/workflows', 'Workflows'], ['/api/forms', 'Forms'], ['/api/directory', 'Records'], ['/api/records', 'Records'], ['/api/views', 'Records'],
 ];
 const tagOf = (path: string): string => TAGS.find(([prefix]) => path.startsWith(prefix))?.[1] ?? 'Assurance';
 
@@ -111,6 +111,10 @@ export function buildOpenApi(): object {
         get: { tags: ['Integrations'], summary: 'External references of a record', responses: ok('References', { type: 'array', items: ref('ExternalReference') }) },
         post: { tags: ['Integrations'], summary: 'Reference a d.3 document or a TOPdesk asset or ticket', description: 'Give `lookup` (id, ticket number, asset name or a pasted link) to have the object fetched from the other system, or `external_id` and `title` from a search result.', requestBody: json({ type: 'object', required: ['source', 'kind'], properties: { source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] }, lookup: { type: 'string' }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, meta: { type: 'object' } } }), responses: { 201: { description: 'Created', ...json(ref('ExternalReference')) } } },
       },
+      '/api/records/{module}/{id}/references/refresh': {
+        parameters: [moduleParam, recordParam],
+        post: { tags: ['Integrations'], summary: 'Check the TOPdesk references of a record', description: 'Reads the referenced TOPdesk assets and tickets again, at most every 15 minutes per reference, and never writes to TOPdesk. What is found refreshes the copy kept here. What TOPdesk no longer has gets `gone_at` and keeps its last copy.', responses: ok('References', { type: 'array', items: ref('ExternalReference') }) },
+      },
       '/api/references/{id}': { parameters: [idParam], delete: { tags: ['Integrations'], summary: 'Remove an external reference', responses: ok('Deleted') } },
       '/api/ai/assist': { post: { tags: ['Integrations'], summary: 'Rewrite, expand, shorten or draft the text of a field', description: 'Returns the new text and saves nothing. With `module` and `recordId` the other fields of the record and its links are given to the model as context.', requestBody: json({ type: 'object', required: ['action'], properties: { action: { type: 'string', enum: ['rewrite', 'expand', 'shorten', 'proofread', 'formal', 'simplify', 'translate_de', 'translate_en', 'draft', 'custom'] }, text: { type: 'string' }, instruction: { type: 'string', description: 'Required for `custom`, optional otherwise' }, module: { type: 'string' }, recordId: { type: 'string' }, field: { type: 'string' }, draft: { type: 'object', description: 'Unsaved values of the form: title, status, data' } } }), responses: ok('Text', { type: 'object', properties: { text: { type: 'string' }, model: { type: 'string' } } }) } },
       ...(([
@@ -161,6 +165,20 @@ export function buildOpenApi(): object {
         ['post', '/api/reports/{id}/draft', 'AI draft for a text field from the data of the report', { required: ['field'], properties: { field: { type: 'string' } } }],
         ['delete', '/api/reports/{id}', 'Delete a report'],
         ['get', '/api/checks', 'All gaps the built-in checks find in the registers the user may read'],
+        ['post', '/api/records/{module}/import', 'Import records from CSV text. A dry run (the default) reports per row what would happen', { required: ['csv'], properties: { csv: { type: 'string', description: 'The file as text: column names in the first line; comma, semicolon or tab as separator. A `ref` column updates the record with that reference.' }, mapping: { type: 'object', description: 'Column name to field key, `ref`, `title`, `status`, `owner` or an empty string to leave the column out. Columns not named are matched by key or label.', additionalProperties: { type: 'string' } }, dryRun: { type: 'boolean', default: true }, skipErrors: { type: 'boolean', description: 'Import the rows without errors and leave the others out' } } }],
+        ['post', '/api/records/{module}/bulk', 'Change or delete several records at once', { required: ['ids'], properties: { ids: { type: 'array', maxItems: 500, items: { type: 'string', description: 'Record id or reference' } }, set: { type: 'object', properties: { status: { type: 'string' }, owner_id: { type: ['string', 'null'] }, restricted_to: { type: ['array', 'null'], items: { type: 'string' } }, data: { type: 'object' } } }, delete: { type: 'boolean' } } }],
+        ['get', '/api/views', 'Saved list views of a register: the own ones and the shared ones', undefined, { parameters: [{ name: 'module', in: 'query', required: true, schema: { type: 'string' } }] }],
+        ['post', '/api/views', 'Save a list view', { required: ['module', 'name'], properties: { module: { type: 'string' }, name: { type: 'string' }, shared: { type: 'boolean' }, query: { type: 'object', properties: { search: { type: 'string' }, status: { type: 'string' }, owner: { type: 'string' }, open: { type: 'boolean' }, sort: { type: 'string' }, order: { enum: ['asc', 'desc'] }, filters: { type: 'object', additionalProperties: { type: 'string' } } } } } }],
+        ['delete', '/api/views/{id}', 'Delete a saved view'],
+        ['get', '/api/risks/{id}/acceptance', 'Risk appetite, score and the formal acceptances of a risk, with seal check'],
+        ['post', '/api/risks/{id}/acceptance', 'Accept a risk formally (permission risks.accept)', { required: ['reason'], properties: { reason: { type: 'string', minLength: 10 }, validUntil: { type: ['string', 'null'], format: 'date' } } }],
+        ['delete', '/api/risks/{id}/acceptance/{aid}', 'Revoke an acceptance'],
+        ['get', '/api/incidents/{id}/deadlines', 'Reporting deadlines of an incident and their state'],
+        ['put', '/api/incidents/{id}/deadlines/{rule}', 'Note that a report was made, or take the note back', { properties: { done: { type: 'boolean', default: true }, at: { type: 'string', format: 'date-time', description: 'When the report was made. Default: now.' } } }],
+        ['post', '/api/me/totp/setup', 'Start setting up a second factor: returns the secret for the authenticator app (browser session only)', { required: ['password'], properties: { password: { type: 'string', format: 'password' } } }],
+        ['post', '/api/me/totp/enable', 'Confirm the setup with a code; returns the recovery codes once', { required: ['code'], properties: { code: { type: 'string' } } }],
+        ['post', '/api/me/totp/disable', 'Remove the second factor', { required: ['password', 'code'], properties: { password: { type: 'string', format: 'password' }, code: { type: 'string', description: 'A code from the app or a recovery code' } } }],
+        ['delete', '/api/admin/users/{id}/totp', 'Remove the second factor of a user who lost it, and end their sessions'],
         ['get', '/api/records/{module}/{id}/check', 'Gaps of one record'],
         ['post', '/api/ai/review', 'AI review of one record', { required: ['module', 'id'], properties: { module: { type: 'string' }, id: { type: 'string' } } }],
         ['post', '/api/ai/ask', 'Ask a question across the whole ISMS. With allowChanges the answer can carry proposals, applied one by one with /api/ai/apply', { required: ['question'], properties: { question: { type: 'string' }, allowChanges: { type: 'boolean' }, history: { type: 'array', items: { type: 'object', properties: { role: { enum: ['user', 'assistant'] }, text: { type: 'string' } } } } } }],
@@ -205,7 +223,7 @@ export function buildOpenApi(): object {
         ['post', '/api/admin/access/test', 'Try an address against the access rules, saved or not: the result for every area', { required: ['ip'], properties: { ip: { type: 'string', examples: ['203.0.113.7'] }, via: { type: 'string', description: 'Id of a proxy. Left out: connected directly' }, access: ref('Access') } }],
         ['get', '/api/auth/config', 'What the sign-in page needs: name, branding, language and the sign-in methods', undefined, open],
         ['post', '/api/auth/discover', 'How someone with this address signs in: password or single sign-on', { required: ['email'], properties: { email: { type: 'string', format: 'email' } } }, open],
-        ['post', '/api/auth/login', 'Sign in with email and password; sets the session cookie', { required: ['email', 'password'], properties: { email: { type: 'string', format: 'email' }, password: { type: 'string', format: 'password' } } }, open],
+        ['post', '/api/auth/login', 'Sign in with email and password; sets the session cookie', { required: ['email', 'password'], properties: { email: { type: 'string', format: 'email' }, password: { type: 'string', format: 'password' }, code: { type: 'string', description: 'Code from the authenticator app or a recovery code, for accounts with a second factor. Without it the answer is 401 with `details.totp`.' } } }, open],
         ['post', '/api/auth/logout', 'End the browser session'],
         ['get', '/api/auth/oidc/login', 'Start single sign-on: redirects to the identity provider', undefined, { ...open, parameters: [{ name: 'login_hint', in: 'query', schema: { type: 'string', format: 'email' } }], responses: { 302: { description: 'Redirect' } } }],
         ['get', '/api/auth/oidc/callback', 'Where the identity provider sends the browser back to', undefined, { ...open, responses: { 302: { description: 'Redirect into the app, or to the sign-in page with an error' } } }],
@@ -255,7 +273,7 @@ export function buildOpenApi(): object {
       '/api/admin/backup-schedules': { post: { tags: ['Backup'], summary: 'Add a backup schedule', requestBody: json({ type: 'object', required: ['name', 'frequency'], properties: { name: { type: 'string' }, frequency: { type: 'string', enum: ['hourly', 'daily', 'weekly', 'monthly'] }, time: { type: 'string', example: '02:00' }, weekday: { type: 'integer', minimum: 0, maximum: 6 }, dayOfMonth: { type: 'integer', minimum: 1, maximum: 28 }, keep: { type: 'integer' }, enabled: { type: 'boolean' } } }), responses: { 201: { description: 'Schedule' } } } },
       '/api/admin/backup-schedules/{id}': { parameters: [idParam], patch: { tags: ['Backup'], summary: 'Change a backup schedule', requestBody: json({ type: 'object' }), responses: ok('Schedule') }, delete: { tags: ['Backup'], summary: 'Delete a backup schedule', responses: ok('Deleted') } },
       '/api/admin/backup-schedules/{id}/run': { parameters: [idParam], post: { tags: ['Backup'], summary: 'Run a backup schedule now', responses: ok('Schedule') } },
-      '/api/me': { get: { tags: ['Account'], summary: 'Current user and permissions', responses: ok('User') }, patch: { tags: ['Account'], summary: 'Change name, language and whether assignments are mailed', requestBody: json({ type: 'object', properties: { name: { type: 'string' }, locale: { enum: ['en', 'de', null] }, notifyAssigned: { type: 'boolean' } } }), responses: ok('User') } },
+      '/api/me': { get: { tags: ['Account'], summary: 'Current user and permissions', responses: ok('User') }, patch: { tags: ['Account'], summary: 'Change name, language and whether assignments are mailed', requestBody: json({ type: 'object', properties: { name: { type: 'string' }, locale: { enum: ['en', 'de', null] }, notifyAssigned: { type: 'boolean' }, notifyDue: { type: 'boolean', description: 'Reminders and the weekly summary' } } }), responses: ok('User') } },
       '/api/me/tokens': {
         get: { tags: ['Account'], summary: 'List personal API tokens', responses: ok('Tokens', { type: 'array', items: { type: 'object' } }) },
         post: { tags: ['Account'], summary: 'Create a personal API token (browser session only); the answer shows it once', requestBody: json({ type: 'object', required: ['name'], properties: { name: { type: 'string' }, expiresInDays: { type: 'integer', description: '0 or left out: never expires' } } }), responses: ok('Token', { type: 'object', properties: { id: { type: 'string' }, token: { type: 'string' } } }) },
@@ -276,7 +294,7 @@ export function buildOpenApi(): object {
             created_by: { type: ['string', 'null'] }, created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
           },
         },
-        ExternalReference: { type: 'object', properties: { id: { type: 'string' }, source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, meta: { type: 'object', additionalProperties: { type: 'string' } } } },
+        ExternalReference: { type: 'object', properties: { id: { type: 'string' }, source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, meta: { type: 'object', additionalProperties: { type: 'string' } }, seen_at: { type: ['string', 'null'], description: 'When the object was last found in the other system' }, gone_at: { type: ['string', 'null'], description: 'Since when the object is missing in the other system. Title and details are then the copy kept here.' } } },
         Access: {
           type: 'object', description: 'Trusted reverse proxies and the access rules. The first enabled rule that matches a request decides.',
           properties: {
@@ -286,7 +304,7 @@ export function buildOpenApi(): object {
             rules: { type: 'array', items: { type: 'object', required: ['name'], properties: { id: { type: 'string' }, name: { type: 'string' }, enabled: { type: 'boolean', default: true }, action: { enum: ['allow', 'deny'] }, via: { type: 'array', description: '`direct` or proxy ids. Empty: any way', items: { type: 'string' } }, from: { type: 'array', description: 'Network ids. Empty: any address', items: { type: 'string' } }, areas: { type: 'array', description: 'Empty: all areas', items: { enum: [...AREAS] } } } } },
           },
         },
-        RecordInput: { type: 'object', properties: { title: { type: 'string' }, status: { type: 'string' }, owner_id: { type: ['string', 'null'] }, data: { type: 'object', description: 'See the `<module>_data` schemas' } } },
+        RecordInput: { type: 'object', properties: { title: { type: 'string' }, status: { type: 'string' }, owner_id: { type: ['string', 'null'] }, restricted_to: { type: ['array', 'null'], items: { type: 'string' }, description: 'Group ids. Only their members, the owner, the creator and administrators see the record. Null: everyone who may read the register.' }, data: { type: 'object', description: 'See the `<module>_data` schemas' } } },
         WorkflowInput: {
           type: 'object',
           properties: {

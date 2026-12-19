@@ -82,6 +82,21 @@ The *Risk matrix* on the dashboard places every risk that is not closed on a 5 x
 
 The [gap check](./gap-check-and-ai.md) points out what is missing, for example a risk to be mitigated without a linked control, or a high risk that is accepted.
 
+### Risk appetite and formal acceptance
+
+The risk appetite is the highest score a risk may have without a decision. An administrator sets it under *Settings → Risk and incidents* (1 to 25, 0 switches it off). The score after treatment counts if the residual risk is rated, otherwise the inherent score.
+
+A risk above the appetite shows up in the gap check and in the card *Risks above the appetite* on the dashboard, until one of two things happens: treatment brings the score down, or somebody accepts the risk formally.
+
+To accept a risk, open it and click *Accept risk* in the card *Risk acceptance*. Enter the reason (at least 10 characters) and, if the acceptance is limited in time, a date under *Valid until*. This needs the permission *Risks: accept formally*, which the roles *ISMS Manager* and *Administrator* have.
+
+- The acceptance records who accepted which score, when, why and until when. The statement is sealed: a later change to it would show as *Seal broken*.
+- The status of the risk becomes *Accepted*.
+- An acceptance covers the score it was given for. If the score rises later, or the date passes, it is *no longer in force* and the risk counts as not accepted again.
+- *Revoke* withdraws an acceptance. It stays in the list.
+
+Setting the status to *Accepted* by hand is not a formal acceptance. If an appetite is set, the gap check names such risks.
+
 ## Controls
 
 Statuses: *Not started*, *In progress*, *Implemented* (closed), *Not applicable* (closed).
@@ -136,6 +151,24 @@ Statuses: *Reported*, *Triage*, *Investigating*, *Contained*, *Resolved* (closed
 | *Assessment* | *Resolved at* | |
 
 The button *Report an incident* on the dashboard opens a new incident directly.
+
+### Reporting deadlines
+
+Some incidents must be reported to an authority within a fixed time. An administrator switches on the duties that apply under *Settings → Risk and incidents*, or adds own ones (a contract, an insurer):
+
+| Deadline | Time | Applies to |
+| --- | --- | --- |
+| Cyberattack on critical infrastructure: report to the BACS (Swiss Information Security Act) | 24 hours | Security incidents, data breaches and outages of severity high or critical |
+| NIS2: early warning | 24 hours | Severity high or critical |
+| NIS2: incident notification | 72 hours | Severity high or critical |
+| GDPR: personal data breach to the supervisory authority | 72 hours | Incidents with *Personal data affected* |
+
+All four are switched off after installation. The clock starts at *Detected*, otherwise at *Occurred*, otherwise when the incident was recorded.
+
+An incident that falls under a deadline shows the card *Reporting deadlines* with the time left. Click *Mark as reported* once the report is made. The card then says whether it was in time, and the audit log keeps who marked it. Open deadlines also appear on the dashboard, in the gap check and in the reminder mails of the owner.
+
+> [!WARNING]
+> Which duties apply to your organisation is a legal question. The list is a starting point and does not replace that assessment.
 
 ## Suppliers
 

@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FileText, HardDrive, Plus, Ticket, X } from 'lucide-react';
 import { api, errorText } from '../api';
-import { L, t } from '../i18n';
+import { L, fmtDate, t } from '../i18n';
 import { Button, Card, Modal, Spinner, cx, useToast } from './ui';
 import { useIntegrations, type Integrations } from './AiAssist';
 
-export type ExternalRef = { id: string; source: 'd3' | 'topdesk'; kind: string; external_id: string; title: string; url: string; meta: Record<string, string> };
+export type ExternalRef = { id: string; source: 'd3' | 'topdesk'; kind: string; external_id: string; title: string; url: string; meta: Record<string, string>; seen_at?: string | null; gone_at?: string | null; created_at?: string };
 type Item = Omit<ExternalRef, 'id'>;
 
 const icon = (kind: string) => (kind === 'document' ? FileText : kind === 'asset' ? HardDrive : Ticket);
@@ -81,6 +81,10 @@ export function ReferencesCard({ module, recordId, references, editable }: { mod
   const [adding, setAdding] = useState(false);
   const remove = useMutation({ mutationFn: (id: string) => api(`/api/references/${id}`, { method: 'DELETE' }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); }, onError: toast.error });
   const connected = !!integrations && (integrations.d3.enabled || integrations.topdesk.enabled);
+  // TOPdesk is only read: what is referenced is looked up again, and what is gone there is shown from the copy kept here.
+  const stamp = references.filter((r) => r.source === 'topdesk').map((r) => r.id).join(',');
+  const fresh = useQuery({ queryKey: ['references-refresh', recordId, stamp], queryFn: () => api<ExternalRef[]>(`/api/records/${module}/${recordId}/references/refresh`, { method: 'POST' }), enabled: !!integrations?.topdesk.enabled && stamp !== '', staleTime: 5 * 60_000, retry: false });
+  if (fresh.data) references = fresh.data;
   if (!connected && references.length === 0) return null;
   const label = (r: ExternalRef) => `${integrations?.[r.source]?.label ?? r.source}${r.meta.number ? '' : ` · ${L(integrations?.[r.source]?.kinds.find((k) => k.key === r.kind)?.label) || r.kind}`}`;
   return (
@@ -93,10 +97,18 @@ export function ReferencesCard({ module, recordId, references, editable }: { mod
               return (
                 <li key={r.id} className="group flex items-center gap-2 px-5 py-2.5 text-sm">
                   <Icon className="size-3.5 shrink-0 text-zinc-400" />
-                  <a href={r.url || undefined} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1">
-                    <span className="block truncate text-xs text-zinc-500">{sub(r, label(r))}</span>
-                    <span className="flex items-center gap-1 hover:text-brand-600 dark:hover:text-brand-400"><span className="truncate">{r.title}</span>{r.url && <ExternalLink className="size-3 shrink-0 text-zinc-400" />}</span>
-                  </a>
+                  {r.gone_at ? (
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate text-xs text-zinc-500">{sub(r, label(r))}</span>
+                      <span className="block truncate text-zinc-600 dark:text-zinc-300">{r.title}</span>
+                      <span className="block truncate text-xs text-amber-700 dark:text-amber-400">{t('No longer in TOPdesk')} · {t('copy from')} {fmtDate(r.seen_at ?? r.created_at ?? r.gone_at)}</span>
+                    </div>
+                  ) : (
+                    <a href={r.url || undefined} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1">
+                      <span className="block truncate text-xs text-zinc-500">{sub(r, label(r))}{r.meta.archived === 'yes' && ` · ${t('Archived in TOPdesk')}`}</span>
+                      <span className="flex items-center gap-1 hover:text-brand-600 dark:hover:text-brand-400"><span className="truncate">{r.title}</span>{r.url && <ExternalLink className="size-3 shrink-0 text-zinc-400" />}</span>
+                    </a>
+                  )}
                   {editable && <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-red-600 focus:opacity-100" onClick={() => remove.mutate(r.id)}><X className="size-3.5" /></button>}
                 </li>
               );

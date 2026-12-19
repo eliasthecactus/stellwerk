@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Logo, productName } from '../branding';
-import { api, errorText } from '../api';
+import { ApiError, api, errorText } from '../api';
 import { t } from '../i18n';
 import type { AuthConfig } from '../App';
 import { Button, FormRow } from '../components/ui';
@@ -14,7 +14,8 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
   const [params] = useSearchParams();
   const [email, setEmail] = useState(params.get('email') || '');
   const [password, setPassword] = useState('');
-  const [step, setStep] = useState<'email' | 'password' | 'redirect'>('email');
+  const [step, setStep] = useState<'email' | 'password' | 'code' | 'redirect'>('email');
+  const [code, setCode] = useState('');
   const [error, setError] = useState(params.get('error') || '');
   const [busy, setBusy] = useState(false);
   const sso = (hint?: string) => { setStep('redirect'); window.location.href = '/api/auth/oidc/login' + (hint ? `?login_hint=${encodeURIComponent(hint)}` : ''); };
@@ -31,8 +32,14 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError('');
-    try { await api('/api/auth/login', { body: { email, password } }); window.location.href = '/'; }
-    catch (err) { setError(errorText(err)); setBusy(false); }
+    try { await api('/api/auth/login', { body: { email, password, code: step === 'code' ? code : undefined } }); window.location.href = '/'; }
+    catch (err) {
+      // The password was right and the account has a second factor: ask for the code, without an error the first time.
+      const wantsCode = err instanceof ApiError && err.data?.details?.totp === true;
+      setError(wantsCode && step !== 'code' ? '' : errorText(err));
+      if (wantsCode) { setStep('code'); setCode(''); }
+      setBusy(false);
+    }
   };
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 via-zinc-50 to-zinc-100 p-4 dark:from-zinc-950 dark:via-zinc-950 dark:to-brand-900/30">
@@ -65,6 +72,14 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
               <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
               <FormRow label={t('Password')}><input className="input" type="password" autoComplete="current-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} /></FormRow>
               <Button variant="primary" type="submit" className="w-full" loading={busy}>{t('Sign in')}</Button>
+            </form>
+          )}
+          {step === 'code' && (
+            <form onSubmit={submit} className="space-y-4">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Enter the 6-digit code from your authenticator app, or one of your recovery codes.')}</p>
+              <FormRow label={t('Code')}><input className="input text-center font-mono tracking-widest" inputMode="text" autoComplete="one-time-code" required autoFocus maxLength={12} value={code} onChange={(e) => setCode(e.target.value)} /></FormRow>
+              <Button variant="primary" type="submit" className="w-full" loading={busy}>{t('Sign in')}</Button>
+              <button type="button" className="w-full text-center text-xs text-zinc-500 hover:underline" onClick={() => { setStep('email'); setPassword(''); setCode(''); setError(''); }}>{t('Back')}</button>
             </form>
           )}
           {step === 'redirect' && <p className="py-2 text-center text-sm text-zinc-500">{t('Taking you to single sign-on…')}</p>}

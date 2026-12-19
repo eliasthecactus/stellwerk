@@ -173,6 +173,8 @@ async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): 
       const task = createRecord('tasks', {
         title: render(step.title, scope), owner_id: resolveUser(step.assignee, record),
         data: { description: render(step.description || '', scope), priority: step.priority, due_date: step.dueInDays ? addDays(step.dueInDays) : null },
+        // The task names the record it is about, so it is seen by the same people.
+        restricted_to: record?.restricted_to ?? null,
       }, systemActor, opts);
       if (record) linkRecords(task.id, record.id, 'related', systemActor);
       return { note: `Created task ${task.ref}` };

@@ -321,6 +321,7 @@ export function validateData(mod: ModuleDef, input: Record<string, unknown>, exi
 
 /** Rights that do not belong to one register. */
 const FIXED_PERMISSIONS: { key: string; label: Label }[] = [
+  { key: 'risks.accept', label: L('Risks: accept formally', 'Risiken: formell akzeptieren') },
   { key: 'forms.read', label: L('Forms: read', 'Formulare: lesen') },
   { key: 'forms.manage', label: L('Forms: build and send', 'Formulare: erstellen und versenden') },
   { key: 'workflows.read', label: L('Workflows: read', 'Workflows: lesen') },

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
-import { api } from '../api';
+import { api, errorText } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, Toggle, useToast } from '../components/ui';
@@ -25,8 +25,8 @@ export function AdminUsers() {
   const { save, remove } = useCrud('/api/admin/users', []);
   const [edit, setEdit] = useState<any>(null);
   if (!users.data || !roles.data || !groups.data) return <Spinner />;
-  const open = (u?: any) => setEdit(u ? { id: u.id, name: u.name, email: u.email, active: u.active, password: '', roleIds: u.roles.map((r: any) => r.id), groupIds: u.groups.filter((g: any) => g.source === 'local').map((g: any) => g.id), synced: u.groups.filter((g: any) => g.source !== 'local') } : { name: '', email: '', password: '', active: true, roleIds: [], groupIds: [], synced: [] });
-  const submit = () => { const { synced: _s, ...d } = edit; if (!d.password) delete d.password; save.mutate(d, { onSuccess: () => setEdit(null) }); };
+  const open = (u?: any) => setEdit(u ? { id: u.id, secondFactor: u.secondFactor, name: u.name, email: u.email, active: u.active, password: '', roleIds: u.roles.map((r: any) => r.id), groupIds: u.groups.filter((g: any) => g.source === 'local').map((g: any) => g.id), synced: u.groups.filter((g: any) => g.source !== 'local') } : { name: '', email: '', password: '', active: true, roleIds: [], groupIds: [], synced: [] });
+  const submit = () => { const { synced: _s, secondFactor: _f, ...d } = edit; if (!d.password) delete d.password; save.mutate(d, { onSuccess: () => setEdit(null) }); };
   return (
     <>
       <PageHeader title={t('Users')} subtitle="People who can sign in. Users from the identity provider are created by SCIM or at their first single sign-on." actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => open()}>{t('New user')}</Button>} />
@@ -62,6 +62,12 @@ export function AdminUsers() {
             <FormRow label={t('Roles')}><MultiSelect options={roles.data} value={edit.roleIds} onChange={(v) => setEdit({ ...edit, roleIds: v })} /></FormRow>
             <FormRow label={t('Groups')} hint={edit.synced.length ? `From the identity provider: ${edit.synced.map((g: any) => g.name).join(', ')}` : undefined}><MultiSelect options={groups.data} value={edit.groupIds} onChange={(v) => setEdit({ ...edit, groupIds: v })} /></FormRow>
             {edit.id && <Toggle checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} label={t('Active')} />}
+            {edit.id && edit.secondFactor && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                <span>{t('This account has a second factor. Remove it if the person lost the phone and the recovery codes. They are signed out and sign in with the password alone.')}</span>
+                <Button size="sm" onClick={async () => { if (!confirm(t('Remove second factor') + '?')) return; try { await api(`/api/admin/users/${edit.id}/totp`, { method: 'DELETE' }); setEdit({ ...edit, secondFactor: false }); users.refetch(); } catch (e) { alert(errorText(e)); } }}>{t('Remove second factor')}</Button>
+              </div>
+            )}
           </div>
         </Modal>
       )}

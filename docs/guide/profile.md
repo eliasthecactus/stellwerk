@@ -24,6 +24,15 @@ Switch it off and click *Save* if you prefer to check *My work* instead.
 > [!NOTE]
 > This switch covers assignment mails only. Approval requests and requests to acknowledge a policy are sent regardless.
 
+## Mail about what is due
+
+The switch *Mail me about what is due* covers two kinds of mail:
+
+- A **reminder** when a date of a record you own comes close or has passed: due date, review date, *Valid until* of evidence, end of a contract, and the reporting deadlines of an incident. You get one mail when the date comes close and one when it has passed, not one every day.
+- A **weekly summary** of what is overdue, what is due in the next seven days, and which approvals and policy acknowledgements wait for you. In a week with nothing on your desk, no mail is sent.
+
+An administrator decides under *Settings → Mail* whether these mails are sent at all, how many days ahead the reminder comes and on which weekday the summary goes out.
+
 ## Password
 
 In the card *Change password*:
@@ -35,6 +44,22 @@ In the card *Change password*:
 Changing the password signs you out everywhere else. The browser you are using stays signed in.
 
 If you sign in through your organisation's single sign-on, you may not need a password in Stellwerk at all. See [Single sign-on](../admin/single-sign-on.md).
+
+## Second factor
+
+A second factor protects the sign-in with your password: after the password, Stellwerk asks for a code from an authenticator app. Any app for time-based codes (TOTP) works. The card is shown if your account has a password.
+
+1. Enter your *Current password* in the card *Second factor* and click *Set up*.
+2. Scan the QR code with the app, or type the key in.
+3. Enter the 6-digit code the app shows and click *Switch on*.
+4. Store the ten recovery codes somewhere safe, not on the phone. They are shown once.
+
+Each recovery code signs you in once in place of a code from the app. The card shows how many are left. To get new ones, remove the second factor and set it up again.
+
+*Remove second factor* asks for your password and a current code.
+
+> [!NOTE]
+> If you sign in through single sign-on, your identity provider asks for the second factor and this setting plays no part. If you lose the phone and the recovery codes, an administrator can remove the second factor under *Users*.
 
 ## API tokens
 

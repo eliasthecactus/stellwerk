@@ -18,6 +18,9 @@ const INCIDENT = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const d3Doc = { id: 'D000000123', sourceProperties: [{ key: 'property_caption', value: 'Information security policy v3' }, { key: 'property_filename', value: 'policy.pdf' }, { key: 'property_category', value: 'Policies' }], sourceCategories: ['POL'] };
 const incident = { id: INCIDENT, number: 'I2612-042', briefDescription: 'Phishing mail reported', processingStatus: { name: 'In progress' }, caller: { dynamicName: 'Muster, Anna' } };
 
+let ticketGone = false, ticket: Record<string, unknown> = {};
+let assetGone = false, assetArchived = false, topdeskDown = false, assetName = 'SRV-DC01';
+
 /** One local server plays d.3, TOPdesk, an OpenAI-compatible proxy and the Anthropic API. */
 function handler(req: http.IncomingMessage, res: http.ServerResponse, body: any) {
   const url = new URL(req.url!, 'http://mock');
@@ -34,6 +37,8 @@ function handler(req: http.IncomingMessage, res: http.ServerResponse, body: any)
     if (req.headers.authorization !== 'Basic ' + Buffer.from('api-operator:app-pass').toString('base64')) return json(401, {});
     if (p === '/tas/api/version') return json(200, { version: '3.1.4' });
     if (p === '/tas/api/assetmgmt/assets') return json(200, { dataSet: url.searchParams.get('nameFragment') === 'SRV' ? [{ id: ASSET, name: 'SRV-DC01' }] : [] });
+    if (p === `/tas/api/assetmgmt/assets/${ASSET}`) return topdeskDown ? json(500, {}) : assetGone ? json(404, {}) : json(200, { data: { unid: ASSET, name: assetName, archived: assetArchived } });
+    if (p === `/tas/api/incidents/id/${INCIDENT}`) return ticketGone ? json(404, {}) : json(200, { ...incident, ...ticket });
     if (p === '/tas/api/incidents/number/I2612-042') return json(200, incident);
     if (p.startsWith('/tas/api/incidents/number/')) return json(404, {});
     if (p === '/tas/api/incidents') return url.searchParams.get('query')?.includes('Phishing') ? json(200, [incident]) : json(204);
@@ -232,6 +237,72 @@ describe('d.3 and TOPdesk references', () => {
 
     expect((await admin.del(`/api/references/${ticket.body.id}`)).status).toBe(200);
     expect((await admin.get(`/api/records/incidents/${inc.id}/references`)).body).toHaveLength(1);
+  });
+
+  it('keeps a copy of a TOPdesk asset and shows it once the asset is gone there', async () => {
+    const { run } = await import('../src/db.js');
+    const stale = () => run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
+    const asset = (await admin.post('/api/records/assets', { title: 'Domain controller', data: { type: 'hardware' } })).body;
+    const found = (await admin.get('/api/integrations/topdesk/search?kind=asset&q=SRV')).body.items[0];
+    const added = (await admin.post(`/api/records/assets/${asset.id}/references`, found)).body;
+    expect(added).toMatchObject({ title: 'SRV-DC01', gone_at: null });
+    const refresh = async () => (await admin.post(`/api/records/assets/${asset.id}/references/refresh`)).body[0];
+
+    // Renamed and archived in TOPdesk: the copy follows, but not more often than every 15 minutes.
+    assetName = 'SRV-DC01 (old)'; assetArchived = true;
+    expect((await refresh()).title).toBe('SRV-DC01');
+    stale();
+    expect(await refresh()).toMatchObject({ title: 'SRV-DC01 (old)', meta: { archived: 'yes' }, gone_at: null });
+
+    // TOPdesk does not answer: nothing changes.
+    topdeskDown = true; stale();
+    expect(await refresh()).toMatchObject({ title: 'SRV-DC01 (old)', gone_at: null });
+    topdeskDown = false;
+
+    // Removed in TOPdesk: the reference stays, with the last copy.
+    assetGone = true; stale();
+    const gone = await refresh();
+    expect(gone).toMatchObject({ title: 'SRV-DC01 (old)', external_id: ASSET, meta: { archived: 'yes' } });
+    expect(gone.gone_at).toBeTruthy();
+    expect(gone.seen_at <= gone.gone_at).toBe(true);
+    expect((await admin.get(`/api/records/assets/${asset.id}`)).body.references[0].gone_at).toBe(gone.gone_at);
+
+    // Back again: the mark goes away.
+    assetGone = false; assetArchived = false; stale();
+    const back = await refresh();
+    expect(back.gone_at).toBeNull();
+    expect(back.meta.archived).toBeUndefined();
+  });
+
+  it('keeps a copy of a TOPdesk ticket and shows it once the ticket is gone there', async () => {
+    const { run } = await import('../src/db.js');
+    const stale = () => run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
+    const inc = (await admin.post('/api/records/incidents', { title: 'Mail outage', data: { type: 'outage', severity: 'medium', description: 'No mail for an hour.' } })).body;
+    const added = (await admin.post(`/api/records/incidents/${inc.id}/references`, { source: 'topdesk', kind: 'incident', lookup: 'I2612-042' })).body;
+    expect(added).toMatchObject({ kind: 'incident', external_id: INCIDENT, title: 'I2612-042 · Phishing mail reported', gone_at: null });
+    const refresh = async () => (await admin.post(`/api/records/incidents/${inc.id}/references/refresh`)).body[0];
+
+    // Closed and reworded in TOPdesk: the copy follows.
+    ticket = { briefDescription: 'Phishing mail, accounts reset', processingStatus: { name: 'Closed' }, closed: true };
+    stale();
+    expect(await refresh()).toMatchObject({ title: 'I2612-042 · Phishing mail, accounts reset', meta: { status: 'Closed', closed: 'yes', caller: 'Muster, Anna' }, gone_at: null });
+
+    // Deleted in TOPdesk: the reference stays, with the last copy.
+    ticketGone = true; stale();
+    const gone = await refresh();
+    expect(gone).toMatchObject({ title: 'I2612-042 · Phishing mail, accounts reset', external_id: INCIDENT, meta: { number: 'I2612-042', status: 'Closed', closed: 'yes' } });
+    expect(gone.gone_at).toBeTruthy();
+    expect(gone.seen_at <= gone.gone_at).toBe(true);
+
+    // Still gone at the next check: the date it went missing does not move.
+    stale();
+    expect((await refresh()).gone_at).toBe(gone.gone_at);
+
+    // Back again and reopened: the mark goes away.
+    ticketGone = false; ticket = {}; stale();
+    const back = await refresh();
+    expect(back).toMatchObject({ title: 'I2612-042 · Phishing mail reported', gone_at: null, meta: { status: 'In progress' } });
+    expect(back.meta.closed).toBeUndefined();
   });
 
   it('enforces permissions and validates input', async () => {

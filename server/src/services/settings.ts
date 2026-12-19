@@ -25,11 +25,25 @@ export type Settings = {
   ai: { provider: AiProvider; baseUrl: string; apiKey: string; model: string; shareContext: boolean; foundryApi: 'auto' | 'openai' | 'anthropic' };
   integrations: {
     d3: { enabled: boolean; baseUrl: string; apiKey: string; repositoryId: string };
-    topdesk: { enabled: boolean; baseUrl: string; username: string; password: string };
+    topdesk: {
+      enabled: boolean; baseUrl: string; username: string; password: string;
+      /** Keeps the asset register in line with TOPdesk asset management. */
+    };
     m365: { enabled: boolean; tenantId: string; clientId: string; clientSecret: string };
   };
   /** Trusted reverse proxies and the rules for who may reach which part of the server. */
   access: Access;
+  /** Mails about what is due: one when a date comes close or passes, and a summary once a week. */
+  notifications: { reminders: boolean; reminderDays: number; digest: boolean; digestWeekday: number; digestHour: number };
+  /** The highest risk score that needs no formal acceptance. 0: no appetite is set. */
+  risk: { appetite: number };
+  /** Deadlines for reporting an incident to an authority, counted from the moment it was detected. */
+  incidents: { deadlines: IncidentDeadline[] };
+};
+export type IncidentDeadline = {
+  id: string; name: string; hours: number; enabled: boolean;
+  /** Which incidents the deadline is for. */
+  applies: 'all' | 'severe' | 'personal_data' | 'security_severe';
 };
 export const AI_PROVIDERS = ['none', 'anthropic', 'openai', 'openrouter', 'litellm', 'foundry'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
@@ -55,7 +69,19 @@ const defaults: Settings = {
     m365: { enabled: false, tenantId: '', clientId: '', clientSecret: '' },
   },
   access: accessDefaults,
+  notifications: { reminders: true, reminderDays: 7, digest: true, digestWeekday: 1, digestHour: 7 },
+  risk: { appetite: 0 },
+  // Switched off until an administrator decides which duties apply to the organisation.
+  incidents: {
+    deadlines: [
+      { id: 'ch-isg', name: 'Cyberattack on critical infrastructure: report to the BACS (Swiss Information Security Act)', hours: 24, enabled: false, applies: 'security_severe' },
+      { id: 'nis2-early', name: 'NIS 2: early warning to the CSIRT or authority', hours: 24, enabled: false, applies: 'severe' },
+      { id: 'nis2-notification', name: 'NIS 2: incident notification', hours: 72, enabled: false, applies: 'severe' },
+      { id: 'gdpr-breach', name: 'GDPR: personal data breach to the supervisory authority', hours: 72, enabled: false, applies: 'personal_data' },
+    ],
+  },
 };
+export const DEADLINE_APPLIES = ['all', 'severe', 'personal_data', 'security_severe'] as const;
 
 const SECRET_PATHS = ['backup.password', 'auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password', 'integrations.m365.clientSecret'];
 export const MASK = '********';
@@ -142,6 +168,23 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   for (const [name, v] of [['AI', next.ai.baseUrl], ['d.3', next.integrations.d3.baseUrl], ['TOPdesk', next.integrations.topdesk.baseUrl]]) {
     if (v && !/^https?:\/\/[^\s/]+/i.test(v)) throw new HttpError(400, `The ${name} address must start with http:// or https://`);
   }
+  const int = (v: unknown, min: number, max: number, fallback: number) => (Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? (v as number) : fallback);
+  next.notifications.reminderDays = int(next.notifications.reminderDays, 1, 60, 7);
+  next.notifications.digestWeekday = int(next.notifications.digestWeekday, 0, 6, 1);
+  next.notifications.digestHour = int(next.notifications.digestHour, 0, 23, 7);
+  if (!Number.isInteger(next.risk.appetite) || next.risk.appetite < 0 || next.risk.appetite > 25) throw new HttpError(400, 'The risk appetite is a score from 1 to 25, or 0 for none');
+  if (!Array.isArray(next.incidents.deadlines) || next.incidents.deadlines.length > 20) throw new HttpError(400, 'At most 20 reporting deadlines');
+  const seen = new Set<string>();
+  next.incidents.deadlines = next.incidents.deadlines.map((d: any) => {
+    const name = String(d?.name ?? '').replace(/\s+/g, ' ').trim();
+    if (!name || name.length > 160) throw new HttpError(400, 'Every reporting deadline needs a name of at most 160 characters');
+    const hours = Number(d?.hours);
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 365) throw new HttpError(400, `"${name}": the deadline is a number of hours`);
+    let id = typeof d?.id === 'string' && /^[\w-]{1,40}$/.test(d.id) ? d.id : `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    while (seen.has(id)) id += 'x';
+    seen.add(id);
+    return { id, name, hours, enabled: d?.enabled === true, applies: (DEADLINE_APPLIES as readonly string[]).includes(d?.applies) ? d.applies : 'all' };
+  });
   check?.(next);
   const toStore = structuredClone(next);
   for (const p of SECRET_PATHS) { const v = get(toStore, p); if (v) set(toStore, p, encrypt(v)); }

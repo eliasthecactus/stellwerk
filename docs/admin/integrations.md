@@ -96,6 +96,16 @@ This is the same kind of access [TopFeed](https://github.com/eliasthecactus/topf
 - A ticket can also be added by its number or by pasting its link, an asset by pasting its link.
 - KPIs can use the assets of a template and the tickets as a source, see [KPIs](../guide/kpis.md).
 
+### Read only, with a copy
+
+Stellwerk only reads from TOPdesk. It never creates, changes or archives anything there, and it does not copy TOPdesk assets into the asset register. You search for an asset or ticket and reference it on a record.
+
+With the reference, Stellwerk keeps a copy of the name and the details shown on the card. When somebody opens the record, the referenced assets and tickets are read again, at most every 15 minutes each:
+
+- If the name or the status changed, the copy follows. An archived asset is marked *Archived in TOPdesk*.
+- If the asset or ticket no longer exists in TOPdesk, the reference stays. It shows the last copy with the note *No longer in TOPdesk* and the date of that copy, and no longer links to TOPdesk.
+- If TOPdesk cannot be reached, nothing changes.
+
 ## References on records
 
 When d.3 or TOPdesk is connected, every record shows a *References* card.

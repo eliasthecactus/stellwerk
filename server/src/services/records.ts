@@ -7,10 +7,33 @@ import { emit } from './events.js';
 
 export type RecordRow = {
   id: string; module: string; ref: string; title: string; status: string; owner_id: string | null;
-  data: string; created_by: string | null; created_at: string; updated_at: string; deleted_at: string | null;
+  data: string; created_by: string | null; created_at: string; updated_at: string; deleted_at: string | null; restricted_to: string | null;
 };
-export type Rec = Omit<RecordRow, 'data' | 'deleted_at'> & { data: Record<string, any>; owner: { id: string; name: string } | null };
-export type Opts = { depth?: number };
+export type Rec = Omit<RecordRow, 'data' | 'deleted_at' | 'restricted_to'> & {
+  data: Record<string, any>; owner: { id: string; name: string } | null;
+  /** Ids of the groups that may see the record besides its owner and creator. Null: everyone who may read the register. */
+  restricted_to: string[] | null;
+};
+/** `bulk` marks a change that is one of many (import, bulk edit, sync), so nobody gets a mail per record. */
+export type Opts = { depth?: number; bulk?: boolean };
+
+/** Who is looking. Used to leave out records that are restricted to other people. */
+export type Viewer = { id: string; groups: string[]; permissions: string[] };
+const seesAll = (v: Viewer) => v.permissions.includes('*');
+
+/** A restricted record is seen by its owner, its creator, the members of its groups and administrators. */
+export function canSee(v: Viewer, rec: Pick<Rec, 'restricted_to' | 'owner_id' | 'created_by'>): boolean {
+  if (!rec.restricted_to || seesAll(v)) return true;
+  return rec.owner_id === v.id || rec.created_by === v.id || rec.restricted_to.some((g) => v.groups.includes(g));
+}
+
+/** The same rule as a condition for queries over the records table (alias `r` unless given). */
+export function visibleSql(v: Viewer, alias = 'r'): { sql: string; params: unknown[] } {
+  if (seesAll(v)) return { sql: '1 = 1', params: [] };
+  const a = alias ? `${alias}.` : '';
+  const groups = v.groups.length ? ` OR EXISTS (SELECT 1 FROM json_each(${a}restricted_to) j WHERE j.value IN (${v.groups.map(() => '?').join(',')}))` : '';
+  return { sql: `(${a}restricted_to IS NULL OR ${a}owner_id = ? OR ${a}created_by = ?${groups})`, params: [v.id, v.id, ...v.groups] };
+}
 
 export function getModule(key: string): ModuleDef {
   const m = moduleMap.get(key);
@@ -19,8 +42,8 @@ export function getModule(key: string): ModuleDef {
 }
 
 function hydrate(r: RecordRow & { owner_name?: string | null }): Rec {
-  const { data, deleted_at: _d, owner_name, ...rest } = r as any;
-  return { ...rest, data: parse(data, {}), owner: r.owner_id ? { id: r.owner_id, name: owner_name ?? '' } : null };
+  const { data, deleted_at: _d, owner_name, restricted_to, ...rest } = r as any;
+  return { ...rest, restricted_to: restricted_to ? parse<string[]>(restricted_to, []) : null, data: parse(data, {}), owner: r.owner_id ? { id: r.owner_id, name: owner_name ?? '' } : null };
 }
 
 const SELECT = 'SELECT r.*, u.name AS owner_name FROM records r LEFT JOIN users u ON u.id = r.owner_id';
@@ -55,7 +78,17 @@ function wrapValidation<T>(fn: () => T): T {
   }
 }
 
-export type RecordInput = { title?: unknown; status?: unknown; owner_id?: unknown; data?: unknown };
+export type RecordInput = { title?: unknown; status?: unknown; owner_id?: unknown; data?: unknown; restricted_to?: unknown };
+
+/** Null opens the record to everyone who may read the register. A list of group ids restricts it; an empty list leaves owner and creator. */
+function checkRestriction(v: unknown): string[] | null {
+  if (v === null || v === undefined || v === false) return null;
+  if (!Array.isArray(v) || v.some((g) => typeof g !== 'string')) throw badRequest('restricted_to must be null or a list of group ids');
+  const ids = [...new Set(v as string[])];
+  if (ids.length > 50) throw badRequest('restricted_to: at most 50 groups');
+  for (const g of ids) if (!one('SELECT 1 FROM groups WHERE id = ?', g)) throw badRequest('restricted_to: unknown group');
+  return ids;
+}
 
 export function createRecord(moduleKey: string, input: RecordInput, actor: Actor, opts: Opts = {}): Rec {
   const mod = getModule(moduleKey);
@@ -66,17 +99,18 @@ export function createRecord(moduleKey: string, input: RecordInput, actor: Actor
   if (!mod.statuses.some((s) => s.value === status)) throw badRequest(`status must be one of ${mod.statuses.map((s) => s.value).join(', ')}`);
   const data = wrapValidation(() => validateData(mod, (input.data as any) || {}));
   const owner = checkOwner(input.owner_id);
+  const restricted = checkRestriction(input.restricted_to);
   const id = uuid();
   const ts = now();
   const ref = tx(() => {
     const ref = nextRef(mod);
-    run('INSERT INTO records (id, module, ref, title, status, owner_id, data, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      id, mod.key, ref, title, status as string, owner, JSON.stringify(data), actor.id, ts, ts);
+    run('INSERT INTO records (id, module, ref, title, status, owner_id, data, created_by, created_at, updated_at, restricted_to) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      id, mod.key, ref, title, status as string, owner, JSON.stringify(data), actor.id, ts, ts, restricted ? JSON.stringify(restricted) : null);
     audit({ actor, action: 'record.created', entityType: mod.key, entityId: id, summary: `${ref} ${title}` });
     return ref;
   });
   const record = getRecord(id);
-  emit({ type: 'record.created', record, actorId: actor.id, depth: opts.depth ?? 0 });
+  emit({ type: 'record.created', record, actorId: actor.id, depth: opts.depth ?? 0, bulk: opts.bulk });
   void ref;
   return record;
 }
@@ -110,13 +144,24 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
       if (a !== b) changes[f.key] = [short(a), short(b)];
     }
   }
+  let restricted = before.restricted_to;
+  if (input.restricted_to !== undefined) {
+    restricted = checkRestriction(input.restricted_to);
+    if (JSON.stringify(restricted) !== JSON.stringify(before.restricted_to)) changes.restricted_to = [before.restricted_to, restricted];
+  }
   if (!Object.keys(changes).length) return before;
   tx(() => {
-    run('UPDATE records SET title = ?, status = ?, owner_id = ?, data = ?, updated_at = ? WHERE id = ?', title, status, owner, JSON.stringify(data), now(), before.id);
+    run('UPDATE records SET title = ?, status = ?, owner_id = ?, data = ?, restricted_to = ?, updated_at = ? WHERE id = ?', title, status, owner, JSON.stringify(data), restricted ? JSON.stringify(restricted) : null, now(), before.id);
     audit({ actor, action: 'record.updated', entityType: mod.key, entityId: before.id, summary: `${before.ref} ${title}`, details: { changes } });
+    // Tasks a workflow made for this record carry its name: they follow its restriction.
+    if (changes.restricted_to) {
+      run(`UPDATE records SET restricted_to = ? WHERE module = 'tasks' AND created_by IS NULL AND deleted_at IS NULL AND id IN (
+             SELECT CASE WHEN a_id = ? THEN b_id ELSE a_id END FROM links WHERE (a_id = ? OR b_id = ?) AND relation = 'related')`,
+        restricted ? JSON.stringify(restricted) : null, before.id, before.id, before.id);
+    }
   });
   const record = getRecord(before.id);
-  emit({ type: 'record.updated', record, previous: before, changes, actorId: actor.id, depth: opts.depth ?? 0 });
+  emit({ type: 'record.updated', record, previous: before, changes, actorId: actor.id, depth: opts.depth ?? 0, bulk: opts.bulk });
   return record;
 }
 
@@ -131,7 +176,7 @@ export function deleteRecord(id: string, actor: Actor): void {
 
 export type ListQuery = {
   search?: string; status?: string; owner?: string; open?: boolean; filters?: Record<string, string>;
-  sort?: string; order?: string; limit?: number; offset?: number; restrictToUser?: string;
+  sort?: string; order?: string; limit?: number; offset?: number; restrictToUser?: string; viewer?: Viewer; ids?: string[];
 };
 
 export function listRecords(moduleKey: string, q: ListQuery = {}): { items: Rec[]; total: number } {
@@ -154,6 +199,8 @@ export function listRecords(moduleKey: string, q: ListQuery = {}): { items: Rec[
   }
   if (q.owner) { where.push('r.owner_id = ?'); params.push(q.owner); }
   if (q.restrictToUser) { where.push('(r.created_by = ? OR r.owner_id = ?)'); params.push(q.restrictToUser, q.restrictToUser); }
+  if (q.viewer) { const v = visibleSql(q.viewer); where.push(v.sql); params.push(...v.params); }
+  if (q.ids) { where.push(`r.id IN (${q.ids.map(() => '?').join(',') || "''"})`); params.push(...q.ids); }
   for (const [key, value] of Object.entries(q.filters || {})) {
     if (!mod.fields.some((f) => f.key === key)) throw badRequest(`Unknown filter field "${key}"`);
     where.push(`CAST(json_extract(r.data, '$.${key}') AS TEXT) = ?`);
@@ -199,13 +246,14 @@ export function unlink(linkId: string, actor: Actor): void {
 
 export type LinkView = { id: string; relation: string; direction: 'out' | 'in'; record: Pick<Rec, 'id' | 'module' | 'ref' | 'title' | 'status'> };
 
-export function linksOf(recordId: string): LinkView[] {
+export function linksOf(recordId: string, viewer?: Viewer): LinkView[] {
+  const v = viewer ? visibleSql(viewer) : { sql: '1 = 1', params: [] };
   return all<any>(
     `SELECT l.id, l.relation, CASE WHEN l.a_id = ? THEN 'out' ELSE 'in' END AS direction,
             r.id AS rid, r.module, r.ref, r.title, r.status
      FROM links l JOIN records r ON r.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END
-     WHERE (l.a_id = ? OR l.b_id = ?) AND r.deleted_at IS NULL ORDER BY r.module, r.ref`,
-    recordId, recordId, recordId, recordId,
+     WHERE (l.a_id = ? OR l.b_id = ?) AND r.deleted_at IS NULL AND ${v.sql} ORDER BY r.module, r.ref`,
+    recordId, recordId, recordId, recordId, ...v.params,
   ).map((x) => ({ id: x.id, relation: x.relation, direction: x.direction, record: { id: x.rid, module: x.module, ref: x.ref, title: x.title, status: x.status } }));
 }
 

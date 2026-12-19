@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import { AI_ACTIONS, aiStatus, assist, testAi, type AiAction } from '../services/ai.js';
-import { addRef, getRef, integrationStatus, refsOf, removeRef, searchExternal, testIntegration } from '../services/integrations.js';
+import { addRef, getRef, integrationStatus, refreshRefs, refsOf, removeRef, searchExternal, testIntegration } from '../services/integrations.js';
 import { getModule, getRecord, linksOf, type Rec } from '../services/records.js';
 import { getSettings } from '../services/settings.js';
 import { readable } from './records.js';
@@ -72,10 +72,16 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
     return ref;
   });
 
+  /** Reads the referenced TOPdesk objects again and returns the references, with the copy kept here for what is gone. */
+  app.post('/api/records/:module/:id/references/refresh', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+    const { module, id } = req.params as { module: string; id: string };
+    return refreshRefs(readable(req, id, module).id);
+  });
+
   app.delete('/api/references/:id', async (req) => {
     const user = authed(req);
     const ref = getRef((req.params as { id: string }).id);
-    const rec = getRecord(ref.record_id);
+    const rec = readable(req, ref.record_id);
     if (!can(user, `${rec.module}.update`)) throw forbidden();
     removeRef(ref.id, actorOf(req));
     return { ok: true };

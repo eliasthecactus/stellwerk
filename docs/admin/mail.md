@@ -82,6 +82,8 @@ A failed mail is not sent again by itself. Fix the cause and trigger the mail ag
 | --- | --- | --- |
 | Assignment ("Assigned to you: …") | The new owner of a record | Somebody else, a workflow, a control test or the API makes them the owner of a record. Not for what people assign to themselves, not to deactivated users, and not if the person switched these mails off under *Profile*. |
 | Approval request ("Approval requested: …") | The approvers | A workflow reaches an approval step. |
+| Reminder ("Due: …", "Reporting deadline: …") | The owner of the records | A date of a record comes within the days set under *Reminders*, or has passed. One mail per person and run, each date once when it is close and once when it has passed. |
+| Weekly summary ("Your week: …") | Everybody with something on their desk | On the weekday and from the hour set under *Reminders*. Lists overdue and upcoming records, open approvals and policies to acknowledge. |
 | Workflow mail | The recipients set in the step | A workflow reaches a *send mail* step. Subject and text come from the step. |
 | Form | The recipient of the form | A form is sent to an email address, by hand or by a workflow. The mail carries the personal link. |
 | Policy acknowledgement and reminder | The recipients of the campaign, internal and external | A policy is sent for acknowledgement, and again as a reminder while the confirmation is open. |
@@ -91,6 +93,19 @@ A failed mail is not sent again by itself. Fix the cause and trigger the mail ag
 Assignment mails and acknowledgement mails are written in the language of the recipient (English or German), or in the *Default language* under *Settings → General*.
 
 See [Workflows](../guide/workflows.md), [Forms](../guide/forms.md), [Policy acknowledgement](../guide/policy-acknowledgement.md), [Profile](../guide/profile.md) and [Backup and restore](../install/backup-and-restore.md) for these features.
+
+## Reminders
+
+The card *Reminders* under *Settings → Mail* controls the mails about dates:
+
+| Setting | Meaning |
+| --- | --- |
+| *Remind owners when a date comes close or has passed* | Switches the reminder mails on. Covered are due dates, review dates, *Valid until*, contract ends and the reporting deadlines of incidents, for records in an open status. |
+| *Days ahead* | How many days before the date the first reminder is sent, 1 to 60. Default: 7. |
+| *Send a weekly summary* | Switches the summary on |
+| *Weekday* and *From (hour, server time)* | When the summary goes out. The hour follows the time zone of the server (`TZ`). Default: Monday from 7. |
+
+Both are switched on after installation and need a working mail delivery. Each person can switch them off for themselves under *Profile*.
 
 ## How mails look
 

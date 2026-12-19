@@ -5,13 +5,14 @@ import { AlertTriangle, Plus } from 'lucide-react';
 import { api } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Button, Card, PageHeader, Spinner, cx } from '../components/ui';
+import { Badge, Button, Card, PageHeader, Spinner, cx } from '../components/ui';
 import { StatusBadge } from '../components/fields';
 import { CreateRecordModal } from './ModuleList';
 import { MaturityBar, type FrameworkBrief } from './Frameworks';
 import { KpiTile, type Kpi } from './Kpis';
 import { Progress, type Campaign } from './Acknowledgements';
 import { ASSURANCE, SEVERITY } from '../components/RecordExtras';
+import { DEADLINE_STATE, timeLeft } from '../components/RecordPanels';
 
 type Overview = { assurance: { counts: Record<string, number>; applicable: number; testsDue: any[]; attention: any[] } | null; frameworks: FrameworkBrief[]; kpis: Kpi[]; campaigns: Campaign[]; gaps: { counts: Record<string, number>; total: number }; mine: number };
 
@@ -195,6 +196,37 @@ export function Dashboard() {
                   ))}
                 </div>
               </div>
+            )}
+          </Card>
+        )}
+        {data.deadlines?.length > 0 && (
+          <Card title={t('Reporting deadlines')} pad={false}>
+            <ul className="max-h-80 divide-y overflow-y-auto">
+              {data.deadlines.map((d: any) => (
+                <li key={d.record.id + d.rule}>
+                  <Link to={`/m/incidents/${d.record.id}`} className="block px-5 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                    <div className="flex items-center justify-between gap-2"><span className="truncate"><span className="font-mono text-xs text-zinc-500">{d.record.ref}</span> {d.record.title}</span><Badge color={DEADLINE_STATE[d.state as 'open'][1]}>{timeLeft(d.hoursLeft)}</Badge></div>
+                    <div className="truncate text-xs text-zinc-500">{d.name} · {t('by')} {fmtDateTime(d.due)}</div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {data.appetite?.appetite > 0 && (
+          <Card title={t('Risks above the appetite')} pad={false} actions={<span className="text-xs text-zinc-500">{t('risk appetite')} {data.appetite.appetite}</span>}>
+            {data.appetite.above.length === 0 ? <p className="p-5 text-sm text-zinc-500">{t('No open risk is above the appetite.')}</p> : (
+              <ul className="max-h-80 divide-y overflow-y-auto">
+                {data.appetite.above.map((r: any) => (
+                  <li key={r.id}>
+                    <Link to={`/m/risks/${r.id}`} className="flex items-center gap-2 px-5 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                      <span className="w-8 shrink-0 text-right font-semibold tabular-nums">{r.score}</span>
+                      <span className="min-w-0 flex-1 truncate"><span className="font-mono text-xs text-zinc-500">{r.ref}</span> {r.title}</span>
+                      <Badge color={r.accepted ? 'green' : 'red'}>{t(r.accepted ? 'accepted' : 'not accepted')}</Badge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             )}
           </Card>
         )}
