@@ -2,17 +2,18 @@ import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, FileSignature, Link2, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { api, type Rec } from '../api';
+import { ApiError, api, type Rec } from '../api';
+import type { EditConflict } from '../../../server/src/shared';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Badge, Button, Card, Empty, Modal, Spinner, ask, cx, useToast } from '../components/ui';
-import { FieldValue, OwnerSelect, RecordForm, StatusBadge } from '../components/fields';
+import { FieldValue, OwnerSelect, RecordForm, StatusBadge, type RecordDraft } from '../components/fields';
 import { SendFormModal } from './Forms';
 import { ReferencesCard, type ExternalRef } from '../components/References';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
 import { DeadlinesCard, RiskAcceptanceCard, VisibilityRow, type Deadline } from '../components/RecordPanels';
 
-type Detail = Rec & { links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean }; deadlines?: Deadline[] };
+type Detail = Rec & { version: number; links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean }; deadlines?: Deadline[] };
 
 function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
   const { meta } = useApp();
@@ -47,6 +48,9 @@ function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
   );
 }
 
+/** The person looked at a conflict and chose to keep editing: not an error to report. */
+const STAYED = new Error('stayed');
+
 export function RecordDetail() {
   const { module, id } = useParams();
   const mod = useModule(module);
@@ -57,7 +61,9 @@ export function RecordDetail() {
   const list: string | undefined = useLocation().state?.list;
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [editing, setEditing] = useState(false);
+  // The record as it was when the form opened: what is saved and what counts as a conflict is measured against it.
+  const [editing, setEditingBase] = useState<Detail | null>(null);
+  const setEditing = (on: boolean) => setEditingBase(on && rec ? rec : null);
   const [dirty, setDirty] = useState(false);
   const [linking, setLinking] = useState(false);
   const [sending, setSending] = useState(false);
@@ -69,7 +75,44 @@ export function RecordDetail() {
   const activity = useQuery({ queryKey: ['activity', id], queryFn: () => api<any[]>(`/api/records/${module}/${id}/activity`), enabled: tab === 'history' && !!rec });
   const requests = useQuery({ queryKey: ['form-requests', id], queryFn: () => api<any[]>(`/api/form-requests?recordId=${rec!.id}`), enabled: !!rec && canForms });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); qc.invalidateQueries({ queryKey: ['my-work'] }); };
-  const patch = useMutation({ mutationFn: (b: any) => api(`/api/records/${module}/${rec!.id}`, { method: 'PATCH', body: b }), onSuccess: () => { refresh(); setEditing(false); }, onError: toast.error });
+  /**
+   * Saves the given fields. The server is told which version the change started from; when somebody else changed one of
+   * the same fields since, it refuses, and the person decides whether their values should replace the other ones.
+   */
+  const save = async (body: Record<string, any>, base: number, force = false): Promise<void> => {
+    try { await api(`/api/records/${module}/${rec!.id}`, { method: 'PATCH', body: force ? body : { ...body, base_version: base } }); }
+    catch (e) {
+      const c: EditConflict | null = e instanceof ApiError && e.status === 409 && e.data?.details?.conflict ? e.data.details : null;
+      if (!c) throw e;
+      const label = (k: string) => { const f = mod!.fields.find((x) => x.key === k); return f ? L(f.label) : t(k === 'status' ? 'Status' : k === 'title' ? 'Title' : k === 'owner_id' ? 'Owner' : k === 'restricted_to' ? 'Visible to' : k); };
+      const overwrite = await ask({
+        title: t('Somebody else changed this record'),
+        body: <>
+          <p>{t('These fields were changed while you were editing. Saving replaces their values with yours.')}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">{c.fields.map((f) => <li key={f.key}><span className="font-medium">{label(f.key)}</span>: {f.by}, {fmtDateTime(f.at)}</li>)}</ul>
+          <p className="mt-2">{t('Cancel keeps your changes in the form, so you can compare them with the history first.')}</p>
+        </>,
+        action: t('Replace with my values'),
+      });
+      if (!overwrite) throw STAYED;
+      await save(body, base, true);
+    }
+  };
+  const patch = useMutation({
+    mutationFn: (b: Record<string, any>) => save(b, editing?.version ?? rec!.version),
+    onSuccess: () => { refresh(); setEditing(false); },
+    onError: (e) => { if (e !== STAYED) toast.error(e); },
+  });
+  /** Only what the person changed in the form is sent, so somebody else's change to another field stays. */
+  const changed = (d: RecordDraft, from: Detail) => {
+    const body: Record<string, any> = {};
+    if (d.title !== from.title) body.title = d.title;
+    if (d.status !== from.status) body.status = d.status;
+    if (d.owner_id !== from.owner_id) body.owner_id = d.owner_id;
+    const data = Object.fromEntries(Object.entries(d.data).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(from.data[k] ?? null)));
+    if (Object.keys(data).length) body.data = data;
+    return body;
+  };
   const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ['recycle-bin'] }); toast.ok(t('Moved to the recycle bin')); nav(list ?? `/m/${module}`); }, onError: toast.error });
   const addComment = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}/comments`, { body: { body: comment } }), onSuccess: () => { setComment(''); refresh(); }, onError: toast.error });
   const unlink = useMutation({ mutationFn: (linkId: string) => api(`/api/links/${linkId}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
@@ -252,7 +295,7 @@ export function RecordDetail() {
         </div>
       </div>
 
-      {editing && <Modal wide title={`${t('Edit')}: ${rec.ref}`} onClose={() => setEditing(false)} confirmClose={dirty && t('Discard your changes?')}><RecordForm mod={mod} initial={rec} full onDirty={setDirty} busy={patch.isPending} onCancel={() => setEditing(false)} onSubmit={(d) => patch.mutate(d)} /></Modal>}
+      {editing && <Modal wide title={`${t('Edit')}: ${rec.ref}`} onClose={() => setEditing(false)} confirmClose={dirty && t('Discard your changes?')}><RecordForm mod={mod} initial={editing} full onDirty={setDirty} busy={patch.isPending} onCancel={() => setEditing(false)} onSubmit={(d) => patch.mutate(changed(d, editing))} /></Modal>}
       {linking && <LinkModal rec={rec} onClose={() => setLinking(false)} />}
       {sending && <SendFormModal record={rec} onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); }} />}
     </>

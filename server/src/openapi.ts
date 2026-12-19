@@ -94,7 +94,7 @@ export function buildOpenApi(): object {
       '/api/records/{module}/{id}': {
         parameters: [moduleParam, recordParam],
         get: { tags: ['Records'], summary: 'Get a record with links, comments and attachments', responses: ok('Record', ref('Record')) },
-        patch: { tags: ['Records'], summary: 'Update a record', description: 'Only the given properties and data fields change.', requestBody: json(ref('RecordInput')), responses: ok('Record', ref('Record')) },
+        patch: { tags: ['Records'], summary: 'Update a record', description: 'Only the given properties and data fields change. With `base_version` (the `version` of the record as read), the answer is 409 when somebody else has changed one of the same fields since; its details name those fields.', requestBody: json(ref('RecordInput')), responses: ok('Record', ref('Record')) },
         delete: { tags: ['Records'], summary: 'Delete a record', responses: ok('Deleted') },
       },
       '/api/records/{module}/{id}/comments': { parameters: [moduleParam, recordParam], post: { tags: ['Records'], summary: 'Add a comment', requestBody: json({ type: 'object', required: ['body'], properties: { body: { type: 'string' } } }), responses: { 201: { description: 'Created' } } } },
@@ -307,7 +307,7 @@ export function buildOpenApi(): object {
             rules: { type: 'array', items: { type: 'object', required: ['name'], properties: { id: { type: 'string' }, name: { type: 'string' }, enabled: { type: 'boolean', default: true }, action: { enum: ['allow', 'deny'] }, via: { type: 'array', description: '`direct` or proxy ids. Empty: any way', items: { type: 'string' } }, from: { type: 'array', description: 'Network ids. Empty: any address', items: { type: 'string' } }, areas: { type: 'array', description: 'Empty: all areas', items: { enum: [...AREAS] } } } } },
           },
         },
-        RecordInput: { type: 'object', properties: { title: { type: 'string' }, status: { type: 'string' }, owner_id: { type: ['string', 'null'] }, restricted_to: { type: ['array', 'null'], items: { type: 'string' }, description: 'Group ids. Only their members, the owner, the creator and administrators see the record. Null: everyone who may read the register.' }, data: { type: 'object', description: 'See the `<module>_data` schemas' } } },
+        RecordInput: { type: 'object', properties: { base_version: { type: 'integer', description: 'Only for updates: the version the edit started from' }, title: { type: 'string' }, status: { type: 'string' }, owner_id: { type: ['string', 'null'] }, restricted_to: { type: ['array', 'null'], items: { type: 'string' }, description: 'Group ids. Only their members, the owner, the creator and administrators see the record. Null: everyone who may read the register.' }, data: { type: 'object', description: 'See the `<module>_data` schemas' } } },
         WorkflowInput: {
           type: 'object',
           properties: {

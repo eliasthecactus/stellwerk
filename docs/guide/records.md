@@ -76,6 +76,12 @@ To change a record, open it and click *Edit*. *Status* and *Owner* can also be c
 
 *Delete* asks first and names the record. A deleted record leaves all lists, reports and linked records and moves to the recycle bin.
 
+### When two people edit the same record
+
+Saving the form changes only the fields you changed. If somebody else changed other fields of the record while you were editing, both changes stay.
+
+If somebody else changed one of the same fields, nothing is saved yet. A dialog names those fields, who changed them and when. *Replace with my values* saves your version; *Cancel* returns to the form with your changes, so you can look at the history first.
+
 ### Recycle bin
 
 *Recycle bin* in the navigation lists the deleted records of the registers you may delete in, with who deleted them and when.

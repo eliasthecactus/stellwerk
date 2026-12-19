@@ -8,7 +8,7 @@ import { modules, permissionCatalogue } from '../modules.js';
 import { actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import {
-  RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getDeleted, getModule, getRecord, linkRecords, linksOf, listDeleted, listRecords, purgeRecord, restoreRecord, unlink, updateRecord, visibleSql, type Rec,
+  RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getDeleted, getModule, getRecord, linkRecords, linksOf, listDeleted, listRecords, purgeRecord, restoreRecord, unlink, updateRecord, versionOf, visibleSql, type Rec,
 } from '../services/records.js';
 import { deadlinesOf, openDeadlines } from '../services/deadlines.js';
 import { appetiteSummary } from '../services/riskAcceptance.js';
@@ -108,7 +108,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const rec = readable(req, id, module);
     const links = linksOf(rec.id, user).filter((l) => can(user, `${l.record.module}.read`));
     return {
-      ...rec, links, comments: commentsOf(rec.id), references: refsOf(rec.id),
+      ...rec, version: versionOf(rec.id), links, comments: commentsOf(rec.id), references: refsOf(rec.id),
       attachments: all('SELECT a.id, a.filename, a.mime, a.size, a.created_at, u.name AS uploaded_by FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.record_id = ? ORDER BY a.created_at', rec.id),
       created_by_name: rec.created_by ? one<any>('SELECT name FROM users WHERE id = ?', rec.created_by)?.name ?? null : null,
       can: { update: can(user, `${rec.module}.update`), delete: can(user, `${rec.module}.delete`) },
@@ -119,7 +119,12 @@ export function registerRecordRoutes(app: FastifyInstance): void {
   app.patch('/api/records/:module/:id', async (req) => {
     const { module, id } = req.params as { module: string; id: string };
     need(req, `${module}.update`);
-    return updateRecord(readable(req, id, module).id, (req.body || {}) as any, actorOf(req));
+    const body = (req.body || {}) as any;
+    // An editor sends the version it started from. Other callers leave it out and are never refused for a conflict.
+    const base = body.base_version === undefined || body.base_version === null ? undefined : Number(body.base_version);
+    if (base !== undefined && !Number.isInteger(base)) throw badRequest('base_version must be a whole number');
+    const rec = updateRecord(readable(req, id, module).id, body, actorOf(req), { baseVersion: base });
+    return { ...rec, version: versionOf(rec.id) };
   });
 
   app.delete('/api/records/:module/:id', async (req) => {

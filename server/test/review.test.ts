@@ -144,6 +144,36 @@ describe('review findings', () => {
     expect(await state()).toBe('proven');
   });
 
+  it('refuses to overwrite a field somebody else changed in the meantime, and lets changes to other fields add up', async () => {
+    const made = (await admin.post('/api/records/risks', { title: 'Shared risk', data: { likelihood: 2, impact: 2, description: 'First' } })).body;
+    const url = `/api/records/risks/${made.id}`;
+    const base = (await admin.get(url)).body.version;
+    expect(base).toBeGreaterThan(0);
+
+    // Somebody else saves the description and the status while the first editor still has the form open.
+    const second = (await admin.patch(url, { status: 'assessed', data: { description: 'Second' }, base_version: base })).body;
+    expect(second.version).toBeGreaterThan(base);
+
+    // A different field: no conflict, and the other change stays.
+    expect((await admin.patch(url, { data: { impact: 4 }, base_version: base })).status).toBe(200);
+    const merged = (await admin.get(url)).body;
+    expect(merged.data).toMatchObject({ impact: 4, description: 'Second' });
+
+    // The same field: refused, with who changed it and to what. Nothing is saved, not even the other field of this call.
+    const refused = await admin.patch(url, { title: 'Renamed', data: { description: 'Mine' }, base_version: base });
+    expect(refused.status).toBe(409);
+    expect(refused.body.details).toMatchObject({ conflict: true, fields: [{ key: 'description', by: 'Administrator', theirs: 'Second' }] });
+    expect((await admin.get(url)).body).toMatchObject({ title: 'Shared risk', data: { description: 'Second' } });
+
+    // From the current version, or without a version (scripts, the API), the change goes through.
+    expect((await admin.patch(url, { data: { description: 'Mine' }, base_version: refused.body.details.version })).status).toBe(200);
+    expect((await admin.patch(url, { data: { description: 'Script' } })).status).toBe(200);
+    expect((await admin.patch(url, { title: 'x', base_version: 'abc' })).status).toBe(400);
+    // The reports below count the risks that exist.
+    await admin.del(url);
+    await admin.del(`/api/recycle-bin/${made.id}`);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

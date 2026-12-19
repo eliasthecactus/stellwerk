@@ -740,4 +740,8 @@ export const more: Record<string, string> = {
   'Delete for good': 'Endgültig löschen',
   'The record is removed with its links, comments and attachments. This cannot be undone. The audit log keeps the entries about it.': 'Der Eintrag wird mit Verknüpfungen, Kommentaren und Anhängen entfernt. Das lässt sich nicht rückgängig machen. Das Audit-Log behält die Einträge dazu.',
   'restored': 'wiederhergestellt',
+  'Somebody else changed this record': 'Jemand anderes hat diesen Eintrag geändert',
+  'These fields were changed while you were editing. Saving replaces their values with yours.': 'Diese Felder wurden geändert, während Sie bearbeitet haben. Beim Speichern werden ihre Werte durch Ihre ersetzt.',
+  'Cancel keeps your changes in the form, so you can compare them with the history first.': 'Mit Abbrechen bleiben Ihre Änderungen im Formular, damit Sie sie zuerst mit dem Verlauf vergleichen können.',
+  'Replace with my values': 'Durch meine Werte ersetzen',
 };

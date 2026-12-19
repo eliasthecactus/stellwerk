@@ -38,3 +38,9 @@ export type DeletedRecord = { id: string; module: string; ref: string; title: st
 
 /** GET /api/recycle-bin. `can.purge` says whether this person may delete for good. */
 export type RecycleBin = { items: DeletedRecord[]; total: number; can: { purge: boolean } };
+
+/**
+ * The details of a 409 answer to PATCH /api/records/:module/:id: fields the caller wanted to change that somebody
+ * else changed after the version the caller started from.
+ */
+export type EditConflict = { conflict: true; version: number; fields: { key: string; by: string; at: string; theirs: unknown }[] };

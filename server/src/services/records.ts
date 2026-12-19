@@ -1,10 +1,10 @@
 import { all, one, run, tx, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { moduleMap, validateData, ValidationError, type ModuleDef } from '../modules.js';
-import { badRequest, notFound, type Actor } from '../http.js';
+import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
-import type { DeletedRecord } from '../shared.js';
+import type { DeletedRecord, EditConflict } from '../shared.js';
 
 export type RecordRow = {
   id: string; module: string; ref: string; title: string; status: string; owner_id: string | null;
@@ -16,7 +16,24 @@ export type Rec = Omit<RecordRow, 'data' | 'deleted_at' | 'restricted_to'> & {
   restricted_to: string[] | null;
 };
 /** `bulk` marks a change that is one of many (import, bulk edit, sync), so nobody gets a mail per record. */
-export type Opts = { depth?: number; bulk?: boolean };
+/** `baseVersion` is the version of the record the caller started editing from. With it, changes somebody else made to the same fields since are a conflict. */
+export type Opts = { depth?: number; bulk?: boolean; baseVersion?: number };
+
+/** Counts up with every logged change of a record. An editor remembers it to notice what happened in the meantime. */
+export const versionOf = (recordId: string): number => one<{ v: number }>('SELECT COALESCE(MAX(seq), 0) AS v FROM audit_log WHERE entity_id = ?', recordId)!.v;
+
+/**
+ * Two people edit the same record: the second one to save must not silently undo the first. Changes to different
+ * fields simply add up, since an update only touches the fields it names. Only a field both of them changed is a conflict.
+ */
+function checkConflict(recordId: string, changes: Record<string, [unknown, unknown]>, baseVersion: number): void {
+  const theirs = new Map<string, { by: string; at: string; theirs: unknown }>();
+  for (const a of all<{ ts: string; actor: string; details: string }>("SELECT ts, actor, details FROM audit_log WHERE entity_id = ? AND action = 'record.updated' AND seq > ? ORDER BY seq", recordId, baseVersion)) {
+    for (const [key, pair] of Object.entries(parse<{ changes?: Record<string, [unknown, unknown]> }>(a.details, {}).changes ?? {})) theirs.set(key, { by: a.actor, at: a.ts, theirs: pair?.[1] ?? null });
+  }
+  const fields = Object.keys(changes).filter((k) => theirs.has(k)).map((key) => ({ key, ...theirs.get(key)! }));
+  if (fields.length) throw new HttpError(409, 'Somebody else changed this record in the meantime', { conflict: true, version: versionOf(recordId), fields } satisfies EditConflict);
+}
 
 /** Who is looking. Used to leave out records that are restricted to other people. */
 export type Viewer = { id: string; groups: string[]; permissions: string[] };
@@ -79,7 +96,7 @@ function wrapValidation<T>(fn: () => T): T {
   }
 }
 
-export type RecordInput = { title?: unknown; status?: unknown; owner_id?: unknown; data?: unknown; restricted_to?: unknown };
+export type RecordInput = { title?: unknown; status?: unknown; owner_id?: unknown; data?: unknown; restricted_to?: unknown; base_version?: unknown };
 
 /** Null opens the record to everyone who may read the register. A list of group ids restricts it; an empty list leaves owner and creator. */
 function checkRestriction(v: unknown): string[] | null {
@@ -151,6 +168,7 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
     if (JSON.stringify(restricted) !== JSON.stringify(before.restricted_to)) changes.restricted_to = [before.restricted_to, restricted];
   }
   if (!Object.keys(changes).length) return before;
+  if (opts.baseVersion !== undefined) checkConflict(before.id, changes, opts.baseVersion);
   tx(() => {
     run('UPDATE records SET title = ?, status = ?, owner_id = ?, data = ?, restricted_to = ?, updated_at = ? WHERE id = ?', title, status, owner, JSON.stringify(data), restricted ? JSON.stringify(restricted) : null, now(), before.id);
     audit({ actor, action: 'record.updated', entityType: mod.key, entityId: before.id, summary: `${before.ref} ${title}`, details: { changes } });
