@@ -26,6 +26,7 @@ import { applyBranding, type Branding } from './branding';
 import { Reports, ReportView } from './pages/Reports';
 import { ReportTypeEditor } from './pages/ReportTypeEditor';
 import { EvidenceReuse } from './pages/EvidenceReuse';
+import { FrameworkCompare } from './pages/FrameworkCompare';
 import { RecycleBin } from './pages/RecycleBin';
 
 // The documentation and its Markdown renderer are loaded when someone opens it.
@@ -76,6 +77,7 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/r/:ref" element={<ByReference />} />
           <Route path="/frameworks" element={<Frameworks />} />
           <Route path="/frameworks/:key" element={<FrameworkDetail />} />
+          <Route path="/frameworks/:key/compare/:other" element={<FrameworkCompare />} />
           <Route path="/kpis" element={<Kpis />} />
           <Route path="/kpis/:id" element={<KpiDetail />} />
           <Route path="/acknowledgements" element={<Acknowledgements />} />

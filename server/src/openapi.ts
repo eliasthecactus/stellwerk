@@ -136,6 +136,8 @@ export function buildOpenApi(): object {
         ['get', '/api/frameworks/{id}/export.csv', 'Export the assessment as CSV'],
         ['get', '/api/evidence/reuse', 'Every piece of evidence with the controls it proves and the requirements it serves per framework, the most reused first'],
         ['get', '/api/evidence/{id}/reuse', 'The controls one piece of evidence proves and the requirements it serves per framework'],
+        ['get', '/api/frameworks/{id}/compare/{other}', 'Compare a framework with another edition by requirement code: added, removed, changed, and what could be taken over'],
+        ['post', '/api/frameworks/{id}/carry-over', 'Take ratings and mapped controls over from another edition for requirements with the same code (permission frameworks.manage)', { required: ['from'], properties: { from: { type: 'string' } } }],
         ['get', '/api/frameworks/{id}/evidence-package.zip', 'The framework with its controls, their evidence and all attached files as one ZIP for an audit'],
         ['put', '/api/frameworks/{id}/requirements/{rid}', 'Rate a requirement', { properties: { maturity: { type: ['integer', 'null'] }, target: { type: ['number', 'null'] }, applicable: { type: 'boolean' }, note: { type: 'string' } } }],
         ['put', '/api/frameworks/{id}/requirements/{rid}/controls', 'Set the controls that cover a requirement', { properties: { controls: { type: 'array', items: { type: 'string' } } } }],

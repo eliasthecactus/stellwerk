@@ -592,6 +592,39 @@ describe('review findings', () => {
     expect((await admin.post(`/api/audits/${second.id}/decisions`, { title: ' ' })).status).toBe(400);
   });
 
+  it('compares two editions of a framework by code and carries ratings and mappings over to the new one', async () => {
+    const edition = async (version: string, requirements: [string, string][], scale?: string[]) =>
+      (await admin.post('/api/frameworks', { name: 'Customer standard', version, scale, requirements: requirements.map(([code, title]) => ({ code, title })) })).body;
+    const v1 = await edition('2024', [['C.1', 'Access is reviewed'], ['C.2', 'Backups are tested'], ['C.3', 'Fax machines are locked']]);
+    const v2 = await edition('2026', [['c.1', 'Access is reviewed'], ['C.2', 'Backups are tested and restored'], ['C.4', 'Use of AI is governed']]);
+    const control = (await admin.post('/api/records/controls', { title: 'Edition control', status: 'implemented' })).body;
+    const req = (f: any, code: string) => f.requirements.find((r: any) => r.code === code);
+    await admin.put(`/api/frameworks/${v1.id}/requirements/${req(v1, 'C.1').id}`, { maturity: 2, target: 3, note: 'Quarterly' });
+    await admin.put(`/api/frameworks/${v1.id}/requirements/${req(v1, 'C.1').id}/controls`, { controls: [control.id] });
+    await admin.put(`/api/frameworks/${v1.id}/requirements/${req(v1, 'C.2').id}`, { applicable: false });
+    // A rating the new edition already has is its own and stays.
+    await admin.put(`/api/frameworks/${v2.id}/requirements/${req(v2, 'C.2').id}`, { maturity: 1 });
+
+    const cmp = (await admin.get(`/api/frameworks/${v2.id}/compare/${v1.id}`)).body;
+    expect(cmp).toMatchObject({ from: { version: '2024' }, to: { version: '2026' }, sameScale: true, counts: { same: 1, changed: 1, added: 1, removed: 1 }, carry: { ratings: 1, controls: 1 } });
+    expect(cmp.rows.map((r: any) => [r.code, r.status])).toEqual([['c.1', 'same'], ['C.2', 'changed'], ['C.4', 'added'], ['C.3', 'removed']]);
+    expect(cmp.rows[1]).toMatchObject({ from: { title: { en: 'Backups are tested' }, applicable: false }, to: { maturity: 1 }, carry: { rating: false, controls: 0 } });
+
+    const reader = (await admin.post(`/api/frameworks/${v2.id}/carry-over`, {})).status;
+    expect(reader).toBe(400);
+    expect((await admin.post(`/api/frameworks/${v2.id}/carry-over`, { from: v1.id })).body).toEqual({ ratings: 1, controls: 1 });
+    const after = (await admin.get(`/api/frameworks/${v2.id}`)).body;
+    expect(req(after, 'c.1')).toMatchObject({ maturity: 2, ownTarget: 3, note: 'Quarterly', controls: [{ id: control.id }] });
+    expect(req(after, 'C.2')).toMatchObject({ maturity: 1, applicable: true });
+    expect((await admin.post(`/api/frameworks/${v2.id}/carry-over`, { from: v1.id })).body).toEqual({ ratings: 0, controls: 0 });
+
+    // Another scale: the ratings mean something else, so only the mapped controls can be taken over.
+    const v3 = await edition('2027', [['C.1', 'Access is reviewed']], ['No', 'Partly', 'Yes']);
+    expect((await admin.get(`/api/frameworks/${v3.id}/compare/${v1.id}`)).body).toMatchObject({ sameScale: false, carry: { ratings: 0, controls: 1 } });
+    expect((await admin.get(`/api/frameworks/${v3.id}/compare/${v3.id}`)).status).toBe(400);
+    for (const f of [v1, v2, v3]) await admin.del(`/api/frameworks/${f.id}`);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

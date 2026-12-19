@@ -15,7 +15,7 @@ import { evidenceReuse } from '../services/evidenceReuse.js';
 import {
   applySuggestions, assessRequirement, createFramework, deleteFramework, frameworkCsv, getFramework, listFrameworks, requirementIndex, requirementsOfControl,
   setControlRequirements, setRequirementControls, takeSnapshot, updateFramework,
-} from '../services/frameworks.js';
+ carryOver, compareFrameworks } from '../services/frameworks.js';
 import {
   campaignCsv, campaignDetail, closeCampaign, createCampaign, extendCampaign, getVersion, listCampaigns, mine, mineConfirm, mineView, publicConfirm, publicView,
   remind, removeRecipient, versionsOf,
@@ -86,6 +86,14 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
     // The archive is a temporary file: it goes once it has been sent, or when the download is aborted.
     stream.on('close', () => fs.rm(path.dirname(file), { recursive: true, force: true }, () => {}));
     return reply.header('content-type', 'application/zip').header('content-length', fs.statSync(file).size).header('content-disposition', `attachment; filename="${name}"`).send(stream);
+  });
+  // Two editions side by side, and taking ratings and mappings over from the older one.
+  app.get('/api/frameworks/:id/compare/:other', async (req) => { fwRead(req); return compareFrameworks((req.params as any).id, (req.params as any).other); });
+  app.post('/api/frameworks/:id/carry-over', async (req) => {
+    need(req, 'frameworks.manage');
+    const from = (req.body as any)?.from;
+    if (typeof from !== 'string' || !from) throw badRequest('from is required');
+    return carryOver((req.params as any).id, from, actorOf(req));
   });
   app.post('/api/frameworks', async (req, reply) => { need(req, 'frameworks.manage'); reply.code(201); return createFramework((req.body || {}) as any, actorOf(req)); });
   app.patch('/api/frameworks/:id', async (req) => { need(req, 'frameworks.manage'); return updateFramework((req.params as any).id, (req.body || {}) as any, actorOf(req)); });

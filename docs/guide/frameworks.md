@@ -125,6 +125,26 @@ Own frameworks can be deleted with *Delete*, after the confirmation *Delete this
 - The [gap check](./gap-check-and-ai.md) reports controls that are not mapped to any requirement.
 - [Reports](./reports.md) can show framework maturity as a block or a chart.
 
+## Comparing editions
+
+When a framework appears in a new edition, add the new edition as a framework of its own and compare it with the old one. *Compare editions* on the page of the new framework asks for the older edition and shows both side by side. Requirements are matched by their code, without regard to case and spacing.
+
+| Status | Meaning |
+| --- | --- |
+| *New* | The code exists only in the new edition |
+| *Dropped* | The code exists only in the old edition |
+| *Reworded* | Same code, different title. The old title is shown below the new one |
+| *Unchanged* | Same code and title |
+
+Each row shows the rating and the number of mapped controls in both editions, and what can be taken over. *Take over ratings and controls* copies, for every requirement with the same code:
+
+- rating, target, applicability and note, if the requirement in the new edition has none of these yet,
+- the mapped controls the new edition does not have yet.
+
+Nothing in the new edition is overwritten and nothing in the old edition changes. Reworded requirements are taken over as well, so check their ratings afterwards. Requirements whose code changed between the editions are shown as *Dropped* and *New* and are not matched: rate and map those by hand. If the two editions rate on different scales, only the mapped controls are taken over.
+
+Taking over needs the permission to manage frameworks and is recorded in the audit log. Each rating taken over counts as a rating of that day in the maturity history.
+
 ## Evidence package for an audit
 
 *Evidence package* on the page of a framework downloads one ZIP file to hand to an auditor. It holds the state at the moment of the download and can be read without an account:

@@ -99,3 +99,22 @@ export type ReviewDecisions = {
   previous: { id: string; ref: string; title: string; date: string; decisions: number; open: number } | null;
   can: { add: boolean };
 };
+
+/** How one edition of a framework rates a requirement and how many controls it maps to it. */
+export type EditionSide = { title: { en: string; de: string }; applicable: boolean; maturity: number | null; target: number | null; note: string; controls: number };
+/**
+ * One requirement code in the comparison of two editions. `carry` says what the newer edition would take over from
+ * the older one: the rating when it has none of its own, and the mapped controls it does not have yet.
+ */
+export type EditionRow = {
+  code: string; status: 'same' | 'changed' | 'added' | 'removed';
+  from: EditionSide | null; to: EditionSide | null; carry: { rating: boolean; controls: number };
+};
+/** GET /api/frameworks/:id/compare/:other: `to` is the framework asked for, `from` the edition it is compared with. */
+export type EditionComparison = {
+  from: { id: string; key: string; name: string; version: string }; to: { id: string; key: string; name: string; version: string };
+  /** False when the two rate on different scales: ratings then cannot be taken over, mapped controls can. */
+  sameScale: boolean;
+  counts: Record<EditionRow['status'], number>; carry: { ratings: number; controls: number };
+  rows: EditionRow[];
+};

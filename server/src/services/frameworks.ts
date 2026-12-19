@@ -10,6 +10,7 @@ import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import type { Label } from '../modules.js';
 import { FULFILMENT, IKT, NIS2, REVDSG, iso27001, type Catalogue, type CatalogueGroup, type CatalogueLevel } from '../catalogue.js';
 import { audit } from './audit.js';
+import type { EditionComparison, EditionRow, EditionSide } from '../shared.js';
 
 type FrameworkRow = { id: string; key: string; name: string; version: string; description: string; builtin: number; scale: string; groups: string; default_target: number | null; position: number };
 type ControlBrief = { id: string; ref: string; title: string; status: string; assurance: string | null };
@@ -273,6 +274,76 @@ export function takeSnapshot(frameworkId: string, label: unknown, actor: Actor) 
 }
 
 /** The requirements a control covers, over all frameworks. */
+/** Codes are compared without regard to case and spacing, so "A.5.1" and "a.5.1 " are the same requirement. */
+const sameText = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * Two editions of a framework side by side, matched by requirement code: what is new, what is gone, what reads
+ * differently, and what the newer edition could take over from the older one.
+ */
+export function compareFrameworks(toId: string, fromId: string): EditionComparison {
+  const toRow = getRow(toId), fromRow = getRow(fromId);
+  if (toRow.id === fromRow.id) throw badRequest('Choose another framework to compare with');
+  const to = load(toRow), from = load(fromRow);
+  const sameScale = JSON.stringify(to.scale.map((s) => s.value)) === JSON.stringify(from.scale.map((s) => s.value));
+  type Req = (typeof to.requirements)[number];
+  const side = (r: Req): EditionSide => ({ title: r.title, applicable: r.applicable, maturity: r.maturity, target: r.ownTarget, note: r.note, controls: r.controls.length });
+  const old = new Map(from.requirements.map((r) => [sameText(r.code), r]));
+  const rows: EditionRow[] = to.requirements.map((r) => {
+    const o = old.get(sameText(r.code));
+    old.delete(sameText(r.code));
+    if (!o) return { code: r.code, status: 'added', from: null, to: side(r), carry: { rating: false, controls: 0 } };
+    const unrated = r.maturity === null && r.applicable && !r.note && r.ownTarget === null;
+    const rated = o.maturity !== null || !o.applicable || !!o.note || o.ownTarget !== null;
+    const have = new Set(r.controls.map((c) => c.id));
+    return {
+      code: r.code, status: sameText(o.title.en) === sameText(r.title.en) ? 'same' : 'changed', from: side(o), to: side(r),
+      carry: { rating: sameScale && unrated && rated, controls: o.controls.filter((c) => !have.has(c.id)).length },
+    };
+  });
+  for (const o of old.values()) rows.push({ code: o.code, status: 'removed', from: side(o), to: null, carry: { rating: false, controls: 0 } });
+  const brief = (f: typeof to) => ({ id: f.id, key: f.key, name: f.name, version: f.version });
+  return {
+    from: brief(from), to: brief(to), sameScale,
+    counts: { same: 0, changed: 0, added: 0, removed: 0, ...Object.fromEntries(['same', 'changed', 'added', 'removed'].map((k) => [k, rows.filter((r) => r.status === k).length])) } as EditionComparison['counts'],
+    carry: { ratings: rows.filter((r) => r.carry.rating).length, controls: rows.reduce((n, r) => n + r.carry.controls, 0) },
+    rows,
+  };
+}
+
+/**
+ * Takes ratings and mapped controls over from an older edition, for requirements with the same code. A requirement
+ * that already has a rating, a note or a target of its own keeps it; controls are only added.
+ */
+export function carryOver(toId: string, fromId: string, actor: Actor): { ratings: number; controls: number } {
+  const cmp = compareFrameworks(toId, fromId);
+  const to = load(getRow(cmp.to.id)), from = load(getRow(cmp.from.id));
+  const old = new Map(from.requirements.map((r) => [sameText(r.code), r]));
+  let ratings = 0, controls = 0;
+  tx(() => {
+    for (const row of cmp.rows) {
+      if (!row.carry.rating && !row.carry.controls) continue;
+      const r = to.requirements.find((x) => x.code === row.code)!, o = old.get(sameText(row.code))!;
+      if (row.carry.rating) {
+        run('UPDATE requirements SET maturity = ?, target = ?, applicable = ?, note = ?, assessed_by = ?, assessed_at = ? WHERE id = ?', o.maturity, o.ownTarget, o.applicable ? 1 : 0, o.note, actor.label, now(), r.id);
+        // Logged like a rating by hand, so the maturity of a past day can still be worked out.
+        const changes = Object.fromEntries(([['maturity', null, o.maturity], ['target', null, o.ownTarget], ['applicable', 1, o.applicable ? 1 : 0], ['note', '', o.note]] as const).filter(([, a, b]) => a !== b).map(([k, a, b]) => [k, [a, b]]));
+        audit({ actor, action: 'requirement.assessed', entityType: 'requirement', entityId: r.id, summary: `${to.name} ${r.code}`, details: { changes, from: `${from.name} ${from.version}`.trim() } });
+        ratings++;
+      }
+      if (row.carry.controls) {
+        const have = new Set(r.controls.map((c) => c.id));
+        const add = o.controls.filter((c) => !have.has(c.id));
+        for (const c of add) run('INSERT OR IGNORE INTO requirement_controls (requirement_id, control_id, created_at) VALUES (?,?,?)', r.id, c.id, now());
+        audit({ actor, action: 'requirement.mapped', entityType: 'requirement', entityId: r.id, summary: `${to.name} ${r.code}: ${have.size + add.length} control(s)` });
+        controls += add.length;
+      }
+    }
+    audit({ actor, action: 'framework.carried_over', entityType: 'framework', entityId: to.id, summary: `${to.name} ${to.version} from ${from.name} ${from.version}: ${ratings} rating(s), ${controls} mapping(s)`, details: { from: from.id, ratings, controls } });
+  });
+  return { ratings, controls };
+}
+
 export function requirementsOfControl(controlId: string) {
   return all<any>(
     `SELECT q.id, q.code, q.title, q.maturity, f.id AS framework_id, f.key AS framework_key, f.name AS framework FROM requirement_controls rc
