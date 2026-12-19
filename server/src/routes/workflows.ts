@@ -1,12 +1,12 @@
 import { connectionChoices, tryRequest } from '../services/requests.js';
-import type { WorkflowRun } from '../shared.js';
+import type { WorkflowRun, WorkflowVersion } from '../shared.js';
 import type { FastifyInstance } from 'fastify';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { actorOf, authed, badRequest, can, need, notFound, str } from '../http.js';
 import { audit } from '../services/audit.js';
 import { findRecord, getRecord } from '../services/records.js';
-import { OPS, STEP_TYPES, TRIGGERS, canDecide, cleanDefinition, decideApproval, render, sampleScope, startRun } from '../services/workflows.js';
+import { OPS, STEP_TYPES, TRIGGERS, canDecide, cleanDefinition, currentVersion, decideApproval, keepVersion, render, retryRun, revertTo, sampleScope, startRun, versionsOf } from '../services/workflows.js';
 
 const view = (w: any) => ({ id: w.id, name: w.name, description: w.description, enabled: !!w.enabled, definition: parse(w.definition, {}), created_at: w.created_at, updated_at: w.updated_at, runs: w.runs ?? undefined, last_run: w.last_run ?? undefined });
 
@@ -42,6 +42,7 @@ export function registerWorkflowRoutes(app: FastifyInstance): void {
     const id = uuid();
     const def = cleanDefinition(b.definition);
     run('INSERT INTO workflows (id, name, description, enabled, definition, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)', id, str(b.name, 'name', { max: 200 }), str(b.description, 'description', { optional: true, max: 2000 }), b.enabled === false ? 0 : 1, JSON.stringify(def), user.id, now(), now());
+    keepVersion(id, user.name);
     audit({ actor: actorOf(req), action: 'workflow.created', entityType: 'workflow', entityId: id, summary: b.name });
     reply.code(201);
     return view(one('SELECT * FROM workflows WHERE id = ?', id));
@@ -52,20 +53,23 @@ export function registerWorkflowRoutes(app: FastifyInstance): void {
     const w = one<any>('SELECT * FROM workflows WHERE id = ?', (req.params as any).id);
     if (!w) throw notFound('Workflow not found');
     // Runs that wait for an approval: deleting the workflow removes them together with their open approvals.
-    return { ...view(w), waiting: one<{ n: number }>("SELECT COUNT(*) AS n FROM workflow_runs WHERE workflow_id = ? AND status = 'waiting'", w.id)!.n };
+    return { ...view(w), version: currentVersion(w.id) || null, waiting: one<{ n: number }>("SELECT COUNT(*) AS n FROM workflow_runs WHERE workflow_id = ? AND status = 'waiting'", w.id)!.n };
   });
 
   app.put('/api/workflows/:id', async (req) => {
-    need(req, 'workflows.manage');
+    const user = need(req, 'workflows.manage');
     const { id } = req.params as { id: string };
     const w = one<any>('SELECT * FROM workflows WHERE id = ?', id);
     if (!w) throw notFound('Workflow not found');
     const b = (req.body || {}) as any;
     const def = b.definition !== undefined ? JSON.stringify(cleanDefinition(b.definition)) : w.definition;
+    // A workflow that came without versions (demo data) gets its state before this change as the first one.
+    if (!currentVersion(id)) keepVersion(id, null);
     run('UPDATE workflows SET name = ?, description = ?, enabled = ?, definition = ?, updated_at = ? WHERE id = ?',
       b.name !== undefined ? str(b.name, 'name', { max: 200 }) : w.name, b.description !== undefined ? str(b.description, 'description', { optional: true, max: 2000 }) : w.description,
       b.enabled !== undefined ? (b.enabled ? 1 : 0) : w.enabled, def, now(), id);
-    audit({ actor: actorOf(req), action: 'workflow.updated', entityType: 'workflow', entityId: id, summary: b.name ?? w.name });
+    const version = keepVersion(id, user.name);
+    audit({ actor: actorOf(req), action: 'workflow.updated', entityType: 'workflow', entityId: id, summary: b.name ?? w.name, details: { version } });
     return view(one('SELECT * FROM workflows WHERE id = ?', id));
   });
 
@@ -86,8 +90,37 @@ export function registerWorkflowRoutes(app: FastifyInstance): void {
       `SELECT wr.*, r.ref AS record_ref, r.title AS record_title, r.module AS record_module, r.id AS record_id FROM workflow_runs wr
        LEFT JOIN records r ON r.id = json_extract(wr.context, '$.recordId') WHERE wr.workflow_id = ? ORDER BY wr.started_at DESC LIMIT ? OFFSET ?`, (req.params as any).id,
       Math.min(Math.max(Number(q.limit) || 100, 1), 500), Math.max(Number(q.offset) || 0, 0),
-    ).map((r) => ({ id: r.id, status: r.status, started_at: r.started_at, finished_at: r.finished_at, step_index: r.step_index, log: parse(r.log, []), record: r.record_id ? { id: r.record_id, ref: r.record_ref, title: r.record_title, module: r.record_module } : null }));
+    ).map((r) => ({ id: r.id, status: r.status, started_at: r.started_at, finished_at: r.finished_at, step_index: r.step_index, version: r.workflow_version ?? null, log: parse(r.log, []), record: r.record_id ? { id: r.record_id, ref: r.record_ref, title: r.record_title, module: r.record_module } : null }));
     return runs;
+  });
+
+  app.get('/api/workflows/:id/versions', async (req): Promise<WorkflowVersion[]> => {
+    need(req, 'workflows.read', 'workflows.manage');
+    const { id } = req.params as { id: string };
+    if (!one('SELECT 1 AS x FROM workflows WHERE id = ?', id)) throw notFound('Workflow not found');
+    return versionsOf(id);
+  });
+
+  app.post('/api/workflows/:id/versions/:version/restore', async (req) => {
+    const user = need(req, 'workflows.manage');
+    const { id, version } = req.params as { id: string; version: string };
+    const w = one<any>('SELECT * FROM workflows WHERE id = ?', id);
+    if (!w) throw notFound('Workflow not found');
+    if (!currentVersion(id)) keepVersion(id, null);
+    const made = revertTo(id, Number(version), user.name);
+    audit({ actor: actorOf(req), action: 'workflow.reverted', entityType: 'workflow', entityId: id, summary: `${w.name}: version ${Number(version)}`, details: { from: Number(version), version: made } });
+    return view(one('SELECT * FROM workflows WHERE id = ?', id));
+  });
+
+  app.post('/api/workflow-runs/:id/retry', async (req) => {
+    const user = need(req, 'workflows.manage');
+    const { id } = req.params as { id: string };
+    const r = one<{ workflow_id: string; name: string }>('SELECT wr.workflow_id, w.name FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?', id);
+    if (!r) throw notFound('Run not found');
+    await retryRun(id, user.name);
+    audit({ actor: actorOf(req), action: 'workflow.retried', entityType: 'workflow', entityId: r.workflow_id, summary: r.name, details: { run: id } });
+    const after = one<any>('SELECT status, log FROM workflow_runs WHERE id = ?', id);
+    return { runId: id, status: after.status, log: parse(after.log, []) };
   });
 
   /** Starts a workflow by hand, optionally for one record. */

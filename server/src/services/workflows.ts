@@ -4,6 +4,7 @@ import { now, uuid } from '../crypto.js';
 import { config } from '../config.js';
 import { moduleMap } from '../modules.js';
 import { badRequest, notFound, forbidden, can, isEmail, systemActor, type AuthUser } from '../http.js';
+import type { WorkflowVersion } from '../shared.js';
 import { audit } from './audit.js';
 import { subscribe, type AppEvent } from './events.js';
 import { enqueueMail } from './mail.js';
@@ -281,9 +282,52 @@ async function executeRun(runId: string): Promise<void> {
   run("UPDATE workflow_runs SET status = 'completed', step_index = ?, finished_at = ? WHERE id = ?", def.steps.length, now(), runId);
 }
 
+// ----- versions -----
+
+export const currentVersion = (workflowId: string): number => one<{ v: number }>('SELECT COALESCE(MAX(version), 0) AS v FROM workflow_versions WHERE workflow_id = ?', workflowId)!.v;
+
+/** Keeps the state of a workflow as its next version, unless nothing that a version holds has changed. */
+export function keepVersion(workflowId: string, savedBy: string | null, note?: string): number {
+  const w = one<{ name: string; description: string; definition: string }>('SELECT name, description, definition FROM workflows WHERE id = ?', workflowId);
+  if (!w) return 0;
+  const last = one<{ version: number; name: string; description: string; definition: string }>('SELECT version, name, description, definition FROM workflow_versions WHERE workflow_id = ? ORDER BY version DESC LIMIT 1', workflowId);
+  if (last && last.name === w.name && last.description === w.description && last.definition === w.definition) return last.version;
+  const version = (last?.version ?? 0) + 1;
+  run('INSERT INTO workflow_versions (workflow_id, version, name, description, definition, saved_by, saved_at, note) VALUES (?,?,?,?,?,?,?,?)', workflowId, version, w.name, w.description, w.definition, savedBy, now(), note ?? null);
+  return version;
+}
+
+export function versionsOf(workflowId: string): WorkflowVersion[] {
+  const rows = all<any>('SELECT version, name, description, definition, saved_by, saved_at, note FROM workflow_versions WHERE workflow_id = ? ORDER BY version DESC', workflowId);
+  return rows.map((v, i) => ({ ...v, definition: parse(v.definition, {}), current: i === 0 }));
+}
+
+/** Makes an earlier version the current one again. It becomes a new version, so nothing in between is lost. Running runs keep theirs. */
+export function revertTo(workflowId: string, version: number, savedBy: string | null): number {
+  const v = one<{ name: string; description: string; definition: string }>('SELECT name, description, definition FROM workflow_versions WHERE workflow_id = ? AND version = ?', workflowId, version);
+  if (!v) throw notFound('This workflow has no such version');
+  // Registers, fields and people may have changed since: the old definition is checked like a new one.
+  const def = JSON.stringify(cleanDefinition(parse(v.definition, {})));
+  run('UPDATE workflows SET name = ?, description = ?, definition = ?, updated_at = ? WHERE id = ?', v.name, v.description, def, now(), workflowId);
+  return keepVersion(workflowId, savedBy, `Version ${version} restored`);
+}
+
+/**
+ * Runs a failed run again from the step that failed, with the definition and the data it started with. The steps
+ * before it are not repeated. This is for failures outside the workflow: a mail server, an endpoint, a missing owner.
+ */
+export async function retryRun(runId: string, by: string): Promise<void> {
+  const r = one<{ status: string }>('SELECT status FROM workflow_runs WHERE id = ?', runId);
+  if (!r) throw notFound('Run not found');
+  if (r.status !== 'failed') throw badRequest('Only a failed run can be tried again');
+  run("UPDATE workflow_runs SET status = 'running', finished_at = NULL WHERE id = ?", runId);
+  log(runId, { retry: true, ok: true, note: `Tried again by ${by}` });
+  await executeRun(runId);
+}
+
 export async function startRun(workflowId: string, ctx: Ctx): Promise<string> {
   const id = uuid();
-  run("INSERT INTO workflow_runs (id, workflow_id, status, context, step_index, log, started_at, definition) SELECT ?, id, 'running', ?, 0, '[]', ?, definition FROM workflows WHERE id = ?", id, JSON.stringify(ctx), now(), workflowId);
+  run("INSERT INTO workflow_runs (id, workflow_id, status, context, step_index, log, started_at, definition, workflow_version) SELECT ?, id, 'running', ?, 0, '[]', ?, definition, ? FROM workflows WHERE id = ?", id, JSON.stringify(ctx), now(), currentVersion(workflowId) || null, workflowId);
   await executeRun(id);
   return id;
 }

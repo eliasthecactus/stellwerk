@@ -31,6 +31,8 @@ export type WorkflowRunLog = { ts: string; step?: number; type?: string; ok: boo
 export type WorkflowRun = {
   id: string; status: 'running' | 'waiting' | 'completed' | 'failed' | 'rejected'; started_at: string; finished_at: string | null; step_index: number;
   log: WorkflowRunLog[]; record: { id: string; ref: string; title: string; module: string } | null;
+  /** The version of the workflow the run follows. Null for runs from before versions were kept. */
+  version: number | null;
 };
 
 /** A deleted record in the recycle bin. */
@@ -59,3 +61,6 @@ export type Notifications = { items: Notification[]; unread: number };
  * field cannot be set by hand.
  */
 export type RecordVersion = { seq: number; ts: string; actor: string; fields: { key: string; then: unknown; now: unknown; restorable: boolean }[] };
+
+/** One saved state of a workflow. GET /api/workflows/:id/versions lists them, newest first. */
+export type WorkflowVersion = { version: number; name: string; description: string; definition: unknown; saved_by: string | null; saved_at: string; note: string | null; current: boolean };

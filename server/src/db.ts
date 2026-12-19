@@ -272,6 +272,17 @@ const migrations: string[] = [
   );
   CREATE INDEX notifications_user ON notifications(user_id, created_at);
   `,
+  // Every saved state of a workflow is kept, so a change can be compared and taken back. Existing workflows start at version 1.
+  `
+  CREATE TABLE workflow_versions (
+    workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, version INTEGER NOT NULL,
+    name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', definition TEXT NOT NULL,
+    saved_by TEXT, saved_at TEXT NOT NULL, note TEXT, PRIMARY KEY (workflow_id, version)
+  );
+  INSERT INTO workflow_versions (workflow_id, version, name, description, definition, saved_by, saved_at)
+    SELECT id, 1, name, description, definition, NULL, updated_at FROM workflows;
+  ALTER TABLE workflow_runs ADD COLUMN workflow_version INTEGER;
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

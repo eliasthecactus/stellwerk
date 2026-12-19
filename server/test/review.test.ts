@@ -275,6 +275,43 @@ describe('review findings', () => {
     expect((await reader.client.post(`${url}/versions/${created}/restore`, {})).status).toBe(403);
   });
 
+  it('keeps every saved state of a workflow, restores one, and tries a failed run again from its failed step', async () => {
+    const steps = [{ type: 'add_comment', body: 'Before' }, { type: 'approval', title: 'Decide {{record.ref}}', approver: 'owner' }, { type: 'add_comment', body: 'After' }];
+    const def = (s: object[]) => ({ trigger: { type: 'manual' }, conditions: [], steps: s });
+    const wf = (await admin.post('/api/workflows', { name: 'Versioned', definition: def(steps) })).body;
+    const versions = async () => (await admin.get(`/api/workflows/${wf.id}/versions`)).body;
+    expect((await versions()).map((v: any) => [v.version, v.current, v.saved_by])).toEqual([[1, true, 'Administrator']]);
+
+    // Switching it off is not a version, a changed step is.
+    await admin.put(`/api/workflows/${wf.id}`, { enabled: false });
+    expect(await versions()).toHaveLength(1);
+    await admin.put(`/api/workflows/${wf.id}`, { enabled: true, definition: def([{ type: 'add_comment', body: 'Only this' }]) });
+    expect((await versions()).map((v: any) => v.version)).toEqual([2, 1]);
+
+    // Version 1 comes back as version 3.
+    const back = await admin.post(`/api/workflows/${wf.id}/versions/1/restore`, {});
+    expect(back.body.definition.steps).toHaveLength(3);
+    expect((await versions()).map((v: any) => [v.version, v.note])).toEqual([[3, 'Version 1 restored'], [2, null], [1, null]]);
+    expect((await admin.post(`/api/workflows/${wf.id}/versions/9/restore`, {})).status).toBe(404);
+
+    // The approval has nobody to ask: the run fails at the second step.
+    const task = (await admin.post('/api/records/tasks', { title: 'Nobody owns me' })).body;
+    const started = (await admin.post(`/api/workflows/${wf.id}/run`, { recordId: task.ref })).body;
+    expect(started.status).toBe('failed');
+    const run = async () => (await admin.get(`/api/workflows/${wf.id}/runs?limit=1`)).body[0];
+    expect(await run()).toMatchObject({ id: started.runId, status: 'failed', step_index: 1, version: 3 });
+
+    // With an owner it goes on from there: the first step is not repeated.
+    const me = (await admin.get('/api/me')).body;
+    await admin.patch(`/api/records/tasks/${task.id}`, { owner_id: me.id });
+    expect((await admin.post(`/api/workflow-runs/${started.runId}/retry`, {})).body.status).toBe('waiting');
+    expect((await admin.get(`/api/records/tasks/${task.id}`)).body.comments.map((c: any) => c.body)).toEqual(['Before']);
+    expect((await run()).log.map((l: any) => l.ok)).toEqual([true, false, true, true]);
+    // Only a failed run can be tried again.
+    expect((await admin.post(`/api/workflow-runs/${started.runId}/retry`, {})).status).toBe(400);
+    await admin.del(`/api/workflows/${wf.id}`);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

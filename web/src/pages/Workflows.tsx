@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, CircleAlert, Clock, Play, Plus, Trash2, Zap } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, CircleAlert, Clock, Play, Plus, Trash2, Zap, RotateCcw } from 'lucide-react';
 import type { WorkflowRun } from '../../../server/src/shared';
 import { api, type ModuleDef } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, FormRow, PageHeader, Spinner, Toggle, ask, useToast } from '../components/ui';
+import { WorkflowVersionsCard } from './WorkflowVersions';
 import { HttpRequestEditor, blankRequest } from '../components/HttpRequestEditor';
 
 const TRIGGER_LABELS: Record<string, string> = { 'record.created': 'A record is created', 'record.updated': 'A record is changed', status_changed: 'The status changes', 'form.submitted': 'A form is submitted', date_reached: 'A date is reached', manual: 'Started by hand' };
@@ -180,6 +181,10 @@ export function WorkflowEditor() {
     mutationFn: () => api<any>(`/api/workflows/${id}/run`, { body: { recordId: runRef.trim() || undefined } }),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['workflow-runs'] }); toast.ok(`${t('Runs')}: ${r.status}`); }, onError: toast.error,
   });
+  const retry = useMutation({
+    mutationFn: (runId: string) => api<any>(`/api/workflow-runs/${runId}/retry`, { body: {} }),
+    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['workflow-runs'] }); toast.ok(`${t('Runs')}: ${r.status}`); }, onError: toast.error,
+  });
   if (!w) return <Spinner />;
   const def: Def = w.definition;
   const setDef = (patch: Partial<Def>) => setW({ ...w, definition: { ...def, ...patch } });
@@ -276,13 +281,14 @@ export function WorkflowEditor() {
               <div className="flex gap-2"><input className="input" placeholder={`${t('Reference')} (RSK-0001)`} value={runRef} onChange={(e) => setRunRef(e.target.value)} /><Button icon={<Play className="size-4" />} loading={runNow.isPending} onClick={() => runNow.mutate()}>{t('Run now')}</Button></div>
             </Card>
           )}
+          {!isNew && <WorkflowVersionsCard workflowId={id!} manage={manage} />}
           {!isNew && (
             <Card title={t('Runs')} pad={false}>
               {!runs.data ? <Spinner /> : runs.data.length === 0 ? <p className="p-5 text-sm text-zinc-500">{t('No runs yet.')}</p> : (
                 <ul className="max-h-[32rem] divide-y overflow-y-auto">
                   {runs.data.map((r) => (
                     <li key={r.id} className="px-5 py-3 text-sm">
-                      <div className="flex items-center justify-between gap-2"><span className="text-xs text-zinc-500 tabular-nums">{fmtDateTime(r.started_at)}</span><Badge color={RUN_COLOR[r.status]}>{r.status}</Badge></div>
+                      <div className="flex items-center justify-between gap-2"><span className="text-xs text-zinc-500 tabular-nums">{fmtDateTime(r.started_at)}</span><span className="flex items-center gap-2">{r.version !== null && <span className="font-mono text-xs text-zinc-500">v{r.version}</span>}<Badge color={RUN_COLOR[r.status]}>{r.status}</Badge></span></div>
                       {r.record && <Link className="mt-0.5 block truncate text-brand-600 hover:underline dark:text-brand-400" to={`/m/${r.record.module}/${r.record.id}`}>{r.record.ref} {r.record.title}</Link>}
                       <ul className="mt-1.5 space-y-1">
                         {r.log.map((l, i) => (
@@ -292,6 +298,7 @@ export function WorkflowEditor() {
                           </li>
                         ))}
                       </ul>
+                      {manage && r.status === 'failed' && <Button size="sm" className="mt-2" icon={<RotateCcw className="size-3.5" />} loading={retry.isPending && retry.variables === r.id} onClick={() => retry.mutate(r.id)}>{t('Try again from the failed step')}</Button>}
                     </li>
                   ))}
                   {runs.data.length >= runLimit && runLimit < 500 && <li className="px-5 py-3 text-center"><Button size="sm" loading={runs.isFetching} onClick={() => setRunLimit(500)}>{t('Show older runs')}</Button></li>}
