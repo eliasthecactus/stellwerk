@@ -50,7 +50,7 @@ export type RecycleBin = { items: DeletedRecord[]; total: number; can: { purge: 
 export type EditConflict = { conflict: true; version: number; fields: { key: string; by: string; at: string; theirs: unknown }[] };
 
 /** What a notification is about. The browser turns it into a sentence. */
-export type NotificationKind = 'assigned' | 'approval' | 'comment' | 'approved' | 'rejected';
+export type NotificationKind = 'assigned' | 'approval' | 'comment' | 'approved' | 'rejected' | 'report';
 
 export type Notification = { id: string; kind: NotificationKind; title: string; ref: string | null; link: string; actor: string | null; created_at: string; read_at: string | null };
 
@@ -69,3 +69,9 @@ export type WorkflowVersion = { version: number; name: string; description: stri
 
 /** Deputy and absence of a person, part of GET /api/me. `standsInFor` are the people this person deputises for today. */
 export type Absence = { deputyId: string | null; deputyName: string | null; absentFrom: string | null; absentUntil: string | null; absentNow: boolean; standsInFor: { id: string; name: string }[] };
+
+/** A schedule that creates a draft report when a calendar period has ended. GET /api/report-schedules. */
+export type ReportSchedule = {
+  id: string; typeId: string; typeName: string; title: string; language: 'en' | 'de'; cadence: 'monthly' | 'quarterly' | 'half_yearly' | 'yearly';
+  copyPrevious: boolean; enabled: boolean; lastPeriodEnd: string | null; lastReportId: string | null; owner: string | null; nextOn: string;
+};

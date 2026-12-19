@@ -1,5 +1,6 @@
 import { sourceInfo } from '../services/kpis.js';
 import type { FastifyInstance } from 'fastify';
+import { createSchedule, deleteSchedule, listSchedules, updateSchedule } from '../services/reportSchedules.js';
 import { actorOf, authed, can, need, type AuthUser } from '../http.js';
 import { getSettings } from '../services/settings.js';
 import { sources, type Lang } from '../services/reportData.js';
@@ -30,6 +31,12 @@ export function registerReportRoutes(app: FastifyInstance): void {
     const definition = cleanDefinition(body.definition);
     return { definition, data: await resolve(definition, cleanPeriod(body.period ?? {}), cleanValues(definition, body.values), langOf(user, body.language), user, String(body.title ?? '').slice(0, 200)) };
   });
+
+  // Scheduled reports: drafts that appear by themselves when a period has ended.
+  app.get('/api/report-schedules', async (req) => { need(req, ...read); return listSchedules(); });
+  app.post('/api/report-schedules', async (req, reply) => { need(req, 'reports.write'); reply.code(201); return createSchedule(req.body || {}, actorOf(req)); });
+  app.patch('/api/report-schedules/:id', async (req) => { need(req, 'reports.write'); return updateSchedule((req.params as any).id, req.body || {}, actorOf(req)); });
+  app.delete('/api/report-schedules/:id', async (req) => { need(req, 'reports.write'); deleteSchedule((req.params as any).id, actorOf(req)); return { ok: true }; });
 
   app.get('/api/reports', async (req) => {
     const user = need(req, ...read);

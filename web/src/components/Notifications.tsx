@@ -16,6 +16,7 @@ export function sentence(n: Pick<Notification, 'kind' | 'actor'>): string {
     case 'approval': return t('Your decision is requested');
     case 'approved': return `${who} ${t('approved')}`;
     case 'rejected': return `${who} ${t('rejected')}`;
+    case 'report': return t('A scheduled report is ready as a draft');
     default: return '';
   }
 }

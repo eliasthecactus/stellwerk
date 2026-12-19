@@ -29,6 +29,7 @@ import { acknowledgementHousekeeping, initAcknowledgements } from './services/ac
 import { initNotifications } from './services/notifications.js';
 import { initRecurrence } from './services/recurrence.js';
 import { pruneNotifications } from './services/inbox.js';
+import { runDueReports } from './services/reportSchedules.js';
 import { runDueKpis } from './services/kpis.js';
 import { registerMcp } from './mcp.js';
 import { registerAccess, registerAccessRoutes, trustsProxy } from './access.js';
@@ -173,6 +174,7 @@ export function startScheduler(app: FastifyInstance): () => void {
       sendReminders();
       sendDigests();
       pruneNotifications();
+      runDueReports();
       run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString());
     } catch (err) {
       app.log.error({ err }, 'Scheduler tick failed');

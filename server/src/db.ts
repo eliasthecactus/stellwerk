@@ -289,6 +289,15 @@ const migrations: string[] = [
   ALTER TABLE users ADD COLUMN absent_from TEXT;
   ALTER TABLE users ADD COLUMN absent_until TEXT;
   `,
+  // Scheduled reports: a draft per ended calendar period. last_period_end is the end of the latest period that is done.
+  `
+  CREATE TABLE report_schedules (
+    id TEXT PRIMARY KEY, type_id TEXT NOT NULL REFERENCES report_types(id) ON DELETE CASCADE, title TEXT NOT NULL,
+    language TEXT NOT NULL DEFAULT 'en', cadence TEXT NOT NULL, copy_previous INTEGER NOT NULL DEFAULT 1, enabled INTEGER NOT NULL DEFAULT 1,
+    last_period_end TEXT, created_by TEXT REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL
+  );
+  ALTER TABLE reports ADD COLUMN schedule_id TEXT REFERENCES report_schedules(id) ON DELETE SET NULL;
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

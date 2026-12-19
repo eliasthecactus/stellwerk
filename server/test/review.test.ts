@@ -7,6 +7,7 @@ import { safeNext } from '../src/auth.js';
 import { addDays, expireEvidence } from '../src/services/assurance.js';
 import { sendDigests, sendReminders } from '../src/services/reminders.js';
 import { nextDue } from '../src/services/recurrence.js';
+import { lastPeriod, runDueReports } from '../src/services/reportSchedules.js';
 import { settle } from '../src/services/events.js';
 
 // Regressions for the findings of the review of 0.9.0.
@@ -357,6 +358,41 @@ describe('review findings', () => {
     expect(reminder.map((m) => m.recipient)).toEqual(['deputy@test.example']);
     expect(reminder[0].text).toContain('is away and named you as deputy');
     await admin.del(`/api/workflows/${wf.id}`);
+  });
+
+  it('creates a draft report when a calendar period has ended, once, and tells who set it up', async () => {
+    expect(lastPeriod('monthly', '2026-03-15', 'de')).toEqual({ start: '2026-02-01', end: '2026-02-28', label: 'Februar 2026' });
+    expect(lastPeriod('quarterly', '2026-01-01', 'en')).toEqual({ start: '2025-10-01', end: '2025-12-31', label: 'Q4 2025' });
+    expect(lastPeriod('half_yearly', '2026-08-02', 'en')).toEqual({ start: '2026-01-01', end: '2026-06-30', label: 'H1 2026' });
+    expect(lastPeriod('yearly', '2026-12-31', 'en')).toEqual({ start: '2025-01-01', end: '2025-12-31', label: '2025' });
+
+    const writer = await userWithRole(app, admin, 'ISMS Manager', 'reports@test.example');
+    const type = (await admin.get('/api/report-types')).body[0];
+    expect((await writer.client.post('/api/report-schedules', { typeId: type.id, title: 'x', cadence: 'weekly' })).status).toBe(400);
+    const made = await writer.client.post('/api/report-schedules', { typeId: type.id, title: 'Board report', cadence: 'quarterly', language: 'en' });
+    expect(made.status).toBe(201);
+    const mine = () => all<{ id: string; title: string; period_start: string; period_end: string; status: string }>('SELECT id, title, period_start, period_end, status FROM reports WHERE schedule_id = ? ORDER BY period_end', made.body.id);
+
+    // Nothing for the period that had already ended when the schedule was set up.
+    const today = new Date().toISOString().slice(0, 10);
+    expect(runDueReports(today)).toEqual([]);
+    // The quarter after: one draft, however often the scheduler looks.
+    const later = made.body.nextOn;
+    expect(runDueReports(later)).toHaveLength(1);
+    expect(runDueReports(later)).toEqual([]);
+    const [draft] = mine();
+    const p = lastPeriod('quarterly', later, 'en');
+    expect(draft).toMatchObject({ title: `Board report ${p.label}`, period_start: p.start, period_end: p.end, status: 'draft' });
+    expect((await writer.client.get('/api/notifications')).body.items[0]).toMatchObject({ kind: 'report', link: `/reports/${draft.id}`, title: draft.title });
+    expect((await writer.client.get(`/api/reports/${draft.id}`)).status).toBe(200);
+    expect((await writer.client.get('/api/report-schedules')).body[0]).toMatchObject({ lastReportId: draft.id, lastPeriodEnd: p.end, owner: 'ISMS Manager' });
+
+    // Paused: nothing. Deleted: the report stays.
+    await writer.client.patch(`/api/report-schedules/${made.body.id}`, { enabled: false });
+    expect(runDueReports('2099-01-01')).toEqual([]);
+    expect((await writer.client.del(`/api/report-schedules/${made.body.id}`)).status).toBe(200);
+    expect(one('SELECT 1 AS x FROM reports WHERE id = ?', draft.id)).toBeTruthy();
+    await admin.del(`/api/reports/${draft.id}`);
   });
 
   describe('a report on a past period', () => {

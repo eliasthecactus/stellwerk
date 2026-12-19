@@ -7,6 +7,7 @@ import { api, errorText } from '../api';
 import { fmtDate, fmtDateTime, getLocale, t } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
+import { ReportSchedules } from './ReportSchedules';
 import { useIntegrations } from '../components/AiAssist';
 import { FORMATS, tx, type Definition, type FieldDef, type Format, type Resolved } from '../report/model';
 import { layout } from '../report/layout';
@@ -55,7 +56,8 @@ export function Reports() {
   const qc = useQueryClient();
   const toast = useToast();
   const design = can(me, 'reports.design'), write = can(me, 'reports.write');
-  const [tab, setTab] = useState<'reports' | 'types'>('reports');
+  const [tab, setTab] = useState<'reports' | 'schedules' | 'types'>('reports');
+  const [newSchedule, setNewSchedule] = useState(false);
   const [creating, setCreating] = useState<string | null>(null);
   const [newType, setNewType] = useState(false);
   const reports = useQuery({ queryKey: ['reports'], queryFn: () => api<{ reports: ReportRow[] }>('/api/reports') });
@@ -79,9 +81,10 @@ export function Reports() {
           {design && tab === 'types' && <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"><Upload className="size-4" />{t('Import')}<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importType(f); }} /></label>}
           {design && tab === 'types' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewType(true)}>{t('New report type')}</Button>}
           {write && tab === 'reports' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating('')}>{t('New report')}</Button>}
+          {write && tab === 'schedules' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewSchedule(true)}>{t('New schedule')}</Button>}
         </>} />
       <div className="mb-5 flex gap-1 border-b">
-        {([['reports', 'Reports'], ['types', 'Report types']] as const).map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={cx('-mb-px border-b-2 px-3.5 py-2 text-sm', tab === k ? 'border-brand-600 font-medium text-brand-700 dark:text-brand-300' : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200')}>{t(label)}</button>)}
+        {([['reports', 'Reports'], ['schedules', 'Schedules'], ['types', 'Report types']] as const).map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={cx('-mb-px border-b-2 px-3.5 py-2 text-sm', tab === k ? 'border-brand-600 font-medium text-brand-700 dark:text-brand-300' : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200')}>{t(label)}</button>)}
       </div>
       {tab === 'reports' && (
         <Card pad={false}>
@@ -103,6 +106,7 @@ export function Reports() {
           )}
         </Card>
       )}
+      {tab === 'schedules' && <ReportSchedules types={types.data} write={write} creating={newSchedule} onCreated={() => setNewSchedule(false)} />}
       {tab === 'types' && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {types.data.map((ty) => (
