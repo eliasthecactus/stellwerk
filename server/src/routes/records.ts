@@ -15,6 +15,7 @@ import { appetiteSummary } from '../services/riskAcceptance.js';
 import { refsOf } from '../services/integrations.js';
 import { mine } from '../services/acknowledgements.js';
 import { dueItems } from '../services/reminders.js';
+import type { MyWork, OwnedRecord, PendingApproval } from '../shared.js';
 
 /** How many tasks and how many other records the page "My work" lists at most. */
 const MY_WORK_PAGE = 300;
@@ -263,10 +264,10 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     };
   });
 
-  app.get('/api/my-work', async (req) => {
+  app.get('/api/my-work', async (req): Promise<MyWork> => {
     const user = authed(req);
     const placeholders = user.groups.map(() => '?').join(',') || "''";
-    const approvals = all<any>(
+    const approvals = all<PendingApproval>(
       `SELECT a.*, r.ref AS record_ref, r.title AS record_title, r.module AS record_module FROM approvals a LEFT JOIN records r ON r.id = a.record_id
        WHERE a.status = 'pending' AND (a.assignee_user_id = ? OR a.assignee_group_id IN (${placeholders})) ORDER BY a.created_at`, user.id, ...user.groups);
     // Closed records are left out by the database, before the page size applies: an open task is never pushed out by closed records.
@@ -277,8 +278,8 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     }).join(' OR ');
     const from = `FROM records WHERE owner_id = ? AND deleted_at IS NULL AND (${isOpen})`;
     const cols = "id, module, ref, title, status, json_extract(data,'$.due_date') AS due_date, updated_at";
-    const tasks = all<any>(`SELECT ${cols} ${from} AND module = 'tasks' ORDER BY due_date IS NULL, due_date, updated_at DESC LIMIT ${MY_WORK_PAGE}`, ...params);
-    const owned = all<any>(`SELECT ${cols} ${from} AND module != 'tasks' ORDER BY updated_at DESC LIMIT ${MY_WORK_PAGE}`, ...params);
+    const tasks = all<OwnedRecord>(`SELECT ${cols} ${from} AND module = 'tasks' ORDER BY due_date IS NULL, due_date, updated_at DESC LIMIT ${MY_WORK_PAGE}`, ...params);
+    const owned = all<OwnedRecord>(`SELECT ${cols} ${from} AND module != 'tasks' ORDER BY updated_at DESC LIMIT ${MY_WORK_PAGE}`, ...params);
     const count = (rest: string) => one<{ n: number }>(`SELECT COUNT(*) AS n ${from} AND ${rest}`, ...params)!.n;
     // The totals say when a list is longer than what is shown.
     return { approvals, tasks, tasksTotal: count("module = 'tasks'"), owned, ownedTotal: count("module != 'tasks'"), acknowledgements: mine(user),

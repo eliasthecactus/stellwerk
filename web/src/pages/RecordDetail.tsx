@@ -159,7 +159,8 @@ export function RecordDetail() {
                           const show = (v: any) => (k === 'restricted_to' ? names(v) : v === null || v === '' ? '—' : k === 'owner_id' ? names(v) : k === 'status' ? L(mod.statuses.find((s) => s.value === v)?.label) || v : f?.options ? L(f.options.find((o) => o.value === v)?.label) || String(v) : String(v));
                           return <li key={k}><span className="font-medium">{f ? L(f.label) : t(k === 'status' ? 'Status' : k === 'title' ? 'Title' : k === 'owner_id' ? 'Owner' : k === 'restricted_to' ? 'Visible to' : k)}</span>: <span className="line-through opacity-70">{show(from)}</span> → {show(to)}</li>;
                         })}
-                      </ul>
+                        {activity.data.length >= 200 && <li className="px-5 py-3 text-xs text-zinc-500">{t('The 200 latest entries are shown. The audit log has all of them.')}</li>}
+              </ul>
                     )}
                   </li>
                 ))}

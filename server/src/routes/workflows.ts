@@ -1,4 +1,5 @@
 import { connectionChoices, tryRequest } from '../services/requests.js';
+import type { WorkflowRun } from '../shared.js';
 import type { FastifyInstance } from 'fastify';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
@@ -81,11 +82,12 @@ export function registerWorkflowRoutes(app: FastifyInstance): void {
   app.get('/api/workflows/:id/runs', async (req) => {
     need(req, 'workflows.read', 'workflows.manage');
     const q = (req.query || {}) as { limit?: string; offset?: string };
-    return all<any>(
+    const runs: WorkflowRun[] = all<any>(
       `SELECT wr.*, r.ref AS record_ref, r.title AS record_title, r.module AS record_module, r.id AS record_id FROM workflow_runs wr
        LEFT JOIN records r ON r.id = json_extract(wr.context, '$.recordId') WHERE wr.workflow_id = ? ORDER BY wr.started_at DESC LIMIT ? OFFSET ?`, (req.params as any).id,
       Math.min(Math.max(Number(q.limit) || 100, 1), 500), Math.max(Number(q.offset) || 0, 0),
     ).map((r) => ({ id: r.id, status: r.status, started_at: r.started_at, finished_at: r.finished_at, step_index: r.step_index, log: parse(r.log, []), record: r.record_id ? { id: r.record_id, ref: r.record_ref, title: r.record_title, module: r.record_module } : null }));
+    return runs;
   });
 
   /** Starts a workflow by hand, optionally for one record. */

@@ -731,4 +731,6 @@ export const more: Record<string, string> = {
   'Its members lose the roles they have through this group. Approvals and restricted records that name it reach nobody.': 'Die Mitglieder verlieren die Rollen, die sie über diese Gruppe haben. Freigaben und eingeschränkte Einträge, die sie nennen, erreichen niemanden.',
   'Everyone who has this role loses its permissions.': 'Alle mit dieser Rolle verlieren deren Berechtigungen.',
   'The workflow no longer runs. Its run history is removed with it.': 'Der Workflow läuft nicht mehr. Sein Verlauf wird mit entfernt.',
+  'The 200 latest entries are shown. The audit log has all of them.': 'Es werden die 200 neuesten Einträge angezeigt. Das Audit-Log enthält alle.',
+  'The 300 latest requests are shown.': 'Es werden die 300 neuesten Anfragen angezeigt.',
 };

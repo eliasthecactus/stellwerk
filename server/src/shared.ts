@@ -1,0 +1,34 @@
+/**
+ * Shapes of API answers that the web application reads. This file holds types only and is imported by both sides
+ * (the web application with `import type`), so a change to an answer shows up as a type error where it is used.
+ * It grows as areas are touched: an answer described here is no longer `any` in the browser.
+ */
+
+/** A date of a record that has passed or comes up: a due date, a review, a contract end, a control test. */
+export type DueItem = { id: string; module: string; ref: string; title: string; field: string; date: string; overdue: boolean };
+
+export type OwnedRecord = { id: string; module: string; ref: string; title: string; status: string; due_date: string | null; updated_at: string };
+
+export type PendingApproval = {
+  id: string; title: string; description: string; status: 'pending'; created_at: string; run_id: string | null; step_index: number | null;
+  record_id: string | null; record_ref: string | null; record_title: string | null; record_module: string | null;
+};
+
+export type MyAcknowledgement = { id: string; title: string; version: string; status: string; due_date: string | null; overdue: boolean };
+
+/** GET /api/my-work. The lists are pages: the totals say how many there are in all. */
+export type MyWork = {
+  approvals: PendingApproval[];
+  tasks: OwnedRecord[]; tasksTotal: number;
+  owned: OwnedRecord[]; ownedTotal: number;
+  acknowledgements: MyAcknowledgement[];
+  due: DueItem[];
+};
+
+export type WorkflowRunLog = { ts: string; step?: number; type?: string; ok: boolean; note: string };
+
+/** One entry of GET /api/workflows/:id/runs, newest first. */
+export type WorkflowRun = {
+  id: string; status: 'running' | 'waiting' | 'completed' | 'failed' | 'rejected'; started_at: string; finished_at: string | null; step_index: number;
+  log: WorkflowRunLog[]; record: { id: string; ref: string; title: string; module: string } | null;
+};

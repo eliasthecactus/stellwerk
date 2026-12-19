@@ -15,7 +15,8 @@ import { getSettings, productName } from './settings.js';
 /** Date fields that mean "something has to happen by then". The test date of a control is covered by the task made for it. */
 export const DUE_FIELDS = ['due_date', 'review_date', 'valid_until', 'contract_end'];
 
-export type DueItem = { id: string; module: string; ref: string; title: string; field: string; date: string; overdue: boolean };
+import type { DueItem } from '../shared.js';
+export type { DueItem };
 
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const plusDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);

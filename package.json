@@ -1,6 +1,6 @@
 {
   "name": "stellwerk",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "private": true,
   "description": "Stellwerk: a self-hosted information security management system (ISMS)",
   "license": "MIT",
@@ -12,7 +12,7 @@
     "dev:server": "npm run dev -w server",
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web && npm run build -w server",
-    "test": "npm run test -w server",
+    "test": "npm run test -w server && npm run test -w web",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
     "start": "npm run start -w server"
   },

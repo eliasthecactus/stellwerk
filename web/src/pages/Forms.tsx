@@ -92,7 +92,7 @@ export function Forms() {
         ))}
         {forms.data.length === 0 && <Card className="sm:col-span-2 xl:col-span-3"><Empty title={t('No entries yet')} /></Card>}
       </div>
-      <Card title={t('Requests')} pad={false}>{requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}</Card>
+      <Card title={t('Requests')} pad={false}>{requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}{(requests.data?.length ?? 0) >= 300 && <p className="border-t px-5 py-2 text-xs text-zinc-500">{t('The 300 latest requests are shown.')}</p>}</Card>
       {sending && <SendFormModal onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); qc.invalidateQueries({ queryKey: ['forms'] }); }} />}
     </>
   );
@@ -180,7 +180,7 @@ export function FormEditor() {
               <Button icon={<Plus className="size-4" />} onClick={() => setF({ ...f, fields: [...fields, { label: '', type: 'text' }] })}>{t('Add question')}</Button>
             </div>
           </Card>
-          {!isNew && <Card title={t('Requests')} pad={false}>{requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}</Card>}
+          {!isNew && <Card title={t('Requests')} pad={false}>{requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}{(requests.data?.length ?? 0) >= 300 && <p className="border-t px-5 py-2 text-xs text-zinc-500">{t('The 300 latest requests are shown.')}</p>}</Card>}
         </div>
         <Card title={t('Settings')} className="self-start">
           <div className="space-y-4">

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, CircleAlert, Clock, Play, Plus, Trash2, Zap } from 'lucide-react';
+import type { WorkflowRun } from '../../../server/src/shared';
 import { api, type ModuleDef } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -164,7 +165,7 @@ export function WorkflowEditor() {
   const manage = can(me, 'workflows.manage');
   const existing = useQuery({ queryKey: ['workflow', id], queryFn: () => api<any>(`/api/workflows/${id}`), enabled: !isNew });
   const [runLimit, setRunLimit] = useState(100);
-  const runs = useQuery({ queryKey: ['workflow-runs', id, runLimit], queryFn: () => api<any[]>(`/api/workflows/${id}/runs?limit=${runLimit}`), enabled: !isNew, placeholderData: keepPreviousData });
+  const runs = useQuery({ queryKey: ['workflow-runs', id, runLimit], queryFn: () => api<WorkflowRun[]>(`/api/workflows/${id}/runs?limit=${runLimit}`), enabled: !isNew, placeholderData: keepPreviousData });
   const forms = useQuery({ queryKey: ['forms'], queryFn: () => api<any[]>('/api/forms'), enabled: can(me, 'forms.read') || can(me, 'forms.manage') });
   const [w, setW] = useState<any>(isNew ? { name: '', description: '', enabled: true, definition: { trigger: { type: 'record.created', module: 'incidents' }, conditions: [], steps: [blank('create_task')] } } : null);
   const [runRef, setRunRef] = useState('');
@@ -284,7 +285,7 @@ export function WorkflowEditor() {
                       <div className="flex items-center justify-between gap-2"><span className="text-xs text-zinc-500 tabular-nums">{fmtDateTime(r.started_at)}</span><Badge color={RUN_COLOR[r.status]}>{r.status}</Badge></div>
                       {r.record && <Link className="mt-0.5 block truncate text-brand-600 hover:underline dark:text-brand-400" to={`/m/${r.record.module}/${r.record.id}`}>{r.record.ref} {r.record.title}</Link>}
                       <ul className="mt-1.5 space-y-1">
-                        {r.log.map((l: any, i: number) => (
+                        {r.log.map((l, i) => (
                           <li key={i} className="flex items-start gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
                             {l.ok ? (String(l.note).startsWith('Waiting') ? <Clock className="mt-0.5 size-3.5 shrink-0 text-amber-500" /> : <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-500" />) : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-red-500" />}
                             <span className="break-words">{l.note}</span>
