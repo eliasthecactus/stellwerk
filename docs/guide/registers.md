@@ -236,6 +236,18 @@ Statuses: *Planned*, *In progress*, *Completed*.
 
 Link the findings of an audit to the audit record.
 
+### Decisions of a management review
+
+An audit record of the type *Management review* has a card *Decisions*.
+
+- *Add decision* records a decision with owner and due date. It becomes a task that is linked to the review and has the visibility of the review. From then on it is worked on like any task: it appears in *My work* and is reminded.
+- Every task linked to the review counts as one of its decisions, also a task you link by hand.
+- *Open from earlier reviews* lists the decisions of all earlier management reviews that are not done or cancelled, each with the review it comes from. They stay on every later review until they are settled. The line above them says how many decisions of the previous review are settled.
+
+Which review is earlier follows from *Start*, or from the day the record was created when *Start* is empty. To take an open decision up again as a decision of the current review, link its task to this review; it is then listed once, with this review.
+
+Adding a decision needs the permission to create tasks and to edit audits.
+
 ## Findings
 
 Statuses: *Open*, *In progress*, *Resolved*, *Verified* (closed), *Closed* (closed).

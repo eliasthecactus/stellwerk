@@ -559,6 +559,39 @@ describe('review findings', () => {
     expect(startReassessments()).toBe(0);
   });
 
+  it('turns the decisions of a management review into tasks and carries the open ones into the next review', async () => {
+    const review = async (title: string, start: string) => (await admin.post('/api/records/audits', { title, data: { type: 'management_review', start_date: start } })).body;
+    const first = await review('Management review spring', day(-200));
+    const second = await review('Management review autumn', day(-10));
+    const me = (await admin.get('/api/me')).body;
+    const decide = async (r: any, title: string) => (await admin.post(`/api/audits/${r.id}/decisions`, { title, owner_id: me.id, due_date: day(30) })).body;
+    const [budget, training] = [await decide(first, 'Approve the budget for the SOC'), await decide(first, 'Train all managers')];
+    expect(budget).toMatchObject({ module: 'tasks', owner_id: me.id, data: { due_date: day(30) } });
+    await admin.patch(`/api/records/tasks/${budget.id}`, { status: 'done' });
+    const own = await decide(second, 'Review the supplier list');
+
+    const view = (await admin.get(`/api/audits/${second.id}/decisions`)).body;
+    expect(view.decisions.map((d: any) => d.ref)).toEqual([own.ref]);
+    // The open decision of the earlier review comes along, the settled one does not.
+    expect(view.carried).toEqual([expect.objectContaining({ ref: training.ref, open: true, review: expect.objectContaining({ ref: first.ref, date: day(-200) }) })]);
+    expect(view.previous).toMatchObject({ ref: first.ref, decisions: 2, open: 1 });
+    // The earlier review does not look forward.
+    const back = (await admin.get(`/api/audits/${first.id}/decisions`)).body;
+    expect(back.decisions).toHaveLength(2);
+    expect(back.carried).toEqual([]);
+    expect(back.previous).toBeNull();
+
+    // A decision taken up again in the next review is listed there once.
+    await admin.post('/api/links', { a: training.id, b: second.id, relation: 'related' });
+    const again = (await admin.get(`/api/audits/${second.id}/decisions`)).body;
+    expect(again.decisions.map((d: any) => d.ref).sort()).toEqual([training.ref, own.ref].sort());
+    expect(again.carried).toEqual([]);
+
+    const audit = (await admin.post('/api/records/audits', { title: 'Internal audit', data: { type: 'internal' } })).body;
+    expect((await admin.get(`/api/audits/${audit.id}/decisions`)).status).toBe(400);
+    expect((await admin.post(`/api/audits/${second.id}/decisions`, { title: ' ' })).status).toBe(400);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

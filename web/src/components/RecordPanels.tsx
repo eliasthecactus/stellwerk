@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Clock, Lock, Plus, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, type Rec } from '../api';
-import type { RiskHistory } from '../../../server/src/shared';
+import type { ReviewDecision, ReviewDecisions, RiskHistory } from '../../../server/src/shared';
+import { Link } from 'react-router';
+import { OwnerSelect, StatusBadge } from './fields';
 import { t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Modal, MultiSelect, ask, useToast } from './ui';
@@ -165,6 +167,69 @@ export function RiskHistoryCard({ rec }: { rec: Rec }) {
         </tbody>
       </table>
       {pts.length > 12 && <p className="mt-2 text-xs text-zinc-500">{t('The 12 latest changes are listed. The history has all of them.')}</p>}
+    </Card>
+  );
+}
+
+function DecisionRow({ d }: { d: ReviewDecision }) {
+  const { meta } = useApp();
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <li><Link to={`/m/tasks/${d.id}`} className="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{d.title}</span>
+        <span className="block text-xs text-zinc-500">
+          {d.ref}{d.owner ? ` · ${d.owner}` : ''}{d.due_date && <span className={d.open && d.due_date < today ? 'font-medium text-red-600 dark:text-red-400' : ''}>{` · ${t('due')} ${fmtDate(d.due_date)}`}</span>}
+          {d.review && ` · ${t('from')} ${d.review.ref}, ${fmtDate(d.review.date)}`}
+        </span>
+      </span>
+      <StatusBadge mod={meta.modules.find((m) => m.key === 'tasks')} status={d.status} />
+    </Link></li>
+  );
+}
+
+/**
+ * On a management review: its decisions as tasks, and what is still open from earlier reviews. The second list is
+ * the status of earlier actions, which every management review has to look at.
+ */
+export function ReviewDecisionsCard({ rec }: { rec: Rec }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const blank = { title: '', description: '', owner_id: null as string | null, due_date: '' };
+  const [form, setForm] = useState(blank);
+  const { data } = useQuery({ queryKey: ['record', 'decisions', rec.id, rec.updated_at], queryFn: () => api<ReviewDecisions>(`/api/audits/${rec.id}/decisions`) });
+  const add = useMutation({
+    mutationFn: () => api(`/api/audits/${rec.id}/decisions`, { body: { ...form, due_date: form.due_date || null } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['records'] }); setOpen(false); setForm(blank); }, onError: toast.error,
+  });
+  if (!data) return null;
+  const p = data.previous;
+  return (
+    <Card title={t('Decisions')} pad={false} actions={data.can.add && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setOpen(true)}>{t('Add decision')}</Button>}>
+      {data.decisions.length === 0 ? <p className="px-5 py-4 text-sm text-zinc-500">{t('No decisions recorded yet. Each decision becomes a task with an owner and a due date.')}</p>
+        : <ul className="divide-y">{data.decisions.map((d) => <DecisionRow key={d.id} d={d} />)}</ul>}
+      {(p || data.carried.length > 0) && (
+        <div className="border-t">
+          <div className="px-5 pt-4 pb-2">
+            <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">{t('Open from earlier reviews')}</h3>
+            {p && <p className="mt-1 text-xs text-zinc-500">{t('Previous review')}: <Link to={`/m/audits/${p.id}`} className="hover:text-brand-600 dark:hover:text-brand-400">{p.ref}, {fmtDate(p.date)}</Link>. {p.decisions === 0 ? t('It has no decisions.') : `${p.decisions - p.open} ${t('of')} ${p.decisions} ${t('decisions are settled.')}`}</p>}
+          </div>
+          {data.carried.length === 0 ? <p className="px-5 pb-4 text-sm text-zinc-500">{t('Nothing is open from earlier reviews.')}</p>
+            : <ul className="divide-y border-t">{data.carried.map((d) => <DecisionRow key={d.id} d={d} />)}</ul>}
+        </div>
+      )}
+      {open && (
+        <Modal title={`${t('Add decision')}: ${rec.ref}`} onClose={() => setOpen(false)} footer={<><Button onClick={() => setOpen(false)}>{t('Cancel')}</Button><Button variant="primary" loading={add.isPending} disabled={!form.title.trim()} onClick={() => add.mutate()}>{t('Add decision')}</Button></>}>
+          <div className="space-y-3 text-sm">
+            <p className="text-zinc-600 dark:text-zinc-400">{t('The decision becomes a task linked to this review. Until it is done, it appears on every later management review.')}</p>
+            <FormRow label={t('Decision')} required><input className="input" autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></FormRow>
+            <FormRow label={t('Details')}><textarea className="input" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></FormRow>
+            <FormRow label={t('Owner')}><OwnerSelect value={form.owner_id} onChange={(v) => setForm({ ...form, owner_id: v })} /></FormRow>
+            <FormRow label={t('Due date')}><input type="date" className="input" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></FormRow>
+          </div>
+        </Modal>
+      )}
     </Card>
   );
 }

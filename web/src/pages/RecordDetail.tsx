@@ -13,7 +13,7 @@ import { ReferencesCard, type ExternalRef } from '../components/References';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
 import { VersionModal, fieldLabel, showValue } from '../components/RecordVersions';
 import { EvidenceUseCard } from './EvidenceReuse';
-import { DeadlinesCard, RiskAcceptanceCard, RiskHistoryCard, VisibilityRow, type Deadline } from '../components/RecordPanels';
+import { DeadlinesCard, ReviewDecisionsCard, RiskAcceptanceCard, RiskHistoryCard, VisibilityRow, type Deadline } from '../components/RecordPanels';
 
 type Detail = Rec & { version: number; links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean }; deadlines?: Deadline[] };
 
@@ -173,6 +173,7 @@ export function RecordDetail() {
           </Card>
 
           {mod.key === 'risks' && <RiskHistoryCard rec={rec} />}
+          {mod.key === 'audits' && rec.data.type === 'management_review' && <ReviewDecisionsCard rec={rec} />}
           <Card pad={false} title={
             <div className="flex gap-4">
               {(['comments', 'history'] as const).map((k) => <button key={k} onClick={() => setTab(k)} className={cx(tab === k ? 'text-zinc-900 dark:text-zinc-100' : 'font-normal text-zinc-400 hover:text-zinc-600')}>{t(k === 'comments' ? 'Comments' : 'History')}{k === 'comments' && rec.comments.length ? ` (${rec.comments.length})` : ''}</button>)}

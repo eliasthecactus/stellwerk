@@ -87,3 +87,15 @@ export type EvidenceUse = {
 };
 /** GET /api/evidence/reuse: the most reused evidence first. `total` counts all, `items` holds at most 500. */
 export type EvidenceReuse = { total: number; reused: number; unlinked: number; items: EvidenceUse[] };
+
+/** A decision of a management review: a task linked to it. `review` names the earlier review it comes from. */
+export type ReviewDecision = {
+  id: string; ref: string; title: string; status: string; open: boolean; owner: string | null; due_date: string | null;
+  review?: { id: string; ref: string; title: string; date: string };
+};
+/** GET /api/audits/:id/decisions: the decisions of this review, the open ones of all earlier reviews, and how the previous one stands. */
+export type ReviewDecisions = {
+  decisions: ReviewDecision[]; carried: ReviewDecision[];
+  previous: { id: string; ref: string; title: string; date: string; decisions: number; open: number } | null;
+  can: { add: boolean };
+};
