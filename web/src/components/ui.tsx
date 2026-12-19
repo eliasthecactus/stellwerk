@@ -47,23 +47,59 @@ export function Card({ title, actions, children, className, pad = true }: { titl
   );
 }
 
-export function Modal({ title, onClose, children, footer, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+// Dialogs can sit on top of each other, for example a confirmation over a form. Escape closes only the one on top.
+const openDialogs: object[] = [];
+
+/** `confirmClose` is a question to ask before the dialog closes by Escape, the backdrop or the cross: set it while there are unsaved changes. */
+export function Modal({ title, onClose, children, footer, wide, confirmClose }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; confirmClose?: string | false | null }) {
+  const close = useCallback(async () => { if (!confirmClose || await ask({ title: confirmClose, action: t('Discard'), danger: true })) onClose(); }, [confirmClose, onClose]);
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const me = {};
+    openDialogs.push(me);
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me) void close(); };
     window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
+    return () => { window.removeEventListener('keydown', h); openDialogs.splice(openDialogs.indexOf(me), 1); };
+  }, [close]);
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-zinc-950/50 p-4 backdrop-blur-xs sm:p-8" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-zinc-950/50 p-4 backdrop-blur-xs sm:p-8" onMouseDown={(e) => { if (e.target === e.currentTarget) void close(); }}>
       <div role="dialog" aria-modal="true" className={cx('card w-full shadow-2xl', wide ? 'max-w-3xl' : 'max-w-xl')}>
         <header className="flex items-center justify-between border-b px-5 py-3.5">
           <h2 className="text-base font-semibold">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><X className="size-4" /></button>
+          <button onClick={() => void close()} aria-label="Close" className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><X className="size-4" /></button>
         </header>
-        <div className="max-h-[70vh] overflow-y-auto p-5">{children}</div>
+        {children !== null && children !== undefined && children !== false && <div className="max-h-[70vh] overflow-y-auto p-5">{children}</div>}
         {footer && <footer className="flex justify-end gap-2 border-t px-5 py-3.5">{footer}</footer>}
       </div>
     </div>
+  );
+}
+
+// ----- asking before something that is hard to undo -----
+
+export type Question = { title: string; body?: ReactNode; action?: string; danger?: boolean };
+let host: ((q: Question) => Promise<boolean>) | null = null;
+
+/**
+ * Asks in a dialog of the application and resolves to the answer. Pass a title that names the thing ("Delete RSK-0003?")
+ * and a body that says what follows from it. A plain string is shown as the question under a neutral title.
+ */
+export function ask(q: Question | string): Promise<boolean> {
+  const question = typeof q === 'string' ? { title: t('Please confirm'), body: q } : q;
+  return host ? host(question) : Promise.resolve(window.confirm(question.title));
+}
+
+function ConfirmHost() {
+  const [q, setQ] = useState<(Question & { done: (ok: boolean) => void }) | null>(null);
+  useEffect(() => { host = (x) => new Promise((done) => setQ({ ...x, done })); return () => { host = null; }; }, []);
+  if (!q) return null;
+  const answer = (ok: boolean) => { q.done(ok); setQ(null); };
+  return (
+    <Modal title={q.title} onClose={() => answer(false)} footer={<>
+      <Button onClick={() => answer(false)}>{t('Cancel')}</Button>
+      <Button autoFocus variant={q.danger === false ? 'primary' : 'danger'} onClick={() => answer(true)}>{q.action ?? t('Confirm')}</Button>
+    </>}>
+      {q.body ? <div className="text-sm whitespace-pre-line text-zinc-600 dark:text-zinc-300">{q.body}</div> : null}
+    </Modal>
   );
 }
 
@@ -166,6 +202,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={{ ok, error }}>
       {children}
+      <ConfirmHost />
       <div className="no-print fixed right-4 bottom-4 z-[60] flex w-80 flex-col gap-2" aria-live="polite">
         {items.map((i) => (
           <div key={i.id} className="card flex items-start gap-2.5 p-3 text-sm shadow-lg">

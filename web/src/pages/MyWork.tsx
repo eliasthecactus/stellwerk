@@ -25,6 +25,7 @@ export function MyWork() {
   if (!data) return <Spinner />;
   const today = new Date().toISOString().slice(0, 10);
   const toConfirm: any[] = (data.acknowledgements ?? []).filter((a: any) => a.status === 'pending');
+  const due: any[] = data.due ?? [];
   const nothing = !data.approvals.length && !data.tasks.length && !data.owned.length && !toConfirm.length;
   // Never a silently shortened list: when there is more than the page shows, it says so.
   const more = (shown: number, total: number | undefined, to?: string) => (total ?? shown) > shown && (
@@ -78,6 +79,25 @@ export function MyWork() {
                   <Button size="sm" variant="primary" icon={<Check className="size-3.5" />} onClick={() => setDeciding({ approval: a, decision: 'approved' })}>{t('Approve')}</Button>
                 </li>
               ))}
+            </ul>
+          </Card>
+        )}
+        {due.length > 0 && (
+          <Card title={`${t('Overdue and coming up')} (${due.length})`} pad={false}>
+            <ul className="max-h-[28rem] divide-y overflow-y-auto">
+              {due.map((d) => {
+                const m = meta.modules.find((x) => x.key === d.module);
+                return (
+                  <li key={d.id + d.field}>
+                    <Link to={`/m/${d.module}/${d.id}`} className="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                      <span className={cx('w-24 shrink-0 text-xs tabular-nums', d.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500')}>{fmtDate(d.date)}</span>
+                      <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{d.ref}</span>
+                      <span className="flex-1 truncate">{d.title}</span>
+                      <span className="shrink-0 text-xs text-zinc-500">{L(m?.fields.find((f) => f.key === d.field)?.label)}{d.overdue ? ` · ${t('overdue')}` : ''}</span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </Card>
         )}

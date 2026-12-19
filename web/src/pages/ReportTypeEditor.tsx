@@ -13,7 +13,7 @@ import {
 import { api, errorText } from '../api';
 import { getLocale, t } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Empty, FormRow, Modal, Spinner, Toggle, cx, useToast } from '../components/ui';
+import { Badge, Button, Empty, FormRow, Modal, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
 import { COLS, FORMATS, GAP, blockRect, contentRect, tx, uid, type Block, type BlockType, type Column, type Definition, type FieldDef, type FieldType, type Format, type Page, type Resolved, type Txt } from '../report/model';
 import { layout } from '../report/layout';
 import { PageView, Scaled } from '../report/render';
@@ -544,7 +544,7 @@ export function ReportTypeEditor() {
                     <button type="button" aria-label={t('Move up')} disabled={i === 0} className="p-0.5 hover:text-zinc-700 disabled:opacity-30" onClick={() => movePage(i, -1)}><ArrowUp className="size-3" /></button>
                     <button type="button" aria-label={t('Move down')} disabled={i === def.pages.length - 1} className="p-0.5 hover:text-zinc-700 disabled:opacity-30" onClick={() => movePage(i, 1)}><ArrowDown className="size-3" /></button>
                     <button type="button" aria-label={t('Duplicate')} className="p-0.5 hover:text-zinc-700" onClick={() => { update((d) => ({ ...d, pages: [...d.pages.slice(0, i + 1), { ...structuredClone(p), id: uid(), blocks: p.blocks.map((b) => ({ ...structuredClone(b), id: uid() })) }, ...d.pages.slice(i + 1)] })); setPageIdx(i + 1); }}><Copy className="size-3" /></button>
-                    <button type="button" aria-label={t('Delete')} disabled={def.pages.length < 2} className="p-0.5 hover:text-red-600 disabled:opacity-30" onClick={() => { if (!p.blocks.length || confirm(t('Delete this page with its blocks?'))) { update((d) => ({ ...d, pages: d.pages.filter((_x, j) => j !== i) })); setPageIdx(Math.max(0, Math.min(pageIdx, def.pages.length - 2))); setSel(null); } }}><Trash2 className="size-3" /></button>
+                    <button type="button" aria-label={t('Delete')} disabled={def.pages.length < 2} className="p-0.5 hover:text-red-600 disabled:opacity-30" onClick={async () => { if (!p.blocks.length || await ask(t('Delete this page with its blocks?'))) { update((d) => ({ ...d, pages: d.pages.filter((_x, j) => j !== i) })); setPageIdx(Math.max(0, Math.min(pageIdx, def.pages.length - 2))); setSel(null); } }}><Trash2 className="size-3" /></button>
                   </span>
                 </div>
               ))}
@@ -645,7 +645,7 @@ export function ReportTypeEditor() {
                         </button>
                         <button type="button" title={t('Place on this page')} aria-label={t('Place on this page')} className="p-0.5 text-zinc-400 hover:text-brand-600" onClick={() => addBlock('field', undefined, { field: fd.key })}><Plus className="size-3.5" /></button>
                         <button type="button" aria-label={t('Move up')} disabled={i === 0} className="p-0.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-30" onClick={() => { setFields((fs) => { const n = [...fs]; const [x] = n.splice(i, 1); n.splice(i - 1, 0, x); return n; }); setOpenField(null); }}><ArrowUp className="size-3" /></button>
-                        <button type="button" aria-label={t('Delete')} className="p-0.5 text-zinc-400 hover:text-red-600" onClick={() => { if (confirm(t('Delete this field? Blocks that show it become empty.'))) { setFields((fs) => fs.filter((_x, j) => j !== i)); setOpenField(null); } }}><Trash2 className="size-3" /></button>
+                        <button type="button" aria-label={t('Delete')} className="p-0.5 text-zinc-400 hover:text-red-600" onClick={async () => { if (await ask(t('Delete this field? Blocks that show it become empty.'))) { setFields((fs) => fs.filter((_x, j) => j !== i)); setOpenField(null); } }}><Trash2 className="size-3" /></button>
                       </div>
                       {openField === i && <FieldEditor field={fd} sources={src} taken={def.fields.filter((_x, j) => j !== i).map((x) => x.key)} onChange={(next) => renameField(i, next)} />}
                     </div>

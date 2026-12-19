@@ -6,7 +6,7 @@ import { ArrowLeft, FlaskConical, Pencil, Play, Plus, Trash2, X } from 'lucide-r
 import { api, type Label } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
 import { OwnerSelect } from '../components/fields';
 
 export type Cond = { all: Cond[] } | { any: Cond[] } | { not: Cond } | { field: string; op: string; value?: unknown };
@@ -126,7 +126,7 @@ export function KpiDetail() {
         <>
           {computed && <Button icon={<Play className="size-4" />} loading={run.isPending} onClick={() => run.mutate()}>{t('Compute now')}</Button>}
           <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>{t('Edit')}</Button>
-          <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(t('Delete this KPI with all its values?'))) remove.mutate(); }}>{t('Delete')}</Button>
+          <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask(t('Delete this KPI with all its values?'))) remove.mutate(); }}>{t('Delete')}</Button>
         </>)} />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2" title={t('Over time')}><Chart k={k} /></Card>

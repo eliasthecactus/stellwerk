@@ -4,7 +4,7 @@ import { Clock, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, type Rec } from '../api';
 import { t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, FormRow, Modal, MultiSelect, useToast } from './ui';
+import { Badge, Button, Card, FormRow, Modal, MultiSelect, ask, useToast } from './ui';
 
 /** Who sees the record: everyone who may read the register, or the owner, the creator and chosen groups. */
 export function VisibilityRow({ rec, editable, onChange }: { rec: Rec; editable: boolean; onChange: (v: string[] | null) => void }) {
@@ -72,7 +72,7 @@ export function RiskAcceptanceCard({ rec }: { rec: Rec }) {
               <span className="text-xs text-zinc-500">{a.accepted_by_name} · {fmtDateTime(a.accepted_at)} · {t('Score')} {a.score ?? '—'}{a.valid_until ? ` · ${t('until')} ${fmtDate(a.valid_until)}` : ''}</span>
             </div>
             <p className="whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">{a.reason}</p>
-            {may && !a.revoked_at && <button className="mt-1 text-xs text-zinc-500 hover:text-red-600 hover:underline" onClick={() => { if (confirm(t('Revoke this acceptance?'))) revoke.mutate(a.id); }}>{t('Revoke')}</button>}
+            {may && !a.revoked_at && <button className="mt-1 text-xs text-zinc-500 hover:text-red-600 hover:underline" onClick={async () => { if (await ask(t('Revoke this acceptance?'))) revoke.mutate(a.id); }}>{t('Revoke')}</button>}
           </div>
         ))}
       </div>

@@ -4,7 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { api, errorText } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
-import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, Toggle, useToast } from '../components/ui';
+import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, Toggle, ask, useToast } from '../components/ui';
 
 function useCrud(base: string, keys: string[]) {
   const qc = useQueryClient();
@@ -51,7 +51,7 @@ export function AdminUsers() {
       </Card>
       {edit && (
         <Modal title={edit.id ? edit.name : t('New user')} onClose={() => setEdit(null)} footer={<>
-          {edit.id && edit.id !== me.id && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}?`)) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
+          {edit.id && edit.id !== me.id && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${edit.name}?`, body: t('This person can no longer sign in. Records they own stay and lose their owner, open approvals assigned to them reach nobody.'), action: t('Delete') })) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
           <Button onClick={() => setEdit(null)}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={submit}>{t('Save')}</Button></>}>
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -65,7 +65,7 @@ export function AdminUsers() {
             {edit.id && edit.secondFactor && (
               <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                 <span>{t('This account has a second factor. Remove it if the person lost the phone and the recovery codes. They are signed out and sign in with the password alone.')}</span>
-                <Button size="sm" onClick={async () => { if (!confirm(t('Remove second factor') + '?')) return; try { await api(`/api/admin/users/${edit.id}/totp`, { method: 'DELETE' }); setEdit({ ...edit, secondFactor: false }); users.refetch(); } catch (e) { alert(errorText(e)); } }}>{t('Remove second factor')}</Button>
+                <Button size="sm" onClick={async () => { if (!(await ask(t('Remove second factor') + '?'))) return; try { await api(`/api/admin/users/${edit.id}/totp`, { method: 'DELETE' }); setEdit({ ...edit, secondFactor: false }); users.refetch(); } catch (e) { alert(errorText(e)); } }}>{t('Remove second factor')}</Button>
               </div>
             )}
           </div>
@@ -105,7 +105,7 @@ export function AdminGroups() {
       </Card>
       {edit && (
         <Modal title={edit.id ? edit.name : t('New group')} onClose={() => setEdit(null)} footer={<>
-          {edit.id && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}?`)) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
+          {edit.id && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${edit.name}?`, body: t('Its members lose the roles they have through this group. Approvals and restricted records that name it reach nobody.'), action: t('Delete') })) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
           <Button onClick={() => setEdit(null)}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={submit}>{t('Save')}</Button></>}>
           <div className="space-y-4">
             <FormRow label={t('Name')} required><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></FormRow>
@@ -152,7 +152,7 @@ export function AdminRoles() {
       </div>
       {edit && (
         <Modal wide title={edit.id ? edit.name : t('New role')} onClose={() => setEdit(null)} footer={<>
-          {edit.id && !edit.builtin && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}?`)) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
+          {edit.id && !edit.builtin && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${edit.name}?`, body: t('Everyone who has this role loses its permissions.'), action: t('Delete') })) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
           <Button onClick={() => setEdit(null)}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(edit, { onSuccess: () => setEdit(null) })}>{t('Save')}</Button></>}>
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">

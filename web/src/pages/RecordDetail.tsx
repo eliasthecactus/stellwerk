@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, FileSignature, Link2, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { api, type Rec } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
-import { Badge, Button, Card, Empty, Modal, Spinner, cx, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, Modal, Spinner, ask, cx, useToast } from '../components/ui';
 import { FieldValue, OwnerSelect, RecordForm, StatusBadge } from '../components/fields';
 import { SendFormModal } from './Forms';
 import { ReferencesCard, type ExternalRef } from '../components/References';
@@ -50,12 +50,15 @@ function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
 export function RecordDetail() {
   const { module, id } = useParams();
   const mod = useModule(module);
-  const { me, meta } = useApp();
+  const { me, meta, directory } = useApp();
   const qc = useQueryClient();
   const nav = useNavigate();
+  // The list this record was opened from, with its filters, sorting and page.
+  const list: string | undefined = useLocation().state?.list;
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [linking, setLinking] = useState(false);
   const [sending, setSending] = useState(false);
   const [tab, setTab] = useState<'comments' | 'history'>('comments');
@@ -67,7 +70,7 @@ export function RecordDetail() {
   const requests = useQuery({ queryKey: ['form-requests', id], queryFn: () => api<any[]>(`/api/form-requests?recordId=${rec!.id}`), enabled: !!rec && canForms });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); qc.invalidateQueries({ queryKey: ['my-work'] }); };
   const patch = useMutation({ mutationFn: (b: any) => api(`/api/records/${module}/${rec!.id}`, { method: 'PATCH', body: b }), onSuccess: () => { refresh(); setEditing(false); }, onError: toast.error });
-  const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); nav(`/m/${module}`); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); nav(list ?? `/m/${module}`); }, onError: toast.error });
   const addComment = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}/comments`, { body: { body: comment } }), onSuccess: () => { setComment(''); refresh(); }, onError: toast.error });
   const unlink = useMutation({ mutationFn: (linkId: string) => api(`/api/links/${linkId}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
   const upload = useMutation({
@@ -89,7 +92,7 @@ export function RecordDetail() {
 
   return (
     <>
-      <Link to={`/m/${mod.key}`} className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{L(mod.labelPlural)}</Link>
+      <Link to={list ?? `/m/${mod.key}`} className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{L(mod.labelPlural)}</Link>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mb-1 flex items-center gap-2"><span className="font-mono text-xs text-zinc-500">{rec.ref}</span><StatusBadge mod={mod} status={rec.status} /></div>
@@ -97,7 +100,7 @@ export function RecordDetail() {
         </div>
         <div className="no-print flex flex-wrap items-center gap-2">
           {editable && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>{t('Edit')}</Button>}
-          {rec.can.delete && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(t('Delete this record?'))) remove.mutate(); }}>{t('Delete')}</Button>}
+          {rec.can.delete && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')} ${rec.ref}?`, body: `${rec.title}\n\n${t('The record leaves all lists, reports from today on and the records linked to it. Its comments, attachments and history go with it.')}`, action: t('Delete') })) remove.mutate(); }}>{t('Delete')}</Button>}
         </div>
       </div>
 
@@ -150,7 +153,10 @@ export function RecordDetail() {
                       <ul className="mt-1.5 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
                         {Object.entries(a.details.changes as Record<string, [any, any]>).map(([k, [from, to]]) => {
                           const f = mod.fields.find((x) => x.key === k);
-                          const show = (v: any) => (v === null || v === '' ? '—' : k === 'status' ? L(mod.statuses.find((s) => s.value === v)?.label) || v : f?.options ? L(f.options.find((o) => o.value === v)?.label) || String(v) : String(v));
+                          // The log keeps ids. People read names.
+                          const names = (v: any) => (k === 'owner_id' ? directory.users.find((u) => u.id === v)?.name ?? t('Former user')
+                            : Array.isArray(v) ? v.map((g) => directory.groups.find((x) => x.id === g)?.name ?? t('Former group')).join(', ') || t('Owner and creator only') : t('Everyone with access to the register'));
+                          const show = (v: any) => (k === 'restricted_to' ? names(v) : v === null || v === '' ? '—' : k === 'owner_id' ? names(v) : k === 'status' ? L(mod.statuses.find((s) => s.value === v)?.label) || v : f?.options ? L(f.options.find((o) => o.value === v)?.label) || String(v) : String(v));
                           return <li key={k}><span className="font-medium">{f ? L(f.label) : t(k === 'status' ? 'Status' : k === 'title' ? 'Title' : k === 'owner_id' ? 'Owner' : k === 'restricted_to' ? 'Visible to' : k)}</span>: <span className="line-through opacity-70">{show(from)}</span> → {show(to)}</li>;
                         })}
                       </ul>
@@ -245,7 +251,7 @@ export function RecordDetail() {
         </div>
       </div>
 
-      {editing && <Modal wide title={`${t('Edit')}: ${rec.ref}`} onClose={() => setEditing(false)}><RecordForm mod={mod} initial={rec} full busy={patch.isPending} onCancel={() => setEditing(false)} onSubmit={(d) => patch.mutate(d)} /></Modal>}
+      {editing && <Modal wide title={`${t('Edit')}: ${rec.ref}`} onClose={() => setEditing(false)} confirmClose={dirty && t('Discard your changes?')}><RecordForm mod={mod} initial={rec} full onDirty={setDirty} busy={patch.isPending} onCancel={() => setEditing(false)} onSubmit={(d) => patch.mutate(d)} /></Modal>}
       {linking && <LinkModal rec={rec} onClose={() => setLinking(false)} />}
       {sending && <SendFormModal record={rec} onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); }} />}
     </>

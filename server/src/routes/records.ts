@@ -14,6 +14,7 @@ import { deadlinesOf, openDeadlines } from '../services/deadlines.js';
 import { appetiteSummary } from '../services/riskAcceptance.js';
 import { refsOf } from '../services/integrations.js';
 import { mine } from '../services/acknowledgements.js';
+import { dueItems } from '../services/reminders.js';
 
 /** How many tasks and how many other records the page "My work" lists at most. */
 const MY_WORK_PAGE = 300;
@@ -280,6 +281,8 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const owned = all<any>(`SELECT ${cols} ${from} AND module != 'tasks' ORDER BY updated_at DESC LIMIT ${MY_WORK_PAGE}`, ...params);
     const count = (rest: string) => one<{ n: number }>(`SELECT COUNT(*) AS n ${from} AND ${rest}`, ...params)!.n;
     // The totals say when a list is longer than what is shown.
-    return { approvals, tasks, tasksTotal: count("module = 'tasks'"), owned, ownedTotal: count("module != 'tasks'"), acknowledgements: mine(user) };
+    return { approvals, tasks, tasksTotal: count("module = 'tasks'"), owned, ownedTotal: count("module != 'tasks'"), acknowledgements: mine(user),
+      // Every date of the records this person owns that has passed or comes up in the next 30 days: due dates, reviews, contract ends, tests.
+      due: dueItems(user.id, 30) };
   });
 }

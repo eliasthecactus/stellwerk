@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Field, ModuleDef, Option, Rec } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
-import { Badge, Button, FormRow, Markdown, cx } from './ui';
+import { Badge, Button, FormRow, Markdown, ask, cx } from './ui';
 import { AiAssist, type AiContext } from './AiAssist';
 
 export function StatusBadge({ mod, status }: { mod: ModuleDef | undefined; status: string }) {
@@ -93,12 +93,49 @@ export function OwnerSelect({ value, onChange }: { value: string | null; onChang
 export type RecordDraft = { title: string; status: string; owner_id: string | null; data: Record<string, any> };
 
 /** Create and edit form for any module, built from the field definitions. */
-export function RecordForm({ mod, initial, full, onSubmit, onCancel, busy }: { mod: ModuleDef; initial?: Rec; full: boolean; onSubmit: (d: RecordDraft) => void; onCancel: () => void; busy?: boolean }) {
-  const [draft, setDraft] = useState<RecordDraft>({ title: initial?.title ?? '', status: initial?.status ?? mod.statuses[0].value, owner_id: initial?.owner_id ?? null, data: { ...(initial?.data ?? {}) } });
+/** What somebody typed into a record form and did not save, kept in this browser for a week in case the tab closes or the browser crashes. */
+type Kept = { at: number; values: RecordDraft };
+const KEEP_MS = 7 * 86_400_000;
+function readKept(key: string): Kept | null {
+  try {
+    const k = JSON.parse(localStorage.getItem(key) ?? 'null') as Kept | null;
+    return k && typeof k.at === 'number' && Date.now() - k.at < KEEP_MS && k.values && typeof k.values.title === 'string' ? k : null;
+  } catch { return null; }
+}
+
+/**
+ * The form of a record. While it has unsaved changes it tells its parent through `onDirty` (so the dialog asks before
+ * it closes), asks before Cancel, warns when the tab is closed, and keeps a copy that is offered when the form opens again.
+ */
+export function RecordForm({ mod, initial, full, onSubmit, onCancel, busy, onDirty }: { mod: ModuleDef; initial?: Rec; full: boolean; onSubmit: (d: RecordDraft) => void; onCancel: () => void; busy?: boolean; onDirty?: (dirty: boolean) => void }) {
+  const [start] = useState<RecordDraft>(() => ({ title: initial?.title ?? '', status: initial?.status ?? mod.statuses[0].value, owner_id: initial?.owner_id ?? null, data: { ...(initial?.data ?? {}) } }));
+  const [draft, setDraft] = useState<RecordDraft>(start);
   const set = (key: string, v: any) => setDraft((d) => ({ ...d, data: { ...d.data, [key]: v } }));
   const wide = (f: Field) => f.type === 'textarea' || f.type === 'markdown';
+  const dirty = draft !== start && JSON.stringify(draft) !== JSON.stringify(start);
+  const key = `stellwerk:draft:${mod.key}:${initial?.id ?? 'new'}`;
+  const [kept, setKept] = useState<Kept | null>(() => readKept(key));
+  const forget = () => { try { localStorage.removeItem(key); } catch { /* nothing kept */ } };
+  useEffect(() => { onDirty?.(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!dirty) return;
+    try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), values: draft } satisfies Kept)); } catch { /* not kept */ }
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, draft, key]);
+  // Saving, discarding and cancelling all close the form: the copy is only for a tab that closed without any of them.
+  useEffect(() => forget, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const cancel = async () => { if (!dirty || await ask({ title: t('Discard your changes?'), action: t('Discard') })) onCancel(); };
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(draft); }} className="space-y-4">
+      {kept && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-300">
+          <span className="flex-1">{t('Unsaved changes from')} {fmtDateTime(new Date(kept.at).toISOString())} {t('were found in this browser.')}</span>
+          <Button size="sm" onClick={() => { setDraft({ ...start, ...kept.values, data: { ...start.data, ...kept.values.data } }); setKept(null); }}>{t('Restore')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => { forget(); setKept(null); }}>{t('Discard')}</Button>
+        </div>
+      )}
       <FormRow label={t('Title')} required><input className="input" autoFocus required value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></FormRow>
       {full && (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -119,7 +156,7 @@ export function RecordForm({ mod, initial, full, onSubmit, onCancel, busy }: { m
         ))}
       </div>
       <div className="flex justify-end gap-2 pt-2">
-        <Button onClick={onCancel}>{t('Cancel')}</Button>
+        <Button onClick={() => void cancel()}>{t('Cancel')}</Button>
         <Button variant="primary" type="submit" loading={busy}>{t('Save')}</Button>
       </div>
     </form>

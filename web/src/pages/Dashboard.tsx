@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Plus } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronRight, Plus } from 'lucide-react';
 import { api } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -14,7 +14,7 @@ import { Progress, type Campaign } from './Acknowledgements';
 import { ASSURANCE, SEVERITY } from '../components/RecordExtras';
 import { DEADLINE_STATE, timeLeft } from '../components/RecordPanels';
 
-type Overview = { assurance: { counts: Record<string, number>; applicable: number; testsDue: any[]; attention: any[] } | null; frameworks: FrameworkBrief[]; kpis: Kpi[]; campaigns: Campaign[]; gaps: { counts: Record<string, number>; total: number }; mine: number };
+type Overview = { assurance: { counts: Record<string, number>; applicable: number; testsDue: any[]; attention: any[] } | null; frameworks: FrameworkBrief[]; kpis: Kpi[]; campaigns: Campaign[]; gaps: { counts: Record<string, number>; total: number }; mine: number; approvals?: number };
 
 type Cell = { l: number; i: number; n: number };
 
@@ -73,6 +73,19 @@ export function Dashboard() {
   const severity = incidents?.fields.find((f) => f.key === 'severity');
   const o = overview.data;
   const ikt = o?.frameworks.find((f) => f.key === 'ikt-minimalstandard') ?? o?.frameworks.find((f) => f.stats.assessed > 0);
+  // What somebody should look at first, most pressing on top. Each line leads to the records behind it.
+  const attention = [
+    { n: (data.deadlines ?? []).filter((d: any) => d.state === 'overdue').length, label: 'Reporting deadlines that have passed', to: '/m/incidents?open=1', urgent: true },
+    { n: (data.deadlines ?? []).filter((d: any) => d.state === 'open').length, label: 'Reporting deadlines running', to: '/m/incidents?open=1', urgent: false },
+    { n: data.appetite?.unaccepted ?? 0, label: 'Risks above the appetite without acceptance', to: '/m/risks?open=1&sort=residual_score&order=desc', urgent: true },
+    { n: o?.assurance?.counts.failed ?? 0, label: 'Controls with a failed test', to: '/m/controls?f.assurance=failed', urgent: true },
+    { n: o?.assurance?.counts.stale ?? 0, label: 'Controls with expired evidence', to: '/m/controls?f.assurance=stale', urgent: false },
+    { n: o?.assurance?.testsDue.length ?? 0, label: 'Control tests due', to: '/m/controls?sort=next_test&order=asc', urgent: false },
+    { n: data.due.filter((d: any) => d.overdue).length, label: 'Overdue tasks, reviews and dates', to: '#due', urgent: true },
+    { n: o?.approvals ?? 0, label: 'Approvals waiting for you', to: '/work', urgent: false },
+    { n: o?.mine ?? 0, label: 'Policies waiting for your confirmation', to: '/work', urgent: false },
+    { n: o?.gaps.counts.high ?? 0, label: 'Serious gaps', to: '/gaps', urgent: false },
+  ].filter((a) => a.n > 0);
 
   return (
     <>
@@ -80,6 +93,22 @@ export function Dashboard() {
         actions={incidents && can(me, 'incidents.create') ? <Button variant="primary" icon={<AlertTriangle className="size-4" />} onClick={() => setReport(true)}>{t('Report an incident')}</Button> : null} />
       {report && incidents && <CreateRecordModal mod={incidents} onClose={() => setReport(false)} />}
 
+      <Card title={t('Needs attention')} pad={false} className="mb-6">
+        {attention.length === 0 ? <p className="flex items-center gap-2 p-5 text-sm text-zinc-500"><CheckCircle2 className="size-4 text-emerald-500" />{t('Nothing needs attention right now.')}</p> : (
+          <ul className="divide-y">
+            {attention.map((a) => (
+              <li key={a.label}>
+                <Link to={a.to} onClick={a.to.startsWith('#') ? (e) => { e.preventDefault(); document.getElementById(a.to.slice(1))?.scrollIntoView({ behavior: 'smooth' }); } : undefined} className="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                  <span className={cx('min-w-8 rounded-md px-1.5 py-0.5 text-center text-sm font-semibold tabular-nums', a.urgent ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400' : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-400')}>{a.n}</span>
+                  <span className="flex-1">{t(a.label)}</span>
+                  <ChevronRight className="size-4 text-zinc-400" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {o && o.kpis.length > 0 && <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{o.kpis.slice(0, 8).map((k) => <KpiTile key={k.id} k={k} />)}</div>}
       {data.counts.length > 0 && (
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           {data.counts.filter((c: any) => c.module !== 'controls').slice(0, 10).map((c: any) => (
@@ -94,12 +123,6 @@ export function Dashboard() {
         </div>
       )}
 
-      {o && o.mine > 0 && (
-        <Link to="/work" className="card mb-6 flex items-center gap-3 border-brand-300 bg-brand-50 px-5 py-3 text-sm dark:border-brand-700 dark:bg-brand-500/10">
-          <span className="flex-1 font-medium">{o.mine} {t(o.mine === 1 ? 'policy is waiting for your confirmation' : 'policies are waiting for your confirmation')}</span><span className="text-brand-700 underline dark:text-brand-300">{t('Read and confirm')}</span>
-        </Link>
-      )}
-      {o && o.kpis.length > 0 && <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{o.kpis.slice(0, 8).map((k) => <KpiTile key={k.id} k={k} />)}</div>}
 
       <div className="grid gap-6 lg:grid-cols-2">
         {o?.assurance && o.assurance.applicable > 0 && (
@@ -230,7 +253,7 @@ export function Dashboard() {
             )}
           </Card>
         )}
-        <Card title={t('Due and overdue')} pad={false}>
+        <div id="due" className="scroll-mt-4"><Card title={t('Due and overdue')} pad={false}>
           {data.due.length === 0 ? <p className="p-5 text-sm text-zinc-500">{t('Nothing due in the next 30 days.')}</p> : (
             <ul className="max-h-80 divide-y overflow-y-auto">
               {data.due.map((d: any) => (
@@ -244,7 +267,7 @@ export function Dashboard() {
               ))}
             </ul>
           )}
-        </Card>
+        </Card></div>
         {data.recent.length > 0 && (
           <Card title={t('Recent activity')} pad={false} className="lg:col-span-2">
             <ul className="divide-y">

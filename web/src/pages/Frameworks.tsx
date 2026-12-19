@@ -5,7 +5,7 @@ import { ArrowLeft, Camera, ChevronDown, ChevronRight, Download, Plus, Trash2, W
 import { api, type Label } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, ask, cx, useToast } from '../components/ui';
 
 type Stats = { total: number; applicable: number; assessed: number; average: number | null; target: number | null; belowTarget: number; coverage: Record<string, number> };
 type Level = { value: number; label: Label; description?: Label };
@@ -231,7 +231,7 @@ export function FrameworkDetail() {
           {editable && hasSuggestions && <Button icon={<Wand2 className="size-4" />} loading={suggest.isPending} onClick={() => suggest.mutate()} title={t('Maps the Annex A controls that usually cover each requirement. You can change every mapping afterwards.')}>{t('Apply suggested mappings')}</Button>}
           {editable && <Button icon={<Camera className="size-4" />} loading={snapshot.isPending} onClick={() => { const label = prompt(t('Name of the snapshot, for example "Self-assessment 2026"')); if (label !== null) snapshot.mutate(label); }}>{t('Save snapshot')}</Button>}
           <a href={`/api/frameworks/${f.id}/export.csv`}><Button icon={<Download className="size-4" />}>CSV</Button></a>
-          {editable && !f.builtin && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(t('Delete this framework with all ratings?'))) remove.mutate(); }}>{t('Delete')}</Button>}
+          {editable && !f.builtin && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask(t('Delete this framework with all ratings?'))) remove.mutate(); }}>{t('Delete')}</Button>}
         </>} />
 
       <div className="mb-6 grid gap-4 lg:grid-cols-3">

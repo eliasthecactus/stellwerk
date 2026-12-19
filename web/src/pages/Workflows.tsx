@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, CircleAlert, Clock, Play, 
 import { api, type ModuleDef } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, Empty, FormRow, PageHeader, Spinner, Toggle, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, FormRow, PageHeader, Spinner, Toggle, ask, useToast } from '../components/ui';
 import { HttpRequestEditor, blankRequest } from '../components/HttpRequestEditor';
 
 const TRIGGER_LABELS: Record<string, string> = { 'record.created': 'A record is created', 'record.updated': 'A record is changed', status_changed: 'The status changes', 'form.submitted': 'A form is submitted', date_reached: 'A date is reached', manual: 'Started by hand' };
@@ -193,7 +193,7 @@ export function WorkflowEditor() {
     <>
       <Link to="/workflows" className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{t('Workflows')}</Link>
       <PageHeader title={isNew ? t('New workflow') : w.name} actions={manage && <>
-        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}: ${w.name}?${existing.data?.waiting ? `\n\n${t('Runs waiting for an approval:')} ${existing.data.waiting}. ${t('They end and their open approvals are removed.')}` : ''}`)) remove.mutate(); }}>{t('Delete')}</Button>}
+        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${w.name}?`, body: existing.data?.waiting ? `${t('Runs waiting for an approval:')} ${existing.data.waiting}. ${t('They end and their open approvals are removed.')}` : t('The workflow no longer runs. Its run history is removed with it.'), action: t('Delete') })) remove.mutate(); }}>{t('Delete')}</Button>}
         <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button>
       </>} />
       <div className="grid gap-6 lg:grid-cols-3">

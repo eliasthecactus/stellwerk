@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, Trash2, Upload, X } from 'lucide-react';
-import { api, type ModuleDef } from '../api';
+import { ArrowDown, ArrowUp, Bookmark, Columns3, Trash2, Upload, X } from 'lucide-react';
+import { api, type Field, type ModuleDef } from '../api';
 import { L, t } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Modal, cx, useToast } from './ui';
+import { Badge, Button, Modal, ask, cx, useToast } from './ui';
 
 type ImportResult = {
   applied: boolean; columns: { header: string; target: string }[]; targets: { key: string; label: { en: string; de: string } }[];
@@ -183,8 +183,64 @@ export function BulkBar({ mod, ids, clear }: { mod: ModuleDef; ids: string[]; cl
           )}
         </>
       )}
-      {can(me, `${mod.key}.delete`) && <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} disabled={bulk.isPending} onClick={() => { if (confirm(`${t('Delete')}: ${ids.length} ${t('records')}?`)) bulk.mutate({ delete: true }); }}>{t('Delete')}</Button>}
+      {can(me, `${mod.key}.delete`) && <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} disabled={bulk.isPending} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${ids.length} ${L(mod.labelPlural)}?`, body: t('The records leave all lists, reports from today on and the records linked to them. Their comments, attachments and history go with them.'), action: t('Delete') })) bulk.mutate({ delete: true }); }}>{t('Delete')}</Button>}
       <button className="ml-auto text-xs text-zinc-500 hover:underline" onClick={clear}>{t('Clear selection')}</button>
     </div>
+  );
+}
+
+
+// ----- columns of a register list -----
+
+const columnsKey = (userId: string, module: string) => `stellwerk:columns:${userId}:${module}`;
+const defaultColumns = (mod: ModuleDef) => mod.fields.filter((f) => f.list).map((f) => f.key);
+
+/** The columns a person chose for a register, in their order. Kept in this browser; without a choice the register's own list columns. */
+export function useColumns(mod: ModuleDef | undefined): { columns: Field[]; keys: string[]; set: (keys: string[] | null) => void } {
+  const { me } = useApp();
+  const [version, setVersion] = useState(0);
+  if (!mod) return { columns: [], keys: [], set: () => undefined };
+  let keys = defaultColumns(mod);
+  try {
+    const saved = JSON.parse(localStorage.getItem(columnsKey(me.id, mod.key)) ?? 'null');
+    if (Array.isArray(saved)) keys = saved.filter((k) => mod.fields.some((f) => f.key === k));
+  } catch { /* private mode or a broken entry: the default columns */ }
+  void version;
+  const set = (next: string[] | null) => {
+    try { if (next) localStorage.setItem(columnsKey(me.id, mod.key), JSON.stringify(next)); else localStorage.removeItem(columnsKey(me.id, mod.key)); } catch { /* not kept */ }
+    setVersion((v) => v + 1);
+  };
+  return { columns: keys.map((k) => mod.fields.find((f) => f.key === k)!), keys, set };
+}
+
+export function ColumnsButton({ mod, keys, set }: { mod: ModuleDef; keys: string[]; set: (keys: string[] | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const rest = mod.fields.filter((f) => !keys.includes(f.key));
+  const move = (i: number, d: number) => { const next = [...keys]; const [x] = next.splice(i, 1); next.splice(i + d, 0, x); set(next); };
+  return (
+    <>
+      <Button icon={<Columns3 className="size-4" />} onClick={() => setOpen(true)}>{t('Columns')}</Button>
+      {open && (
+        <Modal title={`${t('Columns')}: ${L(mod.labelPlural)}`} onClose={() => setOpen(false)} footer={<><Button variant="ghost" className="mr-auto" onClick={() => set(null)}>{t('Reset to default')}</Button><Button variant="primary" onClick={() => setOpen(false)}>{t('Done')}</Button></>}>
+          <p className="mb-3 text-sm text-zinc-500">{t('Reference, title, status, owner and the date of the last change are always shown. Your choice is kept in this browser.')}</p>
+          <ul className="divide-y rounded-lg border">
+            {keys.map((k, i) => (
+              <li key={k} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <input type="checkbox" className="accent-brand-600" checked aria-label={L(mod.fields.find((f) => f.key === k)!.label)} onChange={() => set(keys.filter((x) => x !== k))} />
+                <span className="flex-1">{L(mod.fields.find((f) => f.key === k)!.label)}</span>
+                <button type="button" aria-label={t('Move up')} disabled={i === 0} className="rounded p-1 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-800" onClick={() => move(i, -1)}><ArrowUp className="size-3.5" /></button>
+                <button type="button" aria-label={t('Move down')} disabled={i === keys.length - 1} className="rounded p-1 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-800" onClick={() => move(i, 1)}><ArrowDown className="size-3.5" /></button>
+              </li>
+            ))}
+            {rest.map((f) => (
+              <li key={f.key} className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-500">
+                <input type="checkbox" className="accent-brand-600" checked={false} aria-label={L(f.label)} onChange={() => set([...keys, f.key])} />
+                <span className="flex-1">{L(f.label)}</span>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
+    </>
   );
 }

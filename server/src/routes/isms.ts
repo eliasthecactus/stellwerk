@@ -1,6 +1,7 @@
 import { applyProposal, chat, discardProposal } from '../services/assistant.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
+import { one } from '../db.js';
 import { getSettings } from '../services/settings.js';
 import { getRecord } from '../services/records.js';
 import { readable } from './records.js';
@@ -180,6 +181,8 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
       campaigns: sees('acknowledgements.read', 'acknowledgements.manage') ? listCampaigns().filter((c) => c.status === 'active') : [],
       gaps: { counts: gaps.counts, total: gaps.total, byModule: gaps.byModule },
       mine: mine(user).filter((m) => m.status === 'pending').length,
+      // Approvals this person has to decide, alone or as a member of a group.
+      approvals: one<{ n: number }>(`SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND (assignee_user_id = ? OR assignee_group_id IN (${user.groups.map(() => '?').join(',') || "''"}))`, user.id, ...user.groups)!.n,
     };
   });
 }

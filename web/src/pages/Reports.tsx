@@ -6,7 +6,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, Copy, FileDow
 import { api, errorText } from '../api';
 import { fmtDate, fmtDateTime, getLocale, t } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
 import { useIntegrations } from '../components/AiAssist';
 import { FORMATS, tx, type Definition, type FieldDef, type Format, type Resolved } from '../report/model';
 import { layout } from '../report/layout';
@@ -117,7 +117,7 @@ export function Reports() {
                 {write && <Button size="sm" variant="primary" onClick={() => setCreating(ty.id)}>{t('Create report')}</Button>}
                 {design && <Link to={`/reports/types/${ty.id}`}><Button size="sm" icon={<Pencil className="size-3.5" />}>{t(ty.builtin ? 'Show' : 'Edit')}</Button></Link>}
                 {design && <Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} loading={duplicate.isPending && duplicate.variables === ty.id} onClick={() => duplicate.mutate(ty.id)}>{t('Duplicate')}</Button>}
-                {design && !ty.builtin && <Button size="sm" variant="ghost" aria-label={t('Delete')} icon={<Trash2 className="size-3.5" />} onClick={() => { if (confirm(t('Delete this report type? Reports made from it must be deleted first.'))) remove.mutate(ty.id); }} />}
+                {design && !ty.builtin && <Button size="sm" variant="ghost" aria-label={t('Delete')} icon={<Trash2 className="size-3.5" />} onClick={async () => { if (await ask(t('Delete this report type? Reports made from it must be deleted first.'))) remove.mutate(ty.id); }} />}
               </div>
             </div>
           ))}
@@ -408,9 +408,9 @@ export function ReportView() {
             <Button icon={<Printer className="size-4" />} onClick={print}>PDF</Button>
             <Button icon={<FileDown className="size-4" />} loading={exporting} onClick={pptx}>PowerPoint</Button>
             {editable && <Button onClick={() => setSettings(true)}>{t('Period and title')}</Button>}
-            {editable && <Button variant="primary" icon={<Lock className="size-4" />} loading={act.isPending && act.variables === 'publish'} onClick={() => { if (confirm(t('Publish this report? Its layout and data are frozen as they are now.'))) act.mutate('publish'); }}>{t('Publish')}</Button>}
-            {report.status === 'published' && report.can.write && <Button icon={<LockOpen className="size-4" />} loading={act.isPending && act.variables === 'reopen'} onClick={() => { if (confirm(t('Reopen this report? The frozen data is dropped and the report shows current data again.'))) act.mutate('reopen'); }}>{t('Reopen')}</Button>}
-            {report.can.write && <Button variant="ghost" aria-label={t('Delete')} icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(t('Delete this report?'))) act.mutate('delete'); }} />}
+            {editable && <Button variant="primary" icon={<Lock className="size-4" />} loading={act.isPending && act.variables === 'publish'} onClick={async () => { if (await ask(t('Publish this report? Its layout and data are frozen as they are now.'))) act.mutate('publish'); }}>{t('Publish')}</Button>}
+            {report.status === 'published' && report.can.write && <Button icon={<LockOpen className="size-4" />} loading={act.isPending && act.variables === 'reopen'} onClick={async () => { if (await ask(t('Reopen this report? The frozen data is dropped and the report shows current data again.'))) act.mutate('reopen'); }}>{t('Reopen')}</Button>}
+            {report.can.write && <Button variant="ghost" aria-label={t('Delete')} icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask(t('Delete this report?'))) act.mutate('delete'); }} />}
           </>} />
         {report.data.denied.length > 0 && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-400">{t('Some parts are empty because you may not read these registers:')} {report.data.denied.join(', ')}</p>}
         <div className={cx('grid gap-6', editable && fields.length ? 'lg:grid-cols-[minmax(320px,400px)_1fr]' : '')}>
