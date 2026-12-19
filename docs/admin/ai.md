@@ -30,6 +30,8 @@ Any service that speaks the OpenAI chat completions protocol works through the *
 
 With Foundry the field for the model is called *Deployment name*: enter the name you gave the deployment in Foundry, not the name of the model.
 
+Some reasoning models accept function calling only on the Responses API (`/openai/v1/responses`), not on chat completions. When such a model says so, *Ask the ISMS* talks to it there from then on; nothing has to be set. Stellwerk asks the provider not to store these conversations: each request carries the whole conversation, with the model's reasoning in encrypted form. Text assistance and reviews keep using chat completions.
+
 A Foundry resource offers two APIs, and Stellwerk picks one with the field *API*:
 
 | *API* | Used for | Called at |
@@ -55,6 +57,7 @@ Enter the address of the resource itself. If you paste it with the path of one o
 | The AI provider did not answer in time | No answer within two minutes. |
 | The AI provider is rate limiting requests | Too many requests for your plan. Try again in a moment. |
 | No AI connection is set up | Provider, model, key or a required address is missing. |
+| The AI provider refused the request with tools for the model "…" | *Ask the ISMS* needs a model that supports function calling. The message ends with the provider's own reason. |
 
 If your proxy or gateway uses a certificate of an internal certificate authority, upload its root under *Settings → Certificates* first, see [Trusted certificates](./certificates.md).
 
