@@ -72,6 +72,21 @@ Evidence with the status *Valid* whose *Valid until* date has passed is set to *
 
 To take evidence out of consideration, for example because it was recorded against the wrong control, set its status to *Withdrawn*.
 
+## Using one piece of evidence for several controls
+
+One test often proves more than one control: an access review covers access rights, privileged access and the supplier's accounts. Record the result on one control, then open the evidence and link it to the other controls with the relation *evidence for*. Each of them counts it for its assurance.
+
+The card *What it proves* on a piece of evidence lists the requirements it serves through its controls, per framework. A requirement that several of its controls cover is counted once.
+
+The page *Evidence reuse*, opened with *Reuse* in the evidence register, lists all evidence with its controls and the number of requirements per framework, the most reused first. Two filters narrow the list:
+
+| Filter | Shows |
+| --- | --- |
+| *Proves several controls* | Evidence that is already reused |
+| *Proves no control* | Evidence that is linked to no control and therefore proves nothing |
+
+The page shows the controls you may see, and frameworks only with the permission to read them. It lists at most 500 pieces of evidence.
+
 ## Reminders
 
 14 days before *Next test due*, the owner of the control receives a task:

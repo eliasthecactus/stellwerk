@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Download, Lock, Plus, Search, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Layers, Lock, Plus, Search, Upload, X } from 'lucide-react';
 import { api, type ModuleDef, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
@@ -76,6 +76,7 @@ export function ModuleList() {
       <PageHeader title={L(mod.labelPlural)} subtitle={L(mod.description)} actions={
         <>
           <ViewsMenu mod={mod} params={params} apply={(p) => { setSearchText(p.get('search') || ''); setParams(p, { replace: true }); }} />
+          {mod.key === 'evidence' && <Link to="/evidence-reuse"><Button icon={<Layers className="size-4" />}>{t('Reuse')}</Button></Link>}
           <ColumnsButton mod={mod} keys={picker.keys} set={picker.set} />
           {(can(me, `${mod.key}.create`) || can(me, `${mod.key}.update`)) && <Button icon={<Upload className="size-4" />} onClick={() => setImporting(true)}>{t('Import')}</Button>}
           <a href={`/api/records/${mod.key}/export.csv?${new URLSearchParams([...params.entries()].filter(([k]) => k !== 'offset' && k !== 'limit'))}`} download><Button icon={<Download className="size-4" />}>{t('Export CSV')}</Button></a>

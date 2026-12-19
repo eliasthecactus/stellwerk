@@ -478,6 +478,28 @@ describe('review findings', () => {
     await admin.del(`/api/recycle-bin/${risk.id}`);
   });
 
+  it('shows what a piece of evidence proves: its controls and the requirements behind them, the most reused first', async () => {
+    const control = async (title: string) => (await admin.post('/api/records/controls', { title, status: 'implemented' })).body;
+    const [a, b] = [await control('Reuse A'), await control('Reuse B')];
+    const fw = (await admin.get('/api/frameworks')).body[0];
+    const reqs = (await admin.get(`/api/frameworks/${fw.id}`)).body.requirements.slice(0, 3);
+    await admin.put(`/api/controls/${a.id}/requirements`, { requirements: [reqs[0].id, reqs[1].id] });
+    await admin.put(`/api/controls/${b.id}/requirements`, { requirements: [reqs[1].id, reqs[2].id] });
+    const shared = (await admin.post(`/api/controls/${a.id}/evidence`, { result: 'pass', title: 'Shared access review' })).body;
+    expect((await admin.post('/api/links', { a: shared.id, b: b.id, relation: 'evidence_for' })).status).toBe(201);
+    const loose = (await admin.post('/api/records/evidence', { title: 'Loose export', data: { result: 'pass', collected_on: day(0) } })).body;
+
+    const reuse = (await admin.get('/api/evidence/reuse')).body;
+    expect(reuse.items[0]).toMatchObject({ ref: shared.ref, controls: [{ ref: a.ref }, { ref: b.ref }] });
+    // A requirement both controls cover counts once.
+    expect(reuse.items[0].frameworks).toEqual([{ key: fw.key, name: fw.name, requirements: reqs.map((r: any) => r.code) }]);
+    expect(reuse.items.find((i: any) => i.id === loose.id).controls).toEqual([]);
+    expect(reuse.reused).toBe(1);
+    expect(reuse.unlinked).toBeGreaterThanOrEqual(1);
+    expect((await admin.get(`/api/evidence/${loose.id}/reuse`)).body).toMatchObject({ ref: loose.ref, controls: [], frameworks: [] });
+    expect((await admin.get(`/api/evidence/${shared.id}/reuse`)).body.controls).toHaveLength(2);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

@@ -25,6 +25,7 @@ import { AdminRegisters } from './pages/AdminRegisters';
 import { applyBranding, type Branding } from './branding';
 import { Reports, ReportView } from './pages/Reports';
 import { ReportTypeEditor } from './pages/ReportTypeEditor';
+import { EvidenceReuse } from './pages/EvidenceReuse';
 import { RecycleBin } from './pages/RecycleBin';
 
 // The documentation and its Markdown renderer are loaded when someone opens it.
@@ -85,6 +86,7 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/reports/:id" element={<ReportView />} />
           <Route path="/gaps" element={<Gaps />} />
           <Route path="/recycle-bin" element={<RecycleBin />} />
+          <Route path="/evidence-reuse" element={<EvidenceReuse />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/admin/registers" element={<AdminRegisters />} />
           <Route path="/admin/users" element={<AdminUsers />} />

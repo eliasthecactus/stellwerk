@@ -12,6 +12,7 @@ import { SendFormModal } from './Forms';
 import { ReferencesCard, type ExternalRef } from '../components/References';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
 import { VersionModal, fieldLabel, showValue } from '../components/RecordVersions';
+import { EvidenceUseCard } from './EvidenceReuse';
 import { DeadlinesCard, RiskAcceptanceCard, RiskHistoryCard, VisibilityRow, type Deadline } from '../components/RecordPanels';
 
 type Detail = Rec & { version: number; links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean }; deadlines?: Deadline[] };
@@ -238,6 +239,7 @@ export function RecordDetail() {
           {mod.key === 'risks' && <RiskAcceptanceCard rec={rec} />}
           <GapsCard rec={rec} />
           {mod.key === 'controls' && <ControlAssuranceCard rec={rec} />}
+          {mod.key === 'evidence' && <EvidenceUseCard rec={rec} />}
           {mod.key === 'policies' && <PolicyAcknowledgementCard rec={rec} />}
 
           <Card title={t('Links')} pad={false} actions={editable && <Button size="sm" variant="ghost" icon={<Link2 className="size-3.5" />} onClick={() => setLinking(true)}>{t('Add link')}</Button>}>

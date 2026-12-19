@@ -78,3 +78,12 @@ export type ReportSchedule = {
 
 /** GET /api/risks/:id/score-history: the scores of a risk after each change, oldest first, and the risk appetite (0: none). */
 export type RiskHistory = { appetite: number; points: { ts: string; actor: string | null; score: number | null; residual: number | null }[] };
+
+/** One piece of evidence with the controls it proves and, through them, the requirements it serves, per framework. */
+export type EvidenceUse = {
+  id: string; ref: string; title: string; status: string; result: string | null; collected_on: string | null; valid_until: string | null;
+  controls: { id: string; ref: string; title: string }[];
+  frameworks: { key: string; name: string; requirements: string[] }[];
+};
+/** GET /api/evidence/reuse: the most reused evidence first. `total` counts all, `items` holds at most 500. */
+export type EvidenceReuse = { total: number; reused: number; unlinked: number; items: EvidenceUse[] };
