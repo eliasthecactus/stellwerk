@@ -465,6 +465,19 @@ describe('review findings', () => {
     expect((await admin.post('/api/records/audit_programme', { title: 'Access management', data: { frequency: 'yearly', type: 'internal', due_date: day(90) } })).body.ref).toMatch(/^APG-/);
   });
 
+  it('tells the course of a risk from its history: both scores after each change', async () => {
+    const risk = (await admin.post('/api/records/risks', { title: 'Course', data: { likelihood: 4, impact: 5 } })).body;
+    const url = `/api/records/risks/${risk.id}`;
+    const history = async () => (await admin.get(`/api/risks/${risk.id}/score-history`)).body.points.map((p: any) => [p.score, p.residual]);
+    expect(await history()).toEqual([[20, null]]);
+    await admin.patch(url, { title: 'Course of a risk' });
+    await admin.patch(url, { data: { residual_likelihood: 2, residual_impact: 5 } });
+    await admin.patch(url, { data: { likelihood: 3, residual_impact: 3 } });
+    expect(await history()).toEqual([[20, null], [20, 10], [15, 6]]);
+    await admin.del(url);
+    await admin.del(`/api/recycle-bin/${risk.id}`);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

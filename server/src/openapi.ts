@@ -182,6 +182,7 @@ export function buildOpenApi(): object {
         ['get', '/api/views', 'Saved list views of a register: the own ones and the shared ones', undefined, { parameters: [{ name: 'module', in: 'query', required: true, schema: { type: 'string' } }] }],
         ['post', '/api/views', 'Save a list view', { required: ['module', 'name'], properties: { module: { type: 'string' }, name: { type: 'string' }, shared: { type: 'boolean' }, query: { type: 'object', properties: { search: { type: 'string' }, status: { type: 'string' }, owner: { type: 'string' }, open: { type: 'boolean' }, sort: { type: 'string' }, order: { enum: ['asc', 'desc'] }, filters: { type: 'object', additionalProperties: { type: 'string' } } } } } }],
         ['delete', '/api/views/{id}', 'Delete a saved view'],
+        ['get', '/api/risks/{id}/score-history', 'The inherent and residual score of a risk after each change, oldest first'],
         ['get', '/api/risks/{id}/acceptance', 'Risk appetite, score and the formal acceptances of a risk, with seal check'],
         ['post', '/api/risks/{id}/acceptance', 'Accept a risk formally (permission risks.accept)', { required: ['reason'], properties: { reason: { type: 'string', minLength: 10 }, validUntil: { type: ['string', 'null'], format: 'date' } } }],
         ['delete', '/api/risks/{id}/acceptance/{aid}', 'Revoke an acceptance'],

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clock, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, type Rec } from '../api';
+import type { RiskHistory } from '../../../server/src/shared';
 import { t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Modal, MultiSelect, ask, useToast } from './ui';
@@ -114,6 +115,56 @@ export function DeadlinesCard({ rec, deadlines, editable }: { rec: Rec; deadline
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+/**
+ * The course of a risk: inherent and residual score after each change, with the risk appetite as a dashed line.
+ * Scores jump when somebody rates anew, so the lines are steps. The list below names every change.
+ */
+export function RiskHistoryCard({ rec }: { rec: Rec }) {
+  const { data } = useQuery({ queryKey: ['record', 'score-history', rec.id, rec.updated_at], queryFn: () => api<RiskHistory>(`/api/risks/${rec.id}/score-history`) });
+  if (!data || data.points.length < 2) return null;
+  const pts = data.points;
+  const W = 720, H = 200, P = { l: 32, r: 16, t: 12, b: 26 };
+  const t0 = Date.parse(pts[0].ts), t1 = Math.max(Date.now(), Date.parse(pts.at(-1)!.ts));
+  const x = (ms: number) => P.l + ((ms - t0) / Math.max(1, t1 - t0)) * (W - P.l - P.r);
+  const y = (v: number) => P.t + (1 - v / 25) * (H - P.t - P.b);
+  const steps = (key: 'score' | 'residual') => {
+    const out: string[] = [];
+    let last: number | null = null;
+    for (const p of pts) {
+      const v = p[key], px = x(Date.parse(p.ts));
+      if (last !== null) out.push(`${px},${y(last)}`);
+      if (v === null) { if (out.length) out.push('|'); } else out.push(`${px},${y(v)}`);
+      last = v;
+    }
+    if (last !== null) out.push(`${x(t1)},${y(last)}`);
+    // A score that was cleared for a while breaks the line.
+    return out.join(' ').split('|').map((s) => s.trim()).filter(Boolean);
+  };
+  const series = [{ key: 'score' as const, label: t('Inherent'), stroke: 'stroke-brand-500', fill: 'bg-brand-500' }, { key: 'residual' as const, label: t('Residual'), stroke: 'stroke-emerald-500', fill: 'bg-emerald-500' }];
+  return (
+    <Card title={t('Score over time')}>
+      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+        {series.map((s) => <span key={s.key} className="inline-flex items-center gap-1.5"><span className={`h-0.5 w-4 ${s.fill}`} />{s.label}</span>)}
+        {data.appetite > 0 && <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t border-dashed border-zinc-500" />{t('Risk appetite')} {data.appetite}</span>}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${t('Score over time')}: ${pts.length} ${t('values')}`}>
+        {[0, 5, 10, 15, 20, 25].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} className="stroke-zinc-200 dark:stroke-zinc-800" /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" className="fill-zinc-500 text-[11px] tabular-nums">{v}</text></g>)}
+        <text x={P.l} y={H - 6} className="fill-zinc-500 text-[11px]">{fmtDate(pts[0].ts)}</text>
+        <text x={W - P.r} y={H - 6} textAnchor="end" className="fill-zinc-500 text-[11px]">{t('Today')}</text>
+        {data.appetite > 0 && <line x1={P.l} x2={W - P.r} y1={y(data.appetite)} y2={y(data.appetite)} strokeDasharray="5 4" className="stroke-zinc-500" strokeWidth="1.5" />}
+        {series.map((s) => steps(s.key).map((line, i) => <polyline key={`${s.key}${i}`} points={line} fill="none" className={s.stroke} strokeWidth="2" strokeLinejoin="round" />))}
+      </svg>
+      <table className="mt-3 w-full text-xs">
+        <thead><tr className="border-b text-left text-zinc-500"><th className="py-1 font-medium">{t('Date')}</th><th className="py-1 font-medium">{t('Inherent')}</th><th className="py-1 font-medium">{t('Residual')}</th><th className="py-1 font-medium">{t('Changed by')}</th></tr></thead>
+        <tbody className="divide-y tabular-nums">
+          {[...pts].reverse().slice(0, 12).map((p, i) => <tr key={i}><td className="py-1">{fmtDateTime(p.ts)}</td><td className="py-1">{p.score ?? '—'}</td><td className="py-1">{p.residual ?? '—'}</td><td className="py-1">{p.actor ?? t('Created')}</td></tr>)}
+        </tbody>
+      </table>
+      {pts.length > 12 && <p className="mt-2 text-xs text-zinc-500">{t('The 12 latest changes are listed. The history has all of them.')}</p>}
     </Card>
   );
 }

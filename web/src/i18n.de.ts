@@ -803,4 +803,9 @@ export const more: Record<string, string> = {
   'A scheduled report is ready as a draft': 'Ein geplanter Bericht liegt als Entwurf bereit',
   'Evidence package': 'Nachweispaket',
   'The requirements, the controls mapped to them, their evidence and all attached files as one ZIP for the auditor.': 'Die Anforderungen, die zugeordneten Massnahmen, ihre Nachweise und alle angehängten Dateien als ein ZIP für die Auditorin oder den Auditor.',
+  'Score over time': 'Risikowert im Verlauf',
+  'Inherent': 'Brutto',
+  'Residual': 'Netto',
+  'Changed by': 'Geändert von',
+  'The 12 latest changes are listed. The history has all of them.': 'Aufgeführt sind die 12 letzten Änderungen. Der Verlauf enthält alle.',
 };

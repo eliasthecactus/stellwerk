@@ -75,3 +75,6 @@ export type ReportSchedule = {
   id: string; typeId: string; typeName: string; title: string; language: 'en' | 'de'; cadence: 'monthly' | 'quarterly' | 'half_yearly' | 'yearly';
   copyPrevious: boolean; enabled: boolean; lastPeriodEnd: string | null; lastReportId: string | null; owner: string | null; nextOn: string;
 };
+
+/** GET /api/risks/:id/score-history: the scores of a risk after each change, oldest first, and the risk appetite (0: none). */
+export type RiskHistory = { appetite: number; points: { ts: string; actor: string | null; score: number | null; residual: number | null }[] };

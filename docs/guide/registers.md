@@ -76,6 +76,10 @@ The score is shown as a coloured badge:
 
 The *Risk matrix* on the dashboard places every risk that is not closed on a 5 x 5 grid, with likelihood on the vertical axis and impact on the horizontal axis. Each cell shows the number of risks in it. Use the switch *Inherent* / *Residual* to change the view. A click on a cell opens the risk register filtered to that cell.
 
+### Score over time
+
+Once one of the two scores of a risk has changed, the card *Score over time* on the risk shows its course: the inherent and the residual score after each new rating, with the risk appetite as a dashed line, and below it the latest changes with date and person. It is read from the history of the record, so it also covers the time before this card existed.
+
 ### Working through a risk
 
 1. Create the risk with *Description*, *Likelihood* and *Impact*.
