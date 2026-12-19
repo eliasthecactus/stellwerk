@@ -245,12 +245,15 @@ function Maturity({ d, w, h, accent, lang }: { d: any; w: number; h: number; acc
 
 const ASSURANCE: [string, string, string, string][] = [['proven', 'Proven', 'Belegt', '#15803d'], ['stale', 'Evidence expired', 'Nachweis abgelaufen', '#d97706'], ['failed', 'Test failed', 'Prüfung nicht bestanden', '#b91c1c'], ['missing', 'No evidence', 'Kein Nachweis', '#a1a1aa']];
 
+/** The gap check reads today's records. On a report about a past period it says which day it shows. */
+export const asOfNote = (lang: string, date: string) => tr(lang, `State of ${date.split('-').reverse().join('/')}, not of the end of the period`, `Stand ${date.split('-').reverse().join('.')}, nicht per Ende des Zeitraums`);
+
 function Assurance({ d, w, h, lang }: { d: any; w: number; h: number; lang: string }) {
   if (d.kind === 'gaps') {
     const c = d.counts ?? {};
     return (
       <div style={{ width: w, height: h, overflow: 'hidden' }}>
-        <div style={{ display: 'flex', gap: 16, marginBottom: 8 }}>{[['high', tr(lang, 'Serious', 'Schwer'), INK.bad], ['medium', tr(lang, 'Medium', 'Mittel'), INK.warn], ['low', tr(lang, 'Minor', 'Gering'), INK.soft]].map(([k, label, color]) => <div key={k}><div style={{ fontSize: 24, fontWeight: 700, color, lineHeight: 1.1 }}>{c[k] ?? 0}</div><div style={{ fontSize: TYPE.label, color: INK.soft }}>{label}</div></div>)}</div>
+        <div style={{ display: 'flex', gap: 16, marginBottom: 8 }}>{[['high', tr(lang, 'Serious', 'Schwer'), INK.bad], ['medium', tr(lang, 'Medium', 'Mittel'), INK.warn], ['low', tr(lang, 'Minor', 'Gering'), INK.soft]].map(([k, label, color]) => <div key={k}><div style={{ fontSize: 24, fontWeight: 700, color, lineHeight: 1.1 }}>{c[k] ?? 0}</div><div style={{ fontSize: TYPE.label, color: INK.soft }}>{label}</div></div>)}{d.asOf && <div style={{ marginLeft: 'auto', alignSelf: 'flex-end', fontSize: TYPE.label, color: INK.faint }}>{asOfNote(lang, d.asOf)}</div>}</div>
         {(d.rows ?? []).slice(0, Math.max(0, Math.floor((h - 56) / 32))).map((r: any, i: number) => <div key={i} style={{ height: 32, fontSize: TYPE.label, lineHeight: '15px' }}><div style={{ fontWeight: 600, ...ellipsis }}>{r.ref} {r.title}</div><div style={{ color: INK.soft, ...ellipsis }}>{r.text}</div></div>)}
       </div>
     );

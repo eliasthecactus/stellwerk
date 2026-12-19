@@ -74,9 +74,22 @@ export function coverageOf(controls: ControlBrief[]): Coverage {
   return 'mapped';
 }
 
-function load(f: FrameworkRow) {
+/** Puts ratings back to what they were at `until`, by undoing every later assessment in reverse order. */
+function ratingsAsOf(rows: any[], until: string): void {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (const a of all<{ entity_id: string; details: string }>("SELECT entity_id, details FROM audit_log WHERE entity_type = 'requirement' AND action = 'requirement.assessed' AND ts > ? ORDER BY seq DESC", until)) {
+    const r = byId.get(a.entity_id);
+    if (!r) continue;
+    const changes = parse<{ changes?: Record<string, [unknown, unknown]> }>(a.details, {}).changes ?? {};
+    for (const k of ['maturity', 'target', 'applicable'] as const) if (changes[k]) r[k] = changes[k][0];
+  }
+}
+
+function load(f: FrameworkRow, until?: string) {
   const controls = controlsByRequirement(f.id);
-  const requirements = all<any>('SELECT * FROM requirements WHERE framework_id = ? ORDER BY position', f.id).map((r) => {
+  const rows = all<any>('SELECT * FROM requirements WHERE framework_id = ? ORDER BY position', f.id);
+  if (until) ratingsAsOf(rows, until);
+  const requirements = rows.map((r) => {
     const mapped = controls.get(r.id) ?? [];
     const target = r.target ?? f.default_target ?? null;
     return {
@@ -113,10 +126,11 @@ export function listFrameworks() {
   });
 }
 
-export function getFramework(idOrKey: string) {
+/** With `until` (a timestamp) the ratings and their averages are those of that moment. The mapped controls are always today's. */
+export function getFramework(idOrKey: string, until?: string) {
   const f = getRow(idOrKey);
   return {
-    ...load(f),
+    ...load(f, until),
     snapshots: all<any>('SELECT id, taken_at, label, average, target, data FROM framework_snapshots WHERE framework_id = ? ORDER BY taken_at', f.id).map((s) => ({ ...s, data: parse(s.data, {}) })),
   };
 }

@@ -240,7 +240,9 @@ export function unlink(linkId: string, actor: Actor): void {
   if (!l) throw notFound('Link not found');
   const a = findRecord(l.a_id), b = findRecord(l.b_id);
   run('DELETE FROM links WHERE id = ?', linkId);
-  audit({ actor, action: 'link.deleted', entityType: a?.module ?? 'record', entityId: l.a_id, summary: `${a?.ref ?? '?'} ${l.relation} ${b?.ref ?? '?'}` });
+  audit({ actor, action: 'link.deleted', entityType: a?.module ?? 'record', entityId: l.a_id, summary: `${a?.ref ?? '?'} ${l.relation} ${b?.ref ?? '?'}`,
+    // Enough to know later that the link existed on a past day.
+    details: { other: l.b_id, relation: l.relation, created_at: l.created_at } });
   if (a && b) emit({ type: 'link.changed', a, b, relation: l.relation, depth: 0 });
 }
 

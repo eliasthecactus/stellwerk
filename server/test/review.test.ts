@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
-import { all, run } from '../src/db.js';
+import { all, one, run } from '../src/db.js';
 import { safeNext } from '../src/auth.js';
-import { addDays } from '../src/services/assurance.js';
+import { addDays, expireEvidence } from '../src/services/assurance.js';
 import { sendDigests, sendReminders } from '../src/services/reminders.js';
 
 // Regressions for the findings of the review of 0.9.0.
@@ -96,5 +96,107 @@ describe('review findings', () => {
     expect(work.owned).toHaveLength(300);
     expect(work.ownedTotal).toBe(310);
     expect(work.owned.every((r: any) => r.status === 'active')).toBe(true);
+  });
+  describe('a report on a past period', () => {
+    const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });
+    let typeId = '';
+    const report = async (period: object) => {
+      const made = await admin.post('/api/reports', { typeId, title: 'Check', language: 'en', period });
+      expect(made.status).toBe(201);
+      return (await admin.get(`/api/reports/${made.body.id}`)).body.data.blocks;
+    };
+    /** A control that exists since 100 days, with one passed test `days` ago that was valid for `valid` days. */
+    const tested = async (title: string, days: number, valid: number) => {
+      const c = (await admin.post('/api/records/controls', { title, status: 'implemented', data: { test_frequency: 'annual' } })).body;
+      run('UPDATE records SET created_at = ? WHERE id = ?', ago(100), c.id);
+      if (!days && !valid) return { control: c, evidence: null as any };
+      const e = (await admin.post(`/api/controls/${c.id}/evidence`, { result: 'pass', description: 'Sample checked.' })).body;
+      run("UPDATE records SET created_at = ?, data = json_set(data, '$.collected_on', ?, '$.valid_until', ?) WHERE id = ?", ago(days), day(-days), day(valid - days), e.id);
+      run('UPDATE links SET created_at = ? WHERE a_id = ? OR b_id = ?', ago(days), e.id, e.id);
+      run("UPDATE audit_log SET ts = ? WHERE action = 'link.created' AND summary LIKE ?", ago(days), `%${e.ref}%`);
+      return { control: c, evidence: e };
+    };
+
+    beforeAll(async () => {
+      const t = await admin.post('/api/report-types', { name: 'History', definition: { format: 'a4p', fields: [], pages: [{ title: 'p', blocks: [
+        stats('risks_open', 'open'), { ...stats('controls_proven', 'proven'), x: 3 }, { ...stats('maturity', 'mat'), x: 6 }, { ...stats('kpis_off_target', 'kpi'), x: 9 },
+        { id: 'ctl', type: 'assurance', x: 0, y: 1, w: 6, h: 3, options: { kind: 'controls' } },
+        { id: 'gaps', type: 'assurance', x: 6, y: 1, w: 6, h: 3, options: { kind: 'gaps' } },
+        { id: 'acks', type: 'assurance', x: 0, y: 4, w: 6, h: 3, options: { kind: 'acknowledgements' } },
+        { id: 'fw', type: 'maturity', x: 6, y: 4, w: 6, h: 3, options: { framework: 'ikt-minimalstandard' } },
+        { id: 'move', type: 'riskMovement', x: 0, y: 7, w: 12, h: 2, options: {} },
+      ] }] } });
+      expect(t.status).toBe(201);
+      typeId = t.body.id;
+    });
+
+    it('shows control assurance as it was, not as it is', async () => {
+      // Everything created by this file so far is from today. These controls are older.
+      await tested('No evidence yet, proven later', 0, 0).then(({ control }) => admin.post(`/api/controls/${control.id}/evidence`, { result: 'pass', description: 'Tested this week.' }));
+      const lapsed = await tested('Proven then, expired since', 60, 50);
+      const unlinked = await tested('Proven then, evidence removed since', 60, 365);
+      const legacy = await tested('Proven then, removed before 0.10', 60, 365);
+      expect(expireEvidence()).toBe(1);
+      for (const x of [unlinked, legacy]) {
+        const link = (await admin.get(`/api/records/controls/${x.control.id}`)).body.links.find((l: any) => l.record.id === x.evidence.id);
+        expect((await admin.del(`/api/links/${link.id}`)).status).toBe(200);
+      }
+      // What older versions wrote when a link was removed: the two references, nothing else.
+      run("UPDATE audit_log SET details = '{}' WHERE action = 'link.deleted' AND summary LIKE ?", `%${legacy.evidence.ref}%`);
+      const now = async (c: any) => (await admin.get(`/api/records/controls/${c.id}`)).body.data.assurance;
+      expect([await now(lapsed.control), await now(unlinked.control), await now(legacy.control)]).toEqual(['stale', 'missing', 'missing']);
+
+      const past = await report({ start: day(-60), end: day(-30) });
+      expect(past.ctl.counts).toEqual({ proven: 3, stale: 0, failed: 0, missing: 1 });
+      expect(past.proven.value).toBe(75);
+      // Five days ago the first evidence had run out, and nothing else had changed yet.
+      expect((await report({ start: day(-20), end: day(-5) })).ctl.counts).toEqual({ proven: 2, stale: 1, failed: 0, missing: 1 });
+      expect(past.gaps.asOf).toBe(new Date().toISOString().slice(0, 10));
+      expect((await report({ start: day(-30), end: day(0) })).gaps.asOf).toBeNull();
+    });
+
+    it('compares with the chosen period, and with nothing when the comparison is off', async () => {
+      const first = (await admin.post('/api/records/risks', { title: 'From last year', data: { likelihood: 2, impact: 2 } })).body;
+      const second = (await admin.post('/api/records/risks', { title: 'From last quarter', data: { likelihood: 2, impact: 2 } })).body;
+      run('UPDATE records SET created_at = ? WHERE id = ?', ago(400), first.id);
+      run('UPDATE records SET created_at = ? WHERE id = ?', ago(100), second.id);
+      const apart = await report({ start: day(-30), end: day(0), compareStart: day(-395), compareEnd: day(-365) });
+      expect([apart.open.value, apart.open.previous]).toEqual([2, 1]);
+      expect(apart.move.added.map((r: any) => r.title)).toEqual(['From last quarter']);
+      const adjacent = await report({ start: day(-30), end: day(0) });
+      expect([adjacent.open.value, adjacent.open.previous]).toEqual([2, 2]);
+      expect(adjacent.move.added).toEqual([]);
+      const off = await report({ start: day(-30), end: day(0), compare: 'none' });
+      expect([off.open.value, off.open.previous, off.proven.previous, off.mat.previous, off.fw.previous]).toEqual([2, null, null, null, null]);
+    });
+
+    it('shows maturity ratings and confirmations of that time', async () => {
+      const fw = (await admin.get('/api/frameworks/ikt-minimalstandard')).body;
+      const req = fw.requirements[0];
+      await admin.put(`/api/frameworks/${fw.id}/requirements/${req.id}`, { maturity: 2 });
+      run("UPDATE audit_log SET ts = ? WHERE action = 'requirement.assessed' AND entity_id = ?", ago(60), req.id);
+      await admin.put(`/api/frameworks/${fw.id}/requirements/${req.id}`, { maturity: 4 });
+      const past = await report({ start: day(-45), end: day(-30), compareStart: day(-120), compareEnd: day(-90) });
+      expect([past.fw.average, past.fw.previous, past.mat.value, past.mat.previous]).toEqual([2, null, 2, null]);
+      const today = await report({ start: day(-30), end: day(0) });
+      expect([today.fw.average, today.fw.previous, today.fw.snapshot]).toEqual([4, 2, day(-31)]);
+
+      const me = (await admin.get('/api/me')).body;
+      const policy = (await admin.post('/api/records/policies', { title: 'Clean desk', owner_id: me.id, data: { version: '1.0', content: 'Tidy up.' } })).body;
+      // The built-in approval workflow asks the owner first.
+      await admin.patch(`/api/records/policies/${policy.id}`, { status: 'review' });
+      const approval = (await admin.get('/api/my-work')).body.approvals.find((a: any) => a.record_id === policy.id);
+      await admin.post(`/api/approvals/${approval.id}/decide`, { decision: 'approved' });
+      const campaign = await admin.post('/api/acknowledgements', { policyId: policy.id, users: [me.id] });
+      expect(campaign.status).toBe(201);
+      run('UPDATE ack_campaigns SET created_at = ? WHERE id = ?', ago(50), campaign.body.id);
+      const mine = (await admin.get('/api/acknowledgements/mine')).body;
+      expect((await admin.post(`/api/acknowledgements/mine/${mine[0].id}/confirm`, { confirm: true })).status).toBe(200);
+      const then = (await report({ start: day(-45), end: day(-30) })).acks.rows;
+      expect(then.map((r: any) => [r.total, r.acknowledged, r.rate])).toEqual([[1, 0, 0]]);
+      expect((await report({ start: day(-30), end: day(0) })).acks.rows.map((r: any) => [r.acknowledged, r.rate])).toEqual([[1, 100]]);
+      expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM ack_recipients WHERE status = 'acknowledged'")!.n).toBe(1);
+    });
   });
 });

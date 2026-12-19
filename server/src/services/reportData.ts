@@ -13,6 +13,7 @@ import { AGGREGATES, cleanCond, cleanDefinition, evaluate, evaluateFormula, matc
 import { getFramework } from './frameworks.js';
 import { checkAll } from './checks.js';
 import { listCampaigns } from './acknowledgements.js';
+import { assess } from './assurance.js';
 
 export type Lang = 'en' | 'de';
 export type Period = { start: string; end: string; compareStart: string | null; compareEnd: string | null };
@@ -69,16 +70,49 @@ export class Ctx {
       }
     }
     const names = new Map(all<{ id: string; name: string }>('SELECT id, name FROM users').map((u) => [u.id, u.name]));
-    const items = [...byId.values()].map((r) => {
+    let items = [...byId.values()].map((r) => {
       const data = mod.compute ? derived(mod, r.data) : r.data;
       return { ...data, id: r.id, ref: r.ref, title: r.title, status: r.status, owner: r.owner_id ? names.get(r.owner_id) ?? null : null, created_at: r.created_at, updated_at: r.updated_at, open: !mod.closedStatuses.includes(r.status) } as Item;
     }).sort((a, b) => a.ref.localeCompare(b.ref));
+    if (module === 'controls' && date < todayStr()) items = this.withAssurance(items, date);
     this.cache.set(key, items);
     return items;
   }
 
+  /**
+   * Whether a control is proven is derived from its evidence and kept on the control without a history of its own.
+   * For a past day it is therefore worked out again, from the evidence and the links as they were on that day.
+   */
+  private withAssurance(controls: Item[], date: string): Item[] {
+    const until = endOf(date);
+    const evidence = new Map(this.at('evidence', date).map((e) => [e.id, e]));
+    const pairs = all<{ a_id: string; b_id: string }>("SELECT a_id, b_id FROM links WHERE relation = 'evidence_for' AND created_at <= ?", until);
+    // Links that were removed since then existed on that day.
+    for (const a of all<{ entity_id: string; summary: string; details: string }>("SELECT entity_id, summary, details FROM audit_log WHERE action = 'link.deleted' AND ts > ? AND summary LIKE '% evidence_for %'", until)) {
+      const d = parse<{ other?: string; created_at?: string }>(a.details, {});
+      if (d.other && d.created_at) { if (d.created_at <= until) pairs.push({ a_id: a.entity_id, b_id: d.other }); continue; }
+      // Entries written before 0.10 only name the two references.
+      const other = one<{ id: string }>('SELECT id FROM records WHERE ref = ?', a.summary.split(' ')[2] ?? '');
+      if (other && one("SELECT 1 FROM audit_log WHERE action = 'link.created' AND entity_id = ? AND summary = ? AND ts <= ?", a.entity_id, a.summary, until)) pairs.push({ a_id: a.entity_id, b_id: other.id });
+    }
+    const linked = new Map<string, Set<string>>();
+    for (const { a_id, b_id } of pairs) {
+      const [control, proof] = evidence.has(a_id) ? [b_id, a_id] : [a_id, b_id];
+      if (!evidence.has(proof)) continue;
+      if (!linked.has(control)) linked.set(control, new Set());
+      linked.get(control)!.add(proof);
+    }
+    return controls.map((c) => {
+      const rows = [...(linked.get(c.id) ?? [])].map((id) => evidence.get(id)!)
+        .sort((a, b) => String(b.collected_on ?? '').localeCompare(String(a.collected_on ?? '')) || b.created_at.localeCompare(a.created_at))
+        .map((e) => ({ status: e.status, data: e }));
+      return { ...c, ...assess({ status: c.status, data: c }, rows, date) };
+    });
+  }
+
   atEnd(module: string) { return this.at(module, this.period.end); }
-  atStart(module: string) { return this.at(module, shiftDays(this.period.start, -1)); }
+  /** What the period is measured against: the end of the comparison period, or without one the day before the period began. */
+  atStart(module: string) { return this.at(module, this.period.compareEnd ?? shiftDays(this.period.start, -1)); }
 }
 
 function derived(mod: ModuleDef, data: Record<string, any>) {
@@ -232,16 +266,18 @@ export function riskMovement(ctx: Ctx, o: { basis?: string; filter?: Cond }) {
 
 // ----- KPIs -----
 
-export function kpiRows(ctx: Ctx, o: { ids?: string[]; limit?: number }) {
+export function kpiRows(ctx: Ctx, o: { ids?: string[]; limit?: number; all?: boolean }) {
   if (!ctx.allowed('kpis.read') && !ctx.allowed('kpis.manage')) return [];
-  const { start, end } = ctx.period;
+  const { end, compareEnd } = ctx.period;
   const rows = o.ids?.length
     ? o.ids.map((id) => one<any>('SELECT * FROM kpis WHERE id = ?', id)).filter(Boolean)
     : all<any>('SELECT * FROM kpis WHERE pinned = 1 ORDER BY name');
-  return rows.slice(0, Math.min(Math.max(Number(o.limit) || 24, 1), 60)).map((k) => {
+  // A block shows a limited number of KPIs. A figure that counts KPIs looks at all of them.
+  return (o.all ? rows : rows.slice(0, Math.min(Math.max(Number(o.limit) || 24, 1), 60))).map((k) => {
+    // The 60 latest samples draw the trend line. The value to compare with is looked up on its own, however far back it is.
     const upTo = all<{ ts: string; value: number }>('SELECT ts, value FROM kpi_values WHERE kpi_id = ? AND ts <= ? ORDER BY ts DESC LIMIT 60', k.id, endOf(end)).reverse();
     const latest = upTo.at(-1) ?? null;
-    const before = [...upTo].reverse().find((v) => v.ts.slice(0, 10) < start) ?? null;
+    const before = compareEnd ? one<{ value: number }>('SELECT value FROM kpi_values WHERE kpi_id = ? AND ts <= ? ORDER BY ts DESC LIMIT 1', k.id, endOf(compareEnd)) ?? null : null;
     return {
       id: k.id, name: k.name as string, description: k.description as string, unit: k.unit as string, decimals: k.decimals as number, direction: k.direction as string,
       target: k.target as number | null, value: latest?.value ?? null, previous: before?.value ?? null, status: statusOf(k, latest?.value),
@@ -347,27 +383,36 @@ export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): C
 export function maturity(ctx: Ctx, o: { framework?: string; level?: string }) {
   const empty = { name: '', max: 4, average: null as number | null, previous: null as number | null, target: null as number | null, snapshot: null as string | null, rows: [] as { code: string; title: string; average: number | null; target: number | null; previous: number | null }[] };
   if (!ctx.allowed('frameworks.read') && !ctx.allowed('frameworks.manage')) return empty;
-  let f: ReturnType<typeof getFramework>;
-  try { f = getFramework(String(o.framework || 'ikt-minimalstandard')); } catch { return empty; }
-  // The comparison is the last snapshot taken before the period ended and at least a day before today's ratings.
-  const snap = [...f.snapshots].reverse().find((s: any) => s.taken_at.slice(0, 10) < ctx.period.start) ?? null;
-  const groups = f.groups.filter((x) => (o.level === 'categories' ? !!x.parent : !x.parent));
+  const key = String(o.framework || 'ikt-minimalstandard');
+  // Ratings are those at the end of the period, and the comparison is the end of the comparison period.
+  const { end, compareEnd } = ctx.period;
+  let f: ReturnType<typeof getFramework>, before: ReturnType<typeof getFramework> | null;
+  try { f = getFramework(key, end < todayStr() ? endOf(end) : undefined); before = compareEnd ? getFramework(key, endOf(compareEnd)) : null; } catch { return empty; }
+  const pick = (x: { parent?: string | null }) => (o.level === 'categories' ? !!x.parent : !x.parent);
+  const previous = new Map((before?.groups ?? []).map((x) => [x.code, x.stats.average]));
   return {
-    name: f.name, max: f.max, average: f.stats.average, previous: snap?.average ?? null, target: f.stats.target, snapshot: snap?.taken_at?.slice(0, 10) ?? null,
-    rows: groups.map((x) => ({ code: x.code, title: L(x.title, ctx.lang), average: x.stats.average, target: x.stats.target, previous: (snap?.data?.groups?.[x.code]?.average ?? null) as number | null })),
+    name: f.name, max: f.max, average: f.stats.average, previous: before?.stats.average ?? null, target: f.stats.target, snapshot: before ? compareEnd : null,
+    rows: f.groups.filter(pick).map((x) => ({ code: x.code, title: L(x.title, ctx.lang), average: x.stats.average, target: x.stats.target, previous: previous.get(x.code) ?? null })),
   };
 }
 
 export function assuranceData(ctx: Ctx, kind: string) {
   if (kind === 'acknowledgements') {
     if (!ctx.allowed('acknowledgements.read') && !ctx.allowed('acknowledgements.manage')) return { kind, rows: [] };
+    // Confirmations carry their time, so the count is the one at the end of the period.
+    const until = endOf(ctx.period.end);
+    const confirmed = new Map(all<{ id: string; n: number }>('SELECT campaign_id AS id, COUNT(*) AS n FROM ack_recipients WHERE acknowledged_at IS NOT NULL AND acknowledged_at <= ? GROUP BY campaign_id', until).map((r) => [r.id, r.n]));
     const rows = listCampaigns().filter((c: any) => c.created_at.slice(0, 10) <= ctx.period.end && (c.status === 'active' || (c.closed_at ?? c.created_at).slice(0, 10) >= ctx.period.start))
-      .slice(0, 30).map((c: any) => ({ ref: c.policy_ref, title: c.policy_title ?? c.title ?? '', version: c.version ?? '', total: c.total, acknowledged: c.acknowledged, rate: c.rate, due: c.due_date, status: c.status }));
+      .slice(0, 30).map((c: any) => {
+        const acknowledged = Math.min(confirmed.get(c.id) ?? 0, c.total);
+        return { ref: c.policy_ref, title: c.policy_title ?? c.title ?? '', version: c.version ?? '', total: c.total, acknowledged, rate: c.total ? Math.round((100 * acknowledged) / c.total) : 0, due: c.due_date, status: c.closed_at && c.closed_at > until ? 'active' : c.status };
+      });
     return { kind, rows };
   }
   if (kind === 'gaps') {
     const res = checkAll((m) => can(ctx.user, `${m.key}.read`));
-    return { kind, counts: res.counts, rows: res.items.filter((i: any) => i.findings.some((f: any) => f.severity === 'high')).slice(0, 12).map((i: any) => ({ ref: i.record.ref, title: i.record.title, text: i.findings.filter((f: any) => f.severity === 'high').map((f: any) => L(f.message, ctx.lang)).join(' ') })) };
+    // The checks read today's records and cannot be put back in time. A report on a past period says which day it shows.
+    return { kind, asOf: ctx.period.end < todayStr() ? todayStr() : null, counts: res.counts, rows: res.items.filter((i: any) => i.findings.some((f: any) => f.severity === 'high')).slice(0, 12).map((i: any) => ({ ref: i.record.ref, title: i.record.title, text: i.findings.filter((f: any) => f.severity === 'high').map((f: any) => L(f.message, ctx.lang)).join(' ') })) };
   }
   if (!ctx.allowed('controls.read')) return { kind: 'controls', counts: {}, applicable: 0 };
   const counts: Record<string, number> = { proven: 0, stale: 0, failed: 0, missing: 0 };
@@ -397,9 +442,10 @@ const pct = (a: number, b: number) => (b ? Math.round((1000 * a) / b) / 10 : nul
 /** A ready-made figure at the end of the period (`shift` false) or for the time before it. */
 export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
   const p = ctx.period;
-  const day = shift ? shiftDays(p.start, -1) : p.end;
+  // The comparison is the end of the comparison period, which need not be the day before this one. Without one there is nothing to compare.
+  const day = shift ? p.compareEnd : p.end;
   const span = shift ? (p.compareStart && p.compareEnd ? { start: p.compareStart, end: p.compareEnd } : null) : { start: p.start, end: p.end };
-  const reg = (m: string) => (ctx.allowed(`${m}.read`) ? ctx.at(m, day) : null);
+  const reg = (m: string) => (day && ctx.allowed(`${m}.read`) ? ctx.at(m, day) : null);
   switch (key) {
     case 'risks_open': return reg('risks')?.filter((r) => r.open).length ?? null;
     case 'risks_high': return reg('risks')?.filter((r) => r.open && (rating(r, 'residual').s ?? 0) >= 15).length ?? null;
@@ -409,9 +455,9 @@ export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
     case 'controls_proven': { const c = reg('controls')?.filter((r) => r.status !== 'not_applicable' && r.applicable !== false); return c ? pct(c.filter((r) => r.assurance === 'proven').length, c.length) : null; }
     case 'controls_implemented': { const c = reg('controls')?.filter((r) => r.status !== 'not_applicable' && r.applicable !== false); return c ? pct(c.filter((r) => r.status === 'implemented').length, c.length) : null; }
     case 'findings_open': return reg('findings')?.filter((r) => r.open).length ?? null;
-    case 'tasks_overdue': return reg('tasks')?.filter((r) => r.open && r.due_date && r.due_date < day).length ?? null;
+    case 'tasks_overdue': return reg('tasks')?.filter((r) => r.open && r.due_date && r.due_date < day!).length ?? null;
     case 'suppliers_critical': return reg('suppliers')?.filter((r) => r.open && r.criticality === 'critical').length ?? null;
-    case 'kpis_off_target': return shift ? null : kpiRows(ctx, { ids: all<{ id: string }>('SELECT id FROM kpis').map((k) => k.id), limit: 60 }).filter((k) => k.status === 'bad').length;
+    case 'kpis_off_target': return shift ? null : kpiRows(ctx, { ids: all<{ id: string }>('SELECT id FROM kpis').map((k) => k.id), all: true }).filter((k) => k.status === 'bad').length;
     case 'maturity': { const m = maturity(ctx, {}); return shift ? m.previous : m.average; }
     default: throw new HttpError(400, `Unknown figure "${key}"`);
   }
