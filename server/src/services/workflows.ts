@@ -250,8 +250,14 @@ function log(runId: string, entry: object): void {
   run('UPDATE workflow_runs SET log = ? WHERE id = ?', JSON.stringify(list), runId);
 }
 
+/**
+ * A run follows the definition it started with: editing a workflow while somebody still has to decide an approval
+ * must not repeat, skip or swap the steps that come after. Changes apply to new runs.
+ */
+const RUN_WITH_DEFINITION = 'SELECT wr.id, wr.status, wr.context, wr.step_index, COALESCE(wr.definition, w.definition) AS definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?';
+
 async function executeRun(runId: string): Promise<void> {
-  const r = one<any>('SELECT wr.*, w.definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?', runId);
+  const r = one<any>(RUN_WITH_DEFINITION, runId);
   if (!r || r.status !== 'running') return;
   const def = parse<Definition>(r.definition, { trigger: { type: 'manual' }, conditions: [], steps: [] });
   const ctx = parse<Ctx>(r.context, { depth: 0, trigger: 'manual' });
@@ -275,7 +281,7 @@ async function executeRun(runId: string): Promise<void> {
 
 export async function startRun(workflowId: string, ctx: Ctx): Promise<string> {
   const id = uuid();
-  run("INSERT INTO workflow_runs (id, workflow_id, status, context, step_index, log, started_at) VALUES (?,?,'running',?,0,'[]',?)", id, workflowId, JSON.stringify(ctx), now());
+  run("INSERT INTO workflow_runs (id, workflow_id, status, context, step_index, log, started_at, definition) SELECT ?, id, 'running', ?, 0, '[]', ?, definition FROM workflows WHERE id = ?", id, JSON.stringify(ctx), now(), workflowId);
   await executeRun(id);
   return id;
 }
@@ -344,7 +350,7 @@ export async function decideApproval(id: string, decision: 'approved' | 'rejecte
       `${decision === 'approved' ? 'Approved' : 'Rejected'}: ${a.title}${comment ? `\n\n${comment}` : ''}`, now());
   }
   if (!a.run_id) return;
-  const r = one<any>('SELECT wr.*, w.definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?', a.run_id);
+  const r = one<any>(RUN_WITH_DEFINITION, a.run_id);
   if (!r || r.status !== 'waiting') return;
   log(a.run_id, { step: a.step_index, type: 'approval', ok: decision === 'approved', note: `${decision} by ${user.name}` });
   if (decision === 'approved') {

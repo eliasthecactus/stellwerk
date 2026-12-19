@@ -697,4 +697,8 @@ export const more: Record<string, string> = {
   'Try again': 'Erneut versuchen',
   'The last changes could not be saved.': 'Die letzten Änderungen konnten nicht gespeichert werden.',
   'Not saved. Your changes are kept here, check the connection.': 'Nicht gespeichert. Ihre Änderungen bleiben hier erhalten, prüfen Sie die Verbindung.',
+  'Runs waiting for an approval:': 'Läufe, die auf eine Freigabe warten:',
+  'They end and their open approvals are removed.': 'Sie enden und ihre offenen Freigaben werden entfernt.',
+  'Show older runs': 'Ältere Läufe anzeigen',
+  'The 500 latest runs are shown.': 'Es werden die 500 neuesten Läufe angezeigt.',
 };

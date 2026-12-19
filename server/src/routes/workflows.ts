@@ -48,9 +48,10 @@ export function registerWorkflowRoutes(app: FastifyInstance): void {
 
   app.get('/api/workflows/:id', async (req) => {
     need(req, 'workflows.read', 'workflows.manage');
-    const w = one('SELECT * FROM workflows WHERE id = ?', (req.params as any).id);
+    const w = one<any>('SELECT * FROM workflows WHERE id = ?', (req.params as any).id);
     if (!w) throw notFound('Workflow not found');
-    return view(w);
+    // Runs that wait for an approval: deleting the workflow removes them together with their open approvals.
+    return { ...view(w), waiting: one<{ n: number }>("SELECT COUNT(*) AS n FROM workflow_runs WHERE workflow_id = ? AND status = 'waiting'", w.id)!.n };
   });
 
   app.put('/api/workflows/:id', async (req) => {
@@ -79,9 +80,11 @@ export function registerWorkflowRoutes(app: FastifyInstance): void {
 
   app.get('/api/workflows/:id/runs', async (req) => {
     need(req, 'workflows.read', 'workflows.manage');
+    const q = (req.query || {}) as { limit?: string; offset?: string };
     return all<any>(
       `SELECT wr.*, r.ref AS record_ref, r.title AS record_title, r.module AS record_module, r.id AS record_id FROM workflow_runs wr
-       LEFT JOIN records r ON r.id = json_extract(wr.context, '$.recordId') WHERE wr.workflow_id = ? ORDER BY wr.started_at DESC LIMIT 100`, (req.params as any).id,
+       LEFT JOIN records r ON r.id = json_extract(wr.context, '$.recordId') WHERE wr.workflow_id = ? ORDER BY wr.started_at DESC LIMIT ? OFFSET ?`, (req.params as any).id,
+      Math.min(Math.max(Number(q.limit) || 100, 1), 500), Math.max(Number(q.offset) || 0, 0),
     ).map((r) => ({ id: r.id, status: r.status, started_at: r.started_at, finished_at: r.finished_at, step_index: r.step_index, log: parse(r.log, []), record: r.record_id ? { id: r.record_id, ref: r.record_ref, title: r.record_title, module: r.record_module } : null }));
   });
 

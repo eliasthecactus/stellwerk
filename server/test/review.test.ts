@@ -51,6 +51,39 @@ describe('review findings', () => {
     expect(control.data.next_test > addDays(today, 300)).toBe(true);
   });
 
+  it('finishes a run with the steps it started with when the workflow is edited meanwhile', async () => {
+    const me = (await admin.get('/api/me')).body;
+    const steps = [
+      { type: 'add_comment', body: 'Started' },
+      { type: 'approval', title: 'Approve {{record.ref}}', approver: `user:${me.id}` },
+      { type: 'add_comment', body: 'Finished as planned' },
+    ];
+    const wf = (await admin.post('/api/workflows', { name: 'Edited while waiting', definition: { trigger: { type: 'manual' }, conditions: [], steps } })).body;
+    const task = (await admin.post('/api/records/tasks', { title: 'Needs a decision' })).body;
+    expect((await admin.post(`/api/workflows/${wf.id}/run`, { recordId: task.ref })).body.status).toBe('waiting');
+    expect((await admin.get(`/api/workflows/${wf.id}`)).body.waiting).toBe(1);
+
+    // Somebody puts a step in front while the approval is open. With the old step position this run would decide twice.
+    const edited = [{ type: 'add_comment', body: 'New first step' }, steps[0], steps[1], { type: 'set_field', field: 'status', value: 'cancelled' }];
+    expect((await admin.put(`/api/workflows/${wf.id}`, { definition: { trigger: { type: 'manual' }, conditions: [], steps: edited } })).status).toBe(200);
+
+    const approval = (await admin.get('/api/my-work')).body.approvals.find((a: any) => a.record_id === task.id);
+    expect((await admin.post(`/api/approvals/${approval.id}/decide`, { decision: 'approved' })).status).toBe(200);
+    const after = (await admin.get(`/api/records/tasks/${task.id}`)).body;
+    expect(after.status).toBe('open');
+    expect(after.comments.map((c: any) => c.body)).toContain('Finished as planned');
+    expect(after.comments.map((c: any) => c.body)).not.toContain('New first step');
+    expect((await admin.get('/api/my-work')).body.approvals.some((a: any) => a.record_id === task.id)).toBe(false);
+    const runs = (await admin.get(`/api/workflows/${wf.id}/runs?limit=1`)).body;
+    expect(runs).toHaveLength(1);
+    expect(runs[0].status).toBe('completed');
+
+    // A new run follows the edited workflow.
+    const next = (await admin.post('/api/records/tasks', { title: 'Later' })).body;
+    await admin.post(`/api/workflows/${wf.id}/run`, { recordId: next.ref });
+    expect((await admin.get(`/api/records/tasks/${next.id}`)).body.comments.map((c: any) => c.body)).toContain('New first step');
+  });
+
   it('keeps open tasks in "My work" for somebody who owns hundreds of records', async () => {
     const busy = await userWithRole(app, admin, 'Contributor', 'busy@test.example');
     const ts = new Date().toISOString();

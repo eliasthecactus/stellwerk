@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, CircleAlert, Clock, Play, Plus, Trash2, Zap } from 'lucide-react';
 import { api, type ModuleDef } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
@@ -163,7 +163,8 @@ export function WorkflowEditor() {
   const toast = useToast();
   const manage = can(me, 'workflows.manage');
   const existing = useQuery({ queryKey: ['workflow', id], queryFn: () => api<any>(`/api/workflows/${id}`), enabled: !isNew });
-  const runs = useQuery({ queryKey: ['workflow-runs', id], queryFn: () => api<any[]>(`/api/workflows/${id}/runs`), enabled: !isNew });
+  const [runLimit, setRunLimit] = useState(100);
+  const runs = useQuery({ queryKey: ['workflow-runs', id, runLimit], queryFn: () => api<any[]>(`/api/workflows/${id}/runs?limit=${runLimit}`), enabled: !isNew, placeholderData: keepPreviousData });
   const forms = useQuery({ queryKey: ['forms'], queryFn: () => api<any[]>('/api/forms'), enabled: can(me, 'forms.read') || can(me, 'forms.manage') });
   const [w, setW] = useState<any>(isNew ? { name: '', description: '', enabled: true, definition: { trigger: { type: 'record.created', module: 'incidents' }, conditions: [], steps: [blank('create_task')] } } : null);
   const [runRef, setRunRef] = useState('');
@@ -192,7 +193,7 @@ export function WorkflowEditor() {
     <>
       <Link to="/workflows" className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{t('Workflows')}</Link>
       <PageHeader title={isNew ? t('New workflow') : w.name} actions={manage && <>
-        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}?`)) remove.mutate(); }}>{t('Delete')}</Button>}
+        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}: ${w.name}?${existing.data?.waiting ? `\n\n${t('Runs waiting for an approval:')} ${existing.data.waiting}. ${t('They end and their open approvals are removed.')}` : ''}`)) remove.mutate(); }}>{t('Delete')}</Button>}
         <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button>
       </>} />
       <div className="grid gap-6 lg:grid-cols-3">
@@ -292,6 +293,8 @@ export function WorkflowEditor() {
                       </ul>
                     </li>
                   ))}
+                  {runs.data.length >= runLimit && runLimit < 500 && <li className="px-5 py-3 text-center"><Button size="sm" loading={runs.isFetching} onClick={() => setRunLimit(500)}>{t('Show older runs')}</Button></li>}
+                  {runs.data.length >= 500 && <li className="px-5 py-3 text-xs text-zinc-500">{t('The 500 latest runs are shown.')}</li>}
                 </ul>
               )}
             </Card>
