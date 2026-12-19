@@ -6,7 +6,7 @@ import { api, errorText, ApiError } from '../api';
 import { Logo, productName, usePublicBranding } from '../branding';
 import { setLocale, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, Empty, FormRow, Markdown, Modal, MultiSelect, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, FormRow, Markdown, Modal, MultiSelect, PageHeader, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
 
 export type Campaign = {
   id: string; policy_id: string; policy_ref: string; policy_title: string; version: string; message: string; due_date: string | null; reminder_days: number; follow_groups: boolean; status: 'active' | 'closed';
@@ -138,7 +138,7 @@ export function CampaignDetail() {
           {manage && c.pending > 0 && <Button icon={<BellRing className="size-4" />} loading={remind.isPending && !remind.variables} onClick={() => remind.mutate(undefined)}>{t('Remind all')}</Button>}
           {manage && <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>{t('Add people')}</Button>}
           <a href={`/api/acknowledgements/${c.id}/export.csv`}><Button icon={<Download className="size-4" />}>CSV</Button></a>
-          {manage && <Button variant="ghost" onClick={() => { if (confirm(t('Close this request? Open links stop working.'))) close.mutate(); }}>{t('Close')}</Button>}
+          {manage && <Button variant="ghost" onClick={async () => { if (await ask(t('Close this request? Open links stop working.'))) close.mutate(); }}>{t('Close')}</Button>}
         </>} />
       <Card className="mb-6">
         <div className="flex flex-wrap items-center gap-4">

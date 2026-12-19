@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { all, one, parse, run } from '../db.js';
 import { now, uuid, verifyPassword } from '../crypto.js';
 import { HttpError, actorOf, authed, badRequest, can, forbidden, need, notFound, str } from '../http.js';
@@ -6,8 +6,10 @@ import { audit } from '../services/audit.js';
 import { deadlinesOf, markDeadline } from '../services/deadlines.js';
 import { importRecords } from '../services/import.js';
 import { deleteRecord, getModule, updateRecord } from '../services/records.js';
+import { addDecision, decisionsOf, isManagementReview } from '../services/reviewDecisions.js';
 import { acceptRisk, acceptancesOf, revokeAcceptance } from '../services/riskAcceptance.js';
-import { productName } from '../services/settings.js';
+import { getSettings, productName } from '../services/settings.js';
+import type { RiskHistory } from '../shared.js';
 import { clearTotp, matchStep, newRecoveryCodes, newSecret, otpauthUri, pendingSecret, storeSecret, verifySecondFactor } from '../services/totp.js';
 import { readable } from './records.js';
 
@@ -89,6 +91,40 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     if (v.user_id !== user.id && !can(user, 'admin.settings')) throw forbidden();
     run('DELETE FROM saved_views WHERE id = ?', v.id);
     return { ok: true };
+  });
+
+  // ----- decisions of a management review -----
+  const review = (req: FastifyRequest) => {
+    const rec = readable(req, (req.params as any).id, 'audits');
+    if (!isManagementReview(rec)) throw badRequest('Only a management review has decisions');
+    return rec;
+  };
+  app.get('/api/audits/:id/decisions', async (req) => decisionsOf(review(req), authed(req)));
+  app.post('/api/audits/:id/decisions', async (req, reply) => {
+    need(req, 'tasks.create');
+    need(req, 'audits.update');
+    reply.code(201);
+    return addDecision(review(req), (req.body || {}) as any, actorOf(req));
+  });
+
+  // ----- risk score over time -----
+  // The history of a risk knows every change of its two scores. Read forwards it is the course of the risk.
+  app.get('/api/risks/:id/score-history', async (req): Promise<RiskHistory> => {
+    const rec = readable(req, (req.params as any).id, 'risks');
+    const num = (v: unknown) => (typeof v === 'number' ? v : null);
+    const changes = all<{ ts: string; actor: string; details: string }>("SELECT ts, actor, details FROM audit_log WHERE entity_id = ? AND action = 'record.updated' ORDER BY seq", rec.id)
+      .map((a) => ({ ts: a.ts, actor: a.actor, c: parse<{ changes?: Record<string, [unknown, unknown]> }>(a.details, {}).changes ?? {} }))
+      .filter((a) => a.c.score || a.c.residual_score);
+    // The values at creation are the ones before the first change of each score, or today's when it never changed.
+    const first = (key: 'score' | 'residual_score') => { const a = changes.find((x) => x.c[key]); return num(a ? a.c[key][0] : rec.data[key]); };
+    let score = first('score'), residual = first('residual_score');
+    const points: RiskHistory['points'] = [{ ts: rec.created_at, actor: null, score, residual }];
+    for (const a of changes) {
+      if (a.c.score) score = num(a.c.score[1]);
+      if (a.c.residual_score) residual = num(a.c.residual_score[1]);
+      points.push({ ts: a.ts, actor: a.actor, score, residual });
+    }
+    return { appetite: getSettings().risk.appetite, points };
   });
 
   // ----- risk acceptance -----

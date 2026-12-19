@@ -1,13 +1,13 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Download, Lock, Plus, Search, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Layers, Lock, Plus, Search, Upload, X } from 'lucide-react';
 import { api, type ModuleDef, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
 import { FieldValue, RecordForm, StatusBadge, optionOf } from '../components/fields';
-import { BulkBar, ImportModal, ViewsMenu } from '../components/ListTools';
+import { BulkBar, ColumnsButton, ImportModal, ViewsMenu, useColumns } from '../components/ListTools';
 
 export function CreateRecordModal({ mod, onClose }: { mod: ModuleDef; onClose: () => void }) {
   const { me } = useApp();
@@ -19,9 +19,10 @@ export function CreateRecordModal({ mod, onClose }: { mod: ModuleDef; onClose: (
     onSuccess: (r) => { qc.invalidateQueries(); toast.ok(`${r.ref} ${t('Saved').toLowerCase()}`); onClose(); nav(`/m/${mod.key}/${r.id}`); },
     onError: toast.error,
   });
+  const [dirty, setDirty] = useState(false);
   return (
-    <Modal wide title={`${t('New')}: ${L(mod.label)}`} onClose={onClose}>
-      <RecordForm mod={mod} full={can(me, `${mod.key}.update`)} busy={create.isPending} onCancel={onClose} onSubmit={(d) => create.mutate(d)} />
+    <Modal wide title={`${t('New')}: ${L(mod.label)}`} onClose={onClose} confirmClose={dirty && t('Discard your changes?')}>
+      <RecordForm mod={mod} full={can(me, `${mod.key}.update`)} busy={create.isPending} onCancel={onClose} onDirty={setDirty} onSubmit={(d) => create.mutate(d)} />
     </Modal>
   );
 }
@@ -37,13 +38,25 @@ export function ModuleList() {
   const [importing, setImporting] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [searchText, setSearchText] = useState(params.get('search') || '');
+  const location = useLocation();
+  const here = location.pathname + location.search;
+  // Another register starts with its own search text and nothing ticked.
+  useEffect(() => { setSearchText(new URLSearchParams(window.location.search).get('search') || ''); setPicked([]); }, [module]);
+  const picker = useColumns(mod);
   const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); p.delete('offset'); setParams(p, { replace: true }); };
   const query = new URLSearchParams(params);
   if (!query.get('limit')) query.set('limit', String(PAGE));
   if (!query.get('sort')) { query.set('sort', module === 'controls' ? 'ref' : 'updated_at'); query.set('order', module === 'controls' ? 'asc' : 'desc'); }
   const { data, isFetching } = useQuery({ queryKey: ['records', module, query.toString()], queryFn: () => api<{ items: Rec[]; total: number }>(`/api/records/${module}?${query}`), enabled: !!mod, placeholderData: keepPreviousData });
+  // Coming back from a record puts the list where it was left.
+  const loaded = !!data;
+  useEffect(() => {
+    if (!loaded) return;
+    try { const y = sessionStorage.getItem(`stellwerk:scroll:${here}`); if (y) { sessionStorage.removeItem(`stellwerk:scroll:${here}`); window.scrollTo(0, Number(y)); } } catch { /* no session storage */ }
+  }, [loaded, here]);
+  const leave = () => { try { sessionStorage.setItem(`stellwerk:scroll:${here}`, String(window.scrollY)); } catch { /* no session storage */ } };
   if (!mod) return <Empty title={t('Page not found')} />;
-  const cols = mod.fields.filter((f) => f.list);
+  const cols = picker.columns;
   const sort = query.get('sort'), order = query.get('order');
   const sortBy = (k: string) => { const p = new URLSearchParams(params); p.set('sort', k); p.set('order', sort === k && order === 'asc' ? 'desc' : 'asc'); setParams(p, { replace: true }); };
   const offset = Number(params.get('offset') || 0);
@@ -63,6 +76,8 @@ export function ModuleList() {
       <PageHeader title={L(mod.labelPlural)} subtitle={L(mod.description)} actions={
         <>
           <ViewsMenu mod={mod} params={params} apply={(p) => { setSearchText(p.get('search') || ''); setParams(p, { replace: true }); }} />
+          {mod.key === 'evidence' && <Link to="/evidence-reuse"><Button icon={<Layers className="size-4" />}>{t('Reuse')}</Button></Link>}
+          <ColumnsButton mod={mod} keys={picker.keys} set={picker.set} />
           {(can(me, `${mod.key}.create`) || can(me, `${mod.key}.update`)) && <Button icon={<Upload className="size-4" />} onClick={() => setImporting(true)}>{t('Import')}</Button>}
           <a href={`/api/records/${mod.key}/export.csv?${new URLSearchParams([...params.entries()].filter(([k]) => k !== 'offset' && k !== 'limit'))}`} download><Button icon={<Download className="size-4" />}>{t('Export CSV')}</Button></a>
           {can(me, `${mod.key}.create`) && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>{t('New')}</Button>}
@@ -110,7 +125,7 @@ export function ModuleList() {
                   <tr key={r.id} className="group hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
                     {mayBulk && <td className="td w-8"><input type="checkbox" className="accent-brand-600" aria-label={`${t('Select')} ${r.ref}`} checked={chosen.includes(r.id)} onChange={(e) => setPicked(e.target.checked ? [...chosen, r.id] : chosen.filter((x) => x !== r.id))} /></td>}
                     <td className="td font-mono text-xs whitespace-nowrap text-zinc-500">{r.ref}</td>
-                    <td className="td max-w-md"><Link to={`/m/${mod.key}/${r.id}`} className="flex items-center gap-1.5 font-medium group-hover:text-brand-600 dark:group-hover:text-brand-400">{r.restricted_to && <Lock className="size-3.5 shrink-0 text-zinc-400" aria-label={t('Restricted')} />}<span className="line-clamp-1">{r.title}</span></Link></td>
+                    <td className="td max-w-md"><Link to={`/m/${mod.key}/${r.id}`} state={{ list: here }} onClick={leave} className="flex items-center gap-1.5 font-medium group-hover:text-brand-600 dark:group-hover:text-brand-400">{r.restricted_to && <Lock className="size-3.5 shrink-0 text-zinc-400" aria-label={t('Restricted')} />}<span className="line-clamp-1">{r.title}</span></Link></td>
                     <td className="td"><StatusBadge mod={mod} status={r.status} /></td>
                     {cols.map((f) => <td key={f.key} className="td whitespace-nowrap"><FieldValue field={f} value={r.data[f.key]} compact /></td>)}
                     <td className="td whitespace-nowrap text-zinc-600 dark:text-zinc-400">{r.owner?.name || <span className="text-zinc-400">—</span>}</td>

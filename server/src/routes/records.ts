@@ -8,12 +8,19 @@ import { modules, permissionCatalogue } from '../modules.js';
 import { actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import {
-  RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getModule, getRecord, linkRecords, linksOf, listRecords, unlink, updateRecord, visibleSql, type Rec,
+  RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getDeleted, getModule, getRecord, linkRecords, linksOf, listDeleted, listRecords, purgeRecord, restoreRecord, restoreVersion, unlink, updateRecord, versionAt, versionOf, visibleSql, type Rec,
 } from '../services/records.js';
 import { deadlinesOf, openDeadlines } from '../services/deadlines.js';
 import { appetiteSummary } from '../services/riskAcceptance.js';
 import { refsOf } from '../services/integrations.js';
 import { mine } from '../services/acknowledgements.js';
+import { dueItems } from '../services/reminders.js';
+import type { MyWork, Notifications, OwnedRecord, PendingApproval, RecordVersion, RecycleBin } from '../shared.js';
+import { markRead, notificationsOf } from '../services/inbox.js';
+import { standsInFor } from '../services/absence.js';
+
+/** How many tasks and how many other records the page "My work" lists at most. */
+const MY_WORK_PAGE = 300;
 
 /** Users with read permission see everything. Users who may only create see what they created or own. */
 export function readScope(user: AuthUser, module: string): 'all' | 'own' {
@@ -103,7 +110,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const rec = readable(req, id, module);
     const links = linksOf(rec.id, user).filter((l) => can(user, `${l.record.module}.read`));
     return {
-      ...rec, links, comments: commentsOf(rec.id), references: refsOf(rec.id),
+      ...rec, version: versionOf(rec.id), links, comments: commentsOf(rec.id), references: refsOf(rec.id),
       attachments: all('SELECT a.id, a.filename, a.mime, a.size, a.created_at, u.name AS uploaded_by FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.record_id = ? ORDER BY a.created_at', rec.id),
       created_by_name: rec.created_by ? one<any>('SELECT name FROM users WHERE id = ?', rec.created_by)?.name ?? null : null,
       can: { update: can(user, `${rec.module}.update`), delete: can(user, `${rec.module}.delete`) },
@@ -114,7 +121,12 @@ export function registerRecordRoutes(app: FastifyInstance): void {
   app.patch('/api/records/:module/:id', async (req) => {
     const { module, id } = req.params as { module: string; id: string };
     need(req, `${module}.update`);
-    return updateRecord(readable(req, id, module).id, (req.body || {}) as any, actorOf(req));
+    const body = (req.body || {}) as any;
+    // An editor sends the version it started from. Other callers leave it out and are never refused for a conflict.
+    const base = body.base_version === undefined || body.base_version === null ? undefined : Number(body.base_version);
+    if (base !== undefined && !Number.isInteger(base)) throw badRequest('base_version must be a whole number');
+    const rec = updateRecord(readable(req, id, module).id, body, actorOf(req), { baseVersion: base });
+    return { ...rec, version: versionOf(rec.id) };
   });
 
   app.delete('/api/records/:module/:id', async (req) => {
@@ -128,6 +140,26 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const { module, id } = req.params as { module: string; id: string };
     const rec = readable(req, id, module);
     return all<any>('SELECT seq, ts, actor, action, summary, details FROM audit_log WHERE entity_id = ? ORDER BY seq DESC LIMIT 200', rec.id).map((a) => ({ ...a, details: parse(a.details, {}) }));
+  });
+
+  const seqOf = (req: FastifyRequest): number => {
+    const seq = Number((req.params as { seq: string }).seq);
+    if (!Number.isInteger(seq) || seq < 1) throw badRequest('seq must be the number of a history entry');
+    return seq;
+  };
+
+  app.get('/api/records/:module/:id/versions/:seq', async (req): Promise<RecordVersion> => {
+    const { module, id } = req.params as { module: string; id: string };
+    return versionAt(readable(req, id, module), seqOf(req));
+  });
+
+  app.post('/api/records/:module/:id/versions/:seq/restore', async (req) => {
+    const { module, id } = req.params as { module: string; id: string };
+    need(req, `${module}.update`);
+    const fields = ((req.body || {}) as { fields?: unknown }).fields;
+    if (fields !== undefined && (!Array.isArray(fields) || fields.some((x) => typeof x !== 'string'))) throw badRequest('fields must be a list of field keys');
+    const rec = restoreVersion(readable(req, id, module), seqOf(req), fields as string[] | undefined, actorOf(req));
+    return { ...rec, version: versionOf(rec.id) };
   });
 
   app.post('/api/records/:module/:id/comments', async (req, reply) => {
@@ -148,6 +180,42 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const l = linkRecords(a.id, b.id, body.relation || 'related', actorOf(req));
     reply.code(201);
     return { id: l.id, relation: l.relation, a: { id: a.id, ref: a.ref }, b: { id: b.id, ref: b.ref } };
+  });
+
+  // ----- notification centre -----
+
+  app.get('/api/notifications', async (req): Promise<Notifications> => notificationsOf(authed(req).id));
+
+  app.post('/api/notifications/read', async (req) => {
+    const user = authed(req);
+    const ids = ((req.body || {}) as { ids?: unknown }).ids;
+    if (ids !== undefined && (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string'))) throw badRequest('ids must be a list of notification ids');
+    markRead(user.id, ids as string[] | undefined);
+    return notificationsOf(user.id);
+  });
+
+  // ----- recycle bin -----
+  // Whoever may delete in a register sees what was deleted there and may put it back. Deleting for good is for administrators.
+
+  app.get('/api/recycle-bin', async (req): Promise<RecycleBin> => {
+    const user = authed(req);
+    return { ...listDeleted(modules.filter((m) => can(user, `${m.key}.delete`)).map((m) => m.key), user), can: { purge: can(user, 'admin.settings') } };
+  });
+
+  /** A deleted record as this person may handle it: same register rights and visibility as before it was deleted. */
+  const inBin = (req: FastifyRequest): Rec => {
+    const user = authed(req);
+    const rec = getDeleted((req.params as { id: string }).id);
+    if (!can(user, `${rec.module}.delete`) || !canSee(user, rec)) throw notFound('This record is not in the recycle bin');
+    return rec;
+  };
+
+  app.post('/api/recycle-bin/:id/restore', async (req) => restoreRecord(inBin(req).id, actorOf(req)));
+
+  app.delete('/api/recycle-bin/:id', async (req) => {
+    need(req, 'admin.settings');
+    for (const file of purgeRecord(inBin(req).id, actorOf(req))) fs.rmSync(path.join(config.filesDir, file), { force: true });
+    return { ok: true };
   });
 
   app.delete('/api/links/:id', async (req) => {
@@ -259,15 +327,29 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     };
   });
 
-  app.get('/api/my-work', async (req) => {
+  app.get('/api/my-work', async (req): Promise<MyWork> => {
     const user = authed(req);
     const placeholders = user.groups.map(() => '?').join(',') || "''";
-    const approvals = all<any>(
-      `SELECT a.*, r.ref AS record_ref, r.title AS record_title, r.module AS record_module FROM approvals a LEFT JOIN records r ON r.id = a.record_id
-       WHERE a.status = 'pending' AND (a.assignee_user_id = ? OR a.assignee_group_id IN (${placeholders})) ORDER BY a.created_at`, user.id, ...user.groups);
-    const owned = all<any>(
-      "SELECT id, module, ref, title, status, json_extract(data,'$.due_date') AS due_date, updated_at FROM records WHERE owner_id = ? AND deleted_at IS NULL ORDER BY module, updated_at DESC LIMIT 300", user.id,
-    ).filter((r) => { const m = modules.find((x) => x.key === r.module); return m && !m.closedStatuses.includes(r.status); });
-    return { approvals, tasks: owned.filter((r) => r.module === 'tasks'), owned: owned.filter((r) => r.module !== 'tasks'), acknowledgements: mine(user) };
+    // Approvals of the people this person stands in for today are theirs to decide as well.
+    const absent = standsInFor(user.id).map((p) => p.id);
+    const approvals = all<PendingApproval>(
+      `SELECT a.*, r.ref AS record_ref, r.title AS record_title, r.module AS record_module, CASE WHEN a.assignee_user_id IN (${absent.map(() => '?').join(',') || "''"}) THEN au.name END AS on_behalf_of
+       FROM approvals a LEFT JOIN records r ON r.id = a.record_id LEFT JOIN users au ON au.id = a.assignee_user_id
+       WHERE a.status = 'pending' AND (a.assignee_user_id IN (${[user.id, ...absent].map(() => '?').join(',')}) OR a.assignee_group_id IN (${placeholders})) ORDER BY a.created_at`, ...absent, user.id, ...absent, ...user.groups);
+    // Closed records are left out by the database, before the page size applies: an open task is never pushed out by closed records.
+    const params: unknown[] = [user.id];
+    const isOpen = modules.map((m) => {
+      params.push(m.key, ...m.closedStatuses);
+      return `(module = ?${m.closedStatuses.length ? ` AND status NOT IN (${m.closedStatuses.map(() => '?').join(',')})` : ''})`;
+    }).join(' OR ');
+    const from = `FROM records WHERE owner_id = ? AND deleted_at IS NULL AND (${isOpen})`;
+    const cols = "id, module, ref, title, status, json_extract(data,'$.due_date') AS due_date, updated_at";
+    const tasks = all<OwnedRecord>(`SELECT ${cols} ${from} AND module = 'tasks' ORDER BY due_date IS NULL, due_date, updated_at DESC LIMIT ${MY_WORK_PAGE}`, ...params);
+    const owned = all<OwnedRecord>(`SELECT ${cols} ${from} AND module != 'tasks' ORDER BY updated_at DESC LIMIT ${MY_WORK_PAGE}`, ...params);
+    const count = (rest: string) => one<{ n: number }>(`SELECT COUNT(*) AS n ${from} AND ${rest}`, ...params)!.n;
+    // The totals say when a list is longer than what is shown.
+    return { approvals, tasks, tasksTotal: count("module = 'tasks'"), owned, ownedTotal: count("module != 'tasks'"), acknowledgements: mine(user),
+      // Every date of the records this person owns that has passed or comes up in the next 30 days: due dates, reviews, contract ends, tests.
+      due: dueItems(user.id, 30) };
   });
 }

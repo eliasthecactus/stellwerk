@@ -4,9 +4,12 @@ import { now, uuid } from '../crypto.js';
 import { config } from '../config.js';
 import { moduleMap } from '../modules.js';
 import { badRequest, notFound, forbidden, can, isEmail, systemActor, type AuthUser } from '../http.js';
+import type { WorkflowVersion } from '../shared.js';
 import { audit } from './audit.js';
 import { subscribe, type AppEvent } from './events.js';
 import { enqueueMail } from './mail.js';
+import { membersOf, notify } from './inbox.js';
+import { deputyOf } from './absence.js';
 import { addComment, createRecord, findRecord, linkRecords, updateRecord, type Rec } from './records.js';
 import { createFormRequest } from './forms.js';
 
@@ -235,8 +238,11 @@ async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): 
       const title = render(step.title, scope);
       run('INSERT INTO approvals (id, run_id, step_index, record_id, title, description, assignee_user_id, assignee_group_id, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
         id, runId, index, record?.id ?? null, title, render(step.description || '', scope), userId, groupId, 'pending', now());
-      const to = userId ? userEmail(userId) : recipients(`group:${groupId}`, record);
+      // Somebody who is away is still asked, and so is their deputy, who can decide in their place.
+      const deputy = deputyOf(userId);
+      const to = userId ? [...userEmail(userId), ...(deputy ? [deputy.email] : [])] : recipients(`group:${groupId}`, record);
       for (const addr of to) enqueueMail(addr, `Approval requested: ${title}`, `Your decision is requested${record ? ` for ${record.ref} ${record.title}` : ''}.`, { label: 'Review and decide', url: `${config.baseUrl}/work` });
+      notify(userId ? [userId, deputy?.id] : membersOf(groupId!), { kind: 'approval', title, ref: record?.ref, link: '/work', recordId: record?.id });
       return { wait: true, note: `Waiting for approval "${title}"` };
     }
   }
@@ -250,8 +256,14 @@ function log(runId: string, entry: object): void {
   run('UPDATE workflow_runs SET log = ? WHERE id = ?', JSON.stringify(list), runId);
 }
 
+/**
+ * A run follows the definition it started with: editing a workflow while somebody still has to decide an approval
+ * must not repeat, skip or swap the steps that come after. Changes apply to new runs.
+ */
+const RUN_WITH_DEFINITION = 'SELECT wr.id, wr.status, wr.context, wr.step_index, COALESCE(wr.definition, w.definition) AS definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?';
+
 async function executeRun(runId: string): Promise<void> {
-  const r = one<any>('SELECT wr.*, w.definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?', runId);
+  const r = one<any>(RUN_WITH_DEFINITION, runId);
   if (!r || r.status !== 'running') return;
   const def = parse<Definition>(r.definition, { trigger: { type: 'manual' }, conditions: [], steps: [] });
   const ctx = parse<Ctx>(r.context, { depth: 0, trigger: 'manual' });
@@ -273,9 +285,52 @@ async function executeRun(runId: string): Promise<void> {
   run("UPDATE workflow_runs SET status = 'completed', step_index = ?, finished_at = ? WHERE id = ?", def.steps.length, now(), runId);
 }
 
+// ----- versions -----
+
+export const currentVersion = (workflowId: string): number => one<{ v: number }>('SELECT COALESCE(MAX(version), 0) AS v FROM workflow_versions WHERE workflow_id = ?', workflowId)!.v;
+
+/** Keeps the state of a workflow as its next version, unless nothing that a version holds has changed. */
+export function keepVersion(workflowId: string, savedBy: string | null, note?: string): number {
+  const w = one<{ name: string; description: string; definition: string }>('SELECT name, description, definition FROM workflows WHERE id = ?', workflowId);
+  if (!w) return 0;
+  const last = one<{ version: number; name: string; description: string; definition: string }>('SELECT version, name, description, definition FROM workflow_versions WHERE workflow_id = ? ORDER BY version DESC LIMIT 1', workflowId);
+  if (last && last.name === w.name && last.description === w.description && last.definition === w.definition) return last.version;
+  const version = (last?.version ?? 0) + 1;
+  run('INSERT INTO workflow_versions (workflow_id, version, name, description, definition, saved_by, saved_at, note) VALUES (?,?,?,?,?,?,?,?)', workflowId, version, w.name, w.description, w.definition, savedBy, now(), note ?? null);
+  return version;
+}
+
+export function versionsOf(workflowId: string): WorkflowVersion[] {
+  const rows = all<any>('SELECT version, name, description, definition, saved_by, saved_at, note FROM workflow_versions WHERE workflow_id = ? ORDER BY version DESC', workflowId);
+  return rows.map((v, i) => ({ ...v, definition: parse(v.definition, {}), current: i === 0 }));
+}
+
+/** Makes an earlier version the current one again. It becomes a new version, so nothing in between is lost. Running runs keep theirs. */
+export function revertTo(workflowId: string, version: number, savedBy: string | null): number {
+  const v = one<{ name: string; description: string; definition: string }>('SELECT name, description, definition FROM workflow_versions WHERE workflow_id = ? AND version = ?', workflowId, version);
+  if (!v) throw notFound('This workflow has no such version');
+  // Registers, fields and people may have changed since: the old definition is checked like a new one.
+  const def = JSON.stringify(cleanDefinition(parse(v.definition, {})));
+  run('UPDATE workflows SET name = ?, description = ?, definition = ?, updated_at = ? WHERE id = ?', v.name, v.description, def, now(), workflowId);
+  return keepVersion(workflowId, savedBy, `Version ${version} restored`);
+}
+
+/**
+ * Runs a failed run again from the step that failed, with the definition and the data it started with. The steps
+ * before it are not repeated. This is for failures outside the workflow: a mail server, an endpoint, a missing owner.
+ */
+export async function retryRun(runId: string, by: string): Promise<void> {
+  const r = one<{ status: string }>('SELECT status FROM workflow_runs WHERE id = ?', runId);
+  if (!r) throw notFound('Run not found');
+  if (r.status !== 'failed') throw badRequest('Only a failed run can be tried again');
+  run("UPDATE workflow_runs SET status = 'running', finished_at = NULL WHERE id = ?", runId);
+  log(runId, { retry: true, ok: true, note: `Tried again by ${by}` });
+  await executeRun(runId);
+}
+
 export async function startRun(workflowId: string, ctx: Ctx): Promise<string> {
   const id = uuid();
-  run("INSERT INTO workflow_runs (id, workflow_id, status, context, step_index, log, started_at) VALUES (?,?,'running',?,0,'[]',?)", id, workflowId, JSON.stringify(ctx), now());
+  run("INSERT INTO workflow_runs (id, workflow_id, status, context, step_index, log, started_at, definition, workflow_version) SELECT ?, id, 'running', ?, 0, '[]', ?, definition, ? FROM workflows WHERE id = ?", id, JSON.stringify(ctx), now(), currentVersion(workflowId) || null, workflowId);
   await executeRun(id);
   return id;
 }
@@ -329,7 +384,9 @@ export async function runDateTriggers(): Promise<void> {
 }
 
 export function canDecide(user: AuthUser, approval: any): boolean {
-  return can(user, 'workflows.manage') || approval.assignee_user_id === user.id || (!!approval.assignee_group_id && user.groups.includes(approval.assignee_group_id));
+  return can(user, 'workflows.manage') || approval.assignee_user_id === user.id || (!!approval.assignee_group_id && user.groups.includes(approval.assignee_group_id))
+    // The deputy of somebody who is away decides in their place.
+    || (!!approval.assignee_user_id && deputyOf(approval.assignee_user_id)?.id === user.id);
 }
 
 export async function decideApproval(id: string, decision: 'approved' | 'rejected', comment: string, user: AuthUser, ip?: string): Promise<void> {
@@ -339,12 +396,15 @@ export async function decideApproval(id: string, decision: 'approved' | 'rejecte
   if (!canDecide(user, a)) throw forbidden('This approval is not assigned to you');
   run('UPDATE approvals SET status = ?, decided_by = ?, decided_at = ?, comment = ? WHERE id = ?', decision, user.id, now(), comment.slice(0, 5000), id);
   audit({ actor: { id: user.id, label: user.name, ip }, action: `approval.${decision}`, entityType: 'approval', entityId: id, summary: a.title, details: { comment, record: a.record_id } });
+  // The owner of the record learns how it was decided.
+  const about = a.record_id ? one<{ id: string; module: string; ref: string; owner_id: string | null }>('SELECT id, module, ref, owner_id FROM records WHERE id = ? AND deleted_at IS NULL', a.record_id) : null;
+  if (about) notify([about.owner_id], { kind: decision, title: a.title, ref: about.ref, link: `/m/${about.module}/${about.id}`, recordId: about.id, actorId: user.id });
   if (a.record_id && findRecord(a.record_id)) {
     run('INSERT INTO comments (id, record_id, user_id, body, created_at) VALUES (?,?,?,?,?)', uuid(), a.record_id, user.id,
       `${decision === 'approved' ? 'Approved' : 'Rejected'}: ${a.title}${comment ? `\n\n${comment}` : ''}`, now());
   }
   if (!a.run_id) return;
-  const r = one<any>('SELECT wr.*, w.definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?', a.run_id);
+  const r = one<any>(RUN_WITH_DEFINITION, a.run_id);
   if (!r || r.status !== 'waiting') return;
   log(a.run_id, { step: a.step_index, type: 'approval', ok: decision === 'approved', note: `${decision} by ${user.name}` });
   if (decision === 'approved') {

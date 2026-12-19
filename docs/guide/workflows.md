@@ -219,7 +219,16 @@ The card *Runs* lists the last 100 runs of the workflow with the record, the sta
 | failed | A step failed. The run stopped at that step, and the log shows the error. |
 | rejected | An approval was rejected |
 
-When a run fails, read the log line of the failed step, correct the workflow or the record, and start it again.
+When a run fails, read the log line of the failed step.
+
+- If the cause is outside the workflow (the record has no owner, the mail server or an endpoint did not answer), correct that and choose *Try again from the failed step* on the run. The steps before it are not repeated, and the run keeps the version of the workflow and the data it started with.
+- If the workflow itself is wrong, correct and save it, and start it again with *Run now*. Trying a run again does not pick up the corrected workflow.
+
+### Versions
+
+Every save that changes the name, the description, the trigger, the conditions or the steps is kept as a version, with who saved it and when. The card *Versions* lists them. Each run shows the version it follows.
+
+*Compare* shows an earlier version against the current one, line by line. *Restore this version* makes it the current one again: it is saved as a new version, so nothing in between is lost, and it is checked like any other save. Runs that are under way keep the version they started with. Switching a workflow on or off is not a version.
 
 ## Examples
 

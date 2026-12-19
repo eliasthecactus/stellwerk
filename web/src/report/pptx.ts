@@ -5,7 +5,7 @@
 import { FORMATS, FOOTER, INK, TYPE, fmtNumber, scoreFill, scoreInk, seriesColors, type Branding, type Definition, type Rect, type Resolved } from './model';
 import { toPngDataUrl } from '../branding';
 import { KPI_TILE, TITLE_H, columnWidths, layout, padOf, paragraphsOf, tableOf, tilesPerRow, type Placed } from './layout';
-import { blockTitle } from './render';
+import { asOfNote, blockTitle } from './render';
 
 const I = (px: number) => px / 96;
 const PT = (px: number) => Math.round(px * 0.75 * 10) / 10;
@@ -191,7 +191,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
         case 'assurance': {
           if (d.kind === 'gaps') {
             const c = d.counts ?? {};
-            text([['high', tr(lang, 'Serious', 'Schwer'), INK.bad], ['medium', tr(lang, 'Medium', 'Mittel'), INK.warn], ['low', tr(lang, 'Minor', 'Gering'), INK.soft]].flatMap(([k, label, color]) => [{ text: `${c[k] ?? 0} `, options: { fontSize: PT(24), bold: true, color: hex(color) } }, { text: `${label}     `, options: { fontSize: PT(TYPE.label), color: hex(INK.soft) } }]), { ...r, h: 40 }, { valign: 'middle' });
+            text([['high', tr(lang, 'Serious', 'Schwer'), INK.bad], ['medium', tr(lang, 'Medium', 'Mittel'), INK.warn], ['low', tr(lang, 'Minor', 'Gering'), INK.soft]].flatMap(([k, label, color]) => [{ text: `${c[k] ?? 0} `, options: { fontSize: PT(24), bold: true, color: hex(color) } }, { text: `${label}     `, options: { fontSize: PT(TYPE.label), color: hex(INK.soft) } }]).concat(d.asOf ? [{ text: asOfNote(lang, d.asOf), options: { fontSize: PT(TYPE.label), color: hex(INK.faint) } }] : []), { ...r, h: 40 }, { valign: 'middle' });
             const items = (d.rows ?? []).slice(0, Math.max(0, Math.floor((r.h - 56) / 32)));
             if (items.length) text(items.flatMap((it: any, i: number) => [{ text: `${it.ref} ${it.title}`, options: { bold: true, breakLine: true } }, { text: it.text, options: { color: hex(INK.soft), breakLine: i < items.length - 1 } }]), { x: r.x, y: r.y + 48, w: r.w, h: r.h - 48 }, { fontSize: PT(TYPE.label) });
             break;

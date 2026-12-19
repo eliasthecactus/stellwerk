@@ -74,7 +74,33 @@ Commas, semicolons and tabs are recognised as separators. A file may hold up to 
 
 To change a record, open it and click *Edit*. *Status* and *Owner* can also be changed directly in the card on the right of the record. These two changes are saved immediately.
 
-*Delete* removes the record after the confirmation *Delete this record?*.
+*Delete* asks first and names the record. A deleted record leaves all lists, reports and linked records and moves to the recycle bin.
+
+### When two people edit the same record
+
+Saving the form changes only the fields you changed. If somebody else changed other fields of the record while you were editing, both changes stay.
+
+If somebody else changed one of the same fields, nothing is saved yet. A dialog names those fields, who changed them and when. *Replace with my values* saves your version; *Cancel* returns to the form with your changes, so you can look at the history first.
+
+### Recurring tasks
+
+A task with a value in *Repeats* (weekly, monthly, quarterly, every six months, yearly) comes back. When it is set to *Done*, the next task is created with the same title, description, priority, owner, visibility and links, and with the next due date. The two tasks are linked, and the history of the finished one names its successor.
+
+- The rhythm follows the due date, not the day the work was done. A monthly task due on the 15th stays on the 15th.
+- A series keeps the day it started with. One that starts on 31 January is due on 28 February, then on 31 March again. If you move the due date of one task by hand, the series continues from that date.
+- Due dates that have already passed are skipped. A task closed three months late is followed by one task, not three.
+- A task without a due date counts from the day it is done.
+- *Cancelled* ends the series. To stop a series otherwise, clear *Repeats* before closing the task.
+- A task is followed once, also when it is reopened and closed again.
+
+### Recycle bin
+
+*Recycle bin* in the navigation lists the deleted records of the registers you may delete in, with who deleted them and when.
+
+- *Restore* puts a record back as it was, with its links, comments, attachments and history. A restored control or piece of evidence counts again for control assurance.
+- *Delete for good* removes a record with its links, comments and attachments. This cannot be undone and needs the permission to administer settings. The audit log keeps its entries about the record.
+
+Deleted records stay in the recycle bin until somebody deletes them for good. Nothing is emptied automatically.
 
 > [!NOTE]
 > What you can do depends on your role, per register: read, create, update and delete. If you may create but not read records in a register, you see only the records you created or own, and the form shows only the *Title* and the fields. See [Permissions](../admin/permissions.md).
@@ -147,6 +173,15 @@ The *Comments* tab holds the discussion about a record. Write into *Write a comm
 ## History
 
 The *History* tab lists what happened to the record: who did what and when, and for changed fields the old and the new value. It is built from the audit log and shows the last 200 entries. Added links, references and attachments appear there too.
+
+### Earlier versions
+
+Every change in the history that was followed by another one has *Compare with today*. It lists the fields that were different after that change, with the value then and the value today.
+
+With the permission to update the record, tick the fields you want back and choose *Restore selected fields*. Restoring is a new change like any other: it is checked, logged, and nothing of the history in between is lost.
+
+Not everything can be restored from here: the visibility of a record is changed on the record itself, calculated fields follow their inputs, and long texts changed before version 0.16 are only known in their shortened form.
+
 
 ## Attachments
 

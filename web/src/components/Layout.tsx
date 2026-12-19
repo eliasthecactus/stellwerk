@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Presentation, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search as SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Presentation, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search as SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow, type LucideIcon, Trash2, Target } from 'lucide-react';
+import { NotificationBell } from './Notifications';
 
-const Icons = { BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Presentation, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search: SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow };
+const Icons = { Trash2, Target, BadgeCheck, BookOpen, Bug, Building2, Calendar, Cloud, Database, Folder, Gauge, Gavel, GraduationCap, Landmark, Laptop, LibraryBig, LifeBuoy, ListChecks, Lock, MapPin, MessageCircleQuestion, Network, Presentation, Scale, Server, SlidersHorizontal, Stamp, Wrench, Box, CheckSquare, Circle, ClipboardCheck, Code2, FileSignature, FileText, Flame, Inbox, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Search: SearchIcon, SearchX, Settings, ShieldCheck, Siren, Sun, Truck, Users, UsersRound, Workflow };
 import { api } from '../api';
 import { L, t } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -84,6 +85,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const visible = meta.modules.filter((m) => can(me, `${m.key}.read`) || can(me, `${m.key}.create`));
   const group = (g: string) => visible.filter((m) => m.group === g);
+  // Whoever may delete somewhere finds what was deleted there in the recycle bin.
+  const mayDelete = meta.modules.some((m) => can(me, `${m.key}.delete`));
   const admin = can(me, 'admin.users') || can(me, 'admin.settings') || can(me, 'audit.read');
   const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); qc.clear(); window.location.href = '/login'; };
 
@@ -110,11 +113,12 @@ export function Layout({ children }: { children: ReactNode }) {
         <NavItem to="/gaps" icon={Icons.ListChecks}>{t('Gaps')}</NavItem>
         <NavItem to="/ask" icon={Icons.MessageCircleQuestion}>{t('Ask the ISMS')}</NavItem>
       </Group>
-      {(group('work').length > 0 || can(me, 'forms.read') || can(me, 'forms.manage') || can(me, 'workflows.read') || can(me, 'workflows.manage')) && (
+      {(group('work').length > 0 || can(me, 'forms.read') || can(me, 'forms.manage') || can(me, 'workflows.read') || can(me, 'workflows.manage') || mayDelete) && (
         <Group title={t('Work')}>
           {group('work').map((m) => <NavItem key={m.key} to={`/m/${m.key}`} icon={iconFor(m.icon)}>{L(m.labelPlural)}</NavItem>)}
           {(can(me, 'forms.read') || can(me, 'forms.manage')) && <NavItem to="/forms" icon={Icons.FileSignature}>{t('Forms')}</NavItem>}
           {(can(me, 'workflows.read') || can(me, 'workflows.manage')) && <NavItem to="/workflows" icon={Icons.Workflow}>{t('Workflows')}</NavItem>}
+          {mayDelete && <NavItem to="/recycle-bin" icon={Icons.Trash2}>{t('Recycle bin')}</NavItem>}
         </Group>
       )}
       {admin && (
@@ -151,6 +155,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <button className={cx('rounded-lg p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800', !wide && 'lg:hidden')} onClick={() => setMenu(true)} aria-label="Menu"><Icons.Menu className="size-5" /></button>
           <Search />
           <div className="ml-auto flex items-center gap-1">
+            <NotificationBell />
             <button onClick={toggleTheme} aria-label={dark ? t('Light') : t('Dark')} title={dark ? t('Light') : t('Dark')} className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
               {dark ? <Icons.Sun className="size-4" /> : <Icons.Moon className="size-4" />}
             </button>

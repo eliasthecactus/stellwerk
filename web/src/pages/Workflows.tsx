@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, CircleAlert, Clock, Play, Plus, Trash2, Zap } from 'lucide-react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, CircleAlert, Clock, Play, Plus, Trash2, Zap, RotateCcw } from 'lucide-react';
+import type { WorkflowRun } from '../../../server/src/shared';
 import { api, type ModuleDef } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, Empty, FormRow, PageHeader, Spinner, Toggle, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, FormRow, PageHeader, Spinner, Toggle, ask, useToast } from '../components/ui';
+import { WorkflowVersionsCard } from './WorkflowVersions';
 import { HttpRequestEditor, blankRequest } from '../components/HttpRequestEditor';
 
 const TRIGGER_LABELS: Record<string, string> = { 'record.created': 'A record is created', 'record.updated': 'A record is changed', status_changed: 'The status changes', 'form.submitted': 'A form is submitted', date_reached: 'A date is reached', manual: 'Started by hand' };
@@ -163,7 +165,8 @@ export function WorkflowEditor() {
   const toast = useToast();
   const manage = can(me, 'workflows.manage');
   const existing = useQuery({ queryKey: ['workflow', id], queryFn: () => api<any>(`/api/workflows/${id}`), enabled: !isNew });
-  const runs = useQuery({ queryKey: ['workflow-runs', id], queryFn: () => api<any[]>(`/api/workflows/${id}/runs`), enabled: !isNew });
+  const [runLimit, setRunLimit] = useState(100);
+  const runs = useQuery({ queryKey: ['workflow-runs', id, runLimit], queryFn: () => api<WorkflowRun[]>(`/api/workflows/${id}/runs?limit=${runLimit}`), enabled: !isNew, placeholderData: keepPreviousData });
   const forms = useQuery({ queryKey: ['forms'], queryFn: () => api<any[]>('/api/forms'), enabled: can(me, 'forms.read') || can(me, 'forms.manage') });
   const [w, setW] = useState<any>(isNew ? { name: '', description: '', enabled: true, definition: { trigger: { type: 'record.created', module: 'incidents' }, conditions: [], steps: [blank('create_task')] } } : null);
   const [runRef, setRunRef] = useState('');
@@ -176,6 +179,10 @@ export function WorkflowEditor() {
   const remove = useMutation({ mutationFn: () => api(`/api/workflows/${id}`, { method: 'DELETE' }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['workflows'] }); nav('/workflows'); }, onError: toast.error });
   const runNow = useMutation({
     mutationFn: () => api<any>(`/api/workflows/${id}/run`, { body: { recordId: runRef.trim() || undefined } }),
+    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['workflow-runs'] }); toast.ok(`${t('Runs')}: ${r.status}`); }, onError: toast.error,
+  });
+  const retry = useMutation({
+    mutationFn: (runId: string) => api<any>(`/api/workflow-runs/${runId}/retry`, { body: {} }),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['workflow-runs'] }); toast.ok(`${t('Runs')}: ${r.status}`); }, onError: toast.error,
   });
   if (!w) return <Spinner />;
@@ -192,7 +199,7 @@ export function WorkflowEditor() {
     <>
       <Link to="/workflows" className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{t('Workflows')}</Link>
       <PageHeader title={isNew ? t('New workflow') : w.name} actions={manage && <>
-        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}?`)) remove.mutate(); }}>{t('Delete')}</Button>}
+        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${w.name}?`, body: existing.data?.waiting ? `${t('Runs waiting for an approval:')} ${existing.data.waiting}. ${t('They end and their open approvals are removed.')}` : t('The workflow no longer runs. Its run history is removed with it.'), action: t('Delete') })) remove.mutate(); }}>{t('Delete')}</Button>}
         <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button>
       </>} />
       <div className="grid gap-6 lg:grid-cols-3">
@@ -274,24 +281,28 @@ export function WorkflowEditor() {
               <div className="flex gap-2"><input className="input" placeholder={`${t('Reference')} (RSK-0001)`} value={runRef} onChange={(e) => setRunRef(e.target.value)} /><Button icon={<Play className="size-4" />} loading={runNow.isPending} onClick={() => runNow.mutate()}>{t('Run now')}</Button></div>
             </Card>
           )}
+          {!isNew && <WorkflowVersionsCard workflowId={id!} manage={manage} />}
           {!isNew && (
             <Card title={t('Runs')} pad={false}>
               {!runs.data ? <Spinner /> : runs.data.length === 0 ? <p className="p-5 text-sm text-zinc-500">{t('No runs yet.')}</p> : (
                 <ul className="max-h-[32rem] divide-y overflow-y-auto">
                   {runs.data.map((r) => (
                     <li key={r.id} className="px-5 py-3 text-sm">
-                      <div className="flex items-center justify-between gap-2"><span className="text-xs text-zinc-500 tabular-nums">{fmtDateTime(r.started_at)}</span><Badge color={RUN_COLOR[r.status]}>{r.status}</Badge></div>
+                      <div className="flex items-center justify-between gap-2"><span className="text-xs text-zinc-500 tabular-nums">{fmtDateTime(r.started_at)}</span><span className="flex items-center gap-2">{r.version !== null && <span className="font-mono text-xs text-zinc-500">v{r.version}</span>}<Badge color={RUN_COLOR[r.status]}>{r.status}</Badge></span></div>
                       {r.record && <Link className="mt-0.5 block truncate text-brand-600 hover:underline dark:text-brand-400" to={`/m/${r.record.module}/${r.record.id}`}>{r.record.ref} {r.record.title}</Link>}
                       <ul className="mt-1.5 space-y-1">
-                        {r.log.map((l: any, i: number) => (
+                        {r.log.map((l, i) => (
                           <li key={i} className="flex items-start gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
                             {l.ok ? (String(l.note).startsWith('Waiting') ? <Clock className="mt-0.5 size-3.5 shrink-0 text-amber-500" /> : <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-500" />) : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-red-500" />}
                             <span className="break-words">{l.note}</span>
                           </li>
                         ))}
                       </ul>
+                      {manage && r.status === 'failed' && <Button size="sm" className="mt-2" icon={<RotateCcw className="size-3.5" />} loading={retry.isPending && retry.variables === r.id} onClick={() => retry.mutate(r.id)}>{t('Try again from the failed step')}</Button>}
                     </li>
                   ))}
+                  {runs.data.length >= runLimit && runLimit < 500 && <li className="px-5 py-3 text-center"><Button size="sm" loading={runs.isFetching} onClick={() => setRunLimit(500)}>{t('Show older runs')}</Button></li>}
+                  {runs.data.length >= 500 && <li className="px-5 py-3 text-xs text-zinc-500">{t('The 500 latest runs are shown.')}</li>}
                 </ul>
               )}
             </Card>

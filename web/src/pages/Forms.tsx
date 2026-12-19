@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, Copy, Plus, Printer, Send, Shield
 import { api, type Rec } from '../api';
 import { t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, ask, useToast } from '../components/ui';
 
 export type FormField = { key?: string; label: string; type: string; help?: string; required?: boolean; options?: string[] };
 const TYPE_LABELS: Record<string, string> = { text: 'Short text', textarea: 'Long text', select: 'Dropdown', radio: 'Single choice', checkbox: 'Multiple choice', yesno: 'Yes / No', date: 'Date', number: 'Number', email: 'Email', section: 'Section heading', info: 'Information text' };
@@ -92,7 +92,7 @@ export function Forms() {
         ))}
         {forms.data.length === 0 && <Card className="sm:col-span-2 xl:col-span-3"><Empty title={t('No entries yet')} /></Card>}
       </div>
-      <Card title={t('Requests')} pad={false}>{requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}</Card>
+      <Card title={t('Requests')} pad={false}>{requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}{(requests.data?.length ?? 0) >= 300 && <p className="border-t px-5 py-2 text-xs text-zinc-500">{t('The 300 latest requests are shown.')}</p>}</Card>
       {sending && <SendFormModal onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); qc.invalidateQueries({ queryKey: ['forms'] }); }} />}
     </>
   );
@@ -130,7 +130,7 @@ export function FormEditor() {
     <>
       <Link to="/forms" className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{t('Forms')}</Link>
       <PageHeader title={isNew ? t('New form') : f.name} actions={manage && <>
-        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (requests.data?.length) setDeleting(true); else if (confirm(`${t('Delete')}?`)) remove.mutate(false); }}>{t('Delete')}</Button>}
+        {!isNew && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (requests.data?.length) setDeleting(true); else if (await ask({ title: `${t('Delete')}: ${f.name}?`, action: t('Delete') })) remove.mutate(false); }}>{t('Delete')}</Button>}
         {!isNew && <Button icon={<Send className="size-4" />} onClick={() => setSending(true)}>{t('Send form')}</Button>}
         <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button>
       </>} />
@@ -140,7 +140,7 @@ export function FormEditor() {
           <Modal title={t('Delete form')} onClose={() => setDeleting(false)} footer={<>
             <Button variant="ghost" onClick={() => setDeleting(false)}>{t('Cancel')}</Button>
             <Button loading={remove.isPending && remove.variables === false} onClick={() => remove.mutate(false)}>{t('Archive')}</Button>
-            <Button variant="danger" loading={remove.isPending && remove.variables === true} onClick={() => { if (confirm(t('Delete the form and all its sent copies for good?'))) remove.mutate(true); }}>{t('Delete everything')}</Button>
+            <Button variant="danger" loading={remove.isPending && remove.variables === true} onClick={async () => { if (await ask(t('Delete the form and all its sent copies for good?'))) remove.mutate(true); }}>{t('Delete everything')}</Button>
           </>}>
             <div className="space-y-3 text-sm">
               <p>{t('This form was sent {n} times; {m} copies were filled in and signed.').replace('{n}', String(sent)).replace('{m}', String(signed))}</p>
@@ -180,7 +180,7 @@ export function FormEditor() {
               <Button icon={<Plus className="size-4" />} onClick={() => setF({ ...f, fields: [...fields, { label: '', type: 'text' }] })}>{t('Add question')}</Button>
             </div>
           </Card>
-          {!isNew && <Card title={t('Requests')} pad={false}>{requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}</Card>}
+          {!isNew && <Card title={t('Requests')} pad={false}>{requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}{(requests.data?.length ?? 0) >= 300 && <p className="border-t px-5 py-2 text-xs text-zinc-500">{t('The 300 latest requests are shown.')}</p>}</Card>}
         </div>
         <Card title={t('Settings')} className="self-start">
           <div className="space-y-4">
@@ -232,7 +232,7 @@ export function RequestDetail() {
         actions={<><Badge color={statusColor(r.status)}>{t(r.status)}</Badge>
           {r.status !== 'submitted' && r.status !== 'revoked' && can(me, 'forms.manage') && <Button onClick={() => revoke.mutate()}>{t('Withdraw')}</Button>}
           {r.status === 'submitted' && <Button className="no-print" icon={<Printer className="size-4" />} onClick={() => window.print()}>{t('Print')}</Button>}
-          {can(me, 'forms.manage') && <Button variant="ghost" className="no-print" icon={<Trash2 className="size-4" />} loading={remove.isPending} onClick={() => { if (confirm(t(r.status === 'submitted' ? 'Delete this filled-in and signed copy for good? It is evidence; the audit log keeps only its seal.' : 'Delete this sent copy? The link stops working.'))) remove.mutate(); }}>{t('Delete')}</Button>}</>} />
+          {can(me, 'forms.manage') && <Button variant="ghost" className="no-print" icon={<Trash2 className="size-4" />} loading={remove.isPending} onClick={async () => { if (await ask(t(r.status === 'submitted' ? 'Delete this filled-in and signed copy for good? It is evidence; the audit log keeps only its seal.' : 'Delete this sent copy? The link stops working.'))) remove.mutate(); }}>{t('Delete')}</Button>}</>} />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={t('Answers')} className="lg:col-span-2"><AnswerList fields={r.form.fields} answers={r.answers} /></Card>
         <div className="space-y-6">

@@ -32,13 +32,14 @@ export function evidenceOf(controlId: string): Row[] {
     .sort((a, b) => String(b.data.collected_on ?? '').localeCompare(String(a.data.collected_on ?? '')) || b.created_at.localeCompare(a.created_at));
 }
 
-export function assess(control: { status: string; data: Record<string, any> }, evidence: Row[]): { assurance: Assurance; last_tested: string | null } {
+/** `at` is the day the answer is for. Reports pass a past day together with the evidence as it was then. */
+export function assess(control: { status: string; data: Record<string, any> }, evidence: Pick<Row, 'status' | 'data'>[], at = today()): { assurance: Assurance; last_tested: string | null } {
   if (control.status === 'not_applicable' || control.data.applicable === false) return { assurance: 'not_required', last_tested: null };
   const live = evidence.filter((e) => e.status !== 'withdrawn');
   if (!live.length) return { assurance: 'missing', last_tested: null };
   const last_tested = live[0].data.collected_on ?? null;
   if (live[0].data.result === 'fail') return { assurance: 'failed', last_tested };
-  const t = today();
+  const t = at;
   const valid = live.some((e) => e.data.result !== 'fail' && e.status === 'valid' && (!e.data.valid_until || e.data.valid_until >= t));
   return { assurance: valid ? 'proven' : 'stale', last_tested };
 }
@@ -53,7 +54,9 @@ export function refreshControl(controlId: string): void {
   const months = monthsOf(data.test_frequency);
   // A new test moves the next one out by one interval. A date somebody planned by hand stays until then.
   // After a failed test the control is tested again within 30 days, whatever the interval.
-  if (last_tested && last_tested !== data.last_tested) {
+  // The same holds when the result changes without a new date: a second test on the same day, or a corrected result.
+  const failedChanged = (assurance === 'failed') !== (data.assurance === 'failed');
+  if (last_tested && (last_tested !== data.last_tested || failedChanged)) {
     if (assurance === 'failed') next.next_test = addDays(last_tested, 30);
     else if (months) next.next_test = addMonths(last_tested, months);
   }

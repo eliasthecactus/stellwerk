@@ -27,6 +27,10 @@ import { productName } from './services/settings.js';
 import { expireEvidence, initAssurance, testReminders } from './services/assurance.js';
 import { acknowledgementHousekeeping, initAcknowledgements } from './services/acknowledgements.js';
 import { initNotifications } from './services/notifications.js';
+import { initRecurrence } from './services/recurrence.js';
+import { initSupplierCycle, startReassessments } from './services/supplierCycle.js';
+import { pruneNotifications } from './services/inbox.js';
+import { runDueReports } from './services/reportSchedules.js';
 import { runDueKpis } from './services/kpis.js';
 import { registerMcp } from './mcp.js';
 import { registerAccess, registerAccessRoutes, trustsProxy } from './access.js';
@@ -74,6 +78,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   initAssurance();
   initAcknowledgements();
   initNotifications();
+  initRecurrence();
+  initSupplierCycle();
   setEventErrorHandler((err) => app.log.error({ err }, 'Event handler failed'));
 
   await app.register(helmet, {
@@ -169,6 +175,9 @@ export function startScheduler(app: FastifyInstance): () => void {
       await runDueKpis();
       sendReminders();
       sendDigests();
+      pruneNotifications();
+      runDueReports();
+      startReassessments();
       run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString());
     } catch (err) {
       app.log.error({ err }, 'Scheduler tick failed');

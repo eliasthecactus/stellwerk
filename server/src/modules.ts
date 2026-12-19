@@ -22,6 +22,9 @@ export type ModuleDef = {
 const L = (en: string, de: string): Label => ({ en, de });
 const o = (value: string, en: string, de: string, color?: string): Option => ({ value, label: L(en, de), color });
 
+/** How often a task comes back. The steps belong to services/recurrence.ts. */
+const RECURRENCE_OPTIONS = [['weekly', 'Weekly', 'Wöchentlich'], ['monthly', 'Monthly', 'Monatlich'], ['quarterly', 'Quarterly', 'Vierteljährlich'], ['half_yearly', 'Every six months', 'Halbjährlich'], ['yearly', 'Yearly', 'Jährlich']];
+
 /** Test frequency of a control, with the number of months between two tests. */
 export const TEST_FREQUENCIES: [string, string, string, number][] = [
   ['monthly', 'Monthly', 'Monatlich', 1], ['quarterly', 'Quarterly', 'Vierteljährlich', 3], ['semiannual', 'Every six months', 'Halbjährlich', 6],
@@ -183,6 +186,11 @@ const builtin: ModuleDef[] = [
       { key: 'contract_end', label: L('Contract end', 'Vertragsende'), type: 'date' },
       { key: 'last_assessment', label: L('Last assessment', 'Letzte Beurteilung'), type: 'date' },
       { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date', list: true },
+      { key: 'reassessment', label: L('Reassessment', 'Neubeurteilung'), type: 'select', section: L('Reassessment cycle', 'Zyklus der Neubeurteilung'), options: [
+        o('half_yearly', 'Every six months', 'Halbjährlich'), o('yearly', 'Every year', 'Jährlich'), o('two_years', 'Every two years', 'Alle zwei Jahre'), o('three_years', 'Every three years', 'Alle drei Jahre')],
+        help: L('30 days before the next review a task goes to the owner. When it is done, the next review moves on by this cycle.', '30 Tage vor der nächsten Überprüfung geht eine Aufgabe an die verantwortliche Person. Ist sie erledigt, rückt die nächste Überprüfung um diesen Zyklus weiter.') },
+      { key: 'reassessment_send', label: L('Send the questionnaire automatically', 'Fragebogen automatisch senden'), type: 'boolean',
+        help: L('The form last sent to this supplier goes to the contact email again, without anybody looking at it first.', 'Das zuletzt an diesen Lieferanten gesendete Formular geht erneut an die Kontakt-E-Mail, ohne dass es vorher jemand ansieht.') },
     ],
   },
   {
@@ -219,6 +227,92 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
+    key: 'objectives', prefix: 'OBJ', icon: 'target', group: 'register',
+    label: L('Security objective', 'Sicherheitsziel'), labelPlural: L('Security objectives', 'Sicherheitsziele'),
+    description: L('What the ISMS is to achieve, how it is measured and by when.', 'Was das ISMS erreichen soll, woran es gemessen wird und bis wann.'),
+    statuses: [o('planned', 'Planned', 'Geplant', 'gray'), o('on_track', 'On track', 'Auf Kurs', 'blue'), o('at_risk', 'At risk', 'Gefährdet', 'amber'), o('achieved', 'Achieved', 'Erreicht', 'green'), o('missed', 'Missed', 'Verfehlt', 'red'), o('dropped', 'Dropped', 'Aufgegeben', 'slate')],
+    closedStatuses: ['achieved', 'missed', 'dropped'],
+    fields: [
+      { key: 'description', label: L('Objective', 'Ziel'), type: 'textarea', help: L('What is to be achieved and why it matters.', 'Was erreicht werden soll und weshalb es wichtig ist.') },
+      { key: 'measure', label: L('Measured by', 'Gemessen an'), type: 'text', list: true, help: L('The KPI or figure that shows progress.', 'Die Kennzahl, die den Fortschritt zeigt.') },
+      { key: 'baseline', label: L('Starting value', 'Ausgangswert'), type: 'text' },
+      { key: 'target', label: L('Target value', 'Zielwert'), type: 'text', list: true },
+      { key: 'current', label: L('Current value', 'Aktueller Wert'), type: 'text', list: true },
+      { key: 'resources', label: L('What it needs', 'Was es braucht'), type: 'textarea', help: L('People, budget and means.', 'Personen, Budget und Mittel.') },
+      { key: 'due_date', label: L('To be achieved by', 'Zu erreichen bis'), type: 'date', list: true },
+      { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date' },
+    ],
+  },
+  {
+    key: 'bia', prefix: 'BIA', icon: 'life-buoy', group: 'register',
+    label: L('Business impact analysis', 'Business-Impact-Analyse'), labelPlural: L('Business impact analyses', 'Business-Impact-Analysen'),
+    description: L('Per process: what an outage costs and how fast it must be back.', 'Pro Prozess: was ein Ausfall kostet und wie schnell er wieder laufen muss.'),
+    statuses: [o('draft', 'Draft', 'Entwurf', 'gray'), o('approved', 'Approved', 'Freigegeben', 'green'), o('outdated', 'Outdated', 'Veraltet', 'amber'), o('retired', 'Retired', 'Ausser Betrieb', 'slate')],
+    closedStatuses: ['retired'],
+    fields: [
+      { key: 'description', label: L('Process or service', 'Prozess oder Dienst'), type: 'textarea' },
+      { key: 'criticality', label: L('Criticality', 'Kritikalität'), type: 'select', list: true, options: levels },
+      { key: 'impact', label: L('Impact of an outage', 'Auswirkung eines Ausfalls'), type: 'textarea', help: L('Financial, legal, operational and on reputation, over time.', 'Finanziell, rechtlich, betrieblich und auf den Ruf, im Zeitverlauf.') },
+      { key: 'mtd_hours', label: L('MTD (hours)', 'MTD (Stunden)'), type: 'number', list: true, section: L('Recovery objectives', 'Wiederanlaufziele'),
+        help: L('Maximum tolerable downtime: after this the damage is no longer acceptable.', 'Maximal tolerierbare Ausfallzeit: Danach ist der Schaden nicht mehr tragbar.') },
+      { key: 'rto_hours', label: L('RTO (hours)', 'RTO (Stunden)'), type: 'number', list: true,
+        help: L('Recovery time objective: when it is to run again. Not longer than the MTD.', 'Wiederanlaufzeit: wann es wieder laufen soll. Nicht länger als die MTD.') },
+      { key: 'rpo_hours', label: L('RPO (hours)', 'RPO (Stunden)'), type: 'number', list: true,
+        help: L('Recovery point objective: how much data may be lost at most.', 'Maximal tolerierbarer Datenverlust.') },
+      { key: 'objectives_met', label: L('Recovery objectives', 'Wiederanlaufziele'), type: 'select', computed: true, list: true, options: [
+        o('consistent', 'Consistent', 'Stimmig', 'green'), o('rto_over_mtd', 'RTO longer than MTD', 'RTO länger als MTD', 'red'), o('incomplete', 'Incomplete', 'Unvollständig', 'gray')] },
+      { key: 'dependencies', label: L('Depends on', 'Abhängig von'), type: 'textarea', help: L('Systems, suppliers, people and sites. Link the assets and suppliers as well.', 'Systeme, Lieferanten, Personen und Standorte. Verknüpfen Sie zusätzlich die Assets und Lieferanten.') },
+      { key: 'workaround', label: L('Emergency operation', 'Notbetrieb'), type: 'textarea' },
+      { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date', list: true },
+    ],
+    compute: (d) => {
+      const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+      const mtd = n(d.mtd_hours), rto = n(d.rto_hours);
+      d.objectives_met = mtd === null || rto === null || n(d.rpo_hours) === null ? 'incomplete' : rto > mtd ? 'rto_over_mtd' : 'consistent';
+    },
+  },
+  {
+    key: 'corrective_actions', prefix: 'CAP', icon: 'wrench', group: 'assurance',
+    label: L('Corrective action', 'Korrekturmassnahme'), labelPlural: L('Corrective actions', 'Korrekturmassnahmen'),
+    description: L('From nonconformity to proof that the fix worked: cause, correction, action, effectiveness.', 'Von der Abweichung bis zum Beleg, dass die Korrektur gewirkt hat: Ursache, Korrektur, Massnahme, Wirksamkeit.'),
+    statuses: [o('open', 'Open', 'Offen', 'red'), o('analysis', 'Cause analysis', 'Ursachenanalyse', 'orange'), o('in_progress', 'In progress', 'In Umsetzung', 'amber'), o('implemented', 'Implemented', 'Umgesetzt', 'blue'),
+      o('effective', 'Effective', 'Wirksam', 'green'), o('not_effective', 'Not effective', 'Nicht wirksam', 'red'), o('closed', 'Closed', 'Geschlossen', 'gray')],
+    closedStatuses: ['effective', 'closed'],
+    fields: [
+      { key: 'source', label: L('Source', 'Herkunft'), type: 'select', list: true, options: [
+        o('audit', 'Audit finding', 'Auditfeststellung'), o('incident', 'Incident', 'Vorfall'), o('management_review', 'Management review', 'Managementbewertung'),
+        o('risk', 'Risk assessment', 'Risikobeurteilung'), o('complaint', 'Complaint', 'Reklamation'), o('other', 'Other', 'Anderes')] },
+      { key: 'description', label: L('Nonconformity', 'Abweichung'), type: 'textarea', help: L('What was found, and against which requirement.', 'Was festgestellt wurde und gegen welche Anforderung.') },
+      { key: 'correction', label: L('Correction', 'Sofortkorrektur'), type: 'textarea', help: L('What was done at once to contain it.', 'Was sofort getan wurde, um die Abweichung einzudämmen.') },
+      { key: 'root_cause', label: L('Root cause', 'Ursache'), type: 'textarea', help: L('Why it happened, and whether it can happen elsewhere.', 'Weshalb es geschah und ob es andernorts auch geschehen kann.') },
+      { key: 'action', label: L('Corrective action', 'Korrekturmassnahme'), type: 'textarea', help: L('What removes the cause, so it does not happen again.', 'Was die Ursache beseitigt, damit es nicht wieder geschieht.') },
+      { key: 'due_date', label: L('To be implemented by', 'Umzusetzen bis'), type: 'date', list: true },
+      { key: 'review_date', label: L('Effectiveness check on', 'Wirksamkeitsprüfung am'), type: 'date', list: true, section: L('Effectiveness', 'Wirksamkeit') },
+      { key: 'effectiveness', label: L('Result of the check', 'Ergebnis der Prüfung'), type: 'select', list: true, options: [
+        o('effective', 'Effective', 'Wirksam', 'green'), o('partly', 'Partly effective', 'Teilweise wirksam', 'amber'), o('not_effective', 'Not effective', 'Nicht wirksam', 'red')] },
+      { key: 'effectiveness_notes', label: L('How it was checked', 'Wie geprüft wurde'), type: 'textarea' },
+    ],
+  },
+  {
+    key: 'audit_programme', prefix: 'APG', icon: 'calendar', group: 'assurance',
+    label: L('Audit programme item', 'Auditprogramm-Eintrag'), labelPlural: L('Audit programme', 'Auditprogramm'),
+    description: L('Which areas are audited how often, when last and when next.', 'Welche Bereiche wie oft auditiert werden, wann zuletzt und wann wieder.'),
+    statuses: [o('planned', 'Planned', 'Geplant', 'blue'), o('scheduled', 'Scheduled', 'Terminiert', 'amber'), o('done', 'Done for this cycle', 'In diesem Zyklus erledigt', 'green'), o('dropped', 'Dropped', 'Gestrichen', 'slate')],
+    closedStatuses: ['dropped'],
+    fields: [
+      { key: 'description', label: L('Area and scope', 'Bereich und Umfang'), type: 'textarea', help: L('The process, site, system or clauses to be audited.', 'Der Prozess, Standort, das System oder die Kapitel, die auditiert werden.') },
+      { key: 'criteria', label: L('Audit criteria', 'Auditkriterien'), type: 'text', list: true, help: L('For example ISO/IEC 27001 clauses 4 to 10, or a policy.', 'Zum Beispiel ISO/IEC 27001 Kapitel 4 bis 10 oder eine Richtlinie.') },
+      { key: 'type', label: L('Type', 'Typ'), type: 'select', list: true, options: [
+        o('internal', 'Internal audit', 'Internes Audit'), o('external', 'External audit', 'Externes Audit'), o('supplier', 'Supplier audit', 'Lieferantenaudit'), o('management_review', 'Management review', 'Managementbewertung')] },
+      { key: 'frequency', label: L('Frequency', 'Rhythmus'), type: 'select', list: true, options: [
+        o('yearly', 'Every year', 'Jährlich'), o('two_years', 'Every two years', 'Alle zwei Jahre'), o('three_years', 'Every three years', 'Alle drei Jahre'), o('on_demand', 'When needed', 'Bei Bedarf')] },
+      { key: 'reason', label: L('Why this frequency', 'Begründung des Rhythmus'), type: 'textarea', help: L('Importance of the area, changes and results of earlier audits.', 'Bedeutung des Bereichs, Änderungen und Ergebnisse früherer Audits.') },
+      { key: 'auditor', label: L('Auditor', 'Auditor'), type: 'text', help: L('Somebody who does not audit their own work.', 'Jemand, der nicht die eigene Arbeit auditiert.') },
+      { key: 'last_audit', label: L('Last audited', 'Zuletzt auditiert'), type: 'date', list: true },
+      { key: 'due_date', label: L('Next audit', 'Nächstes Audit'), type: 'date', list: true },
+    ],
+  },
+  {
     key: 'tasks', prefix: 'TSK', icon: 'check-square', group: 'work',
     label: L('Task', 'Aufgabe'), labelPlural: L('Tasks', 'Aufgaben'),
     description: L('Actions, measures and follow-ups.', 'Aufgaben, Massnahmen und Pendenzen.'),
@@ -228,6 +322,7 @@ const builtin: ModuleDef[] = [
       { key: 'description', label: L('Description', 'Beschreibung'), type: 'textarea' },
       { key: 'priority', label: L('Priority', 'Priorität'), type: 'select', list: true, options: levels },
       { key: 'due_date', label: L('Due date', 'Fällig am'), type: 'date', list: true },
+      { key: 'recurrence', label: L('Repeats', 'Wiederholung'), type: 'select', help: L('When the task is done, the next one is created with the next due date.', 'Sobald die Aufgabe erledigt ist, entsteht die nächste mit dem nächsten Fälligkeitsdatum.'), options: RECURRENCE_OPTIONS.map(([v, en, de]) => o(v, en, de)) },
     ],
   },
 ];

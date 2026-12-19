@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { api, type Label } from '../api';
 import { L, t } from '../i18n';
-import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, useToast } from '../components/ui';
+import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, ask, useToast } from '../components/ui';
 
 type Opt = { value?: string; label: Label; color?: string; closed?: boolean };
 type FieldDraft = { key?: string; label: Label; type: string; required?: boolean; list?: boolean; options?: Opt[]; help?: Label; section?: Label };
@@ -55,7 +55,7 @@ function FieldsEditor({ value, onChange, view }: { value: FieldDraft[]; onChange
             </select>
             <button type="button" aria-label={t('Up')} className="rounded p-1 text-zinc-400 hover:text-zinc-700" onClick={() => onChange(move(value, i, -1))}><ArrowUp className="size-4" /></button>
             <button type="button" aria-label={t('Down')} className="rounded p-1 text-zinc-400 hover:text-zinc-700" onClick={() => onChange(move(value, i, 1))}><ArrowDown className="size-4" /></button>
-            <button type="button" aria-label={t('Remove')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => { if (!f.key || confirm(t('Remove this field? Values already entered stay stored and come back if you add the field again with the same key.'))) onChange(value.filter((_x, j) => j !== i)); }}><Trash2 className="size-4" /></button>
+            <button type="button" aria-label={t('Remove')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={async () => { if (!f.key || await ask(t('Remove this field? Values already entered stay stored and come back if you add the field again with the same key.'))) onChange(value.filter((_x, j) => j !== i)); }}><Trash2 className="size-4" /></button>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
             <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-brand-600" checked={!!f.required} onChange={(e) => set(i, { required: e.target.checked })} />{t('Required')}</label>
@@ -91,7 +91,7 @@ function RegisterEditor({ reg, view, onClose }: { reg: Register | null; view: Vi
   return (
     <Modal wide title={reg ? `${L(reg.labelPlural)}: ${t(builtin ? 'Additional fields' : 'Edit register')}` : t('New register')} onClose={onClose}
       footer={<>
-        {reg?.custom && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} disabled={reg.records > 0} title={reg.records > 0 ? t('A register with records cannot be deleted.') : undefined} onClick={() => { if (confirm(t('Delete this register?'))) remove.mutate(); }}>{t('Delete')}</Button>}
+        {reg?.custom && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} disabled={reg.records > 0} title={reg.records > 0 ? t('A register with records cannot be deleted.') : undefined} onClick={async () => { if (await ask(t('Delete this register?'))) remove.mutate(); }}>{t('Delete')}</Button>}
         <Button onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button></>}>
       <div className="space-y-5">
         {!builtin && (

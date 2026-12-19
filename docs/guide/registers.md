@@ -14,9 +14,13 @@ How to work with records in general is described in [Records](./records.md).
 | Policies | `POL` | *Registers* | Policies, standards, procedures and guidelines |
 | Incidents & accidents | `INC` | *Registers* | Security incidents, data breaches, accidents and near misses |
 | Suppliers | `SUP` | *Registers* | Suppliers, their criticality and their assessment |
+| Security objectives | `OBJ` | *Registers* | What the ISMS is to achieve, how it is measured and by when |
+| Business impact analyses | `BIA` | *Registers* | Per process: what an outage costs and how fast it must be back |
 | Evidence | `EVD` | *Assurance* | Results of control tests |
 | Audits | `AUD` | *Assurance* | Internal and external audits and management reviews |
 | Findings | `FND` | *Assurance* | Nonconformities, observations and opportunities for improvement |
+| Corrective actions | `CAP` | *Assurance* | From nonconformity to proof that the fix worked |
+| Audit programme | `APG` | *Assurance* | Which areas are audited how often, when last and when next |
 | Tasks | `TSK` | *Work* | Follow-up work with owner and due date |
 
 In the lists below, fields marked with an asterisk are required. Statuses marked "(closed)" take the record out of the open counts.
@@ -71,6 +75,10 @@ The score is shown as a coloured badge:
 | 1 to 4 | Green |
 
 The *Risk matrix* on the dashboard places every risk that is not closed on a 5 x 5 grid, with likelihood on the vertical axis and impact on the horizontal axis. Each cell shows the number of risks in it. Use the switch *Inherent* / *Residual* to change the view. A click on a cell opens the risk register filtered to that cell.
+
+### Score over time
+
+Once one of the two scores of a risk has changed, the card *Score over time* on the risk shows its course: the inherent and the residual score after each new rating, with the risk appetite as a dashed line, and below it the latest changes with date and person. It is read from the history of the record, so it also covers the time before this card existed.
 
 ### Working through a risk
 
@@ -183,8 +191,23 @@ Statuses: *Onboarding*, *Active*, *Under review*, *Offboarded* (closed).
 | *Assessment* | *Data access* | None, Internal data, Confidential data, Personal data |
 | *Assessment* | *Certifications* | |
 | *Assessment* | *Contract end*, *Last assessment*, *Next review* | |
+| *Reassessment cycle* | *Reassessment* | Every six months, Every year, Every two years, Every three years. Empty: no cycle |
+| *Reassessment cycle* | *Send the questionnaire automatically* | Yes or no |
 
 To assess a supplier with a questionnaire, see [Forms](./forms.md).
+
+### Reassessment cycle
+
+A supplier with a value in *Reassessment* is reassessed whenever its *Next review* comes up:
+
+1. 30 days before *Next review*, a task "Reassess supplier: ..." goes to the owner of the supplier, due on the review date and linked to the supplier. A supplier whose review date is already past gets the task on the same day.
+2. If *Send the questionnaire automatically* is set, the form that was last sent to this supplier goes to its *Contact email* again, to be answered by the review date, at the earliest in 14 days. The task says what was sent, or why nothing was sent: no contact email, or no form was ever sent to this supplier.
+3. Read the answers on the supplier, update *Criticality*, *Data access* and *Certifications*, and set the task to *Done*.
+4. With that, *Last assessment* is set to today and *Next review* moves on by the cycle. It follows the planned date: a yearly review due on 31.03. stays on 31.03., also when the task is closed late.
+
+One task is created per review date. If the task is cancelled, the dates stay as they are and the supplier remains due; set *Next review* by hand to start the next round. Suppliers with the status *Offboarded* are left out.
+
+The questionnaire is sent without anybody looking at it first, so set the option only for suppliers whose contact and form are right. Without it, send the form from the supplier with *Send form*.
 
 ## Evidence
 
@@ -213,6 +236,18 @@ Statuses: *Planned*, *In progress*, *Completed*.
 
 Link the findings of an audit to the audit record.
 
+### Decisions of a management review
+
+An audit record of the type *Management review* has a card *Decisions*.
+
+- *Add decision* records a decision with owner and due date. It becomes a task that is linked to the review and has the visibility of the review. From then on it is worked on like any task: it appears in *My work* and is reminded.
+- Every task linked to the review counts as one of its decisions, also a task you link by hand.
+- *Open from earlier reviews* lists the decisions of all earlier management reviews that are not done or cancelled, each with the review it comes from. They stay on every later review until they are settled. The line above them says how many decisions of the previous review are settled.
+
+Which review is earlier follows from *Start*, or from the day the record was created when *Start* is empty. To take an open decision up again as a decision of the current review, link its task to this review; it is then listed once, with this review.
+
+Adding a decision needs the permission to create tasks and to edit audits.
+
 ## Findings
 
 Statuses: *Open*, *In progress*, *Resolved*, *Verified* (closed), *Closed* (closed).
@@ -223,6 +258,72 @@ Statuses: *Open*, *In progress*, *Resolved*, *Verified* (closed), *Closed* (clos
 | *Description* | |
 | *Root cause*, *Corrective action* | |
 | *Due date* | |
+
+## Security objectives
+
+Statuses: Planned, On track, At risk, Achieved (closed), Missed (closed), Dropped (closed).
+
+| Field | Content |
+| --- | --- |
+| *Objective* | What is to be achieved and why it matters |
+| *Measured by* | The KPI or figure that shows progress, by name |
+| *Starting value*, *Target value*, *Current value* | Free text, so units and ranges fit |
+| *What it needs* | People, budget and means |
+| *To be achieved by*, *Next review* | Both dates appear in *My work* and in reminders |
+
+Link an objective to the risks, controls and tasks that serve it. *Measured by* names a KPI; it is not connected to the KPI's values, so update *Current value* at each review.
+
+## Business impact analyses
+
+One record per process or service. Statuses: Draft, Approved, Outdated, Retired (closed).
+
+| Field | Content |
+| --- | --- |
+| *Process or service* | |
+| *Criticality* | Low, Medium, High, Critical |
+| *Impact of an outage* | Financial, legal, operational and on reputation, over time |
+| *MTD (hours)* | Maximum tolerable downtime: after this the damage is no longer acceptable |
+| *RTO (hours)* | Recovery time objective: when it is to run again |
+| *RPO (hours)* | Recovery point objective: how much data may be lost at most |
+| *Recovery objectives* | Computed: Consistent, RTO longer than MTD, or Incomplete while one of the three figures is missing |
+| *Depends on*, *Emergency operation* | |
+| *Next review* | |
+
+Link the assets and suppliers the process depends on, so an outage of one of them leads to the processes it affects.
+
+## Corrective actions
+
+One record per nonconformity that needs more than a quick fix. Statuses: Open, Cause analysis, In progress, Implemented, Effective (closed), Not effective, Closed (closed).
+
+| Section | Field | Content |
+| --- | --- | --- |
+| | *Source* | Audit finding, Incident, Management review, Risk assessment, Complaint, Other |
+| | *Nonconformity* | What was found, and against which requirement |
+| | *Correction* | What was done at once to contain it |
+| | *Root cause* | Why it happened, and whether it can happen elsewhere |
+| | *Corrective action* | What removes the cause |
+| | *To be implemented by* | |
+| *Effectiveness* | *Effectiveness check on* | The date on which somebody checks whether it worked |
+| *Effectiveness* | *Result of the check* | Effective, Partly effective, Not effective |
+| *Effectiveness* | *How it was checked* | |
+
+A corrective action stays open until its effectiveness was checked: *Implemented* still counts as open and its check date is reminded. *Not effective* is open as well, because the cause is still there. Link the finding or incident it came from.
+
+## Audit programme
+
+One record per area that is audited regularly. The audits themselves are in the register *Audits*; link each audit to its programme item. Statuses: Planned, Scheduled, Done for this cycle, Dropped (closed).
+
+| Field | Content |
+| --- | --- |
+| *Area and scope* | The process, site, system or clauses to be audited |
+| *Audit criteria* | For example ISO/IEC 27001 clauses 4 to 10, or a policy |
+| *Type* | Internal audit, External audit, Supplier audit, Management review |
+| *Frequency* | Every year, Every two years, Every three years, When needed |
+| *Why this frequency* | Importance of the area, changes and results of earlier audits |
+| *Auditor* | Somebody who does not audit their own work |
+| *Last audited*, *Next audit* | *Next audit* appears in *My work* and in reminders |
+
+After an audit, set *Last audited* and the new *Next audit* and put the status back to *Planned*. The dates are not moved automatically.
 
 ## Tasks
 

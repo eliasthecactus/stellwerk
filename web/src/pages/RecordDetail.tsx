@@ -1,18 +1,21 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, FileSignature, Link2, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { api, type Rec } from '../api';
+import { ApiError, api, type Rec } from '../api';
+import type { EditConflict } from '../../../server/src/shared';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
-import { Badge, Button, Card, Empty, Modal, Spinner, cx, useToast } from '../components/ui';
-import { FieldValue, OwnerSelect, RecordForm, StatusBadge } from '../components/fields';
+import { Badge, Button, Card, Empty, Modal, Spinner, ask, cx, useToast } from '../components/ui';
+import { FieldValue, OwnerSelect, RecordForm, StatusBadge, type RecordDraft } from '../components/fields';
 import { SendFormModal } from './Forms';
 import { ReferencesCard, type ExternalRef } from '../components/References';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
-import { DeadlinesCard, RiskAcceptanceCard, VisibilityRow, type Deadline } from '../components/RecordPanels';
+import { VersionModal, fieldLabel, showValue } from '../components/RecordVersions';
+import { EvidenceUseCard } from './EvidenceReuse';
+import { DeadlinesCard, ReviewDecisionsCard, RiskAcceptanceCard, RiskHistoryCard, VisibilityRow, type Deadline } from '../components/RecordPanels';
 
-type Detail = Rec & { links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean }; deadlines?: Deadline[] };
+type Detail = Rec & { version: number; links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean }; deadlines?: Deadline[] };
 
 function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
   const { meta } = useApp();
@@ -47,16 +50,25 @@ function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
   );
 }
 
+/** The person looked at a conflict and chose to keep editing: not an error to report. */
+const STAYED = new Error('stayed');
+
 export function RecordDetail() {
   const { module, id } = useParams();
   const mod = useModule(module);
-  const { me, meta } = useApp();
+  const { me, meta, directory } = useApp();
   const qc = useQueryClient();
   const nav = useNavigate();
+  // The list this record was opened from, with its filters, sorting and page.
+  const list: string | undefined = useLocation().state?.list;
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [editing, setEditing] = useState(false);
+  // The record as it was when the form opened: what is saved and what counts as a conflict is measured against it.
+  const [editing, setEditingBase] = useState<Detail | null>(null);
+  const setEditing = (on: boolean) => setEditingBase(on && rec ? rec : null);
+  const [dirty, setDirty] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [version, setVersion] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [tab, setTab] = useState<'comments' | 'history'>('comments');
   const [comment, setComment] = useState('');
@@ -64,10 +76,49 @@ export function RecordDetail() {
   const { data: rec, error } = useQuery({ queryKey: key, queryFn: () => api<Detail>(`/api/records/${module}/${id}`), enabled: !!mod });
   const canForms = can(me, 'forms.read') || can(me, 'forms.manage');
   const activity = useQuery({ queryKey: ['activity', id], queryFn: () => api<any[]>(`/api/records/${module}/${id}/activity`), enabled: tab === 'history' && !!rec });
+  // An entry can be compared with today when the record changed after it.
+  const lastChange = Math.max(0, ...(activity.data ?? []).filter((a) => a.action === 'record.updated').map((a) => a.seq as number));
   const requests = useQuery({ queryKey: ['form-requests', id], queryFn: () => api<any[]>(`/api/form-requests?recordId=${rec!.id}`), enabled: !!rec && canForms });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); qc.invalidateQueries({ queryKey: ['my-work'] }); };
-  const patch = useMutation({ mutationFn: (b: any) => api(`/api/records/${module}/${rec!.id}`, { method: 'PATCH', body: b }), onSuccess: () => { refresh(); setEditing(false); }, onError: toast.error });
-  const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); nav(`/m/${module}`); }, onError: toast.error });
+  /**
+   * Saves the given fields. The server is told which version the change started from; when somebody else changed one of
+   * the same fields since, it refuses, and the person decides whether their values should replace the other ones.
+   */
+  const save = async (body: Record<string, any>, base: number, force = false): Promise<void> => {
+    try { await api(`/api/records/${module}/${rec!.id}`, { method: 'PATCH', body: force ? body : { ...body, base_version: base } }); }
+    catch (e) {
+      const c: EditConflict | null = e instanceof ApiError && e.status === 409 && e.data?.details?.conflict ? e.data.details : null;
+      if (!c) throw e;
+      const label = (k: string) => { const f = mod!.fields.find((x) => x.key === k); return f ? L(f.label) : t(k === 'status' ? 'Status' : k === 'title' ? 'Title' : k === 'owner_id' ? 'Owner' : k === 'restricted_to' ? 'Visible to' : k); };
+      const overwrite = await ask({
+        title: t('Somebody else changed this record'),
+        body: <>
+          <p>{t('These fields were changed while you were editing. Saving replaces their values with yours.')}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">{c.fields.map((f) => <li key={f.key}><span className="font-medium">{label(f.key)}</span>: {f.by}, {fmtDateTime(f.at)}</li>)}</ul>
+          <p className="mt-2">{t('Cancel keeps your changes in the form, so you can compare them with the history first.')}</p>
+        </>,
+        action: t('Replace with my values'),
+      });
+      if (!overwrite) throw STAYED;
+      await save(body, base, true);
+    }
+  };
+  const patch = useMutation({
+    mutationFn: (b: Record<string, any>) => save(b, editing?.version ?? rec!.version),
+    onSuccess: () => { refresh(); setEditing(false); },
+    onError: (e) => { if (e !== STAYED) toast.error(e); },
+  });
+  /** Only what the person changed in the form is sent, so somebody else's change to another field stays. */
+  const changed = (d: RecordDraft, from: Detail) => {
+    const body: Record<string, any> = {};
+    if (d.title !== from.title) body.title = d.title;
+    if (d.status !== from.status) body.status = d.status;
+    if (d.owner_id !== from.owner_id) body.owner_id = d.owner_id;
+    const data = Object.fromEntries(Object.entries(d.data).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(from.data[k] ?? null)));
+    if (Object.keys(data).length) body.data = data;
+    return body;
+  };
+  const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ['recycle-bin'] }); toast.ok(t('Moved to the recycle bin')); nav(list ?? `/m/${module}`); }, onError: toast.error });
   const addComment = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}/comments`, { body: { body: comment } }), onSuccess: () => { setComment(''); refresh(); }, onError: toast.error });
   const unlink = useMutation({ mutationFn: (linkId: string) => api(`/api/links/${linkId}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
   const upload = useMutation({
@@ -89,7 +140,7 @@ export function RecordDetail() {
 
   return (
     <>
-      <Link to={`/m/${mod.key}`} className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{L(mod.labelPlural)}</Link>
+      <Link to={list ?? `/m/${mod.key}`} className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{L(mod.labelPlural)}</Link>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mb-1 flex items-center gap-2"><span className="font-mono text-xs text-zinc-500">{rec.ref}</span><StatusBadge mod={mod} status={rec.status} /></div>
@@ -97,7 +148,7 @@ export function RecordDetail() {
         </div>
         <div className="no-print flex flex-wrap items-center gap-2">
           {editable && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>{t('Edit')}</Button>}
-          {rec.can.delete && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(t('Delete this record?'))) remove.mutate(); }}>{t('Delete')}</Button>}
+          {rec.can.delete && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')} ${rec.ref}?`, body: `${rec.title}\n\n${t('The record leaves all lists, reports and the records linked to it. It can be put back from the recycle bin, with everything that belongs to it.')}`, action: t('Delete') })) remove.mutate(); }}>{t('Delete')}</Button>}
         </div>
       </div>
 
@@ -121,6 +172,8 @@ export function RecordDetail() {
             </div>
           </Card>
 
+          {mod.key === 'risks' && <RiskHistoryCard rec={rec} />}
+          {mod.key === 'audits' && rec.data.type === 'management_review' && <ReviewDecisionsCard rec={rec} />}
           <Card pad={false} title={
             <div className="flex gap-4">
               {(['comments', 'history'] as const).map((k) => <button key={k} onClick={() => setTab(k)} className={cx(tab === k ? 'text-zinc-900 dark:text-zinc-100' : 'font-normal text-zinc-400 hover:text-zinc-600')}>{t(k === 'comments' ? 'Comments' : 'History')}{k === 'comments' && rec.comments.length ? ` (${rec.comments.length})` : ''}</button>)}
@@ -148,15 +201,17 @@ export function RecordDetail() {
                     <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-medium">{a.actor}</span><span className="font-mono text-xs text-zinc-500">{a.action}</span><span className="ml-auto text-xs text-zinc-500 tabular-nums">{fmtDateTime(a.ts)}</span></div>
                     {a.details?.changes && (
                       <ul className="mt-1.5 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                        {Object.entries(a.details.changes as Record<string, [any, any]>).map(([k, [from, to]]) => {
-                          const f = mod.fields.find((x) => x.key === k);
-                          const show = (v: any) => (v === null || v === '' ? '—' : k === 'status' ? L(mod.statuses.find((s) => s.value === v)?.label) || v : f?.options ? L(f.options.find((o) => o.value === v)?.label) || String(v) : String(v));
-                          return <li key={k}><span className="font-medium">{f ? L(f.label) : t(k === 'status' ? 'Status' : k === 'title' ? 'Title' : k === 'owner_id' ? 'Owner' : k === 'restricted_to' ? 'Visible to' : k)}</span>: <span className="line-through opacity-70">{show(from)}</span> → {show(to)}</li>;
-                        })}
+                        {Object.entries(a.details.changes as Record<string, [any, any]>).map(([k, [from, to]]) => (
+                          <li key={k}><span className="font-medium">{fieldLabel(mod, k)}</span>: <span className="line-through opacity-70">{showValue(mod, directory, k, from)}</span> → {showValue(mod, directory, k, to)}</li>
+                        ))}
                       </ul>
+                    )}
+                    {(a.action === 'record.updated' || a.action === 'record.created') && a.seq < lastChange && (
+                      <button className="mt-1.5 text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => setVersion(a.seq)}>{t('Compare with today')}</button>
                     )}
                   </li>
                 ))}
+                {activity.data.length >= 200 && <li className="px-5 py-3 text-xs text-zinc-500">{t('The 200 latest entries are shown. The audit log has all of them.')}</li>}
               </ul>
             )}
           </Card>
@@ -185,6 +240,7 @@ export function RecordDetail() {
           {mod.key === 'risks' && <RiskAcceptanceCard rec={rec} />}
           <GapsCard rec={rec} />
           {mod.key === 'controls' && <ControlAssuranceCard rec={rec} />}
+          {mod.key === 'evidence' && <EvidenceUseCard rec={rec} />}
           {mod.key === 'policies' && <PolicyAcknowledgementCard rec={rec} />}
 
           <Card title={t('Links')} pad={false} actions={editable && <Button size="sm" variant="ghost" icon={<Link2 className="size-3.5" />} onClick={() => setLinking(true)}>{t('Add link')}</Button>}>
@@ -245,7 +301,8 @@ export function RecordDetail() {
         </div>
       </div>
 
-      {editing && <Modal wide title={`${t('Edit')}: ${rec.ref}`} onClose={() => setEditing(false)}><RecordForm mod={mod} initial={rec} full busy={patch.isPending} onCancel={() => setEditing(false)} onSubmit={(d) => patch.mutate(d)} /></Modal>}
+      {editing && <Modal wide title={`${t('Edit')}: ${rec.ref}`} onClose={() => setEditing(false)} confirmClose={dirty && t('Discard your changes?')}><RecordForm mod={mod} initial={editing} full onDirty={setDirty} busy={patch.isPending} onCancel={() => setEditing(false)} onSubmit={(d) => patch.mutate(changed(d, editing))} /></Modal>}
+      {version !== null && <VersionModal mod={mod} recordId={rec.id} seq={version} editable={editable} onClose={() => setVersion(null)} />}
       {linking && <LinkModal rec={rec} onClose={() => setLinking(false)} />}
       {sending && <SendFormModal record={rec} onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); }} />}
     </>

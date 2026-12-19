@@ -6,11 +6,13 @@ import { ArrowDown, ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, Copy, FileDow
 import { api, errorText } from '../api';
 import { fmtDate, fmtDateTime, getLocale, t } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
+import { ReportSchedules } from './ReportSchedules';
 import { useIntegrations } from '../components/AiAssist';
 import { FORMATS, tx, type Definition, type FieldDef, type Format, type Resolved } from '../report/model';
 import { layout } from '../report/layout';
 import { PageView, Scaled } from '../report/render';
+import { useReportAutosave } from '../report/autosave';
 
 export type TypeInfo = { id: string; key: string | null; name: string; description: string; builtin: boolean; format: Format; pages: number; fields: number; updatedAt: string; definition?: Definition };
 type ReportRow = { id: string; type_id: string; type_name: string; title: string; language: string; period_start: string; period_end: string; status: string; created_by_name: string; updated_at: string; published_at: string | null };
@@ -54,7 +56,8 @@ export function Reports() {
   const qc = useQueryClient();
   const toast = useToast();
   const design = can(me, 'reports.design'), write = can(me, 'reports.write');
-  const [tab, setTab] = useState<'reports' | 'types'>('reports');
+  const [tab, setTab] = useState<'reports' | 'schedules' | 'types'>('reports');
+  const [newSchedule, setNewSchedule] = useState(false);
   const [creating, setCreating] = useState<string | null>(null);
   const [newType, setNewType] = useState(false);
   const reports = useQuery({ queryKey: ['reports'], queryFn: () => api<{ reports: ReportRow[] }>('/api/reports') });
@@ -78,9 +81,10 @@ export function Reports() {
           {design && tab === 'types' && <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"><Upload className="size-4" />{t('Import')}<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importType(f); }} /></label>}
           {design && tab === 'types' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewType(true)}>{t('New report type')}</Button>}
           {write && tab === 'reports' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating('')}>{t('New report')}</Button>}
+          {write && tab === 'schedules' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewSchedule(true)}>{t('New schedule')}</Button>}
         </>} />
       <div className="mb-5 flex gap-1 border-b">
-        {([['reports', 'Reports'], ['types', 'Report types']] as const).map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={cx('-mb-px border-b-2 px-3.5 py-2 text-sm', tab === k ? 'border-brand-600 font-medium text-brand-700 dark:text-brand-300' : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200')}>{t(label)}</button>)}
+        {([['reports', 'Reports'], ['schedules', 'Schedules'], ['types', 'Report types']] as const).map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={cx('-mb-px border-b-2 px-3.5 py-2 text-sm', tab === k ? 'border-brand-600 font-medium text-brand-700 dark:text-brand-300' : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200')}>{t(label)}</button>)}
       </div>
       {tab === 'reports' && (
         <Card pad={false}>
@@ -102,6 +106,7 @@ export function Reports() {
           )}
         </Card>
       )}
+      {tab === 'schedules' && <ReportSchedules types={types.data} write={write} creating={newSchedule} onCreated={() => setNewSchedule(false)} />}
       {tab === 'types' && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {types.data.map((ty) => (
@@ -116,7 +121,7 @@ export function Reports() {
                 {write && <Button size="sm" variant="primary" onClick={() => setCreating(ty.id)}>{t('Create report')}</Button>}
                 {design && <Link to={`/reports/types/${ty.id}`}><Button size="sm" icon={<Pencil className="size-3.5" />}>{t(ty.builtin ? 'Show' : 'Edit')}</Button></Link>}
                 {design && <Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} loading={duplicate.isPending && duplicate.variables === ty.id} onClick={() => duplicate.mutate(ty.id)}>{t('Duplicate')}</Button>}
-                {design && !ty.builtin && <Button size="sm" variant="ghost" aria-label={t('Delete')} icon={<Trash2 className="size-3.5" />} onClick={() => { if (confirm(t('Delete this report type? Reports made from it must be deleted first.'))) remove.mutate(ty.id); }} />}
+                {design && !ty.builtin && <Button size="sm" variant="ghost" aria-label={t('Delete')} icon={<Trash2 className="size-3.5" />} onClick={async () => { if (await ask(t('Delete this report type? Reports made from it must be deleted first.'))) remove.mutate(ty.id); }} />}
               </div>
             </div>
           ))}
@@ -362,30 +367,23 @@ export function ReportView() {
   const q = useQuery({ queryKey: ['report', id], queryFn: () => api<Report>(`/api/reports/${id}`), placeholderData: keepPreviousData });
   const report = q.data;
   const [values, setValues] = useState<Record<string, any> | null>(null);
-  const [saving, setSaving] = useState<'idle' | 'pending' | 'saved'>('idle');
   const [presenting, setPresenting] = useState(false);
   const [settings, setSettings] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const pending = useRef<Record<string, any>>({});
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => { setValues(null); pending.current = {}; }, [id]);
+  const { saving, change: queue, flush } = useReportAutosave(id, toast.error);
+  useEffect(() => { setValues(null); }, [id]);
   useEffect(() => { if (report && report.id === id && values === null) setValues(report.values ?? {}); }, [report, id, values]);
-  const flush = useCallback(async () => {
-    clearTimeout(timer.current);
-    const body = pending.current;
-    if (!Object.keys(body).length) return;
-    pending.current = {};
-    try { await api(`/api/reports/${id}`, { method: 'PATCH', body: { values: body } }); await qc.invalidateQueries({ queryKey: ['report', id] }); setSaving('saved'); }
-    catch (e) { pending.current = { ...body, ...pending.current }; setSaving('idle'); toast.error(e); }
-  }, [id, qc, toast]);
-  useEffect(() => () => { void flush(); }, [flush]);
   const change = (key: string, v: any) => {
     setValues((x) => { const next = { ...(x ?? {}) }; if (v === null) delete next[key]; else next[key] = v; return next; });
-    pending.current[key] = v; setSaving('pending');
-    clearTimeout(timer.current); timer.current = setTimeout(flush, 800);
+    queue(key, v);
+  };
+  /** Sends what is still unsaved and returns the report as the server has it now. Rejects when saving failed. */
+  const saved = async (): Promise<Report> => {
+    try { await flush(); } catch (e) { throw new Error(`${t('The last changes could not be saved.')} ${errorText(e)}`); }
+    return qc.getQueryData<Report>(['report', id]) ?? report!;
   };
   const act = useMutation({
-    mutationFn: async (what: 'publish' | 'reopen' | 'delete') => { await flush(); return what === 'delete' ? api(`/api/reports/${id}`, { method: 'DELETE' }) : api(`/api/reports/${id}/${what}`, { body: {} }); },
+    mutationFn: async (what: 'publish' | 'reopen' | 'delete') => { if (what === 'publish') await saved(); return what === 'delete' ? api(`/api/reports/${id}`, { method: 'DELETE' }) : api(`/api/reports/${id}/${what}`, { body: {} }); },
     onSuccess: (_r, what) => { qc.invalidateQueries({ queryKey: ['reports'] }); if (what === 'delete') nav('/reports'); else { setValues(null); qc.invalidateQueries({ queryKey: ['report', id] }); } }, onError: toast.error,
   });
   const pages = useMemo(() => (report ? layout(report.definition, report.data) : []), [report]);
@@ -396,23 +394,27 @@ export function ReportView() {
   const fields = report.definition.fields;
   const pptx = async () => {
     setExporting(true);
-    try { await flush(); const { exportPptx } = await import('../report/pptx'); await exportPptx(report.definition, report.data, branding, fileName(report.title)); }
+    try { const now = await saved(); const { exportPptx } = await import('../report/pptx'); await exportPptx(now.definition, now.data, branding, fileName(now.title)); }
     catch (e) { toast.error(e); } finally { setExporting(false); }
+  };
+  const print = async () => {
+    // The pages to print are drawn from the saved report, so they get a moment to follow it.
+    try { await saved(); await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 50))); window.print(); } catch (e) { toast.error(e); }
   };
   return (
     <>
       <div className="no-print">
         <PageHeader
           title={<span className="flex flex-wrap items-center gap-3"><Link to="/reports" aria-label={t('Back')} className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"><ArrowLeft className="size-5" /></Link>{report.title}{report.status === 'published' ? <Badge color="green">{t('Published')}</Badge> : <Badge color="amber">{t('Draft')}</Badge>}</span>}
-          subtitle={<>{report.typeName} · {report.data.periodLabel}{report.status === 'published' && report.publishedAt ? ` · ${t('published')} ${fmtDateTime(report.publishedAt)}${report.publishedBy ? `, ${report.publishedBy}` : ''}` : editable ? ` · ${saving === 'pending' ? t('Saving…') : saving === 'saved' ? t('Saved') : t('Shows current data until published')}` : ''}</>}
+          subtitle={<>{report.typeName} · {report.data.periodLabel}{report.status === 'published' && report.publishedAt ? ` · ${t('published')} ${fmtDateTime(report.publishedAt)}${report.publishedBy ? `, ${report.publishedBy}` : ''}` : editable ? ` · ${saving === 'pending' ? t('Saving…') : saving === 'saved' ? t('Saved') : saving === 'failed' ? '' : t('Shows current data until published')}` : ''}{editable && saving === 'failed' && <span className="font-medium text-red-600 dark:text-red-400">{t('Not saved. Your changes are kept here, check the connection.')} <button className="underline" onClick={() => { flush().catch(toast.error); }}>{t('Try again')}</button></span>}</>}
           actions={<>
             <Button icon={<Presentation className="size-4" />} onClick={() => setPresenting(true)}>{t('Present')}</Button>
-            <Button icon={<Printer className="size-4" />} onClick={async () => { await flush(); window.print(); }}>PDF</Button>
+            <Button icon={<Printer className="size-4" />} onClick={print}>PDF</Button>
             <Button icon={<FileDown className="size-4" />} loading={exporting} onClick={pptx}>PowerPoint</Button>
             {editable && <Button onClick={() => setSettings(true)}>{t('Period and title')}</Button>}
-            {editable && <Button variant="primary" icon={<Lock className="size-4" />} loading={act.isPending && act.variables === 'publish'} onClick={() => { if (confirm(t('Publish this report? Its layout and data are frozen as they are now.'))) act.mutate('publish'); }}>{t('Publish')}</Button>}
-            {report.status === 'published' && report.can.write && <Button icon={<LockOpen className="size-4" />} loading={act.isPending && act.variables === 'reopen'} onClick={() => { if (confirm(t('Reopen this report? The frozen data is dropped and the report shows current data again.'))) act.mutate('reopen'); }}>{t('Reopen')}</Button>}
-            {report.can.write && <Button variant="ghost" aria-label={t('Delete')} icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(t('Delete this report?'))) act.mutate('delete'); }} />}
+            {editable && <Button variant="primary" icon={<Lock className="size-4" />} loading={act.isPending && act.variables === 'publish'} onClick={async () => { if (await ask(t('Publish this report? Its layout and data are frozen as they are now.'))) act.mutate('publish'); }}>{t('Publish')}</Button>}
+            {report.status === 'published' && report.can.write && <Button icon={<LockOpen className="size-4" />} loading={act.isPending && act.variables === 'reopen'} onClick={async () => { if (await ask(t('Reopen this report? The frozen data is dropped and the report shows current data again.'))) act.mutate('reopen'); }}>{t('Reopen')}</Button>}
+            {report.can.write && <Button variant="ghost" aria-label={t('Delete')} icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask(t('Delete this report?'))) act.mutate('delete'); }} />}
           </>} />
         {report.data.denied.length > 0 && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-400">{t('Some parts are empty because you may not read these registers:')} {report.data.denied.join(', ')}</p>}
         <div className={cx('grid gap-6', editable && fields.length ? 'lg:grid-cols-[minmax(320px,400px)_1fr]' : '')}>

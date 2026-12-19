@@ -30,6 +30,18 @@ See [Permissions](../admin/permissions.md). The page *Reports* has two tabs: *Re
 6. If an earlier report of the same type exists, you can start with its texts and lists. Selections of records are not carried over, so the new period picks its own.
 7. Click *Create*.
 
+### Reports on a past period
+
+A report can cover a period that ended long ago. Its figures are then those of the end of that period, not today's:
+
+- Registers are put back to that day from the change history.
+- Whether a control was proven is worked out from the evidence and its validity on that day.
+- Framework maturity uses the ratings of that day. Policy acknowledgements count the confirmations given until then, out of the recipients the campaign had until then: people added later do not change the rate of a past period. Recipients who were removed since are no longer counted.
+- A record that was in the recycle bin on that day is left out, also when it has been restored since. A record that was deleted for good is in no report.
+- The comparison is the end of the comparison period you chose. With the comparison switched off, no figure shows a change.
+
+Two things cannot be put back: the *Gaps* block always shows today's checks and says so with the date, and long texts that were changed since keep today's wording.
+
 ## Filling in a report
 
 The card *Content of this report* lists the fields the report type asks for. Changes are saved automatically (*Saving…*, then *Saved*), and the pages below update.
@@ -197,3 +209,17 @@ Texts, titles and the footer can contain placeholders:
 ### Two languages
 
 Every text in a type can be written once for all languages or separately for English and German. Click *EN/DE* in a text input to split it, then switch between the two. A report uses the texts of its own language.
+
+## Scheduled reports
+
+The tab *Schedules* on the *Reports* page holds schedules that create a draft by themselves. A schedule has a report type, a title and a rhythm: every month, quarter, half year or year.
+
+When such a calendar period has ended, a draft for exactly that period appears on the day after, for example on 1 October for the third quarter. Its title is the title of the schedule followed by the period, such as "ISMS report Q3 2026". Whoever set up the schedule finds a notification behind the bell.
+
+| Setting | Meaning |
+| --- | --- |
+| *Start from the texts of the previous report* | Texts and lists are copied from the latest earlier report of the same type, as with *New report* |
+| *Also create the draft for the period that has just ended* | Only when creating a schedule: makes the first draft right away. Otherwise the first draft comes when the running period ends. |
+| *Enabled* | A paused schedule creates nothing. Periods that end while it is paused are not made up later, except the latest one. |
+
+A scheduled draft is an ordinary report. It shows live data until somebody publishes it, and it is never published by itself. Setting up schedules needs the permission to write reports. Deleting a schedule keeps the reports it created.

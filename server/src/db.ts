@@ -259,6 +259,45 @@ const migrations: string[] = [
   );
   CREATE INDEX risk_acceptances_record ON risk_acceptances(record_id, accepted_at);
   `,
+  // A run keeps the definition it started with. Runs from before this have none and follow the workflow as it is.
+  `
+  ALTER TABLE workflow_runs ADD COLUMN definition TEXT;
+  `,
+  // The notification centre. A notification outlives the record it points to only as a line of text.
+  `
+  CREATE TABLE notifications (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+    title TEXT NOT NULL, ref TEXT, link TEXT NOT NULL, record_id TEXT REFERENCES records(id) ON DELETE CASCADE,
+    actor TEXT, created_at TEXT NOT NULL, read_at TEXT
+  );
+  CREATE INDEX notifications_user ON notifications(user_id, created_at);
+  `,
+  // Every saved state of a workflow is kept, so a change can be compared and taken back. Existing workflows start at version 1.
+  `
+  CREATE TABLE workflow_versions (
+    workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE, version INTEGER NOT NULL,
+    name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', definition TEXT NOT NULL,
+    saved_by TEXT, saved_at TEXT NOT NULL, note TEXT, PRIMARY KEY (workflow_id, version)
+  );
+  INSERT INTO workflow_versions (workflow_id, version, name, description, definition, saved_by, saved_at)
+    SELECT id, 1, name, description, definition, NULL, updated_at FROM workflows;
+  ALTER TABLE workflow_runs ADD COLUMN workflow_version INTEGER;
+  `,
+  // Deputy and absence. The deputy acts for a person on the days between the two dates (no end: until further notice).
+  `
+  ALTER TABLE users ADD COLUMN deputy_id TEXT REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE users ADD COLUMN absent_from TEXT;
+  ALTER TABLE users ADD COLUMN absent_until TEXT;
+  `,
+  // Scheduled reports: a draft per ended calendar period. last_period_end is the end of the latest period that is done.
+  `
+  CREATE TABLE report_schedules (
+    id TEXT PRIMARY KEY, type_id TEXT NOT NULL REFERENCES report_types(id) ON DELETE CASCADE, title TEXT NOT NULL,
+    language TEXT NOT NULL DEFAULT 'en', cadence TEXT NOT NULL, copy_previous INTEGER NOT NULL DEFAULT 1, enabled INTEGER NOT NULL DEFAULT 1,
+    last_period_end TEXT, created_by TEXT REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL
+  );
+  ALTER TABLE reports ADD COLUMN schedule_id TEXT REFERENCES report_schedules(id) ON DELETE SET NULL;
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

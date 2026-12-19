@@ -1,16 +1,21 @@
 import { applyProposal, chat, discardProposal } from '../services/assistant.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildEvidencePackage } from '../services/evidencePackage.js';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
+import { one } from '../db.js';
 import { getSettings } from '../services/settings.js';
 import { getRecord } from '../services/records.js';
 import { readable } from './records.js';
 import { recordContext } from './integrations.js';
 import { createRegister, customView, deleteRegister, updateRegister } from '../services/customize.js';
 import { assuranceSummary, evidenceOf, recordEvidence } from '../services/assurance.js';
+import { evidenceReuse } from '../services/evidenceReuse.js';
 import {
   applySuggestions, assessRequirement, createFramework, deleteFramework, frameworkCsv, getFramework, listFrameworks, requirementIndex, requirementsOfControl,
   setControlRequirements, setRequirementControls, takeSnapshot, updateFramework,
-} from '../services/frameworks.js';
+ carryOver, compareFrameworks } from '../services/frameworks.js';
 import {
   campaignCsv, campaignDetail, closeCampaign, createCampaign, extendCampaign, getVersion, listCampaigns, mine, mineConfirm, mineView, publicConfirm, publicView,
   remind, removeRecipient, versionsOf,
@@ -51,6 +56,14 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
     return recordEvidence(control.id, (req.body || {}) as any, actorOf(req));
   });
 
+  // What each piece of evidence proves: its controls and, through them, the requirements of every framework.
+  app.get('/api/evidence/reuse', async (req) => { need(req, 'evidence.read'); return evidenceReuse(authed(req)); });
+  app.get('/api/evidence/:id/reuse', async (req) => {
+    need(req, 'evidence.read');
+    const rec = readable(req, (req.params as any).id, 'evidence');
+    return evidenceReuse(authed(req), rec.id).items[0] ?? null;
+  });
+
   app.put('/api/controls/:id/requirements', async (req) => {
     need(req, 'frameworks.manage');
     const control = readable(req, (req.params as any).id, 'controls');
@@ -63,6 +76,25 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
   app.get('/api/frameworks/requirements', async (req) => { fwRead(req); return requirementIndex(); });
   app.get('/api/frameworks/:id', async (req) => { fwRead(req); return getFramework((req.params as any).id); });
   app.get('/api/frameworks/:id/export.csv', async (req, reply) => { const user = fwRead(req); const f = getFramework((req.params as any).id); return csv(reply, f.key, frameworkCsv(f.id, localeOf(user))); });
+  // One archive for the auditor: the framework, its controls, their evidence and every attached file.
+  app.get('/api/frameworks/:id/evidence-package.zip', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const user = fwRead(req);
+    need(req, 'controls.read');
+    need(req, 'evidence.read');
+    const { file, name } = buildEvidencePackage((req.params as any).id, user, localeOf(user), actorOf(req));
+    const stream = fs.createReadStream(file);
+    // The archive is a temporary file: it goes once it has been sent, or when the download is aborted.
+    stream.on('close', () => fs.rm(path.dirname(file), { recursive: true, force: true }, () => {}));
+    return reply.header('content-type', 'application/zip').header('content-length', fs.statSync(file).size).header('content-disposition', `attachment; filename="${name}"`).send(stream);
+  });
+  // Two editions side by side, and taking ratings and mappings over from the older one.
+  app.get('/api/frameworks/:id/compare/:other', async (req) => { fwRead(req); return compareFrameworks((req.params as any).id, (req.params as any).other); });
+  app.post('/api/frameworks/:id/carry-over', async (req) => {
+    need(req, 'frameworks.manage');
+    const from = (req.body as any)?.from;
+    if (typeof from !== 'string' || !from) throw badRequest('from is required');
+    return carryOver((req.params as any).id, from, actorOf(req));
+  });
   app.post('/api/frameworks', async (req, reply) => { need(req, 'frameworks.manage'); reply.code(201); return createFramework((req.body || {}) as any, actorOf(req)); });
   app.patch('/api/frameworks/:id', async (req) => { need(req, 'frameworks.manage'); return updateFramework((req.params as any).id, (req.body || {}) as any, actorOf(req)); });
   app.delete('/api/frameworks/:id', async (req) => { need(req, 'frameworks.manage'); deleteFramework((req.params as any).id, actorOf(req)); return { ok: true }; });
@@ -180,6 +212,8 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
       campaigns: sees('acknowledgements.read', 'acknowledgements.manage') ? listCampaigns().filter((c) => c.status === 'active') : [],
       gaps: { counts: gaps.counts, total: gaps.total, byModule: gaps.byModule },
       mine: mine(user).filter((m) => m.status === 'pending').length,
+      // Approvals this person has to decide, alone or as a member of a group.
+      approvals: one<{ n: number }>(`SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND (assignee_user_id = ? OR assignee_group_id IN (${user.groups.map(() => '?').join(',') || "''"}))`, user.id, ...user.groups)!.n,
     };
   });
 }

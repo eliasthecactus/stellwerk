@@ -6,7 +6,7 @@ import { applyBranding, toPngDataUrl } from '../branding';
 import { fmtDateTime, getLocale, t } from '../i18n';
 import { useApp } from '../app-context';
 import { AccessSettings } from './AdminAccess';
-import { Badge, Button, Card, FormRow, Modal, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
+import { Badge, Button, Card, FormRow, Modal, PageHeader, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
 
 export function CopyField({ value, mono = true }: { value: string; mono?: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -418,7 +418,7 @@ function Certificates() {
                 <div className="truncate text-xs text-zinc-500" title={c.subject}>{c.subject}</div>
                 <div className="text-xs text-zinc-500">{t('Valid until')} {fmtDateTime(c.validTo)} · <span className="font-mono" title={c.fingerprint}>SHA-256 {shortFp(c.fingerprint)}</span></div>
               </div>
-              <button aria-label={t('Remove')} title={t('Remove')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => { if (confirm(t('Stop trusting this certificate?'))) del.mutate(c.id); }}><Trash2 className="size-4" /></button>
+              <button aria-label={t('Remove')} title={t('Remove')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={async () => { if (await ask(t('Stop trusting this certificate?'))) del.mutate(c.id); }}><Trash2 className="size-4" /></button>
             </li>
           ))}
           {!list.data?.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No own certificates. Only the publicly trusted ones are accepted.')}</li>}
@@ -445,7 +445,7 @@ function Certificates() {
                     <div className="truncate text-xs text-zinc-500" title={c.issuer}>{t('Issued by')} {c.issuer}</div>
                     <div className="text-xs text-zinc-500">{t('Valid until')} {fmtDateTime(c.validTo)} · <span className="font-mono" title={c.fingerprint}>SHA-256 {shortFp(c.fingerprint)}</span></div>
                   </div>
-                  {!check.trusted && !c.known && (c.ca || c.subject === c.issuer) && <Button size="sm" loading={add.isPending} onClick={() => { if (confirm(t('Trust this certificate for all connections? Compare the fingerprint with the one your IT gives you first.') + `\n\nSHA-256 ${c.fingerprint}`)) add.mutate(c.pem); }}>{t('Trust')}</Button>}
+                  {!check.trusted && !c.known && (c.ca || c.subject === c.issuer) && <Button size="sm" loading={add.isPending} onClick={async () => { if (await ask(t('Trust this certificate for all connections? Compare the fingerprint with the one your IT gives you first.') + `\n\nSHA-256 ${c.fingerprint}`)) add.mutate(c.pem); }}>{t('Trust')}</Button>}
                 </li>
               ))}
             </ul>
@@ -515,7 +515,7 @@ function ServerCertificate() {
               <Button size="sm" icon={<Download className="size-4" />} onClick={() => download(data.pending!.csr, `${data.pending!.altNames[0] || 'server'}.csr`)}>{t('Download request')}</Button>
               <Button size="sm" icon={<Copy className="size-4" />} onClick={() => navigator.clipboard.writeText(data.pending!.csr).then(() => toast.ok(t('Copied')))}>{t('Copy')}</Button>
               <Button size="sm" variant="primary" icon={<Upload className="size-4" />} onClick={() => setUpload({ certificate: '', key: '', withKey: false })}>{t('Upload signed certificate')}</Button>
-              <Button size="sm" variant="ghost" loading={cancel.isPending} onClick={() => { if (confirm(t('Discard the request and its key?'))) cancel.mutate(); }}>{t('Discard')}</Button>
+              <Button size="sm" variant="ghost" loading={cancel.isPending} onClick={async () => { if (await ask(t('Discard the request and its key?'))) cancel.mutate(); }}>{t('Discard')}</Button>
             </div>
           </div>
         )}
@@ -524,7 +524,7 @@ function ServerCertificate() {
           <div className="flex flex-wrap gap-2">
             <Button icon={<KeyRound className="size-4" />} onClick={() => setForm({ commonName: (data.pending?.altNames[0] ?? (host === 'localhost' ? '' : host)), altNames: '', organization: '', unit: '', locality: '', state: '', country: 'CH' })}>{t(data.pending ? 'New certificate request' : 'Create certificate request (CSR)')}</Button>
             <Button icon={<Upload className="size-4" />} onClick={() => setUpload({ certificate: '', key: '', withKey: true })}>{t('Upload certificate and key')}</Button>
-            {data.source === 'uploaded' && <Button variant="ghost" icon={<RefreshCw className="size-4" />} loading={selfSigned.isPending} onClick={() => { if (confirm(t('Replace the own certificate with a new self-signed one? Browsers will warn again.'))) selfSigned.mutate(); }}>{t('Back to self-signed')}</Button>}
+            {data.source === 'uploaded' && <Button variant="ghost" icon={<RefreshCw className="size-4" />} loading={selfSigned.isPending} onClick={async () => { if (await ask(t('Replace the own certificate with a new self-signed one? Browsers will warn again.'))) selfSigned.mutate(); }}>{t('Back to self-signed')}</Button>}
           </div>
         )}
       </div>
@@ -661,7 +661,7 @@ function Backups({ settings, set, text }: { settings: any; set: (path: string, v
               </div>
               <Button size="sm" icon={<Play className="size-3.5" />} loading={runNow.isPending && runNow.variables === sc.id} onClick={() => runNow.mutate(sc.id)}>{t('Run now')}</Button>
               <button aria-label={t('Edit')} className="rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" onClick={() => setEdit(sc)}><Pencil className="size-4" /></button>
-              <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => { if (confirm(t('Delete this schedule? Its backups stay.'))) delSchedule.mutate(sc.id); }}><Trash2 className="size-4" /></button>
+              <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={async () => { if (await ask(t('Delete this schedule? Its backups stay.'))) delSchedule.mutate(sc.id); }}><Trash2 className="size-4" /></button>
             </li>
           ))}
           {!data.schedules.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No schedule yet. Backups are only made by hand.')}</li>}
@@ -684,7 +684,7 @@ function Backups({ settings, set, text }: { settings: any; set: (path: string, v
               </div>
               <a href={`/api/admin/backups/${encodeURIComponent(f.name)}/download`} download aria-label={t('Download')} className="rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"><Download className="size-4" /></a>
               <Button size="sm" icon={<RotateCcw className="size-3.5" />} onClick={() => setRestore({ file: f, password: '', confirm: false })}>{t('Restore')}</Button>
-              <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => { if (confirm(t('Delete this backup for good?'))) del.mutate(f.name); }}><Trash2 className="size-4" /></button>
+              <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={async () => { if (await ask(t('Delete this backup for good?'))) del.mutate(f.name); }}><Trash2 className="size-4" /></button>
             </li>
           ))}
           {!data.backups.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No backups yet.')}</li>}
@@ -748,7 +748,7 @@ function HttpConnections() {
             <div className="min-w-0 flex-1"><div className="font-medium">{c.name}</div><div className="truncate font-mono text-xs text-zinc-500">{c.baseUrl}</div></div>
             <Badge>{t(AUTH[c.authType] ?? c.authType)}</Badge>
             <button aria-label={t('Edit')} className="rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" onClick={() => setEdit(c)}><Pencil className="size-4" /></button>
-            <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => { if (confirm(t('Delete this connection? KPIs and workflow steps that use it stop working.'))) del.mutate(c.id); }}><Trash2 className="size-4" /></button>
+            <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={async () => { if (await ask(t('Delete this connection? KPIs and workflow steps that use it stop working.'))) del.mutate(c.id); }}><Trash2 className="size-4" /></button>
           </li>
         ))}
         {!data?.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No connection yet.')}</li>}

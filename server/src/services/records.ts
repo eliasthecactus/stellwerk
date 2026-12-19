@@ -1,9 +1,11 @@
 import { all, one, run, tx, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { moduleMap, validateData, ValidationError, type ModuleDef } from '../modules.js';
-import { badRequest, notFound, type Actor } from '../http.js';
+import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
+import { notify } from './inbox.js';
+import type { DeletedRecord, EditConflict, RecordVersion } from '../shared.js';
 
 export type RecordRow = {
   id: string; module: string; ref: string; title: string; status: string; owner_id: string | null;
@@ -15,7 +17,24 @@ export type Rec = Omit<RecordRow, 'data' | 'deleted_at' | 'restricted_to'> & {
   restricted_to: string[] | null;
 };
 /** `bulk` marks a change that is one of many (import, bulk edit, sync), so nobody gets a mail per record. */
-export type Opts = { depth?: number; bulk?: boolean };
+/** `baseVersion` is the version of the record the caller started editing from. With it, changes somebody else made to the same fields since are a conflict. */
+export type Opts = { depth?: number; bulk?: boolean; baseVersion?: number };
+
+/** Counts up with every logged change of a record. An editor remembers it to notice what happened in the meantime. */
+export const versionOf = (recordId: string): number => one<{ v: number }>('SELECT COALESCE(MAX(seq), 0) AS v FROM audit_log WHERE entity_id = ?', recordId)!.v;
+
+/**
+ * Two people edit the same record: the second one to save must not silently undo the first. Changes to different
+ * fields simply add up, since an update only touches the fields it names. Only a field both of them changed is a conflict.
+ */
+function checkConflict(recordId: string, changes: Record<string, [unknown, unknown]>, baseVersion: number): void {
+  const theirs = new Map<string, { by: string; at: string; theirs: unknown }>();
+  for (const a of all<{ ts: string; actor: string; details: string }>("SELECT ts, actor, details FROM audit_log WHERE entity_id = ? AND action = 'record.updated' AND seq > ? ORDER BY seq", recordId, baseVersion)) {
+    for (const [key, pair] of Object.entries(parse<{ changes?: Record<string, [unknown, unknown]> }>(a.details, {}).changes ?? {})) theirs.set(key, { by: a.actor, at: a.ts, theirs: pair?.[1] ?? null });
+  }
+  const fields = Object.keys(changes).filter((k) => theirs.has(k)).map((key) => ({ key, ...theirs.get(key)! }));
+  if (fields.length) throw new HttpError(409, 'Somebody else changed this record in the meantime', { conflict: true, version: versionOf(recordId), fields } satisfies EditConflict);
+}
 
 /** Who is looking. Used to leave out records that are restricted to other people. */
 export type Viewer = { id: string; groups: string[]; permissions: string[] };
@@ -78,7 +97,7 @@ function wrapValidation<T>(fn: () => T): T {
   }
 }
 
-export type RecordInput = { title?: unknown; status?: unknown; owner_id?: unknown; data?: unknown; restricted_to?: unknown };
+export type RecordInput = { title?: unknown; status?: unknown; owner_id?: unknown; data?: unknown; restricted_to?: unknown; base_version?: unknown };
 
 /** Null opens the record to everyone who may read the register. A list of group ids restricts it; an empty list leaves owner and creator. */
 function checkRestriction(v: unknown): string[] | null {
@@ -121,6 +140,7 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
   const before = getRecord(id);
   const mod = getModule(before.module);
   const changes: Record<string, [unknown, unknown]> = {};
+  const full: Record<string, unknown> = {};
   let title = before.title, status = before.status, owner = before.owner_id, data = before.data;
   if (input.title !== undefined) {
     if (typeof input.title !== 'string' || !input.title.trim()) throw badRequest('title is required');
@@ -141,7 +161,11 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
     data = wrapValidation(() => validateData(mod, input.data as any, before.data));
     for (const f of mod.fields) {
       const a = before.data[f.key] ?? null, b = data[f.key] ?? null;
-      if (a !== b) changes[f.key] = [short(a), short(b)];
+      if (a !== b) {
+        changes[f.key] = [short(a), short(b)];
+        // The history shows the short form. An earlier version can only be brought back from the full text.
+        if (short(a) !== a) full[f.key] = a;
+      }
     }
   }
   let restricted = before.restricted_to;
@@ -150,9 +174,10 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
     if (JSON.stringify(restricted) !== JSON.stringify(before.restricted_to)) changes.restricted_to = [before.restricted_to, restricted];
   }
   if (!Object.keys(changes).length) return before;
+  if (opts.baseVersion !== undefined) checkConflict(before.id, changes, opts.baseVersion);
   tx(() => {
     run('UPDATE records SET title = ?, status = ?, owner_id = ?, data = ?, restricted_to = ?, updated_at = ? WHERE id = ?', title, status, owner, JSON.stringify(data), restricted ? JSON.stringify(restricted) : null, now(), before.id);
-    audit({ actor, action: 'record.updated', entityType: mod.key, entityId: before.id, summary: `${before.ref} ${title}`, details: { changes } });
+    audit({ actor, action: 'record.updated', entityType: mod.key, entityId: before.id, summary: `${before.ref} ${title}`, details: Object.keys(full).length ? { changes, full } : { changes } });
     // Tasks a workflow made for this record carry its name: they follow its restriction.
     if (changes.restricted_to) {
       run(`UPDATE records SET restricted_to = ? WHERE module = 'tasks' AND created_by IS NULL AND deleted_at IS NULL AND id IN (
@@ -172,6 +197,102 @@ export function deleteRecord(id: string, actor: Actor): void {
     audit({ actor, action: 'record.deleted', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}` });
   });
   emit({ type: 'record.deleted', record: rec, actorId: actor.id, depth: 0 });
+}
+
+// ----- earlier versions -----
+// The history knows every change with the value before it. Undoing the changes after a point gives the record of that time.
+
+const shortened = (v: unknown) => typeof v === 'string' && v.length > 200 && v.endsWith('…');
+
+/** The record as it was right after the history entry `seq`, as the fields that differ from today. */
+export function versionAt(rec: Rec, seq: number): RecordVersion {
+  const entry = one<{ seq: number; ts: string; actor: string }>('SELECT seq, ts, actor FROM audit_log WHERE entity_id = ? AND seq = ?', rec.id, seq);
+  if (!entry) throw notFound('This entry is not part of the history of the record');
+  const mod = getModule(rec.module);
+  const then = new Map<string, unknown>();
+  const unknown = new Set<string>();
+  // Newest first: the last value written for a field is the oldest one, the value right after `seq`.
+  for (const a of all<{ details: string }>("SELECT details FROM audit_log WHERE entity_id = ? AND action = 'record.updated' AND seq > ? ORDER BY seq DESC", rec.id, seq)) {
+    const d = parse<{ changes?: Record<string, [unknown, unknown]>; full?: Record<string, unknown> }>(a.details, {});
+    for (const [key, pair] of Object.entries(d.changes ?? {})) {
+      const before = d.full && key in d.full ? d.full[key] : pair?.[0] ?? null;
+      then.set(key, before);
+      // Before 0.16 long texts were only logged in their short form.
+      if (shortened(before)) unknown.add(key); else unknown.delete(key);
+    }
+  }
+  const now = (key: string): unknown => (key === 'title' ? rec.title : key === 'status' ? rec.status : key === 'owner_id' ? rec.owner_id : key === 'restricted_to' ? rec.restricted_to : rec.data[key] ?? null);
+  const settable = (key: string) => key === 'title' || key === 'status' || key === 'owner_id' || mod.fields.some((f) => f.key === key && !f.computed);
+  const fields = [...then].filter(([key, v]) => JSON.stringify(v ?? null) !== JSON.stringify(now(key) ?? null))
+    .map(([key, v]) => ({ key, then: v ?? null, now: now(key) ?? null, restorable: settable(key) && !unknown.has(key) }));
+  return { ...entry, fields };
+}
+
+/**
+ * Brings the given fields (or all that can be) back to their values of an earlier version. It is an ordinary change:
+ * validated, logged, and nothing of the history in between is lost.
+ */
+export function restoreVersion(rec: Rec, seq: number, keys: string[] | undefined, actor: Actor): Rec {
+  const version = versionAt(rec, seq);
+  const chosen = version.fields.filter((f) => f.restorable && (!keys || keys.includes(f.key)));
+  if (!chosen.length) throw badRequest('Nothing of this version can be restored');
+  const input: RecordInput = {};
+  const data: Record<string, unknown> = {};
+  for (const f of chosen) {
+    if (f.key === 'title' || f.key === 'status' || f.key === 'owner_id') input[f.key] = f.then; else data[f.key] = f.then;
+  }
+  if (Object.keys(data).length) input.data = data;
+  const out = updateRecord(rec.id, input, actor);
+  audit({ actor, action: 'record.version_restored', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${version.ts.slice(0, 10)}`, details: { from: seq, fields: chosen.map((f) => f.key) } });
+  return out;
+}
+
+// ----- recycle bin -----
+// Deleting a record only marks it. Until somebody deletes it for good it can be put back with everything that hangs on it.
+
+/** Deleted records of the given registers that this person could see before, the latest deletion first. */
+export function listDeleted(moduleKeys: string[], viewer: Viewer, limit = 500): { items: DeletedRecord[]; total: number } {
+  if (!moduleKeys.length) return { items: [], total: 0 };
+  const v = visibleSql(viewer);
+  const where = `r.deleted_at IS NOT NULL AND r.module IN (${moduleKeys.map(() => '?').join(',')}) AND ${v.sql}`;
+  const params = [...moduleKeys, ...v.params];
+  const items = all<DeletedRecord>(
+    `SELECT r.id, r.module, r.ref, r.title, r.status, u.name AS owner, r.deleted_at,
+       (SELECT a.actor FROM audit_log a WHERE a.entity_id = r.id AND a.action = 'record.deleted' ORDER BY a.seq DESC LIMIT 1) AS deleted_by
+     FROM records r LEFT JOIN users u ON u.id = r.owner_id WHERE ${where} ORDER BY r.deleted_at DESC LIMIT ?`, ...params, limit);
+  return { items, total: one<{ n: number }>(`SELECT COUNT(*) AS n FROM records r WHERE ${where}`, ...params)!.n };
+}
+
+/** A deleted record, or "not found" also when it exists but is not in the bin. */
+export function getDeleted(idOrRef: string): Rec {
+  const id = idOrRef;
+  const r = one<RecordRow>(`${SELECT} WHERE (r.id = ? OR r.ref = ?) AND r.deleted_at IS NOT NULL`, id, id.toUpperCase());
+  if (!r) throw notFound('This record is not in the recycle bin');
+  return hydrate(r);
+}
+
+/** Puts a deleted record back as it was: its fields, links, comments, attachments and history were never removed. */
+export function restoreRecord(id: string, actor: Actor): Rec {
+  const rec = getDeleted(id);
+  tx(() => {
+    run('UPDATE records SET deleted_at = NULL WHERE id = ?', rec.id);
+    audit({ actor, action: 'record.restored', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}` });
+  });
+  // What is derived from the record follows (a control's assurance, for one). The depth keeps workflows out: nothing about the record changed.
+  emit({ type: 'record.updated', record: rec, previous: rec, changes: {}, actorId: actor.id, depth: 99, bulk: true });
+  return rec;
+}
+
+/** Removes a deleted record for good, with its links, comments and attachments. Returns the ids of the attachment files to remove from disk. */
+export function purgeRecord(id: string, actor: Actor): string[] {
+  const rec = getDeleted(id);
+  const files = all<{ id: string }>('SELECT id FROM attachments WHERE record_id = ?', rec.id).map((a) => a.id);
+  tx(() => {
+    run('DELETE FROM workflow_fired WHERE record_id = ?', rec.id);
+    run('DELETE FROM records WHERE id = ?', rec.id);
+    audit({ actor, action: 'record.purged', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}`, details: { attachments: files.length } });
+  });
+  return files;
 }
 
 export type ListQuery = {
@@ -240,7 +361,9 @@ export function unlink(linkId: string, actor: Actor): void {
   if (!l) throw notFound('Link not found');
   const a = findRecord(l.a_id), b = findRecord(l.b_id);
   run('DELETE FROM links WHERE id = ?', linkId);
-  audit({ actor, action: 'link.deleted', entityType: a?.module ?? 'record', entityId: l.a_id, summary: `${a?.ref ?? '?'} ${l.relation} ${b?.ref ?? '?'}` });
+  audit({ actor, action: 'link.deleted', entityType: a?.module ?? 'record', entityId: l.a_id, summary: `${a?.ref ?? '?'} ${l.relation} ${b?.ref ?? '?'}`,
+    // Enough to know later that the link existed on a past day.
+    details: { other: l.b_id, relation: l.relation, created_at: l.created_at } });
   if (a && b) emit({ type: 'link.changed', a, b, relation: l.relation, depth: 0 });
 }
 
@@ -263,6 +386,9 @@ export function addComment(recordId: string, body: unknown, actor: Actor) {
   const c = { id: uuid(), record_id: rec.id, user_id: actor.id, body: body.trim().slice(0, 20_000), created_at: now() };
   run('INSERT INTO comments (id, record_id, user_id, body, created_at) VALUES (?,?,?,?,?)', c.id, c.record_id, c.user_id, c.body, c.created_at);
   audit({ actor, action: 'comment.created', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} comment` });
+  // The owner hears about a comment, and so does whoever wrote on this record before.
+  notify([rec.owner_id, ...all<{ user_id: string }>('SELECT DISTINCT user_id FROM comments WHERE record_id = ? AND user_id IS NOT NULL', rec.id).map((x) => x.user_id)],
+    { kind: 'comment', title: rec.title, ref: rec.ref, link: `/m/${rec.module}/${rec.id}`, recordId: rec.id, actorId: actor.id });
   return { ...c, user_name: actor.label };
 }
 

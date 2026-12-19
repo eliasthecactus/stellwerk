@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Logo, productName } from '../branding';
-import { ApiError, api, errorText } from '../api';
+import { ApiError, api, errorText, safeNext } from '../api';
 import { t } from '../i18n';
 import type { AuthConfig } from '../App';
 import { Button, FormRow } from '../components/ui';
@@ -18,7 +18,8 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState(params.get('error') || '');
   const [busy, setBusy] = useState(false);
-  const sso = (hint?: string) => { setStep('redirect'); window.location.href = '/api/auth/oidc/login' + (hint ? `?login_hint=${encodeURIComponent(hint)}` : ''); };
+  const target = safeNext(params.get('next'));
+  const sso = (hint?: string) => { setStep('redirect'); const q = new URLSearchParams(); if (hint) q.set('login_hint', hint); if (target !== '/') q.set('next', target); window.location.href = '/api/auth/oidc/login' + (q.size ? `?${q}` : ''); };
   const next = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError('');
@@ -32,7 +33,7 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError('');
-    try { await api('/api/auth/login', { body: { email, password, code: step === 'code' ? code : undefined } }); window.location.href = '/'; }
+    try { await api('/api/auth/login', { body: { email, password, code: step === 'code' ? code : undefined } }); window.location.href = target; }
     catch (err) {
       // The password was right and the account has a second factor: ask for the code, without an error the first time.
       const wantsCode = err instanceof ApiError && err.data?.details?.totp === true;

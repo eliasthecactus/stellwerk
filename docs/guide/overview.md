@@ -82,3 +82,16 @@ A typical chain: you record an asset, describe a risk to it, decide to mitigate 
 The app is available in English and German. Choose your language under *Language* in your [profile](./profile.md). Mails such as acknowledgement requests are sent in your language as well.
 
 The button in the header switches between *Light* and *Dark*. The choice is stored in your browser, so it applies to this browser only.
+
+## Notifications
+
+The bell in the header shows what happened that concerns you, with the number of unread entries:
+
+- somebody, or a workflow, made you the owner of a record
+- an approval waits for your decision, for you or for one of your groups
+- somebody commented on a record you own or commented on before
+- an approval on a record you own was approved or rejected
+
+A click opens the record, or *My work* for an approval, and marks the entry as read. *Mark all as read* clears the count. You are not notified about what you did yourself. Entries are removed after 90 days; the records and the audit log keep what happened.
+
+Notifications do not depend on mail: they also appear when you switched the assignment mails off in your profile.

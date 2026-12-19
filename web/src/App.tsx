@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, type Directory, type Me, type Meta } from './api';
 import { setLocale, t, type Locale } from './i18n';
@@ -25,6 +25,9 @@ import { AdminRegisters } from './pages/AdminRegisters';
 import { applyBranding, type Branding } from './branding';
 import { Reports, ReportView } from './pages/Reports';
 import { ReportTypeEditor } from './pages/ReportTypeEditor';
+import { EvidenceReuse } from './pages/EvidenceReuse';
+import { FrameworkCompare } from './pages/FrameworkCompare';
+import { RecycleBin } from './pages/RecycleBin';
 
 // The documentation and its Markdown renderer are loaded when someone opens it.
 const Docs = lazy(() => import('./pages/Docs'));
@@ -38,16 +41,23 @@ function ByReference() {
   return hit ? <Navigate to={`/m/${hit.module}/${hit.id}`} replace /> : <Empty title={t('Page not found')} />;
 }
 
+/** One instance per record: an unsent comment or an open dialog never travels to the next record. */
+function RecordPage() {
+  const { module, id } = useParams();
+  return <RecordDetail key={`${module}/${id}`} />;
+}
+
 export type AuthConfig = { version: string; orgName: string; branding: Branding; locale: Locale; localEnabled: boolean; oidc: { enabled: boolean; buttonLabel: string } };
 
 function Shell({ cfg }: { cfg: AuthConfig }) {
+  const loc = useLocation();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/api/me') });
   const meta = useQuery({ queryKey: ['meta'], queryFn: () => api<Meta>('/api/meta'), enabled: !!me.data });
   const directory = useQuery({ queryKey: ['directory'], queryFn: () => api<Directory>('/api/directory'), enabled: !!me.data });
   const locale = (me.data?.locale as Locale) || cfg.locale || 'en';
   setLocale(locale);
   const state = useMemo(() => (me.data && meta.data && directory.data ? { me: me.data, meta: meta.data, directory: directory.data, orgName: cfg.orgName, branding: cfg.branding } : null), [me.data, meta.data, directory.data, cfg.orgName, cfg.branding]);
-  if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />;
+  if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to={loc.pathname === '/' ? '/login' : `/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   if (!state) return <Spinner />;
   return (
     <AppCtx.Provider value={state} key={locale}>
@@ -55,8 +65,10 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/work" element={<MyWork />} />
+          {/* Reminder mails sent before 0.9.1 point here. */}
+          <Route path="/my-work" element={<Navigate to="/work" replace />} />
           <Route path="/m/:module" element={<ModuleList />} />
-          <Route path="/m/:module/:id" element={<RecordDetail />} />
+          <Route path="/m/:module/:id" element={<RecordPage />} />
           <Route path="/forms" element={<Forms />} />
           <Route path="/forms/requests/:id" element={<RequestDetail />} />
           <Route path="/forms/:id" element={<FormEditor />} />
@@ -65,6 +77,7 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/r/:ref" element={<ByReference />} />
           <Route path="/frameworks" element={<Frameworks />} />
           <Route path="/frameworks/:key" element={<FrameworkDetail />} />
+          <Route path="/frameworks/:key/compare/:other" element={<FrameworkCompare />} />
           <Route path="/kpis" element={<Kpis />} />
           <Route path="/kpis/:id" element={<KpiDetail />} />
           <Route path="/acknowledgements" element={<Acknowledgements />} />
@@ -74,6 +87,8 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/reports/types/:id" element={<ReportTypeEditor />} />
           <Route path="/reports/:id" element={<ReportView />} />
           <Route path="/gaps" element={<Gaps />} />
+          <Route path="/recycle-bin" element={<RecycleBin />} />
+          <Route path="/evidence-reuse" element={<EvidenceReuse />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/admin/registers" element={<AdminRegisters />} />
           <Route path="/admin/users" element={<AdminUsers />} />

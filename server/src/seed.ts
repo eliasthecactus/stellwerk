@@ -127,6 +127,18 @@ export function seed(): void {
       markSeeded('rights-0.4');
     });
   }
+  // Registers that came with 0.21: the built-in roles of installations from before get the same rights a new one has.
+  if (!seeded('rights-0.21')) {
+    tx(() => {
+      const added = ['objectives', 'bia', 'corrective_actions', 'audit_programme'];
+      const rights: Record<string, string[]> = { 'ISMS Manager': ['*'], Contributor: ['read', 'create', 'update'], Auditor: ['read'] };
+      for (const [name, suffixes] of Object.entries(rights)) {
+        const role = one<{ id: string; permissions: string }>('SELECT id, permissions FROM roles WHERE name = ? AND builtin = 1', name);
+        if (role) run('UPDATE roles SET permissions = ? WHERE id = ?', JSON.stringify([...new Set([...parse<string[]>(role.permissions, []), ...added.flatMap((m) => suffixes.map((s) => `${m}.${s}`))])]), role.id);
+      }
+      markSeeded('rights-0.21');
+    });
+  }
   tx(() => seedFrameworks(ANNEX_A));
   tx(() => seedReportTypes());
   if (!seeded('starter')) {

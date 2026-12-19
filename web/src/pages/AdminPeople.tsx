@@ -4,7 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { api, errorText } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
-import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, Toggle, useToast } from '../components/ui';
+import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, Toggle, ask, useToast } from '../components/ui';
 
 function useCrud(base: string, keys: string[]) {
   const qc = useQueryClient();
@@ -25,7 +25,7 @@ export function AdminUsers() {
   const { save, remove } = useCrud('/api/admin/users', []);
   const [edit, setEdit] = useState<any>(null);
   if (!users.data || !roles.data || !groups.data) return <Spinner />;
-  const open = (u?: any) => setEdit(u ? { id: u.id, secondFactor: u.secondFactor, name: u.name, email: u.email, active: u.active, password: '', roleIds: u.roles.map((r: any) => r.id), groupIds: u.groups.filter((g: any) => g.source === 'local').map((g: any) => g.id), synced: u.groups.filter((g: any) => g.source !== 'local') } : { name: '', email: '', password: '', active: true, roleIds: [], groupIds: [], synced: [] });
+  const open = (u?: any) => setEdit(u ? { id: u.id, secondFactor: u.secondFactor, name: u.name, email: u.email, active: u.active, deputyId: u.deputyId ?? '', absentFrom: u.absentFrom ?? '', absentUntil: u.absentUntil ?? '', password: '', roleIds: u.roles.map((r: any) => r.id), groupIds: u.groups.filter((g: any) => g.source === 'local').map((g: any) => g.id), synced: u.groups.filter((g: any) => g.source !== 'local') } : { name: '', email: '', password: '', active: true, roleIds: [], groupIds: [], synced: [] });
   const submit = () => { const { synced: _s, secondFactor: _f, ...d } = edit; if (!d.password) delete d.password; save.mutate(d, { onSuccess: () => setEdit(null) }); };
   return (
     <>
@@ -51,7 +51,7 @@ export function AdminUsers() {
       </Card>
       {edit && (
         <Modal title={edit.id ? edit.name : t('New user')} onClose={() => setEdit(null)} footer={<>
-          {edit.id && edit.id !== me.id && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}?`)) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
+          {edit.id && edit.id !== me.id && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${edit.name}?`, body: t('This person can no longer sign in. Records they own stay and lose their owner, open approvals assigned to them reach nobody.'), action: t('Delete') })) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
           <Button onClick={() => setEdit(null)}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={submit}>{t('Save')}</Button></>}>
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -61,11 +61,23 @@ export function AdminUsers() {
             <FormRow label={edit.id ? t('Password (leave empty to keep)') : t('Password')} hint="At least 10 characters. Leave empty for accounts that only use single sign-on."><input className="input" type="password" autoComplete="new-password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></FormRow>
             <FormRow label={t('Roles')}><MultiSelect options={roles.data} value={edit.roleIds} onChange={(v) => setEdit({ ...edit, roleIds: v })} /></FormRow>
             <FormRow label={t('Groups')} hint={edit.synced.length ? `From the identity provider: ${edit.synced.map((g: any) => g.name).join(', ')}` : undefined}><MultiSelect options={groups.data} value={edit.groupIds} onChange={(v) => setEdit({ ...edit, groupIds: v })} /></FormRow>
+            {edit.id && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FormRow label={t('Deputy')}>
+                  <select className="input" value={edit.deputyId} onChange={(e) => setEdit({ ...edit, deputyId: e.target.value })}>
+                    <option value="">—</option>
+                    {(users.data ?? []).filter((u: any) => u.id !== edit.id && u.active).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </select>
+                </FormRow>
+                <FormRow label={t('Away from')}><input className="input" type="date" value={edit.absentFrom} onChange={(e) => setEdit({ ...edit, absentFrom: e.target.value })} /></FormRow>
+                <FormRow label={t('Away until')}><input className="input" type="date" value={edit.absentUntil} min={edit.absentFrom || undefined} onChange={(e) => setEdit({ ...edit, absentUntil: e.target.value })} /></FormRow>
+              </div>
+            )}
             {edit.id && <Toggle checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} label={t('Active')} />}
             {edit.id && edit.secondFactor && (
               <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                 <span>{t('This account has a second factor. Remove it if the person lost the phone and the recovery codes. They are signed out and sign in with the password alone.')}</span>
-                <Button size="sm" onClick={async () => { if (!confirm(t('Remove second factor') + '?')) return; try { await api(`/api/admin/users/${edit.id}/totp`, { method: 'DELETE' }); setEdit({ ...edit, secondFactor: false }); users.refetch(); } catch (e) { alert(errorText(e)); } }}>{t('Remove second factor')}</Button>
+                <Button size="sm" onClick={async () => { if (!(await ask(t('Remove second factor') + '?'))) return; try { await api(`/api/admin/users/${edit.id}/totp`, { method: 'DELETE' }); setEdit({ ...edit, secondFactor: false }); users.refetch(); } catch (e) { alert(errorText(e)); } }}>{t('Remove second factor')}</Button>
               </div>
             )}
           </div>
@@ -105,7 +117,7 @@ export function AdminGroups() {
       </Card>
       {edit && (
         <Modal title={edit.id ? edit.name : t('New group')} onClose={() => setEdit(null)} footer={<>
-          {edit.id && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}?`)) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
+          {edit.id && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${edit.name}?`, body: t('Its members lose the roles they have through this group. Approvals and restricted records that name it reach nobody.'), action: t('Delete') })) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
           <Button onClick={() => setEdit(null)}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={submit}>{t('Save')}</Button></>}>
           <div className="space-y-4">
             <FormRow label={t('Name')} required><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></FormRow>
@@ -152,7 +164,7 @@ export function AdminRoles() {
       </div>
       {edit && (
         <Modal wide title={edit.id ? edit.name : t('New role')} onClose={() => setEdit(null)} footer={<>
-          {edit.id && !edit.builtin && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`${t('Delete')}?`)) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
+          {edit.id && !edit.builtin && <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask({ title: `${t('Delete')}: ${edit.name}?`, body: t('Everyone who has this role loses its permissions.'), action: t('Delete') })) remove.mutate(edit.id, { onSuccess: () => setEdit(null) }); }}>{t('Delete')}</Button>}
           <Button onClick={() => setEdit(null)}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(edit, { onSuccess: () => setEdit(null) })}>{t('Save')}</Button></>}>
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">

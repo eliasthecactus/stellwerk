@@ -203,7 +203,7 @@ export async function resolve(def: Definition, period: Period, values: Record<st
             let value: number | null, previous: number | null = null;
             if (o.source === 'calc') { value = await calculate(ctx, o.measures ?? [], o.formula ?? ''); if (o.compare !== false && period.compareStart) previous = await calculate(ctx, o.measures ?? [], o.formula ?? '', true); }
             else if (o.source === 'field') { value = fields[o.field]?.value ?? null; previous = fields[o.field]?.previous ?? null; }
-            else { value = metric(ctx, m?.key ?? 'risks_open', false); if (o.compare !== false) previous = metric(ctx, m?.key ?? 'risks_open', true); }
+            else { value = metric(ctx, m?.key ?? 'risks_open', false); if (o.compare !== false && period.compareStart) previous = metric(ctx, m?.key ?? 'risks_open', true); }
             blocks[b.id] = {
               value, previous, unit: o.source === 'field' ? fields[o.field]?.unit ?? '' : o.source === 'calc' ? o.unit ?? '' : m?.unit ?? '',
               decimals: o.source === 'field' ? fields[o.field]?.decimals ?? 0 : int(o.decimals, 0, 4, m?.unit === '%' || m?.key === 'maturity' ? 1 : 0),
