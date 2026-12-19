@@ -6,7 +6,7 @@ import { api } from '../api';
 import type { DueItem, MyWork as MyWorkData, OwnedRecord, PendingApproval } from '../../../server/src/shared';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
-import { Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
 import { StatusBadge } from '../components/fields';
 
 export function MyWork() {
@@ -70,7 +70,7 @@ export function MyWork() {
               {data.approvals.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium">{a.title}</div>
+                    <div className="text-sm font-medium">{a.title}{a.on_behalf_of && <span className="ml-2"><Badge color="amber">{t('As deputy of')} {a.on_behalf_of}</Badge></span>}</div>
                     <div className="mt-0.5 text-xs text-zinc-500">
                       {a.record_id && <Link className="text-brand-600 hover:underline dark:text-brand-400" to={`/m/${a.record_module}/${a.record_id}`}>{a.record_ref} {a.record_title}</Link>}
                       {a.description && <span> · {a.description}</span>} · {fmtDateTime(a.created_at)}

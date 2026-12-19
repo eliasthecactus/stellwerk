@@ -25,7 +25,7 @@ export function AdminUsers() {
   const { save, remove } = useCrud('/api/admin/users', []);
   const [edit, setEdit] = useState<any>(null);
   if (!users.data || !roles.data || !groups.data) return <Spinner />;
-  const open = (u?: any) => setEdit(u ? { id: u.id, secondFactor: u.secondFactor, name: u.name, email: u.email, active: u.active, password: '', roleIds: u.roles.map((r: any) => r.id), groupIds: u.groups.filter((g: any) => g.source === 'local').map((g: any) => g.id), synced: u.groups.filter((g: any) => g.source !== 'local') } : { name: '', email: '', password: '', active: true, roleIds: [], groupIds: [], synced: [] });
+  const open = (u?: any) => setEdit(u ? { id: u.id, secondFactor: u.secondFactor, name: u.name, email: u.email, active: u.active, deputyId: u.deputyId ?? '', absentFrom: u.absentFrom ?? '', absentUntil: u.absentUntil ?? '', password: '', roleIds: u.roles.map((r: any) => r.id), groupIds: u.groups.filter((g: any) => g.source === 'local').map((g: any) => g.id), synced: u.groups.filter((g: any) => g.source !== 'local') } : { name: '', email: '', password: '', active: true, roleIds: [], groupIds: [], synced: [] });
   const submit = () => { const { synced: _s, secondFactor: _f, ...d } = edit; if (!d.password) delete d.password; save.mutate(d, { onSuccess: () => setEdit(null) }); };
   return (
     <>
@@ -61,6 +61,18 @@ export function AdminUsers() {
             <FormRow label={edit.id ? t('Password (leave empty to keep)') : t('Password')} hint="At least 10 characters. Leave empty for accounts that only use single sign-on."><input className="input" type="password" autoComplete="new-password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></FormRow>
             <FormRow label={t('Roles')}><MultiSelect options={roles.data} value={edit.roleIds} onChange={(v) => setEdit({ ...edit, roleIds: v })} /></FormRow>
             <FormRow label={t('Groups')} hint={edit.synced.length ? `From the identity provider: ${edit.synced.map((g: any) => g.name).join(', ')}` : undefined}><MultiSelect options={groups.data} value={edit.groupIds} onChange={(v) => setEdit({ ...edit, groupIds: v })} /></FormRow>
+            {edit.id && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FormRow label={t('Deputy')}>
+                  <select className="input" value={edit.deputyId} onChange={(e) => setEdit({ ...edit, deputyId: e.target.value })}>
+                    <option value="">—</option>
+                    {(users.data ?? []).filter((u: any) => u.id !== edit.id && u.active).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </select>
+                </FormRow>
+                <FormRow label={t('Away from')}><input className="input" type="date" value={edit.absentFrom} onChange={(e) => setEdit({ ...edit, absentFrom: e.target.value })} /></FormRow>
+                <FormRow label={t('Away until')}><input className="input" type="date" value={edit.absentUntil} min={edit.absentFrom || undefined} onChange={(e) => setEdit({ ...edit, absentUntil: e.target.value })} /></FormRow>
+              </div>
+            )}
             {edit.id && <Toggle checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} label={t('Active')} />}
             {edit.id && edit.secondFactor && (
               <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">

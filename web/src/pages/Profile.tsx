@@ -123,6 +123,7 @@ export function Profile() {
             <Button type="submit" loading={change.isPending}>{t('Change password')}</Button>
           </form>
         </Card>
+        <AbsenceCard />
         <SecondFactor />
         <div className="lg:col-span-2"><Tokens /></div>
       </div>
@@ -155,5 +156,43 @@ export function Developers() {
         <div className="lg:col-span-2"><Tokens /></div>
       </div>
     </>
+  );
+}
+
+/** Who decides and is reminded in your place, and on which days. */
+function AbsenceCard() {
+  const { me, directory } = useApp();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const a = me.absence;
+  const [deputyId, setDeputy] = useState(a?.deputyId ?? '');
+  const [from, setFrom] = useState(a?.absentFrom ?? '');
+  const [until, setUntil] = useState(a?.absentUntil ?? '');
+  const save = useMutation({
+    mutationFn: (body: object) => api('/api/me', { method: 'PATCH', body }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error,
+  });
+  return (
+    <Card title={t('Deputy and absence')}>
+      <div className="space-y-4">
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('While you are away, your deputy can decide the approvals addressed to you and gets the reminders for your records. Your records stay yours.')}</p>
+        {a?.absentNow && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">{a.deputyName ? `${t('You are marked as away. Your deputy:')} ${a.deputyName}` : t('You are marked as away, without a deputy. Nobody acts in your place.')}</p>}
+        {!!a?.standsInFor.length && <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900 dark:bg-brand-500/15 dark:text-brand-200">{t('You currently stand in for:')} {a.standsInFor.map((p) => p.name).join(', ')}</p>}
+        <FormRow label={t('Deputy')}>
+          <select className="input" value={deputyId} onChange={(e) => setDeputy(e.target.value)}>
+            <option value="">—</option>
+            {directory.users.filter((u) => u.id !== me.id).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </select>
+        </FormRow>
+        <div className="grid grid-cols-2 gap-3">
+          <FormRow label={t('Away from')}><input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FormRow>
+          <FormRow label={t('Away until')} hint={t('Empty: until you remove the absence.')}><input className="input" type="date" value={until} min={from || undefined} onChange={(e) => setUntil(e.target.value)} /></FormRow>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="primary" loading={save.isPending} onClick={() => save.mutate({ deputyId: deputyId || null, absentFrom: from || null, absentUntil: until || null })}>{t('Save')}</Button>
+          {(from || until) && <Button onClick={() => { setFrom(''); setUntil(''); save.mutate({ deputyId: deputyId || null, absentFrom: null, absentUntil: null }); }}>{t('I am back')}</Button>}
+        </div>
+      </div>
+    </Card>
   );
 }

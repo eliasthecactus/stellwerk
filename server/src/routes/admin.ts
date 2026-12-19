@@ -8,6 +8,7 @@ import { hashPassword, now, uuid } from '../crypto.js';
 import { permissionCatalogue } from '../modules.js';
 import { HttpError, actorOf, badRequest, isEmail, need, notFound, str } from '../http.js';
 import { audit, verifyAuditChain } from '../services/audit.js';
+import { setAbsence } from '../services/absence.js';
 import { lockoutCheck } from '../access.js';
 import { maskedSettings, productName, updateSettings, getSettings } from '../services/settings.js';
 import { addCertificates, checkConnection, deleteCertificate, listCertificates } from '../services/certificates.js';
@@ -22,6 +23,7 @@ function userView(u: any) {
   return {
     id: u.id, email: u.email, name: u.name, active: !!u.active, source: u.source, external_id: u.external_id, created_at: u.created_at, last_login_at: u.last_login_at,
     hasPassword: !!u.password_hash, secondFactor: !!u.totp_enabled, emergency: u.email === config.adminEmail,
+    deputyId: u.deputy_id ?? null, absentFrom: u.absent_from ?? null, absentUntil: u.absent_until ?? null,
     roles: all('SELECT r.id, r.name FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ? ORDER BY r.name', u.id),
     groups: all('SELECT g.id, g.name, gm.source FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.name', u.id),
   };
@@ -114,6 +116,8 @@ export function registerAdminRoutes(app: FastifyInstance): void {
         run("DELETE FROM group_members WHERE user_id = ? AND source = 'local'", id);
         for (const g of idList(b.groupIds, 'groups', 'groupIds')) run("INSERT OR IGNORE INTO group_members (group_id, user_id, source) VALUES (?,?,'local')", g, id);
       }
+      // An administrator can set this for somebody who is away without having planned it.
+      if (b.deputyId !== undefined || b.absentFrom !== undefined || b.absentUntil !== undefined) setAbsence(id, b);
       run('UPDATE users SET updated_at = ? WHERE id = ?', now(), id);
       assertAdminRemains();
       const { password: _p, ...logged } = b;

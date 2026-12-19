@@ -17,6 +17,7 @@ import { mine } from '../services/acknowledgements.js';
 import { dueItems } from '../services/reminders.js';
 import type { MyWork, Notifications, OwnedRecord, PendingApproval, RecordVersion, RecycleBin } from '../shared.js';
 import { markRead, notificationsOf } from '../services/inbox.js';
+import { standsInFor } from '../services/absence.js';
 
 /** How many tasks and how many other records the page "My work" lists at most. */
 const MY_WORK_PAGE = 300;
@@ -329,9 +330,12 @@ export function registerRecordRoutes(app: FastifyInstance): void {
   app.get('/api/my-work', async (req): Promise<MyWork> => {
     const user = authed(req);
     const placeholders = user.groups.map(() => '?').join(',') || "''";
+    // Approvals of the people this person stands in for today are theirs to decide as well.
+    const absent = standsInFor(user.id).map((p) => p.id);
     const approvals = all<PendingApproval>(
-      `SELECT a.*, r.ref AS record_ref, r.title AS record_title, r.module AS record_module FROM approvals a LEFT JOIN records r ON r.id = a.record_id
-       WHERE a.status = 'pending' AND (a.assignee_user_id = ? OR a.assignee_group_id IN (${placeholders})) ORDER BY a.created_at`, user.id, ...user.groups);
+      `SELECT a.*, r.ref AS record_ref, r.title AS record_title, r.module AS record_module, CASE WHEN a.assignee_user_id IN (${absent.map(() => '?').join(',') || "''"}) THEN au.name END AS on_behalf_of
+       FROM approvals a LEFT JOIN records r ON r.id = a.record_id LEFT JOIN users au ON au.id = a.assignee_user_id
+       WHERE a.status = 'pending' AND (a.assignee_user_id IN (${[user.id, ...absent].map(() => '?').join(',')}) OR a.assignee_group_id IN (${placeholders})) ORDER BY a.created_at`, ...absent, user.id, ...absent, ...user.groups);
     // Closed records are left out by the database, before the page size applies: an open task is never pushed out by closed records.
     const params: unknown[] = [user.id];
     const isOpen = modules.map((m) => {

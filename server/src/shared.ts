@@ -12,6 +12,8 @@ export type OwnedRecord = { id: string; module: string; ref: string; title: stri
 export type PendingApproval = {
   id: string; title: string; description: string; status: 'pending'; created_at: string; run_id: string | null; step_index: number | null;
   record_id: string | null; record_ref: string | null; record_title: string | null; record_module: string | null;
+  /** Set when the approval is addressed to somebody else and this person decides as their deputy. */
+  on_behalf_of?: string | null;
 };
 
 export type MyAcknowledgement = { id: string; title: string; version: string; status: string; due_date: string | null; overdue: boolean };
@@ -64,3 +66,6 @@ export type RecordVersion = { seq: number; ts: string; actor: string; fields: { 
 
 /** One saved state of a workflow. GET /api/workflows/:id/versions lists them, newest first. */
 export type WorkflowVersion = { version: number; name: string; description: string; definition: unknown; saved_by: string | null; saved_at: string; note: string | null; current: boolean };
+
+/** Deputy and absence of a person, part of GET /api/me. `standsInFor` are the people this person deputises for today. */
+export type Absence = { deputyId: string | null; deputyName: string | null; absentFrom: string | null; absentUntil: string | null; absentNow: boolean; standsInFor: { id: string; name: string }[] };

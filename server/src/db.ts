@@ -283,6 +283,12 @@ const migrations: string[] = [
     SELECT id, 1, name, description, definition, NULL, updated_at FROM workflows;
   ALTER TABLE workflow_runs ADD COLUMN workflow_version INTEGER;
   `,
+  // Deputy and absence. The deputy acts for a person on the days between the two dates (no end: until further notice).
+  `
+  ALTER TABLE users ADD COLUMN deputy_id TEXT REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE users ADD COLUMN absent_from TEXT;
+  ALTER TABLE users ADD COLUMN absent_until TEXT;
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

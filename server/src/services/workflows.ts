@@ -9,6 +9,7 @@ import { audit } from './audit.js';
 import { subscribe, type AppEvent } from './events.js';
 import { enqueueMail } from './mail.js';
 import { membersOf, notify } from './inbox.js';
+import { deputyOf } from './absence.js';
 import { addComment, createRecord, findRecord, linkRecords, updateRecord, type Rec } from './records.js';
 import { createFormRequest } from './forms.js';
 
@@ -237,9 +238,11 @@ async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): 
       const title = render(step.title, scope);
       run('INSERT INTO approvals (id, run_id, step_index, record_id, title, description, assignee_user_id, assignee_group_id, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
         id, runId, index, record?.id ?? null, title, render(step.description || '', scope), userId, groupId, 'pending', now());
-      const to = userId ? userEmail(userId) : recipients(`group:${groupId}`, record);
+      // Somebody who is away is still asked, and so is their deputy, who can decide in their place.
+      const deputy = deputyOf(userId);
+      const to = userId ? [...userEmail(userId), ...(deputy ? [deputy.email] : [])] : recipients(`group:${groupId}`, record);
       for (const addr of to) enqueueMail(addr, `Approval requested: ${title}`, `Your decision is requested${record ? ` for ${record.ref} ${record.title}` : ''}.`, { label: 'Review and decide', url: `${config.baseUrl}/work` });
-      notify(userId ? [userId] : membersOf(groupId!), { kind: 'approval', title, ref: record?.ref, link: '/work', recordId: record?.id });
+      notify(userId ? [userId, deputy?.id] : membersOf(groupId!), { kind: 'approval', title, ref: record?.ref, link: '/work', recordId: record?.id });
       return { wait: true, note: `Waiting for approval "${title}"` };
     }
   }
@@ -381,7 +384,9 @@ export async function runDateTriggers(): Promise<void> {
 }
 
 export function canDecide(user: AuthUser, approval: any): boolean {
-  return can(user, 'workflows.manage') || approval.assignee_user_id === user.id || (!!approval.assignee_group_id && user.groups.includes(approval.assignee_group_id));
+  return can(user, 'workflows.manage') || approval.assignee_user_id === user.id || (!!approval.assignee_group_id && user.groups.includes(approval.assignee_group_id))
+    // The deputy of somebody who is away decides in their place.
+    || (!!approval.assignee_user_id && deputyOf(approval.assignee_user_id)?.id === user.id);
 }
 
 export async function decideApproval(id: string, decision: 'approved' | 'rejected', comment: string, user: AuthUser, ip?: string): Promise<void> {

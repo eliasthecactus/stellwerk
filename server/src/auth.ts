@@ -4,8 +4,9 @@ import crypto from 'node:crypto';
 import { all, one, run, tx, parse } from './db.js';
 import { config } from './config.js';
 import { hashPassword, hmac, now, randomToken, safeEqual, sha256, uuid, verifyPassword } from './crypto.js';
-import { HttpError, authed, badRequest, isEmail, str, type AuthUser } from './http.js';
+import { HttpError, actorOf, authed, badRequest, isEmail, str, type AuthUser } from './http.js';
 import { audit } from './services/audit.js';
+import { absenceLog, absenceOf, setAbsence } from './services/absence.js';
 import { getSettings, publicBranding, ssoDomains } from './services/settings.js';
 import { verifySecondFactor } from './services/totp.js';
 
@@ -162,6 +163,7 @@ function account(userId: string) {
   return {
     hasPassword: !!row?.password_hash, notifyAssigned: !!row?.notify_assigned, notifyDue: !!row?.notify_due,
     totpEnabled: !!row?.totp_enabled, recoveryCodesLeft: row?.totp_enabled ? parse<string[]>(row.totp_recovery, []).length : 0,
+    absence: absenceOf(userId),
   };
 }
 
@@ -288,6 +290,10 @@ export function registerAuth(app: FastifyInstance): void {
     }
     if (body.notifyAssigned !== undefined) run('UPDATE users SET notify_assigned = ? WHERE id = ?', body.notifyAssigned ? 1 : 0, u.id);
     if (body.notifyDue !== undefined) run('UPDATE users SET notify_due = ? WHERE id = ?', body.notifyDue ? 1 : 0, u.id);
+    if (body.deputyId !== undefined || body.absentFrom !== undefined || body.absentUntil !== undefined) {
+      setAbsence(u.id, body);
+      audit({ actor: actorOf(req), action: 'user.absence', entityType: 'user', entityId: u.id, summary: u.email, details: absenceLog(u.id) });
+    }
     return { ...loadUser(u.id, u.via), ...account(u.id) };
   });
 

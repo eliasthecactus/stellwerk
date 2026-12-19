@@ -15,6 +15,26 @@ Click *Save* to store the changes.
 
 Your email address cannot be changed here. An administrator manages it under [Users, groups and roles](../admin/users-groups-roles.md).
 
+## Deputy and absence
+
+In the card *Deputy and absence* you name a deputy and the days you are away.
+
+| Field | Meaning |
+| --- | --- |
+| *Deputy* | The person who acts in your place while you are away |
+| *Away from* | The first day of your absence |
+| *Away until* | The last day. Empty means until you remove the absence. |
+
+On those days your deputy:
+
+- sees the approvals addressed to you in *My work*, marked *As deputy of* with your name, and can decide them. The decision is logged under the deputy's name.
+- is asked together with you when a new approval is addressed to you
+- gets the reminders about dates of your records, with a note that they are yours
+
+Nothing is reassigned. Your records and approvals stay yours, you can still decide yourself, and when the absence ends everything is as before. Approvals addressed to a group are not affected. The weekly summary still goes to you.
+
+*I am back* ends the absence at once. An administrator can set deputy and absence for somebody else under [Users, groups and roles](../admin/users-groups-roles.md), for example when somebody is away unexpectedly.
+
 ## Mail on assignment
 
 The switch *Mail me when something is assigned to me* controls whether you get a mail when you become the owner of a record: a task, a risk, a finding or any other record. It makes no difference whether the assignment was made by hand, by a workflow, by a control test or through the API. You get no mail for what you assign to yourself.

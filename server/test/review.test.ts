@@ -312,6 +312,53 @@ describe('review findings', () => {
     await admin.del(`/api/workflows/${wf.id}`);
   });
 
+  it('lets the deputy of somebody who is away decide their approvals and get their reminders, and nobody else', async () => {
+    const away = await userWithRole(app, admin, 'Contributor', 'away@test.example');
+    const deputy = await userWithRole(app, admin, 'Contributor', 'deputy@test.example');
+    const other = await userWithRole(app, admin, 'Contributor', 'bystander@test.example');
+    const wf = (await admin.post('/api/workflows', { name: 'Ask the absent', definition: { trigger: { type: 'manual' }, conditions: [], steps: [{ type: 'approval', title: 'Sign off {{record.ref}}', approver: `user:${away.id}` }] } })).body;
+    const ask = async () => {
+      const task = (await admin.post('/api/records/tasks', { title: 'Needs a decision' })).body;
+      await admin.post(`/api/workflows/${wf.id}/run`, { recordId: task.ref });
+      return one<{ id: string }>("SELECT id FROM approvals WHERE record_id = ? AND status = 'pending'", task.id)!.id;
+    };
+    const mine = async (c: Client) => (await c.get('/api/my-work')).body.approvals;
+
+    // Nobody is away: the deputy has nothing to do with it.
+    expect((await away.client.patch('/api/me', { deputyId: away.id })).status).toBe(400);
+    expect((await away.client.patch('/api/me', { deputyId: deputy.id })).status).toBe(200);
+    const first = await ask();
+    expect(await mine(deputy.client)).toEqual([]);
+    expect((await deputy.client.post(`/api/approvals/${first}/decide`, { decision: 'approved' })).status).toBe(403);
+
+    // An absence that is over changes nothing, one that runs does.
+    expect((await away.client.patch('/api/me', { absentFrom: day(-10), absentUntil: day(-12) })).status).toBe(400);
+    await away.client.patch('/api/me', { absentFrom: day(-10), absentUntil: day(-1) });
+    expect(await mine(deputy.client)).toEqual([]);
+    await admin.patch(`/api/admin/users/${away.id}`, { absentFrom: day(-1), absentUntil: day(3) });
+    expect((await away.client.get('/api/me')).body.absence).toMatchObject({ absentNow: true, deputyName: 'Contributor' });
+    expect((await deputy.client.get('/api/me')).body.absence.standsInFor).toEqual([{ id: away.id, name: 'Contributor' }]);
+    expect((await mine(deputy.client)).map((a: any) => [a.id, a.on_behalf_of])).toEqual([[first, 'Contributor']]);
+    expect(await mine(other.client)).toEqual([]);
+    expect((await other.client.post(`/api/approvals/${first}/decide`, { decision: 'approved' })).status).toBe(403);
+    expect((await deputy.client.post(`/api/approvals/${first}/decide`, { decision: 'approved' })).status).toBe(200);
+    expect(one<{ decided_by: string }>('SELECT decided_by FROM approvals WHERE id = ?', first)!.decided_by).toBe(deputy.id);
+
+    // A new approval asks both, and the person who is away can still decide.
+    const second = await ask();
+    expect((await deputy.client.get('/api/notifications')).body.items.filter((n: any) => n.kind === 'approval')).toHaveLength(1);
+    expect(all("SELECT 1 FROM outbox WHERE recipient = 'deputy@test.example' AND subject LIKE 'Approval requested%'")).toHaveLength(1);
+    expect((await away.client.post(`/api/approvals/${second}/decide`, { decision: 'rejected' })).status).toBe(200);
+
+    // The reminder for a record of the absent person goes to the deputy.
+    await admin.post('/api/records/tasks', { title: 'Due while away', owner_id: away.id, data: { due_date: day(1) } });
+    sendReminders();
+    const reminder = all<{ recipient: string; text: string }>("SELECT recipient, text FROM outbox WHERE text LIKE '%Due while away%' AND subject NOT LIKE 'Assigned%'");
+    expect(reminder.map((m) => m.recipient)).toEqual(['deputy@test.example']);
+    expect(reminder[0].text).toContain('is away and named you as deputy');
+    await admin.del(`/api/workflows/${wf.id}`);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

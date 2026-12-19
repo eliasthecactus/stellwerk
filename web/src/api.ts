@@ -32,6 +32,6 @@ export type Option = { value: string; label: Label; color?: string };
 export type Field = { key: string; label: Label; type: string; options?: Option[]; required?: boolean; list?: boolean; computed?: boolean; section?: Label; help?: Label; custom?: boolean };
 export type ModuleDef = { key: string; prefix: string; label: Label; labelPlural: Label; icon: string; group: string; description: Label; statuses: Option[]; closedStatuses: string[]; fields: Field[]; custom?: boolean };
 export type Meta = { version: string; modules: ModuleDef[]; permissions: { key: string; label: Label }[]; relations: string[] };
-export type Me = { id: string; email: string; name: string; locale: string | null; permissions: string[]; groups: string[]; hasPassword: boolean; notifyAssigned?: boolean; notifyDue?: boolean; totpEnabled?: boolean; recoveryCodesLeft?: number };
+export type Me = { id: string; email: string; name: string; locale: string | null; permissions: string[]; groups: string[]; hasPassword: boolean; notifyAssigned?: boolean; notifyDue?: boolean; absence?: import('../../server/src/shared').Absence; totpEnabled?: boolean; recoveryCodesLeft?: number };
 export type Rec = { id: string; module: string; ref: string; title: string; status: string; owner_id: string | null; owner: { id: string; name: string } | null; data: Record<string, any>; created_at: string; updated_at: string; created_by: string | null; restricted_to?: string[] | null };
 export type Directory = { users: { id: string; name: string; email: string }[]; groups: { id: string; name: string }[] };
