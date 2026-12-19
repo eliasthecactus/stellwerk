@@ -186,6 +186,11 @@ const builtin: ModuleDef[] = [
       { key: 'contract_end', label: L('Contract end', 'Vertragsende'), type: 'date' },
       { key: 'last_assessment', label: L('Last assessment', 'Letzte Beurteilung'), type: 'date' },
       { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date', list: true },
+      { key: 'reassessment', label: L('Reassessment', 'Neubeurteilung'), type: 'select', section: L('Reassessment cycle', 'Zyklus der Neubeurteilung'), options: [
+        o('half_yearly', 'Every six months', 'Halbjährlich'), o('yearly', 'Every year', 'Jährlich'), o('two_years', 'Every two years', 'Alle zwei Jahre'), o('three_years', 'Every three years', 'Alle drei Jahre')],
+        help: L('30 days before the next review a task goes to the owner. When it is done, the next review moves on by this cycle.', '30 Tage vor der nächsten Überprüfung geht eine Aufgabe an die verantwortliche Person. Ist sie erledigt, rückt die nächste Überprüfung um diesen Zyklus weiter.') },
+      { key: 'reassessment_send', label: L('Send the questionnaire automatically', 'Fragebogen automatisch senden'), type: 'boolean',
+        help: L('The form last sent to this supplier goes to the contact email again, without anybody looking at it first.', 'Das zuletzt an diesen Lieferanten gesendete Formular geht erneut an die Kontakt-E-Mail, ohne dass es vorher jemand ansieht.') },
     ],
   },
   {

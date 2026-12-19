@@ -191,8 +191,23 @@ Statuses: *Onboarding*, *Active*, *Under review*, *Offboarded* (closed).
 | *Assessment* | *Data access* | None, Internal data, Confidential data, Personal data |
 | *Assessment* | *Certifications* | |
 | *Assessment* | *Contract end*, *Last assessment*, *Next review* | |
+| *Reassessment cycle* | *Reassessment* | Every six months, Every year, Every two years, Every three years. Empty: no cycle |
+| *Reassessment cycle* | *Send the questionnaire automatically* | Yes or no |
 
 To assess a supplier with a questionnaire, see [Forms](./forms.md).
+
+### Reassessment cycle
+
+A supplier with a value in *Reassessment* is reassessed whenever its *Next review* comes up:
+
+1. 30 days before *Next review*, a task "Reassess supplier: ..." goes to the owner of the supplier, due on the review date and linked to the supplier. A supplier whose review date is already past gets the task on the same day.
+2. If *Send the questionnaire automatically* is set, the form that was last sent to this supplier goes to its *Contact email* again, to be answered by the review date, at the earliest in 14 days. The task says what was sent, or why nothing was sent: no contact email, or no form was ever sent to this supplier.
+3. Read the answers on the supplier, update *Criticality*, *Data access* and *Certifications*, and set the task to *Done*.
+4. With that, *Last assessment* is set to today and *Next review* moves on by the cycle. It follows the planned date: a yearly review due on 31.03. stays on 31.03., also when the task is closed late.
+
+One task is created per review date. If the task is cancelled, the dates stay as they are and the supplier remains due; set *Next review* by hand to start the next round. Suppliers with the status *Offboarded* are left out.
+
+The questionnaire is sent without anybody looking at it first, so set the option only for suppliers whose contact and form are right. Without it, send the form from the supplier with *Send form*.
 
 ## Evidence
 

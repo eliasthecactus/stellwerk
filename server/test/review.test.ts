@@ -15,6 +15,7 @@ import { sendDigests, sendReminders } from '../src/services/reminders.js';
 import { nextDue } from '../src/services/recurrence.js';
 import { lastPeriod, runDueReports } from '../src/services/reportSchedules.js';
 import { settle } from '../src/services/events.js';
+import { nextReview, startReassessments } from '../src/services/supplierCycle.js';
 
 // Regressions for the findings of the review of 0.9.0.
 const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -498,6 +499,64 @@ describe('review findings', () => {
     expect(reuse.unlinked).toBeGreaterThanOrEqual(1);
     expect((await admin.get(`/api/evidence/${loose.id}/reuse`)).body).toMatchObject({ ref: loose.ref, controls: [], frameworks: [] });
     expect((await admin.get(`/api/evidence/${shared.id}/reuse`)).body.controls).toHaveLength(2);
+  });
+
+  it('reassesses a supplier on its cycle: a task before the review date, the questionnaire again, and new dates when the task is done', async () => {
+    expect(nextReview('2026-03-31', 'yearly', '2026-03-01')).toBe('2027-03-31');
+    expect(nextReview('2024-03-31', 'two_years', '2026-12-19')).toBe('2028-03-31');
+    expect(nextReview(null, 'half_yearly', '2026-08-31')).toBe('2027-02-28');
+    expect(nextReview('2026-03-31', '', '2026-03-01')).toBeNull();
+
+    const me = (await admin.get('/api/me')).body;
+    const supplier = (await admin.post('/api/records/suppliers', {
+      title: 'Cycle Hosting AG', status: 'active', owner_id: me.id,
+      data: { contact_email: 'security@cycle.example', criticality: 'high', reassessment: 'yearly', review_date: day(60) },
+    })).body;
+    const url = `/api/records/suppliers/${supplier.id}`;
+    const tasks = async () => (await admin.get(url)).body.links.filter((l: any) => l.record.module === 'tasks').map((l: any) => l.record);
+
+    // A workflow of the demo data may already have sent a form when the supplier was created.
+    await settle();
+    const sent = () => all<{ due_date: string; recipient_email: string; form_id: string }>('SELECT due_date, recipient_email, form_id FROM form_requests WHERE record_id = ? ORDER BY created_at', supplier.id);
+    const before = sent().length;
+
+    // Not yet: the review is further away than the lead time.
+    expect(startReassessments()).toBe(0);
+    await admin.patch(url, { data: { review_date: day(20) } });
+    expect(startReassessments()).toBe(1);
+    expect(startReassessments()).toBe(0);
+    const [task] = await tasks();
+    expect(task.title).toBe('Reassess supplier: Cycle Hosting AG');
+    const full = (await admin.get(`/api/records/tasks/${task.id}`)).body;
+    expect(full).toMatchObject({ owner_id: me.id, data: { due_date: day(20), priority: 'high' } });
+    // Nothing goes to the supplier unless the supplier is set to it.
+    expect(sent()).toHaveLength(before);
+
+    await admin.patch(`/api/records/tasks/${task.id}`, { status: 'done' });
+    await settle();
+    const after = (await admin.get(url)).body;
+    expect(after.data).toMatchObject({ last_assessment: day(0), review_date: addDays(day(20), 0).replace(/^(\d{4})/, (y) => String(Number(y) + 1)) });
+    // Reopening and closing the task does not move the dates again.
+    await admin.patch(`/api/records/tasks/${task.id}`, { status: 'open' });
+    await admin.patch(`/api/records/tasks/${task.id}`, { status: 'done' });
+    await settle();
+    expect((await admin.get(url)).body.data.review_date).toBe(after.data.review_date);
+
+    // With the questionnaire: the form used last for this supplier goes out again.
+    const form = (await admin.post('/api/forms', { name: 'Cycle questionnaire', require_signature: false, fields: [{ type: 'text', label: 'ISO certificate' }] })).body;
+    expect((await admin.post('/api/form-requests', { formId: form.id, recordId: supplier.id, notify: false })).status).toBe(201);
+    await admin.patch(url, { data: { reassessment_send: true, review_date: day(5) } });
+    expect(startReassessments()).toBe(1);
+    const requests = sent();
+    expect(requests).toHaveLength(before + 2);
+    expect(requests.at(-1)).toEqual({ due_date: day(14), recipient_email: 'security@cycle.example', form_id: form.id });
+    expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM outbox WHERE recipient = 'security@cycle.example' AND subject LIKE '%Cycle questionnaire'")!.n).toBe(1);
+    const second = (await tasks()).find((t: any) => t.id !== task.id);
+    expect((await admin.get(`/api/records/tasks/${second.id}`)).body.data.description).toContain('The form "Cycle questionnaire" was sent to security@cycle.example');
+
+    // An offboarded supplier is left alone.
+    await admin.patch(url, { status: 'offboarded', data: { review_date: day(1) } });
+    expect(startReassessments()).toBe(0);
   });
 
   describe('a report on a past period', () => {
