@@ -53,7 +53,9 @@ export function refreshControl(controlId: string): void {
   const months = monthsOf(data.test_frequency);
   // A new test moves the next one out by one interval. A date somebody planned by hand stays until then.
   // After a failed test the control is tested again within 30 days, whatever the interval.
-  if (last_tested && last_tested !== data.last_tested) {
+  // The same holds when the result changes without a new date: a second test on the same day, or a corrected result.
+  const failedChanged = (assurance === 'failed') !== (data.assurance === 'failed');
+  if (last_tested && (last_tested !== data.last_tested || failedChanged)) {
     if (assurance === 'failed') next.next_test = addDays(last_tested, 30);
     else if (months) next.next_test = addMonths(last_tested, months);
   }

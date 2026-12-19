@@ -688,4 +688,11 @@ export const more: Record<string, string> = {
   'No longer in TOPdesk': 'Nicht mehr in TOPdesk',
   'copy from': 'Kopie vom',
   'Archived in TOPdesk': 'In TOPdesk archiviert',
+  'Showing': 'Angezeigt:',
+  'Show all': 'Alle anzeigen',
+  'Open a register and tick "Mine" to see all of them.': 'Öffnen Sie ein Register und wählen Sie "Meine", um alle zu sehen.',
+  'Not found': 'Nicht gefunden',
+  'You do not have access to this.': 'Sie haben keinen Zugriff darauf.',
+  'This could not be loaded.': 'Das konnte nicht geladen werden.',
+  'Try again': 'Erneut versuchen',
 };

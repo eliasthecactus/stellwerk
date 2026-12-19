@@ -76,7 +76,7 @@ export function sendReminders(at = new Date()): number {
     const n = fresh.length + clocks.length;
     const first = clocks[0] ? `${clocks[0].d.record.ref} ${clocks[0].d.record.title}` : `${fresh[0].i.ref} ${fresh[0].i.title}`;
     const subject = clocks.length ? (de ? `Meldefrist läuft: ${first}` : `Reporting deadline: ${first}`) : n === 1 ? (de ? `Fällig: ${first}` : `Due: ${first}`) : (de ? `${n} Einträge werden fällig` : `${n} records are due`);
-    enqueueMail(u.email, subject.slice(0, 200), parts.join('\n\n'), { label: de ? 'Meine Arbeit öffnen' : 'Open my work', url: `${config.baseUrl}/my-work` });
+    enqueueMail(u.email, subject.slice(0, 200), parts.join('\n\n'), { label: de ? 'Meine Arbeit öffnen' : 'Open my work', url: `${config.baseUrl}/work` });
     const ts = now();
     for (const x of fresh) run('INSERT OR IGNORE INTO reminders_sent (user_id, record_id, key, sent_at) VALUES (?,?,?,?)', u.id, x.i.id, x.key, ts);
     for (const x of clocks) run('INSERT OR IGNORE INTO reminders_sent (user_id, record_id, key, sent_at) VALUES (?,?,?,?)', u.id, x.d.record.id, x.key, ts);
@@ -109,7 +109,7 @@ export function sendDigests(at = new Date(), force = false): number {
     if (acks) parts.push(de ? `${acks} Richtlinie(n) warten auf Ihre Kenntnisnahme.` : `${acks} policy or policies wait for your acknowledgement.`);
     parts.push(de ? 'Unter Profil können Sie diese Zusammenfassung abschalten.' : 'You can switch this summary off under Profile.');
     const subject = de ? `Ihre Woche: ${overdue.length} überfällig, ${soon.length} fällig` : `Your week: ${overdue.length} overdue, ${soon.length} due`;
-    enqueueMail(u.email, subject, parts.join('\n\n'), { label: de ? 'Meine Arbeit öffnen' : 'Open my work', url: `${config.baseUrl}/my-work` });
+    enqueueMail(u.email, subject, parts.join('\n\n'), { label: de ? 'Meine Arbeit öffnen' : 'Open my work', url: `${config.baseUrl}/work` });
     mails++;
   }
   return mails;

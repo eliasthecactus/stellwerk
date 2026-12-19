@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Loader2, X, XCircle } from 'lucide-react';
-import { errorText } from '../api';
+import { ApiError, errorText } from '../api';
+import { t } from '../i18n';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -87,8 +89,28 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   );
 }
 
+/**
+ * Shown while a page waits for its data. A page that waits for a request that has failed would wait forever, so the
+ * spinner looks at the requests on screen itself: when one has failed and nothing is loading any more, it says what
+ * went wrong and offers to try again.
+ */
 export function Spinner() {
-  return <div className="flex justify-center p-10 text-zinc-400"><Loader2 className="size-6 animate-spin" /></div>;
+  const qc = useQueryClient();
+  const cache = qc.getQueryCache();
+  const stuck = (q: { state: { status: string; data: unknown } }) => q.state.status === 'error' && q.state.data === undefined;
+  const error = useSyncExternalStore(
+    useCallback((cb: () => void) => cache.subscribe(notifyManager.batchCalls(cb)), [cache]),
+    () => (qc.isFetching() ? null : (cache.findAll({ type: 'active', predicate: stuck })[0]?.state.error ?? null)),
+  );
+  if (!error) return <div className="flex justify-center p-10 text-zinc-400"><Loader2 className="size-6 animate-spin" /></div>;
+  const status = error instanceof ApiError ? error.status : 0;
+  return (
+    <Empty
+      title={t(status === 404 ? 'Not found' : status === 403 ? 'You do not have access to this.' : 'This could not be loaded.')}
+      hint={status === 404 || status === 403 ? undefined : errorText(error)}
+      action={status === 404 || status === 403 ? undefined : <Button onClick={() => qc.refetchQueries({ type: 'active', predicate: stuck })}>{t('Try again')}</Button>}
+    />
+  );
 }
 
 export function Empty({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {

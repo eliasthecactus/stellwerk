@@ -18,6 +18,10 @@ export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
   return data as T;
 }
 
+/** Where to go after signing in: a path inside this application, never another site. */
+export const safeNext = (v: unknown): string =>
+  typeof v === 'string' && v.length <= 2000 && /^\/(?![/\\])/.test(v) && !/[\\\x00-\x1f]/.test(v) && !v.startsWith('/login') && !v.startsWith('/api/') ? v : '/';
+
 export const errorText = (e: unknown): string => {
   if (e instanceof ApiError) return e.details?.length ? `${e.message}: ${e.details.join('; ')}` : e.message;
   return e instanceof Error ? e.message : String(e);

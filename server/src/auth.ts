@@ -119,6 +119,10 @@ export function provisionSsoUser(claims: Record<string, any>): string {
   return user.id;
 }
 
+/** Where to go after signing in: a path inside this application, never another site. */
+export const safeNext = (v: unknown): string =>
+  typeof v === 'string' && v.length <= 2000 && /^\/(?![/\\])/.test(v) && !/[\\\x00-\x1f]/.test(v) && !v.startsWith('/login') && !v.startsWith('/api/') ? v : '/';
+
 function signState(payload: object): string {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return `${body}.${hmac('oidc:' + body)}`;
@@ -229,7 +233,7 @@ export function registerAuth(app: FastifyInstance): void {
       return reply.redirect(`/login?error=${encodeURIComponent('Single sign-on is not reachable right now. Try again later.')}${isEmail(hint) ? `&email=${encodeURIComponent(hint)}` : ''}`);
     }
     const state = randomToken(16), nonce = randomToken(16), verifier = randomToken(32);
-    reply.setCookie(OIDC_COOKIE, signState({ state, nonce, verifier, exp: Date.now() + 600_000 }), { path: '/api/auth/oidc', httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, maxAge: 600 });
+    reply.setCookie(OIDC_COOKIE, signState({ state, nonce, verifier, next: safeNext((req.query as any)?.next), exp: Date.now() + 600_000 }), { path: '/api/auth/oidc', httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, maxAge: 600 });
     const url = new URL(doc.authorization_endpoint);
     url.search = new URLSearchParams({
       client_id: o.clientId, response_type: 'code', redirect_uri: redirectUri(), scope: o.scopes, state, nonce,
@@ -262,7 +266,7 @@ export function registerAuth(app: FastifyInstance): void {
       const userId = provisionSsoUser(payload as Record<string, any>);
       createSession(reply, userId, req);
       audit({ actor: { id: userId, label: String(payload.name || payload.email || userId), ip: req.ip }, action: 'auth.login', entityType: 'user', entityId: userId, summary: 'Single sign-on' });
-      return reply.redirect('/');
+      return reply.redirect(safeNext(saved.next));
     } catch (err: any) {
       req.log.warn({ err }, 'OIDC sign-in failed');
       return fail(err?.message || 'Single sign-on failed');
