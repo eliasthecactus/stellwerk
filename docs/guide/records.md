@@ -82,6 +82,16 @@ Saving the form changes only the fields you changed. If somebody else changed ot
 
 If somebody else changed one of the same fields, nothing is saved yet. A dialog names those fields, who changed them and when. *Replace with my values* saves your version; *Cancel* returns to the form with your changes, so you can look at the history first.
 
+### Recurring tasks
+
+A task with a value in *Repeats* (weekly, monthly, quarterly, every six months, yearly) comes back. When it is set to *Done*, the next task is created with the same title, description, priority, owner, visibility and links, and with the next due date. The two tasks are linked, and the history of the finished one names its successor.
+
+- The rhythm follows the due date, not the day the work was done. A monthly task due on the 15th stays on the 15th.
+- Due dates that have already passed are skipped. A task closed three months late is followed by one task, not three.
+- A task without a due date counts from the day it is done.
+- *Cancelled* ends the series. To stop a series otherwise, clear *Repeats* before closing the task.
+- A task is followed once, also when it is reopened and closed again.
+
 ### Recycle bin
 
 *Recycle bin* in the navigation lists the deleted records of the registers you may delete in, with who deleted them and when.

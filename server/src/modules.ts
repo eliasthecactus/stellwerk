@@ -22,6 +22,9 @@ export type ModuleDef = {
 const L = (en: string, de: string): Label => ({ en, de });
 const o = (value: string, en: string, de: string, color?: string): Option => ({ value, label: L(en, de), color });
 
+/** How often a task comes back. The steps belong to services/recurrence.ts. */
+const RECURRENCE_OPTIONS = [['weekly', 'Weekly', 'Wöchentlich'], ['monthly', 'Monthly', 'Monatlich'], ['quarterly', 'Quarterly', 'Vierteljährlich'], ['half_yearly', 'Every six months', 'Halbjährlich'], ['yearly', 'Yearly', 'Jährlich']];
+
 /** Test frequency of a control, with the number of months between two tests. */
 export const TEST_FREQUENCIES: [string, string, string, number][] = [
   ['monthly', 'Monthly', 'Monatlich', 1], ['quarterly', 'Quarterly', 'Vierteljährlich', 3], ['semiannual', 'Every six months', 'Halbjährlich', 6],
@@ -228,6 +231,7 @@ const builtin: ModuleDef[] = [
       { key: 'description', label: L('Description', 'Beschreibung'), type: 'textarea' },
       { key: 'priority', label: L('Priority', 'Priorität'), type: 'select', list: true, options: levels },
       { key: 'due_date', label: L('Due date', 'Fällig am'), type: 'date', list: true },
+      { key: 'recurrence', label: L('Repeats', 'Wiederholung'), type: 'select', help: L('When the task is done, the next one is created with the next due date.', 'Sobald die Aufgabe erledigt ist, entsteht die nächste mit dem nächsten Fälligkeitsdatum.'), options: RECURRENCE_OPTIONS.map(([v, en, de]) => o(v, en, de)) },
     ],
   },
 ];

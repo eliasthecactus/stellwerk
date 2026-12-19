@@ -6,6 +6,8 @@ import { all, one, run } from '../src/db.js';
 import { safeNext } from '../src/auth.js';
 import { addDays, expireEvidence } from '../src/services/assurance.js';
 import { sendDigests, sendReminders } from '../src/services/reminders.js';
+import { nextDue } from '../src/services/recurrence.js';
+import { settle } from '../src/services/events.js';
 
 // Regressions for the findings of the review of 0.9.0.
 const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -172,6 +174,41 @@ describe('review findings', () => {
     // The reports below count the risks that exist.
     await admin.del(url);
     await admin.del(`/api/recycle-bin/${made.id}`);
+  });
+
+  it('follows a recurring task that is done with the next one, once, and not when it is cancelled', async () => {
+    const control = (await admin.post('/api/records/controls', { title: 'Access review', status: 'implemented' })).body;
+    const first = (await admin.post('/api/records/tasks', { title: 'Review access rights', data: { description: 'All systems', priority: 'high', due_date: '2020-01-31', recurrence: 'monthly' } })).body;
+    await admin.post('/api/links', { a: first.id, b: control.id, relation: 'related' });
+    const followers = async (id: string) => (await admin.get(`/api/records/tasks/${id}`)).body.links.filter((l: any) => l.record.module === 'tasks').map((l: any) => l.record);
+
+    await admin.patch(`/api/records/tasks/${first.id}`, { status: 'in_progress' });
+    expect(await followers(first.id)).toHaveLength(0);
+    await admin.patch(`/api/records/tasks/${first.id}`, { status: 'done' });
+    await settle();
+    const [next] = await followers(first.id);
+    const made = (await admin.get(`/api/records/tasks/${next.id}`)).body;
+    expect(made).toMatchObject({ title: 'Review access rights', status: 'open', data: { description: 'All systems', priority: 'high', recurrence: 'monthly' } });
+    // Passed dates are skipped, and the day of the month is kept where the month has it.
+    const today = new Date().toISOString().slice(0, 10);
+    expect(made.data.due_date > today).toBe(true);
+    expect(nextDue('2020-01-31', 'monthly', '2020-02-10')).toBe('2020-02-29');
+    expect(nextDue('2020-01-31', 'monthly', '2020-03-01')).toBe('2020-03-31');
+    expect(nextDue('2020-01-06', 'weekly', '2020-01-06')).toBe('2020-01-13');
+    expect(nextDue(null, 'yearly', '2020-05-05')).toBe('2021-05-05');
+    expect(nextDue('2020-01-31', '', '2020-02-10')).toBeNull();
+    expect(made.links.map((l: any) => l.record.id).sort()).toEqual([control.id, first.id].sort());
+
+    // Reopened and closed again: still one follower.
+    await admin.patch(`/api/records/tasks/${first.id}`, { status: 'open' });
+    await admin.patch(`/api/records/tasks/${first.id}`, { status: 'done' });
+    await settle();
+    expect(await followers(first.id)).toHaveLength(1);
+
+    // Cancelling ends the series.
+    await admin.patch(`/api/records/tasks/${next.id}`, { status: 'cancelled' });
+    await settle();
+    expect(await followers(next.id)).toHaveLength(1);
   });
 
   describe('a report on a past period', () => {

@@ -27,6 +27,7 @@ import { productName } from './services/settings.js';
 import { expireEvidence, initAssurance, testReminders } from './services/assurance.js';
 import { acknowledgementHousekeeping, initAcknowledgements } from './services/acknowledgements.js';
 import { initNotifications } from './services/notifications.js';
+import { initRecurrence } from './services/recurrence.js';
 import { runDueKpis } from './services/kpis.js';
 import { registerMcp } from './mcp.js';
 import { registerAccess, registerAccessRoutes, trustsProxy } from './access.js';
@@ -74,6 +75,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   initAssurance();
   initAcknowledgements();
   initNotifications();
+  initRecurrence();
   setEventErrorHandler((err) => app.log.error({ err }, 'Event handler failed'));
 
   await app.register(helmet, {
