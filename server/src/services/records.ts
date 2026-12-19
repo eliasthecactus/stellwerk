@@ -5,7 +5,7 @@ import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
 import { notify } from './inbox.js';
-import type { DeletedRecord, EditConflict } from '../shared.js';
+import type { DeletedRecord, EditConflict, RecordVersion } from '../shared.js';
 
 export type RecordRow = {
   id: string; module: string; ref: string; title: string; status: string; owner_id: string | null;
@@ -140,6 +140,7 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
   const before = getRecord(id);
   const mod = getModule(before.module);
   const changes: Record<string, [unknown, unknown]> = {};
+  const full: Record<string, unknown> = {};
   let title = before.title, status = before.status, owner = before.owner_id, data = before.data;
   if (input.title !== undefined) {
     if (typeof input.title !== 'string' || !input.title.trim()) throw badRequest('title is required');
@@ -160,7 +161,11 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
     data = wrapValidation(() => validateData(mod, input.data as any, before.data));
     for (const f of mod.fields) {
       const a = before.data[f.key] ?? null, b = data[f.key] ?? null;
-      if (a !== b) changes[f.key] = [short(a), short(b)];
+      if (a !== b) {
+        changes[f.key] = [short(a), short(b)];
+        // The history shows the short form. An earlier version can only be brought back from the full text.
+        if (short(a) !== a) full[f.key] = a;
+      }
     }
   }
   let restricted = before.restricted_to;
@@ -172,7 +177,7 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
   if (opts.baseVersion !== undefined) checkConflict(before.id, changes, opts.baseVersion);
   tx(() => {
     run('UPDATE records SET title = ?, status = ?, owner_id = ?, data = ?, restricted_to = ?, updated_at = ? WHERE id = ?', title, status, owner, JSON.stringify(data), restricted ? JSON.stringify(restricted) : null, now(), before.id);
-    audit({ actor, action: 'record.updated', entityType: mod.key, entityId: before.id, summary: `${before.ref} ${title}`, details: { changes } });
+    audit({ actor, action: 'record.updated', entityType: mod.key, entityId: before.id, summary: `${before.ref} ${title}`, details: Object.keys(full).length ? { changes, full } : { changes } });
     // Tasks a workflow made for this record carry its name: they follow its restriction.
     if (changes.restricted_to) {
       run(`UPDATE records SET restricted_to = ? WHERE module = 'tasks' AND created_by IS NULL AND deleted_at IS NULL AND id IN (
@@ -192,6 +197,54 @@ export function deleteRecord(id: string, actor: Actor): void {
     audit({ actor, action: 'record.deleted', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}` });
   });
   emit({ type: 'record.deleted', record: rec, actorId: actor.id, depth: 0 });
+}
+
+// ----- earlier versions -----
+// The history knows every change with the value before it. Undoing the changes after a point gives the record of that time.
+
+const shortened = (v: unknown) => typeof v === 'string' && v.length > 200 && v.endsWith('…');
+
+/** The record as it was right after the history entry `seq`, as the fields that differ from today. */
+export function versionAt(rec: Rec, seq: number): RecordVersion {
+  const entry = one<{ seq: number; ts: string; actor: string }>('SELECT seq, ts, actor FROM audit_log WHERE entity_id = ? AND seq = ?', rec.id, seq);
+  if (!entry) throw notFound('This entry is not part of the history of the record');
+  const mod = getModule(rec.module);
+  const then = new Map<string, unknown>();
+  const unknown = new Set<string>();
+  // Newest first: the last value written for a field is the oldest one, the value right after `seq`.
+  for (const a of all<{ details: string }>("SELECT details FROM audit_log WHERE entity_id = ? AND action = 'record.updated' AND seq > ? ORDER BY seq DESC", rec.id, seq)) {
+    const d = parse<{ changes?: Record<string, [unknown, unknown]>; full?: Record<string, unknown> }>(a.details, {});
+    for (const [key, pair] of Object.entries(d.changes ?? {})) {
+      const before = d.full && key in d.full ? d.full[key] : pair?.[0] ?? null;
+      then.set(key, before);
+      // Before 0.16 long texts were only logged in their short form.
+      if (shortened(before)) unknown.add(key); else unknown.delete(key);
+    }
+  }
+  const now = (key: string): unknown => (key === 'title' ? rec.title : key === 'status' ? rec.status : key === 'owner_id' ? rec.owner_id : key === 'restricted_to' ? rec.restricted_to : rec.data[key] ?? null);
+  const settable = (key: string) => key === 'title' || key === 'status' || key === 'owner_id' || mod.fields.some((f) => f.key === key && !f.computed);
+  const fields = [...then].filter(([key, v]) => JSON.stringify(v ?? null) !== JSON.stringify(now(key) ?? null))
+    .map(([key, v]) => ({ key, then: v ?? null, now: now(key) ?? null, restorable: settable(key) && !unknown.has(key) }));
+  return { ...entry, fields };
+}
+
+/**
+ * Brings the given fields (or all that can be) back to their values of an earlier version. It is an ordinary change:
+ * validated, logged, and nothing of the history in between is lost.
+ */
+export function restoreVersion(rec: Rec, seq: number, keys: string[] | undefined, actor: Actor): Rec {
+  const version = versionAt(rec, seq);
+  const chosen = version.fields.filter((f) => f.restorable && (!keys || keys.includes(f.key)));
+  if (!chosen.length) throw badRequest('Nothing of this version can be restored');
+  const input: RecordInput = {};
+  const data: Record<string, unknown> = {};
+  for (const f of chosen) {
+    if (f.key === 'title' || f.key === 'status' || f.key === 'owner_id') input[f.key] = f.then; else data[f.key] = f.then;
+  }
+  if (Object.keys(data).length) input.data = data;
+  const out = updateRecord(rec.id, input, actor);
+  audit({ actor, action: 'record.version_restored', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${version.ts.slice(0, 10)}`, details: { from: seq, fields: chosen.map((f) => f.key) } });
+  return out;
 }
 
 // ----- recycle bin -----

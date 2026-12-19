@@ -242,6 +242,39 @@ describe('review findings', () => {
     expect((await feed()).items).toEqual([]);
   });
 
+  it('shows an earlier version of a record against today and brings chosen fields back', async () => {
+    const long = 'A long description. '.repeat(30).trim();
+    const made = (await admin.post('/api/records/tasks', { title: 'First title', data: { description: long, priority: 'low' } })).body;
+    const url = `/api/records/tasks/${made.id}`;
+    const created = (await admin.get(`${url}/activity`)).body.find((a: any) => a.action === 'record.created').seq;
+    await admin.patch(url, { title: 'Second title', data: { description: 'Short now', priority: 'high' } });
+    const second = (await admin.get(url)).body.version;
+    await admin.patch(url, { status: 'in_progress', data: { priority: 'medium' } });
+
+    // Against today, the version after the second save differs in what the third one changed.
+    expect((await admin.get(`${url}/versions/${second}`)).body.fields).toEqual([
+      { key: 'status', then: 'open', now: 'in_progress', restorable: true },
+      { key: 'priority', then: 'high', now: 'medium', restorable: true },
+    ]);
+    // The first version knows the long text in full.
+    const first = (await admin.get(`${url}/versions/${created}`)).body;
+    expect(Object.fromEntries(first.fields.map((f: any) => [f.key, f.then]))).toEqual({ title: 'First title', status: 'open', description: long, priority: 'low' });
+
+    // Only the chosen fields come back, as a new change.
+    expect((await admin.post(`${url}/versions/${created}/restore`, { fields: ['description', 'title'] })).status).toBe(200);
+    const now = (await admin.get(url)).body;
+    expect(now).toMatchObject({ title: 'First title', status: 'in_progress', data: { description: long, priority: 'medium' } });
+    const actions = (await admin.get(`${url}/activity`)).body.map((a: any) => a.action);
+    expect(actions.slice(0, 2)).toEqual(['record.version_restored', 'record.updated']);
+
+    // A version of another record, nothing to restore, and no right to update.
+    expect((await admin.get(`${url}/versions/1`)).status).toBe(404);
+    expect((await admin.post(`${url}/versions/${now.version}/restore`, {})).status).toBe(400);
+    const reader = await userWithRole(app, admin, 'Auditor', 'reader@test.example');
+    expect((await reader.client.get(`${url}/versions/${created}`)).status).toBe(200);
+    expect((await reader.client.post(`${url}/versions/${created}/restore`, {})).status).toBe(403);
+  });
+
   describe('a report on a past period', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const stats = (metric: string, id: string) => ({ id, type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'metric', metric } });

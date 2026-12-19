@@ -173,6 +173,15 @@ The *Comments* tab holds the discussion about a record. Write into *Write a comm
 
 The *History* tab lists what happened to the record: who did what and when, and for changed fields the old and the new value. It is built from the audit log and shows the last 200 entries. Added links, references and attachments appear there too.
 
+### Earlier versions
+
+Every change in the history that was followed by another one has *Compare with today*. It lists the fields that were different after that change, with the value then and the value today.
+
+With the permission to update the record, tick the fields you want back and choose *Restore selected fields*. Restoring is a new change like any other: it is checked, logged, and nothing of the history in between is lost.
+
+Not everything can be restored from here: the visibility of a record is changed on the record itself, calculated fields follow their inputs, and long texts changed before version 0.16 are only known in their shortened form.
+
+
 ## Attachments
 
 Use *Upload* in the *Attachments* card to add files to a record, such as a contract, a screenshot or a report. Files can be downloaded and deleted there. Uploading needs the permission to update the record, or you must be the person who created it. The maximum file size is set by the administrator (25 MB unless changed, see [Configuration](../install/configuration.md)).

@@ -8,14 +8,14 @@ import { modules, permissionCatalogue } from '../modules.js';
 import { actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import {
-  RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getDeleted, getModule, getRecord, linkRecords, linksOf, listDeleted, listRecords, purgeRecord, restoreRecord, unlink, updateRecord, versionOf, visibleSql, type Rec,
+  RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getDeleted, getModule, getRecord, linkRecords, linksOf, listDeleted, listRecords, purgeRecord, restoreRecord, restoreVersion, unlink, updateRecord, versionAt, versionOf, visibleSql, type Rec,
 } from '../services/records.js';
 import { deadlinesOf, openDeadlines } from '../services/deadlines.js';
 import { appetiteSummary } from '../services/riskAcceptance.js';
 import { refsOf } from '../services/integrations.js';
 import { mine } from '../services/acknowledgements.js';
 import { dueItems } from '../services/reminders.js';
-import type { MyWork, Notifications, OwnedRecord, PendingApproval, RecycleBin } from '../shared.js';
+import type { MyWork, Notifications, OwnedRecord, PendingApproval, RecordVersion, RecycleBin } from '../shared.js';
 import { markRead, notificationsOf } from '../services/inbox.js';
 
 /** How many tasks and how many other records the page "My work" lists at most. */
@@ -139,6 +139,26 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const { module, id } = req.params as { module: string; id: string };
     const rec = readable(req, id, module);
     return all<any>('SELECT seq, ts, actor, action, summary, details FROM audit_log WHERE entity_id = ? ORDER BY seq DESC LIMIT 200', rec.id).map((a) => ({ ...a, details: parse(a.details, {}) }));
+  });
+
+  const seqOf = (req: FastifyRequest): number => {
+    const seq = Number((req.params as { seq: string }).seq);
+    if (!Number.isInteger(seq) || seq < 1) throw badRequest('seq must be the number of a history entry');
+    return seq;
+  };
+
+  app.get('/api/records/:module/:id/versions/:seq', async (req): Promise<RecordVersion> => {
+    const { module, id } = req.params as { module: string; id: string };
+    return versionAt(readable(req, id, module), seqOf(req));
+  });
+
+  app.post('/api/records/:module/:id/versions/:seq/restore', async (req) => {
+    const { module, id } = req.params as { module: string; id: string };
+    need(req, `${module}.update`);
+    const fields = ((req.body || {}) as { fields?: unknown }).fields;
+    if (fields !== undefined && (!Array.isArray(fields) || fields.some((x) => typeof x !== 'string'))) throw badRequest('fields must be a list of field keys');
+    const rec = restoreVersion(readable(req, id, module), seqOf(req), fields as string[] | undefined, actorOf(req));
+    return { ...rec, version: versionOf(rec.id) };
   });
 
   app.post('/api/records/:module/:id/comments', async (req, reply) => {

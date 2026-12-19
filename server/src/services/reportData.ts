@@ -61,8 +61,9 @@ export class Ctx {
         "SELECT entity_id, details FROM audit_log WHERE entity_type = ? AND action = 'record.updated' AND ts > ? ORDER BY seq DESC", module, until)) {
         const r = byId.get(a.entity_id);
         if (!r) continue;
-        for (const [field, pair] of Object.entries(parse<{ changes?: Record<string, [unknown, unknown]> }>(a.details, {}).changes ?? {})) {
-          const before = pair?.[0];
+        const d = parse<{ changes?: Record<string, [unknown, unknown]>; full?: Record<string, unknown> }>(a.details, {});
+        for (const [field, pair] of Object.entries(d.changes ?? {})) {
+          const before = d.full && field in d.full ? d.full[field] : pair?.[0];
           // Long texts are shortened in the log. Those keep today's wording, which matters little for a comparison.
           if (typeof before === 'string' && before.length > 200 && before.endsWith('…')) continue;
           if (field === 'title' || field === 'status' || field === 'owner_id') r[field] = before; else r.data[field] = before;

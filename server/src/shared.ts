@@ -52,3 +52,10 @@ export type Notification = { id: string; kind: NotificationKind; title: string; 
 
 /** GET /api/notifications: the latest notifications of the current user and how many are unread. */
 export type Notifications = { items: Notification[]; unread: number };
+
+/**
+ * GET /api/records/:module/:id/versions/:seq: the record as it was right after the history entry `seq`, as the
+ * fields that differ from today. `restorable` is false where the earlier value is no longer known in full or the
+ * field cannot be set by hand.
+ */
+export type RecordVersion = { seq: number; ts: string; actor: string; fields: { key: string; then: unknown; now: unknown; restorable: boolean }[] };

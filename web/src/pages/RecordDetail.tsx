@@ -11,6 +11,7 @@ import { FieldValue, OwnerSelect, RecordForm, StatusBadge, type RecordDraft } fr
 import { SendFormModal } from './Forms';
 import { ReferencesCard, type ExternalRef } from '../components/References';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
+import { VersionModal, fieldLabel, showValue } from '../components/RecordVersions';
 import { DeadlinesCard, RiskAcceptanceCard, VisibilityRow, type Deadline } from '../components/RecordPanels';
 
 type Detail = Rec & { version: number; links: any[]; comments: any[]; attachments: any[]; references?: ExternalRef[]; created_by_name: string | null; can: { update: boolean; delete: boolean }; deadlines?: Deadline[] };
@@ -66,6 +67,7 @@ export function RecordDetail() {
   const setEditing = (on: boolean) => setEditingBase(on && rec ? rec : null);
   const [dirty, setDirty] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [version, setVersion] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [tab, setTab] = useState<'comments' | 'history'>('comments');
   const [comment, setComment] = useState('');
@@ -73,6 +75,8 @@ export function RecordDetail() {
   const { data: rec, error } = useQuery({ queryKey: key, queryFn: () => api<Detail>(`/api/records/${module}/${id}`), enabled: !!mod });
   const canForms = can(me, 'forms.read') || can(me, 'forms.manage');
   const activity = useQuery({ queryKey: ['activity', id], queryFn: () => api<any[]>(`/api/records/${module}/${id}/activity`), enabled: tab === 'history' && !!rec });
+  // An entry can be compared with today when the record changed after it.
+  const lastChange = Math.max(0, ...(activity.data ?? []).filter((a) => a.action === 'record.updated').map((a) => a.seq as number));
   const requests = useQuery({ queryKey: ['form-requests', id], queryFn: () => api<any[]>(`/api/form-requests?recordId=${rec!.id}`), enabled: !!rec && canForms });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); qc.invalidateQueries({ queryKey: ['my-work'] }); };
   /**
@@ -194,19 +198,17 @@ export function RecordDetail() {
                     <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-medium">{a.actor}</span><span className="font-mono text-xs text-zinc-500">{a.action}</span><span className="ml-auto text-xs text-zinc-500 tabular-nums">{fmtDateTime(a.ts)}</span></div>
                     {a.details?.changes && (
                       <ul className="mt-1.5 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                        {Object.entries(a.details.changes as Record<string, [any, any]>).map(([k, [from, to]]) => {
-                          const f = mod.fields.find((x) => x.key === k);
-                          // The log keeps ids. People read names.
-                          const names = (v: any) => (k === 'owner_id' ? directory.users.find((u) => u.id === v)?.name ?? t('Former user')
-                            : Array.isArray(v) ? v.map((g) => directory.groups.find((x) => x.id === g)?.name ?? t('Former group')).join(', ') || t('Owner and creator only') : t('Everyone with access to the register'));
-                          const show = (v: any) => (k === 'restricted_to' ? names(v) : v === null || v === '' ? '—' : k === 'owner_id' ? names(v) : k === 'status' ? L(mod.statuses.find((s) => s.value === v)?.label) || v : f?.options ? L(f.options.find((o) => o.value === v)?.label) || String(v) : String(v));
-                          return <li key={k}><span className="font-medium">{f ? L(f.label) : t(k === 'status' ? 'Status' : k === 'title' ? 'Title' : k === 'owner_id' ? 'Owner' : k === 'restricted_to' ? 'Visible to' : k)}</span>: <span className="line-through opacity-70">{show(from)}</span> → {show(to)}</li>;
-                        })}
-                        {activity.data.length >= 200 && <li className="px-5 py-3 text-xs text-zinc-500">{t('The 200 latest entries are shown. The audit log has all of them.')}</li>}
-              </ul>
+                        {Object.entries(a.details.changes as Record<string, [any, any]>).map(([k, [from, to]]) => (
+                          <li key={k}><span className="font-medium">{fieldLabel(mod, k)}</span>: <span className="line-through opacity-70">{showValue(mod, directory, k, from)}</span> → {showValue(mod, directory, k, to)}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {(a.action === 'record.updated' || a.action === 'record.created') && a.seq < lastChange && (
+                      <button className="mt-1.5 text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => setVersion(a.seq)}>{t('Compare with today')}</button>
                     )}
                   </li>
                 ))}
+                {activity.data.length >= 200 && <li className="px-5 py-3 text-xs text-zinc-500">{t('The 200 latest entries are shown. The audit log has all of them.')}</li>}
               </ul>
             )}
           </Card>
@@ -296,6 +298,7 @@ export function RecordDetail() {
       </div>
 
       {editing && <Modal wide title={`${t('Edit')}: ${rec.ref}`} onClose={() => setEditing(false)} confirmClose={dirty && t('Discard your changes?')}><RecordForm mod={mod} initial={editing} full onDirty={setDirty} busy={patch.isPending} onCancel={() => setEditing(false)} onSubmit={(d) => patch.mutate(changed(d, editing))} /></Modal>}
+      {version !== null && <VersionModal mod={mod} recordId={rec.id} seq={version} editable={editable} onClose={() => setVersion(null)} />}
       {linking && <LinkModal rec={rec} onClose={() => setLinking(false)} />}
       {sending && <SendFormModal record={rec} onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); }} />}
     </>
