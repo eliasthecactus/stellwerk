@@ -859,4 +859,9 @@ export const more: Record<string, string> = {
   'No requirements here.': 'Hier gibt es keine Anforderungen.',
   'Requirement': 'Anforderung',
   'Before': 'Vorher',
+  'What would you like to know?': 'Was möchten Sie wissen?',
+  'Ask in your own words, or start with one of these.': 'Fragen Sie in eigenen Worten oder beginnen Sie mit einem dieser Beispiele.',
+  'Your question': 'Ihre Frage',
+  'Allow changes': 'Änderungen erlauben',
+  'Enter sends, Shift+Enter starts a new line': 'Enter sendet, Umschalt+Enter beginnt eine neue Zeile',
 };
