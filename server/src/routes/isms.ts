@@ -1,5 +1,8 @@
 import { applyProposal, chat, discardProposal } from '../services/assistant.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildEvidencePackage } from '../services/evidencePackage.js';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
 import { one } from '../db.js';
 import { getSettings } from '../services/settings.js';
@@ -64,6 +67,17 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
   app.get('/api/frameworks/requirements', async (req) => { fwRead(req); return requirementIndex(); });
   app.get('/api/frameworks/:id', async (req) => { fwRead(req); return getFramework((req.params as any).id); });
   app.get('/api/frameworks/:id/export.csv', async (req, reply) => { const user = fwRead(req); const f = getFramework((req.params as any).id); return csv(reply, f.key, frameworkCsv(f.id, localeOf(user))); });
+  // One archive for the auditor: the framework, its controls, their evidence and every attached file.
+  app.get('/api/frameworks/:id/evidence-package.zip', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const user = fwRead(req);
+    need(req, 'controls.read');
+    need(req, 'evidence.read');
+    const { file, name } = buildEvidencePackage((req.params as any).id, user, localeOf(user), actorOf(req));
+    const stream = fs.createReadStream(file);
+    // The archive is a temporary file: it goes once it has been sent, or when the download is aborted.
+    stream.on('close', () => fs.rm(path.dirname(file), { recursive: true, force: true }, () => {}));
+    return reply.header('content-type', 'application/zip').header('content-length', fs.statSync(file).size).header('content-disposition', `attachment; filename="${name}"`).send(stream);
+  });
   app.post('/api/frameworks', async (req, reply) => { need(req, 'frameworks.manage'); reply.code(201); return createFramework((req.body || {}) as any, actorOf(req)); });
   app.patch('/api/frameworks/:id', async (req) => { need(req, 'frameworks.manage'); return updateFramework((req.params as any).id, (req.body || {}) as any, actorOf(req)); });
   app.delete('/api/frameworks/:id', async (req) => { need(req, 'frameworks.manage'); deleteFramework((req.params as any).id, actorOf(req)); return { ok: true }; });

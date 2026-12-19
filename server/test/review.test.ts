@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { config } from '../src/config.js';
+import { sha256 } from '../src/crypto.js';
 import { setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { all, one, run } from '../src/db.js';
@@ -393,6 +399,41 @@ describe('review findings', () => {
     expect((await writer.client.del(`/api/report-schedules/${made.body.id}`)).status).toBe(200);
     expect(one('SELECT 1 AS x FROM reports WHERE id = ?', draft.id)).toBeTruthy();
     await admin.del(`/api/reports/${draft.id}`);
+  });
+
+  it('packs a framework with its controls, evidence and attached files into one archive', async () => {
+    const fw = (await admin.post('/api/frameworks', { name: 'Package test', version: '1', requirements: [{ code: 'P.1', title: 'Backups are tested' }, { code: 'P.2', title: 'Nothing mapped' }] })).body;
+    const full = (await admin.get(`/api/frameworks/${fw.id}`)).body;
+    const control = (await admin.post('/api/records/controls', { title: 'Restore test <b>', status: 'implemented', data: { test_frequency: 'annual' } })).body;
+    expect((await admin.put(`/api/frameworks/${fw.id}/requirements/${full.requirements[0].id}/controls`, { controls: [control.id] })).status).toBe(200);
+    const ev = (await admin.post(`/api/controls/${control.id}/evidence`, { result: 'pass', description: 'Restored the file server.' })).body;
+    const content = Buffer.from('restore log, all files back');
+    for (const filename of ['log.txt', 'log.txt', '../evil?.txt']) {
+      const id = `pkg-${Math.random().toString(36).slice(2)}`;
+      fs.writeFileSync(path.join(config.filesDir, id), content);
+      run('INSERT INTO attachments (id, record_id, filename, mime, size, sha256, uploaded_by, created_at) VALUES (?,?,?,?,?,?,?,?)', id, ev.id, filename, 'text/plain', content.length, sha256(content), null, new Date().toISOString());
+    }
+    const res = await admin.raw(`/api/frameworks/${fw.id}/evidence-package.zip`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/zip');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pkg-test-'));
+    fs.writeFileSync(path.join(dir, 'p.zip'), res.bytes);
+    // A real unpacker reads it, and nothing leaves the folder.
+    execFileSync('unzip', ['-q', path.join(dir, 'p.zip'), '-d', path.join(dir, 'out')]);
+    const out = (p: string) => path.join(dir, 'out', p);
+    expect(fs.readdirSync(out(`files/${ev.ref}`)).sort()).toEqual(['2-log.txt', '__evil_.txt', 'log.txt']);
+    expect(fs.readFileSync(out(`files/${ev.ref}/log.txt`))).toEqual(content);
+    const html = fs.readFileSync(out('index.html'), 'utf8');
+    expect(html).toContain('Restore test &lt;b&gt;');
+    expect(html).toContain(`href="files/${ev.ref}/log.txt"`);
+    expect(html).toContain('Restored the file server.');
+    expect(fs.readFileSync(out('controls.csv'), 'utf8')).toContain(control.ref);
+    const manifest = JSON.parse(fs.readFileSync(out('manifest.json'), 'utf8'));
+    expect(manifest.counts).toMatchObject({ requirements: 2, controls: 1, evidence: 1, files: 3, notIncluded: 0, hiddenRecords: 0 });
+    for (const f of manifest.files) expect(sha256(fs.readFileSync(out(f.path)))).toBe(f.sha256);
+    fs.rmSync(dir, { recursive: true, force: true });
+
+    await admin.del(`/api/frameworks/${fw.id}`);
   });
 
   describe('a report on a past period', () => {

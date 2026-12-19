@@ -801,4 +801,6 @@ export const more: Record<string, string> = {
   'Also create the draft for the period that has just ended': 'Auch den Entwurf für den soeben beendeten Zeitraum erstellen',
   'A draft covers the calendar period that has ended and appears on the day after. It is not published by itself.': 'Ein Entwurf umfasst den beendeten Kalenderzeitraum und erscheint am Tag danach. Er wird nicht von selbst veröffentlicht.',
   'A scheduled report is ready as a draft': 'Ein geplanter Bericht liegt als Entwurf bereit',
+  'Evidence package': 'Nachweispaket',
+  'The requirements, the controls mapped to them, their evidence and all attached files as one ZIP for the auditor.': 'Die Anforderungen, die zugeordneten Massnahmen, ihre Nachweise und alle angehängten Dateien als ein ZIP für die Auditorin oder den Auditor.',
 };

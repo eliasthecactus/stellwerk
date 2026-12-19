@@ -231,6 +231,7 @@ export function FrameworkDetail() {
           {editable && hasSuggestions && <Button icon={<Wand2 className="size-4" />} loading={suggest.isPending} onClick={() => suggest.mutate()} title={t('Maps the Annex A controls that usually cover each requirement. You can change every mapping afterwards.')}>{t('Apply suggested mappings')}</Button>}
           {editable && <Button icon={<Camera className="size-4" />} loading={snapshot.isPending} onClick={() => { const label = prompt(t('Name of the snapshot, for example "Self-assessment 2026"')); if (label !== null) snapshot.mutate(label); }}>{t('Save snapshot')}</Button>}
           <a href={`/api/frameworks/${f.id}/export.csv`}><Button icon={<Download className="size-4" />}>CSV</Button></a>
+          {can(me, 'controls.read') && can(me, 'evidence.read') && <a href={`/api/frameworks/${f.id}/evidence-package.zip`} download title={t('The requirements, the controls mapped to them, their evidence and all attached files as one ZIP for the auditor.')}><Button icon={<Download className="size-4" />}>{t('Evidence package')}</Button></a>}
           {editable && !f.builtin && <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={async () => { if (await ask(t('Delete this framework with all ratings?'))) remove.mutate(); }}>{t('Delete')}</Button>}
         </>} />
 

@@ -8,6 +8,8 @@ export type Client = {
   put: (url: string, body?: unknown) => Promise<{ status: number; body: any; headers: Record<string, any> }>;
   patch: (url: string, body?: unknown) => Promise<{ status: number; body: any; headers: Record<string, any> }>;
   del: (url: string) => Promise<{ status: number; body: any; headers: Record<string, any> }>;
+  /** A download as it comes: the bytes, not parsed. */
+  raw: (url: string) => Promise<{ status: number; bytes: Buffer; headers: Record<string, any> }>;
 };
 
 export function client(app: FastifyInstance, headers: Record<string, string> = {}): Client {
@@ -21,6 +23,7 @@ export function client(app: FastifyInstance, headers: Record<string, string> = {
   return {
     get: (u) => call('GET', u), post: (u, b) => call('POST', u, b ?? {}), put: (u, b) => call('PUT', u, b ?? {}),
     patch: (u, b) => call('PATCH', u, b ?? {}), del: (u) => call('DELETE', u),
+    raw: async (url) => { const res = await app.inject({ method: 'GET', url, headers: { 'x-requested-with': 'test', ...headers } }); return { status: res.statusCode, bytes: res.rawPayload, headers: res.headers }; },
   };
 }
 

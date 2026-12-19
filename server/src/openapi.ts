@@ -134,6 +134,7 @@ export function buildOpenApi(): object {
         ['get', '/api/frameworks/{id}', 'A framework with its requirements, ratings, mapped controls and snapshots'],
         ['patch', '/api/frameworks/{id}', 'Set the default target of a framework', { properties: { defaultTarget: { type: ['number', 'null'] } } }],
         ['get', '/api/frameworks/{id}/export.csv', 'Export the assessment as CSV'],
+        ['get', '/api/frameworks/{id}/evidence-package.zip', 'The framework with its controls, their evidence and all attached files as one ZIP for an audit'],
         ['put', '/api/frameworks/{id}/requirements/{rid}', 'Rate a requirement', { properties: { maturity: { type: ['integer', 'null'] }, target: { type: ['number', 'null'] }, applicable: { type: 'boolean' }, note: { type: 'string' } } }],
         ['put', '/api/frameworks/{id}/requirements/{rid}/controls', 'Set the controls that cover a requirement', { properties: { controls: { type: 'array', items: { type: 'string' } } } }],
         ['post', '/api/frameworks/{id}/apply-suggestions', 'Map the suggested Annex A controls to the requirements'],

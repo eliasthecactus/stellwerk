@@ -124,3 +124,18 @@ Own frameworks can be deleted with *Delete*, after the confirmation *Delete this
 - The dashboard shows the IKT-Minimalstandard, or the first framework you have rated, with average maturity, target and maturity per function.
 - The [gap check](./gap-check-and-ai.md) reports controls that are not mapped to any requirement.
 - [Reports](./reports.md) can show framework maturity as a block or a chart.
+
+## Evidence package for an audit
+
+*Evidence package* on the page of a framework downloads one ZIP file to hand to an auditor. It holds the state at the moment of the download and can be read without an account:
+
+| In the package | Content |
+| --- | --- |
+| `index.html` | The way in: the requirements with rating, target, coverage and mapped controls, then each control with its status, assurance, test procedure and evidence. File names are links into the package. |
+| `requirements.csv`, `controls.csv`, `evidence.csv` | The same as tables |
+| `files/` | Every file attached to a control or to its evidence, in a folder named after the record, such as `files/EVD-0012/` |
+| `manifest.json` | Who created the package and when, the counts, the number and hash of the latest audit log entry, and the SHA-256 of every file |
+
+The package needs the permission to read frameworks, controls and evidence. It contains only what you may see: records restricted to groups you are not in are left out, and `index.html` says how many. All evidence of a control is included, also expired and withdrawn evidence, each with its status.
+
+The language follows your profile. Creating a package is recorded in the audit log. Files that are missing on the server or do not fit (the package holds about 3.5 GB) are listed at the end of `index.html` under *Not included*.
