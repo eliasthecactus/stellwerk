@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, FileSignature, Link2, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { ApiError, api, type Rec } from '../api';
+import { ApiError, api, pickableStatuses, type Rec } from '../api';
 import type { EditConflict } from '../../../server/src/shared';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
@@ -10,6 +10,13 @@ import { Badge, Button, Card, Empty, Modal, Spinner, ask, cx, useToast } from '.
 import { FieldValue, OwnerSelect, RecordForm, StatusBadge, type RecordDraft } from '../components/fields';
 import { SendFormModal } from './Forms';
 import { ReferencesCard, type ExternalRef } from '../components/References';
+import { DocumentControlCard } from '../components/DocumentPanels';
+import { ThreatsCard } from '../components/ThreatPanels';
+import { DpiaSignOffCard, ProcessingDpiaCard, ProtectionNeedsCard } from '../components/PrivacyPanels';
+import { PlanExercisesCard, RecoveryReadinessCard } from '../components/ContinuityPanels';
+import { RecordCampaignsCard } from './Campaigns';
+import { AffectedHostsCard, AssetVulnerabilitiesCard, CveDetailsCard } from '../components/VulnerabilityPanels';
+import { ExceptionApprovalCard, ExceptionsForCard, ObligationCoverageCard } from '../components/ContextPanels';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
 import { VersionModal, fieldLabel, showValue } from '../components/RecordVersions';
 import { EvidenceUseCard } from './EvidenceReuse';
@@ -172,6 +179,10 @@ export function RecordDetail() {
             </div>
           </Card>
 
+          {mod.key === 'assets' && <ProtectionNeedsCard rec={rec} editable={editable} />}
+          {mod.key === 'vulnerabilities' && <AffectedHostsCard rec={rec} editable={editable} />}
+          {mod.key === 'bc_plans' && <PlanExercisesCard rec={rec} />}
+          {mod.key === 'risks' && <ThreatsCard rec={rec} editable={editable} />}
           {mod.key === 'risks' && <RiskHistoryCard rec={rec} />}
           {mod.key === 'audits' && rec.data.type === 'management_review' && <ReviewDecisionsCard rec={rec} />}
           <Card pad={false} title={
@@ -222,7 +233,7 @@ export function RecordDetail() {
             <dl className="space-y-4 text-sm">
               <div>
                 <dt className="label">{t('Status')}</dt>
-                <dd>{editable ? <select className="input" value={rec.status} onChange={(e) => patch.mutate({ status: e.target.value })}>{mod.statuses.map((s) => <option key={s.value} value={s.value}>{L(s.label)}</option>)}</select> : <StatusBadge mod={mod} status={rec.status} />}</dd>
+                <dd>{editable ? <select className="input" value={rec.status} onChange={(e) => patch.mutate({ status: e.target.value })}>{pickableStatuses(mod, rec.status).map((s) => <option key={s.value} value={s.value}>{L(s.label)}</option>)}</select> : <StatusBadge mod={mod} status={rec.status} />}</dd>
               </div>
               <div>
                 <dt className="label">{t('Owner')}</dt>
@@ -237,7 +248,17 @@ export function RecordDetail() {
           </Card>
 
           {mod.key === 'incidents' && <DeadlinesCard rec={rec} deadlines={rec.deadlines ?? []} editable={editable} />}
+          {mod.controlled && <DocumentControlCard rec={rec} />}
           {mod.key === 'risks' && <RiskAcceptanceCard rec={rec} />}
+          {mod.key === 'exceptions' && <ExceptionApprovalCard rec={rec} />}
+          {mod.key === 'dpias' && <DpiaSignOffCard rec={rec} />}
+          {mod.key === 'bia' && <RecoveryReadinessCard rec={rec} />}
+          {(mod.key === 'trainings' || mod.key === 'assets') && <RecordCampaignsCard rec={rec} />}
+          {mod.key === 'processing_activities' && <ProcessingDpiaCard rec={rec} editable={editable} />}
+          {mod.key === 'vulnerabilities' && <CveDetailsCard rec={rec} />}
+          {mod.key === 'assets' && <AssetVulnerabilitiesCard rec={rec} />}
+          {(mod.key === 'policies' || mod.key === 'controls' || mod.key === 'vulnerabilities') && <ExceptionsForCard rec={rec} />}
+          {mod.key === 'obligations' && <ObligationCoverageCard rec={rec} />}
           <GapsCard rec={rec} />
           {mod.key === 'controls' && <ControlAssuranceCard rec={rec} />}
           {mod.key === 'evidence' && <EvidenceUseCard rec={rec} />}
@@ -260,7 +281,7 @@ export function RecordDetail() {
             )}
           </Card>
 
-          <ReferencesCard module={mod.key} recordId={rec.id} references={rec.references ?? []} editable={editable} />
+          <ReferencesCard module={mod.key} recordId={rec.id} references={rec.references ?? []} editable={editable} rec={rec} />
 
           {canForms && (
             <Card title={t('Forms')} pad={false} actions={can(me, 'forms.manage') && <Button size="sm" variant="ghost" icon={<FileSignature className="size-3.5" />} onClick={() => setSending(true)}>{t('Send form')}</Button>}>

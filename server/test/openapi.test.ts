@@ -44,7 +44,7 @@ describe('API description', () => {
     const page = await app.inject({ method: 'GET', url: '/api/docs/' });
     expect(page.statusCode).toBe(200);
     expect(page.body).toMatch(/swagger-ui/);
-    const made = await admin.post('/api/admin/registers', { label: { en: 'Exception', de: 'Ausnahme' }, labelPlural: { en: 'Exceptions', de: 'Ausnahmen' }, prefix: 'EXC' });
+    const made = await admin.post('/api/admin/registers', { label: { en: 'Waiver', de: 'Verzicht' }, labelPlural: { en: 'Waivers', de: 'Verzichte' }, prefix: 'WVR' });
     expect(made.status).toBe(201);
     const live = JSON.parse((await app.inject({ method: 'GET', url: '/api/docs/json' })).body);
     expect(live.paths['/api/records/{module}'].parameters[0].schema.enum).toContain(made.body.key);

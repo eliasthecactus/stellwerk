@@ -2,8 +2,10 @@
  * Draws report pages. Everything is positioned in fixed pixels on a page of the format's size and always in the
  * light look, so that screen, print and presentation show the same thing. Callers scale the page as a whole.
  */
+import type { RiskMethod } from '../../../server/src/shared';
+import { TONES } from '../scales';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { FORMATS, FOOTER, INK, TYPE, fmtNumber, scoreFill, scoreInk, seriesColors, type Block, type Branding, type Definition, type Rect, type Resolved } from './model';
+import { FORMATS, FOOTER, INK, TYPE, fmtNumber, scaleOf, scoreFill, scoreInk, seriesColors, type Block, type Branding, type Definition, type Rect, type Resolved } from './model';
 import { KPI_TILE, PAD, TABLE_HEAD, TITLE_H, columnWidths, padOf, paragraphsOf, tableOf, tilesPerRow, type Placed, type RPage, type TableModel } from './layout';
 
 const tr = (lang: string, en: string, de: string) => (lang === 'de' ? de : en);
@@ -111,10 +113,10 @@ const STATUS_TONE: [RegExp, string, string][] = [
 ];
 const Chip = ({ text, ink, fill }: { text: string; ink: string; fill: string }) => <span style={{ display: 'inline-block', padding: '1px 7px', borderRadius: 999, background: fill, color: ink, fontSize: TYPE.label, fontWeight: 600, whiteSpace: 'nowrap' }}>{text}</span>;
 
-function Table({ model, from, to, width, lang, accent }: { model: TableModel; from: number; to: number; width: number; lang: string; accent: string }) {
+function Table({ model, from, to, width, lang, accent, scale }: { model: TableModel; from: number; to: number; width: number; lang: string; accent: string; scale: RiskMethod }) {
   const widths = columnWidths(model.columns, width);
   const cell = (c: TableModel['columns'][number], v: string) => {
-    if (c.kind === 'score') return v === '–' ? v : <span style={{ display: 'inline-block', minWidth: 26, padding: '1px 6px', borderRadius: 6, background: scoreFill(Number(v)), color: scoreInk(Number(v)), fontWeight: 700 }}>{v}</span>;
+    if (c.kind === 'score') return v === '–' ? v : <span style={{ display: 'inline-block', minWidth: 26, padding: '1px 6px', borderRadius: 6, background: scoreFill(Number(v), scale), color: scoreInk(Number(v), scale), fontWeight: 700 }}>{v}</span>;
     if (c.kind === 'move') { const m = MOVE[v] ?? MOVE.same; return v === 'same' ? <span style={{ color: INK.faint }}>=</span> : <Chip text={lang === 'de' ? m[1] : m[0]} ink={m[2]} fill={m[3]} />; }
     if (c.kind === 'n') return <span style={{ display: 'inline-flex', width: 20, height: 20, alignItems: 'center', justifyContent: 'center', borderRadius: 999, background: INK.text, color: '#fff', fontSize: 10.5, fontWeight: 700 }}>{v}</span>;
     if (c.kind === 'progress' && v !== '') { const n = Math.max(0, Math.min(100, Number(v.replace(/[^\d.]/g, '')) || 0)); return <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ flex: 1, height: 6, borderRadius: 3, background: INK.wash, overflow: 'hidden' }}><span style={{ display: 'block', width: `${n}%`, height: '100%', background: accent, borderRadius: 3 }} /></span><span style={{ width: 34, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{n}%</span></span>; }
@@ -143,8 +145,9 @@ const More = ({ n, lang }: { n: number; lang: string }) => (n > 0 ? <div style={
 
 // ----- blocks -----
 
-function RiskMatrix({ d, w, h, lang }: { d: any; w: number; h: number; lang: string }) {
-  const axis = 18, side = Math.max(60, Math.min(w - axis, h - axis)), cell = side / 5;
+function RiskMatrix({ d, w, h, lang, scale }: { d: any; w: number; h: number; lang: string; scale: RiskMethod }) {
+  const nl = scale.likelihood.length, ni = scale.impact.length;
+  const axis = 18, side = Math.max(60, Math.min(w - axis, h - axis)), cell = side / Math.max(nl, ni);
   const at = new Map<string, any[]>();
   for (const r of d.rows ?? []) if (r.likelihood && r.impact) { const k = `${r.likelihood}-${r.impact}`; at.set(k, [...(at.get(k) ?? []), r]); }
   const dot = Math.max(15, Math.min(22, cell / 2.6));
@@ -152,11 +155,35 @@ function RiskMatrix({ d, w, h, lang }: { d: any; w: number; h: number; lang: str
     <div style={{ width: side + axis, height: side + axis, position: 'relative', margin: '0 auto' }}>
       <div style={{ position: 'absolute', left: 0, top: 0, width: axis, height: side, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ transform: 'rotate(-90deg)', whiteSpace: 'nowrap', fontSize: 10.5, color: INK.soft }}>{tr(lang, 'Likelihood', 'Wahrscheinlichkeit')} →</span></div>
       <div style={{ position: 'absolute', left: axis, top: side, width: side, height: axis, textAlign: 'center', fontSize: 10.5, color: INK.soft, lineHeight: `${axis}px` }}>{tr(lang, 'Impact', 'Auswirkung')} →</div>
-      {[5, 4, 3, 2, 1].map((l, row) => [1, 2, 3, 4, 5].map((i, col) => (
-        <div key={`${l}-${i}`} style={{ position: 'absolute', left: axis + col * cell + 1.5, top: row * cell + 1.5, width: cell - 3, height: cell - 3, borderRadius: 6, background: scoreFill(l * i), display: 'flex', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center', gap: 2, padding: 2, overflow: 'hidden' }}>
+      {scale.likelihood.map((x) => x.value).reverse().map((l, row) => scale.impact.map((x) => x.value).map((i, col) => (
+        <div key={`${l}-${i}`} style={{ position: 'absolute', left: axis + col * cell + 1.5, top: row * cell + 1.5, width: cell - 3, height: cell - 3, borderRadius: 6, background: scoreFill(l * i, scale), display: 'flex', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center', gap: 2, padding: 2, overflow: 'hidden' }}>
           {(at.get(`${l}-${i}`) ?? []).slice(0, 6).map((r) => <span key={r.id} title={r.title} style={{ width: dot, height: dot, borderRadius: 999, background: INK.text, color: '#fff', fontSize: dot * 0.5, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px #fff' }}>{r.n}</span>)}
         </div>
       )))}
+    </div>
+  );
+}
+
+/** The risk criteria (ISO/IEC 27001 6.1.2 a): the levels of both scales and the score bands, as they were when the report was made. */
+function RiskMethodTable({ scale, w, lang }: { scale: RiskMethod; w: number; lang: string }) {
+  const T = (v: { en: string; de: string }) => (lang === 'de' ? v.de : v.en) || v.en;
+  const max = scale.likelihood.length * scale.impact.length;
+  const th = { textAlign: 'left' as const, fontSize: TYPE.label, color: INK.soft, fontWeight: 600, padding: '3px 6px 3px 0', borderBottom: `1px solid ${INK.line}` };
+  const td = { fontSize: TYPE.small, color: INK.text, padding: '3px 6px 3px 0', verticalAlign: 'top' as const, borderBottom: `1px solid ${INK.wash}` };
+  const levels = (title: string, rows: RiskMethod['likelihood']) => (
+    <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 10 }}>
+      <thead><tr><th style={{ ...th, width: 22 }}>#</th><th style={{ ...th, width: '28%' }}>{title}</th><th style={th}>{tr(lang, 'Meaning', 'Bedeutung')}</th></tr></thead>
+      <tbody>{rows.map((l) => <tr key={l.value}><td style={{ ...td, fontWeight: 700 }}>{l.value}</td><td style={{ ...td, fontWeight: 600 }}>{T(l.label)}</td><td style={td}>{T(l.description)}</td></tr>)}</tbody>
+    </table>
+  );
+  return (
+    <div style={{ width: w }}>
+      {levels(tr(lang, 'Likelihood', 'Wahrscheinlichkeit'), scale.likelihood)}
+      {levels(tr(lang, 'Impact', 'Auswirkung'), scale.impact)}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: TYPE.small, color: INK.soft }}>
+        <span>{tr(lang, 'Score = likelihood × impact:', 'Risikowert = Wahrscheinlichkeit × Auswirkung:')}</span>
+        {scale.bands.map((b, i) => <span key={b.min} style={{ padding: '1px 7px', borderRadius: 6, background: TONES[b.color].fill, color: TONES[b.color].ink, fontWeight: 600 }}>{T(b.label)} {b.min}{tr(lang, ' to ', ' bis ')}{i < scale.bands.length - 1 ? scale.bands[i + 1].min - 1 : max}</span>)}
+      </div>
     </div>
   );
 }
@@ -278,7 +305,7 @@ export function BlockBody({ placed, data, branding, pages, w, h }: { placed: Pla
   if (d?.error) return <Hint w={w} h={h}>{d.error}</Hint>;
   if (!d && !['divider', 'toc'].includes(block.type)) return <Hint w={w} h={h}>…</Hint>;
   const table = tableOf(block, d, lang);
-  if (table) return table.rows.length ? <><Table model={table} from={placed.from} to={placed.to < 0 ? table.rows.length : placed.to} width={w} lang={lang} accent={accent} /><More n={placed.more} lang={lang} /></> : <Hint w={w} h={Math.min(h, 60)}>{tr(lang, 'Nothing to show', 'Keine Einträge')}</Hint>;
+  if (table) return table.rows.length ? <><Table model={table} from={placed.from} to={placed.to < 0 ? table.rows.length : placed.to} width={w} lang={lang} accent={accent} scale={scaleOf(data)} /><More n={placed.more} lang={lang} /></> : <Hint w={w} h={Math.min(h, 60)}>{tr(lang, 'Nothing to show', 'Keine Einträge')}</Hint>;
   switch (block.type) {
     case 'heading': return <div style={{ width: w, height: h, display: 'flex', alignItems: 'center', justifyContent: o.align === 'center' ? 'center' : 'flex-start', textAlign: o.align === 'center' ? 'center' : 'left' }}><span style={{ fontSize: HEADING[(o.size as keyof typeof HEADING) ?? 'lg'] ?? 30, fontWeight: 700, lineHeight: 1.12, letterSpacing: '-0.02em', color: INK.text }}>{d.text}</span></div>;
     case 'text': { const ps = paragraphsOf(d.text); return <div style={{ textAlign: o.align === 'center' ? 'center' : 'left' }}><Paragraphs items={placed.to < 0 ? ps : ps.slice(placed.from, placed.to)} color={o.muted ? INK.soft : INK.text} /><More n={placed.more} lang={lang} /></div>; }
@@ -294,7 +321,8 @@ export function BlockBody({ placed, data, branding, pages, w, h }: { placed: Pla
     }
     case 'stat': return <Stat d={d} w={w} h={h} accent={accent} lang={lang} />;
     case 'chart': return <Chart kind={o.kind ?? 'bar'} data={d} w={w} h={h} accent={accent} />;
-    case 'riskMatrix': return <RiskMatrix d={d} w={w} h={h} lang={lang} />;
+    case 'riskMatrix': return <RiskMatrix d={d} w={w} h={h} lang={lang} scale={scaleOf(data)} />;
+    case 'riskMethod': return <RiskMethodTable scale={scaleOf(data)} w={w} lang={lang} />;
     case 'riskMovement': return <Movement d={d} w={w} h={h} lang={lang} />;
     case 'kpis': { const per = tilesPerRow(w); const rows = placed.to < 0 ? d.rows : d.rows.slice(placed.from * per, placed.to * per); return rows.length ? <><KpiTiles rows={rows} w={w} accent={accent} lang={lang} /><More n={placed.more ? d.rows.length - placed.to * per : 0} lang={lang} /></> : <Hint w={w} h={Math.min(h, 60)}>{tr(lang, 'No key figures chosen', 'Keine Kennzahlen gewählt')}</Hint>; }
     case 'maturity': return <Maturity d={d} w={w} h={h} accent={accent} lang={lang} />;

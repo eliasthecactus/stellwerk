@@ -11,6 +11,8 @@ import { audit, verifyAuditChain } from '../services/audit.js';
 import { setAbsence } from '../services/absence.js';
 import { lockoutCheck } from '../access.js';
 import { maskedSettings, productName, updateSettings, getSettings } from '../services/settings.js';
+import { riskMeta, saveRiskMethod, scaleUsage } from '../services/riskMethod.js';
+import { recomputeProtection } from '../services/protection.js';
 import { addCertificates, checkConnection, deleteCertificate, listCertificates } from '../services/certificates.js';
 import { backupLocation, backupPath, createBackup, deleteBackup, deleteSchedule, listBackups, listSchedules, receiveUpload, restoreBackup, runSchedule, saveSchedule } from '../services/backup.js';
 import { cancelCsr, certificateStatus, createCsr, installCertificate, serverCertificatePem, useSelfSigned } from '../services/tls.js';
@@ -23,7 +25,7 @@ function userView(u: any) {
   return {
     id: u.id, email: u.email, name: u.name, active: !!u.active, source: u.source, external_id: u.external_id, created_at: u.created_at, last_login_at: u.last_login_at,
     hasPassword: !!u.password_hash, secondFactor: !!u.totp_enabled, emergency: u.email === config.adminEmail,
-    deputyId: u.deputy_id ?? null, absentFrom: u.absent_from ?? null, absentUntil: u.absent_until ?? null,
+    deputyId: u.deputy_id ?? null, absentFrom: u.absent_from ?? null, absentUntil: u.absent_until ?? null, managerId: u.manager_id ?? null,
     roles: all('SELECT r.id, r.name FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ? ORDER BY r.name', u.id),
     groups: all('SELECT g.id, g.name, gm.source FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.name', u.id),
   };
@@ -118,6 +120,13 @@ export function registerAdminRoutes(app: FastifyInstance): void {
       }
       // An administrator can set this for somebody who is away without having planned it.
       if (b.deputyId !== undefined || b.absentFrom !== undefined || b.absentUntil !== undefined) setAbsence(id, b);
+      // The line manager, for access reviews by manager. Provisioning sets it too; a value set here is overwritten by the next sync.
+      if (b.managerId !== undefined) {
+        const m = b.managerId ? one<{ id: string }>('SELECT id FROM users WHERE id = ?', String(b.managerId)) : null;
+        if (b.managerId && !m) throw badRequest('The manager is not a user');
+        if (m?.id === id) throw badRequest('Nobody is their own manager');
+        run('UPDATE users SET manager_id = ? WHERE id = ?', m?.id ?? null, id);
+      }
       run('UPDATE users SET updated_at = ? WHERE id = ?', now(), id);
       assertAdminRemains();
       const { password: _p, ...logged } = b;
@@ -266,10 +275,22 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     need(req, 'admin.settings');
     const before = JSON.stringify(getSettings().access);
     const { access } = updateSettings(req.body, lockoutCheck(req));
+    if ((req.body as any)?.protectionFlow !== undefined) recomputeProtection();
     audit({ actor: actorOf(req), action: 'settings.updated', entityType: 'settings', summary: 'Settings changed' });
     // Who may reach the server is worth its own line in the log, with the rules as they are now.
     if (JSON.stringify(access) !== before) audit({ actor: actorOf(req), action: 'access.updated', entityType: 'settings', summary: `Access rules ${access.enabled ? 'on' : 'off'}: ${access.rules.length} rules, otherwise ${access.defaultAction}`, details: access });
     return { settings: maskedSettings() };
+  });
+
+  /** The risk method: scales, impact dimensions and bands. Changing a number of levels needs a mapping of the ratings. */
+  app.get('/api/admin/risk-method', async (req) => {
+    need(req, 'admin.settings');
+    return { ...riskMeta(), usage: scaleUsage() };
+  });
+  app.put('/api/admin/risk-method', async (req) => {
+    need(req, 'admin.settings');
+    const b = (req.body ?? {}) as any;
+    return saveRiskMethod({ method: b.method, protection: b.protection, mapping: b.mapping, appetite: b.appetite }, actorOf(req));
   });
 
   app.post('/api/admin/settings/test-mail', async (req) => {

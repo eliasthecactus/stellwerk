@@ -7,7 +7,7 @@ import { Button, cx } from './ui';
 
 export type Integrations = {
   ai: { enabled: boolean; actions: string[] };
-  d3: IntegrationInfo; topdesk: IntegrationInfo;
+  d3: IntegrationInfo; topdesk: IntegrationInfo; tenable?: IntegrationInfo;
 };
 export type IntegrationInfo = { enabled: boolean; label: string; kinds: { key: string; label: Label }[] };
 

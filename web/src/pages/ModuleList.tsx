@@ -6,10 +6,12 @@ import { api, type ModuleDef, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
+import { StarterObligations } from '../components/ContextPanels';
 import { FieldValue, RecordForm, StatusBadge, optionOf } from '../components/fields';
 import { BulkBar, ColumnsButton, ImportModal, ViewsMenu, useColumns } from '../components/ListTools';
+import { CveSearch, VulnerabilityActions, VulnerabilityOverview, draftFromCve } from '../components/VulnerabilityPanels';
 
-export function CreateRecordModal({ mod, onClose }: { mod: ModuleDef; onClose: () => void }) {
+export function CreateRecordModal({ mod, onClose, initial }: { mod: ModuleDef; onClose: () => void; initial?: Partial<Rec> }) {
   const { me } = useApp();
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -20,9 +22,18 @@ export function CreateRecordModal({ mod, onClose }: { mod: ModuleDef; onClose: (
     onError: toast.error,
   });
   const [dirty, setDirty] = useState(false);
+  // A vulnerability can start from a CVE: the form is drawn again with what the databases know.
+  const [seed, setSeed] = useState<{ n: number; rec?: Partial<Rec> }>({ n: 0, rec: initial });
+  const [lookup, setLookup] = useState(false);
   return (
     <Modal wide title={`${t('New')}: ${L(mod.label)}`} onClose={onClose} confirmClose={dirty && t('Discard your changes?')}>
-      <RecordForm mod={mod} full={can(me, `${mod.key}.update`)} busy={create.isPending} onCancel={onClose} onDirty={setDirty} onSubmit={(d) => create.mutate(d)} />
+      {mod.key === 'vulnerabilities' && (
+        <div className="mb-4 rounded-lg border p-3">
+          <button type="button" className="flex items-center gap-1.5 text-sm font-medium text-brand-700 dark:text-brand-300" onClick={() => setLookup(!lookup)}><Search className="size-4" />{t('Fill in from a CVE')}</button>
+          {lookup && <div className="mt-3"><CveSearch compact onUse={(item) => { setSeed({ n: seed.n + 1, rec: draftFromCve(item) }); setLookup(false); }} /></div>}
+        </div>
+      )}
+      <RecordForm key={seed.n} mod={mod} initial={seed.rec as Rec | undefined} full={can(me, `${mod.key}.update`)} busy={create.isPending} onCancel={onClose} onDirty={setDirty} onSubmit={(d) => create.mutate(d)} />
     </Modal>
   );
 }
@@ -34,7 +45,7 @@ export function ModuleList() {
   const mod = useModule(module);
   const { me } = useApp();
   const [params, setParams] = useSearchParams();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<boolean | Partial<Rec>>(false);
   const [importing, setImporting] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [searchText, setSearchText] = useState(params.get('search') || '');
@@ -76,13 +87,15 @@ export function ModuleList() {
       <PageHeader title={L(mod.labelPlural)} subtitle={L(mod.description)} actions={
         <>
           <ViewsMenu mod={mod} params={params} apply={(p) => { setSearchText(p.get('search') || ''); setParams(p, { replace: true }); }} />
+          {mod.key === 'vulnerabilities' && <VulnerabilityActions onCreate={(d) => setCreating(d)} />}
           {mod.key === 'evidence' && <Link to="/evidence-reuse"><Button icon={<Layers className="size-4" />}>{t('Reuse')}</Button></Link>}
           <ColumnsButton mod={mod} keys={picker.keys} set={picker.set} />
-          {(can(me, `${mod.key}.create`) || can(me, `${mod.key}.update`)) && <Button icon={<Upload className="size-4" />} onClick={() => setImporting(true)}>{t('Import')}</Button>}
+          {mod.key !== 'vulnerabilities' && (can(me, `${mod.key}.create`) || can(me, `${mod.key}.update`)) && <Button icon={<Upload className="size-4" />} onClick={() => setImporting(true)}>{t('Import')}</Button>}
           <a href={`/api/records/${mod.key}/export.csv?${new URLSearchParams([...params.entries()].filter(([k]) => k !== 'offset' && k !== 'limit'))}`} download><Button icon={<Download className="size-4" />}>{t('Export CSV')}</Button></a>
           {can(me, `${mod.key}.create`) && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>{t('New')}</Button>}
         </>} />
-      {creating && <CreateRecordModal mod={mod} onClose={() => setCreating(false)} />}
+      {creating && <CreateRecordModal mod={mod} initial={typeof creating === 'object' ? creating : undefined} onClose={() => setCreating(false)} />}
+      {mod.key === 'vulnerabilities' && <VulnerabilityOverview />}
       {importing && <ImportModal mod={mod} onClose={() => setImporting(false)} />}
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-2 border-b p-3">
@@ -113,7 +126,7 @@ export function ModuleList() {
         )}
         {chosen.length > 0 && <BulkBar mod={mod} ids={chosen} clear={() => setPicked([])} />}
         {!data ? <Spinner /> : data.items.length === 0 ? (
-          <Empty title={params.toString() ? t('Nothing matches these filters.') : t('No entries yet')} action={can(me, `${mod.key}.create`) && !params.toString() ? <Button variant="primary" onClick={() => setCreating(true)} icon={<Plus className="size-4" />}>{t('New')}</Button> : undefined} />
+          <Empty title={params.toString() ? t('Nothing matches these filters.') : t('No entries yet')} action={can(me, `${mod.key}.create`) && !params.toString() ? <div className="flex flex-wrap justify-center gap-2"><Button variant="primary" onClick={() => setCreating(true)} icon={<Plus className="size-4" />}>{t('New')}</Button>{mod.key === 'obligations' && <StarterObligations />}</div> : undefined} />
         ) : (
           <div className={cx('overflow-x-auto', isFetching && 'opacity-60')}>
             <table className="w-full">

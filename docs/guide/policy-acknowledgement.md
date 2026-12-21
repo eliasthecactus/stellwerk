@@ -4,13 +4,23 @@ A policy only works when the people it applies to know it. With an acknowledgeme
 
 ## Versions
 
-Whenever a policy is saved in the status *Approved*, Stellwerk freezes its title, version, summary and content as a version. Identical text is stored only once. The card *Approved versions* on the policy lists the versions. Click one to read the frozen text.
+A campaign always refers to one published version of a policy: the version in force when the campaign starts. Versions are published by approval, see [Document control](document-control.md). The card *Document control* on the policy lists them; click one to read the text as it was approved.
 
-A campaign always refers to one of these versions. If you change and approve the policy again later, earlier confirmations still refer to the text people actually read. To have the new text confirmed, start a new campaign.
+If the policy is revised and approved again later, earlier confirmations still refer to the text people actually read. A *major* version asks for confirmation again: after approving it, Stellwerk offers to send the new version to the people of the last campaign, with the change note as message. A *minor* version (spelling, layout) needs no new confirmation; the gap check accepts the confirmations of the last major version.
+
+### Source document in d.3
+
+Many organisations keep the binding file of a policy in d.3. Reference that document on the policy (card *References*), then click the book icon next to it: *Use as source document*. A policy has one source document; marking another one moves the mark.
+
+The card then shows the version and the state of the document in d.3. When d.3 has another version than the policy, the card says so. In a draft, *Take over* sets the version of the draft to the one in d.3. On an approved policy the button is *Start revision from d.3*: it opens a draft with the version number from d.3, while the version in force stays in force until the draft is approved. "3", "v3" and "3.0" count as the same version.
+
+At approval, d.3 is read once more. See [Document control](document-control.md) for what is checked and how a copy of the file can be kept with the version.
+
+The [gap check](./gap-check-and-ai.md) names a policy whose source document has another version, was deleted in d.3, or is still in editing or in review in d.3 while the policy is approved. Stellwerk reads the version from the d.3 property *variant number*, and the state from the document state (*Bearbeitung*, *Prüfung*, *Freigabe*, *Archiv*). Which states count as released is set under *Settings → Risk and incidents → Documents* (see [Document control](./document-control.md#settings)).
 
 ## Starting a campaign
 
-You need the permission to manage acknowledgements, and the policy must be *Approved*. Until then the card *Acknowledgements* on the policy says *A policy can be sent for acknowledgement once it is approved.*
+You need the permission to manage acknowledgements, and the policy must have a version in force. Until then the card *Acknowledgements* on the policy says *A policy can be sent for acknowledgement once a version is in force.* During a revision, campaigns go out for the version in force, not for the draft.
 
 1. Open the policy and click *Request acknowledgement* in the *Acknowledgements* card.
 2. Choose the recipients and the options (see below). The dialog reminds you: *People confirm exactly this version*.

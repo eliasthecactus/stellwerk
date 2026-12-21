@@ -8,7 +8,7 @@ import { useApp } from '../app-context';
 import { Badge, Button, Card, Empty, Markdown, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
 import { SEVERITY, type Finding } from '../components/RecordExtras';
 
-type Checks = { counts: Record<string, number>; total: number; byModule: { module: string; records: number; findings: number; high: number }[]; items: { record: { id: string; module: string; ref: string; title: string }; findings: Finding[] }[] };
+type Checks = { counts: Record<string, number>; total: number; byModule: { module: string; records: number; findings: number; high: number }[]; items: { record: { id: string; module: string; ref: string; title: string }; findings: Finding[] }[]; system?: Finding[] };
 
 export function Gaps() {
   const { meta } = useApp();
@@ -19,6 +19,7 @@ export function Gaps() {
   const rank = { high: 0, medium: 1, low: 2 };
   const items = data.items.filter((i) => !module || i.record.module === module).map((i) => ({ ...i, findings: i.findings.filter((f) => rank[f.severity] <= rank[severity]) })).filter((i) => i.findings.length);
   const name = (k: string) => L(meta.modules.find((m) => m.key === k)?.labelPlural) || k;
+  const system = module ? [] : (data.system ?? []).filter((f) => rank[f.severity] <= rank[severity]);
   return (
     <>
       <PageHeader title={t('Gaps')} subtitle={t('What an auditor would ask about: found by fixed rules across the registers you may read.')} />
@@ -36,8 +37,15 @@ export function Gaps() {
         </select>
         <span className="text-xs text-zinc-500">{t(severity === 'high' ? 'Showing serious gaps' : severity === 'medium' ? 'Showing serious and medium gaps' : 'Showing all gaps')} · {items.length} {t('records')}</span>
       </div>
+      {system.length > 0 && (
+        <Card title={t('The ISMS as a whole')} pad={false} className="mb-4">
+          <ul className="space-y-1.5 px-5 py-3">
+            {system.map((f) => { const S = SEVERITY[f.severity]; return <li key={f.code} className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400"><S.icon className={cx('mt-0.5 size-3.5 shrink-0', S.tone)} aria-label={t(S.label)} />{L(f.message)}</li>; })}
+          </ul>
+        </Card>
+      )}
       <Card pad={false}>
-        {items.length === 0 ? <div className="flex flex-col items-center gap-2 p-10 text-sm text-zinc-500"><CheckCircle2 className="size-6 text-emerald-500" />{t('The checks found nothing.')}</div> : (
+        {items.length === 0 && !system.length ? <div className="flex flex-col items-center gap-2 p-10 text-sm text-zinc-500"><CheckCircle2 className="size-6 text-emerald-500" />{t('The checks found nothing.')}</div> : (
           <ul className="divide-y">
             {items.slice(0, 300).map((i) => (
               <li key={i.record.id}>

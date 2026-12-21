@@ -1,7 +1,7 @@
 import { all, one, run, tx, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { moduleMap, validateData, ValidationError, type ModuleDef } from '../modules.js';
-import { HttpError, badRequest, notFound, type Actor } from '../http.js';
+import { HttpError, badRequest, can, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
 import { notify } from './inbox.js';
@@ -18,7 +18,10 @@ export type Rec = Omit<RecordRow, 'data' | 'deleted_at' | 'restricted_to'> & {
 };
 /** `bulk` marks a change that is one of many (import, bulk edit, sync), so nobody gets a mail per record. */
 /** `baseVersion` is the version of the record the caller started editing from. With it, changes somebody else made to the same fields since are a conflict. */
-export type Opts = { depth?: number; bulk?: boolean; baseVersion?: number };
+/** `decided`: the change comes from an approval action, which may set a guarded status (see `ModuleDef.guard`). */
+export type Opts = { depth?: number; bulk?: boolean; baseVersion?: number; decided?: boolean };
+
+const guardedStatus = (mod: { guard?: { statuses: string[] } }, status: string) => !!mod.guard?.statuses.includes(status);
 
 /** Counts up with every logged change of a record. An editor remembers it to notice what happened in the meantime. */
 export const versionOf = (recordId: string): number => one<{ v: number }>('SELECT COALESCE(MAX(seq), 0) AS v FROM audit_log WHERE entity_id = ?', recordId)!.v;
@@ -52,6 +55,18 @@ export function visibleSql(v: Viewer, alias = 'r'): { sql: string; params: unkno
   const a = alias ? `${alias}.` : '';
   const groups = v.groups.length ? ` OR EXISTS (SELECT 1 FROM json_each(${a}restricted_to) j WHERE j.value IN (${v.groups.map(() => '?').join(',')}))` : '';
   return { sql: `(${a}restricted_to IS NULL OR ${a}owner_id = ? OR ${a}created_by = ?${groups})`, params: [v.id, v.id, ...v.groups] };
+}
+
+/**
+ * Whether this person may read a record, given its id or reference. Deleted records count as they were, and one that
+ * was removed for good is nothing to hide. For lists that name records of other registers.
+ */
+export function mayRead(v: Viewer, idOrRef: string): boolean {
+  const r = one<RecordRow>('SELECT * FROM records WHERE id = ? OR ref = ?', idOrRef, idOrRef);
+  if (!r) return true;
+  const rec = hydrate(r);
+  const own = rec.created_by === v.id || rec.owner_id === v.id;
+  return (can(v, `${rec.module}.read`) || (own && can(v, `${rec.module}.create`))) && canSee(v, rec);
 }
 
 export function getModule(key: string): ModuleDef {
@@ -116,6 +131,7 @@ export function createRecord(moduleKey: string, input: RecordInput, actor: Actor
   if (title.length > 300) throw badRequest('title is too long');
   const status = input.status === undefined || input.status === null || input.status === '' ? mod.statuses[0].value : input.status;
   if (!mod.statuses.some((s) => s.value === status)) throw badRequest(`status must be one of ${mod.statuses.map((s) => s.value).join(', ')}`);
+  if (guardedStatus(mod, status as string) && !opts.decided) throw badRequest(`The status ${status} is set by the approval, not by editing`);
   const data = wrapValidation(() => validateData(mod, (input.data as any) || {}));
   const owner = checkOwner(input.owner_id);
   const restricted = checkRestriction(input.restricted_to);
@@ -151,6 +167,7 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
     if (!mod.statuses.some((s) => s.value === input.status)) throw badRequest(`status must be one of ${mod.statuses.map((s) => s.value).join(', ')}`);
     status = input.status as string;
     if (status !== before.status) changes.status = [before.status, status];
+    if (status !== before.status && guardedStatus(mod, status) && !opts.decided) throw badRequest(`The status ${status} is set by the approval, not by editing`);
   }
   if (input.owner_id !== undefined) {
     owner = checkOwner(input.owner_id);
@@ -174,6 +191,20 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
     if (JSON.stringify(restricted) !== JSON.stringify(before.restricted_to)) changes.restricted_to = [before.restricted_to, restricted];
   }
   if (!Object.keys(changes).length) return before;
+  // What was approved is no longer what the record says: it goes back for a new decision.
+  const g = mod.guard;
+  if (g?.resetTo && !opts.decided && g.resetFrom?.includes(before.status) && status === before.status && g.resetFields?.some((k) => k in changes)) {
+    status = g.resetTo;
+    changes.status = [before.status, status];
+  }
+  // A controlled document changes its content only as a draft. What was approved stays as it was until a revision.
+  const c = mod.controlled;
+  // Its status moves only through the document actions, which cancel open reviews, seal decisions and keep versions.
+  if (c && !opts.decided && status !== before.status) throw new HttpError(409, 'The status of a controlled document changes through its document actions: submit, withdraw, approve, revise or retire.');
+  if (c && !opts.decided && status !== 'draft') {
+    const touched = c.contentFields.filter((k) => k in changes);
+    if (touched.length) throw new HttpError(409, `${touched.join(', ')} can only be changed in a draft. Start a revision first.`);
+  }
   if (opts.baseVersion !== undefined) checkConflict(before.id, changes, opts.baseVersion);
   tx(() => {
     run('UPDATE records SET title = ?, status = ?, owner_id = ?, data = ?, restricted_to = ?, updated_at = ? WHERE id = ?', title, status, owner, JSON.stringify(data), restricted ? JSON.stringify(restricted) : null, now(), before.id);
@@ -289,6 +320,8 @@ export function purgeRecord(id: string, actor: Actor): string[] {
   const files = all<{ id: string }>('SELECT id FROM attachments WHERE record_id = ?', rec.id).map((a) => a.id);
   tx(() => {
     run('DELETE FROM workflow_fired WHERE record_id = ?', rec.id);
+    // Decisions go with the record. An access review by manager stays, so its items let go of them first.
+    run('UPDATE campaign_items SET decision_id = NULL WHERE decision_id IN (SELECT id FROM decisions WHERE record_id = ?)', rec.id);
     run('DELETE FROM records WHERE id = ?', rec.id);
     audit({ actor, action: 'record.purged', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}`, details: { attachments: files.length } });
   });
@@ -341,7 +374,7 @@ export function listRecords(moduleKey: string, q: ListQuery = {}): { items: Rec[
   return { items, total };
 }
 
-export const RELATIONS = ['related', 'mitigates', 'affects', 'depends_on', 'caused_by', 'evidence_for', 'provided_by'];
+export const RELATIONS = ['related', 'mitigates', 'affects', 'depends_on', 'caused_by', 'evidence_for', 'provided_by', 'exempts', 'threatens', 'covers', 'tests'];
 
 export function linkRecords(aId: string, bId: string, relation: string, actor: Actor) {
   const a = getRecord(aId), b = getRecord(bId);

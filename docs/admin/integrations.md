@@ -1,12 +1,13 @@
 # Integrations
 
-Under *Settings → Integrations* you connect Stellwerk to three other systems: Microsoft 365 (through Microsoft Graph), d.velop documents (d.3) and TOPdesk. All three connections only read. The same tab holds the *HTTP connections* for any other API, described in [HTTP connections](./http-connections.md).
+Under *Settings → Integrations* you connect Stellwerk to four other systems: Microsoft 365 (through Microsoft Graph), d.velop documents (d.3), TOPdesk and Tenable. All four connections only read. The same tab holds the public [vulnerability data](#vulnerability-data) sources and the *HTTP connections* for any other API, described in [HTTP connections](./http-connections.md).
 
 | Connection | Used for |
 | --- | --- |
-| *Microsoft 365* | KPIs that read figures from Microsoft Graph, for example MFA registration or device compliance. |
+| *Microsoft 365* | KPIs that read figures from Microsoft Graph, for example MFA registration or device compliance. The accounts of Entra ID groups and enterprise applications for [access reviews](../guide/access-reviews.md), and the results of attack simulations in Microsoft Defender for [phishing simulations](../guide/training.md#phishing-simulations). |
 | *d.velop documents (d.3)* | Referencing d.3 documents on any record. |
 | *TOPdesk* | Referencing TOPdesk assets and tickets on any record, and KPIs computed from TOPdesk assets and tickets. |
+| *Tenable* | Linking vulnerabilities and assets of Tenable Vulnerability Management or Tenable Security Center to vulnerabilities and assets. Nothing is imported. |
 
 Each card has a switch in its title bar and a button *Save and test*, which saves the settings and tries the connection. A connection is active when its switch is on and its address (for Microsoft 365: the tenant ID) is filled in. Secrets are stored encrypted and shown as `********` afterwards.
 
@@ -14,7 +15,7 @@ If one of the systems uses a certificate of an internal certificate authority, u
 
 ## Microsoft 365 (Graph)
 
-Lets computed KPIs read from Microsoft Graph. Stellwerk only sends GET requests, and only to `graph.microsoft.com`. Sending mail through Exchange Online is a separate setting with its own app registration, see [Mail](./mail.md).
+Lets computed KPIs, access reviews and phishing simulations read from Microsoft Graph. Stellwerk only sends GET requests, and only to `graph.microsoft.com`. Sending mail through Exchange Online is a separate setting with its own app registration, see [Mail](./mail.md).
 
 ### In Entra ID
 
@@ -29,6 +30,14 @@ Which permissions you need depends on the Graph requests your KPIs make. For the
 | MFA registration, administrators without MFA | `/v1.0/reports/authenticationMethods/userRegistrationDetails` | `AuditLog.Read.All` |
 | Intune compliance, encryption, devices without contact | `/v1.0/deviceManagement/managedDevices` | `DeviceManagementManagedDevices.Read.All` |
 | Secure Score | `/v1.0/security/secureScores` | `SecurityEvents.Read.All` |
+
+For access reviews and phishing simulations:
+
+| Used for | Reads | Permission |
+| --- | --- | --- |
+| Access review of an Entra ID group | `/v1.0/groups/{id}/transitiveMembers` | `GroupMember.Read.All` |
+| Access review of an enterprise application | `/v1.0/servicePrincipals/{id}/appRoleAssignedTo`, `/v1.0/users` | `Application.Read.All`, `User.Read.All` |
+| Results of a phishing simulation | `/v1.0/security/attackSimulation/simulations` | `AttackSimulation.Read.All` |
 
 For KPIs with other Graph requests, look up the permission in the Microsoft Graph documentation of that request. Grant only read permissions.
 
@@ -64,6 +73,10 @@ Create an API key for a user who may read the documents that should be reference
 
 - Search: the d.3 full-text search, up to 20 results.
 - Add a document by its ID or by pasting its link from d.3.
+- Record a document as evidence of a control test, see [Controls and evidence](../guide/controls-and-evidence.md).
+- Mark a document as the source document of a policy, so its version and state are compared with the policy, see [Policy acknowledgement](../guide/policy-acknowledgement.md).
+
+Stellwerk looks referenced documents up again when a record is opened and once a day in the background, at most 60 every five minutes. Title, version, state and the date of the last change follow d.3. A document d.3 no longer returns is marked as gone and keeps its last copy. Because these checks run with the rights of the API key's user, do not take that user's read access away from documents the ISMS references.
 
 ## TOPdesk
 
@@ -105,6 +118,63 @@ With the reference, Stellwerk keeps a copy of the name and the details shown on 
 - If the name or the status changed, the copy follows. An archived asset is marked *Archived in TOPdesk*.
 - If the asset or ticket no longer exists in TOPdesk, the reference stays. It shows the last copy with the note *No longer in TOPdesk* and the date of that copy, and no longer links to TOPdesk.
 - If TOPdesk cannot be reached, nothing changes.
+
+## Tenable
+
+Links vulnerabilities and assets of **Tenable Vulnerability Management** (the cloud service) or **Tenable Security Center** (on your own servers) to your records, the same way as documents of d.3 and assets of TOPdesk. **Nothing is imported**: no record is made or changed from Tenable, and there is no schedule. You create a vulnerability in the [vulnerability register](../guide/vulnerabilities.md) and link what belongs to it. Nothing is ever written to Tenable either.
+
+### How to set it up
+
+1. **Create a user of its own in Tenable** for Stellwerk, not an administrator.
+   - *Tenable Vulnerability Management*: a user with the role **Basic** and, under *Settings → Access control*, the permission **Can View** on the assets to search (on the object *All Assets* for all of them).
+   - *Tenable Security Center*: a user in an organisation whose group sees the **repositories** to search, with a role that may look at vulnerability data (for example *Auditor* or a role of your own with read access only).
+2. **Create the API keys** of that user.
+   - *Tenable Vulnerability Management*: sign in as an administrator, open the user under *Settings → Access control → Users*, and choose *Generate API keys*. Make sure API access is allowed for the user.
+   - *Tenable Security Center*: API keys must be allowed under *System → Configuration → Security*. Then open the user under *Users*, and choose *Generate API keys*.
+   - You get an access key and a secret key. The secret key is shown once.
+3. **In Stellwerk**, under *Settings → Integrations*, card *Tenable*: switch it on, choose the product, and enter the *Access key* and the *Secret key*. *Address* is `https://cloud.tenable.com` for Tenable Vulnerability Management (the default), or the address of your Security Center, for example `https://sc.example.ch`.
+4. Click **Save and test**. The message names the user the keys belong to (for Security Center also its role).
+
+If your Security Center uses a certificate of an internal certificate authority, upload its root under *Settings → Certificates* first.
+
+Everybody who may edit records can search Tenable with the rights of this user. Give it access only to what these people may see.
+
+### What can be linked
+
+| Kind | On | Search by |
+| --- | --- | --- |
+| *Vulnerability* (a plugin, one check of Tenable) | Vulnerabilities | Name, CVE or plugin ID |
+| *Asset* | Vulnerabilities and assets | Host name or IP address |
+
+Only the reference is stored: name, ID, severity and VPR of a vulnerability, or name, address and operating system of an asset. The fields of the record stay as people filled them in.
+
+- The link of a vulnerability opens the public page of the plugin on `www.tenable.com`; the link of an asset opens your Tenable.
+- *Tenable Vulnerability Management* lists at most 5000 vulnerabilities and assets at once. The search keeps that list in memory for five minutes, so something new can take that long to appear. In a larger tenant, search by CVE or plugin ID when a name is not found.
+- *Tenable Security Center* searches an asset by its complete IP address or its DNS name.
+
+### When something changes in Tenable
+
+Stellwerk looks a linked object up again when the record is opened (at most every 15 minutes) and once a day in the background. A new name, severity or VPR is taken over on the reference, never on the record. What Tenable no longer has stays with its last copy and is marked *No longer in Tenable*. If Tenable cannot be reached, nothing changes.
+
+The keys are sent only to the address entered with them. If the address or the product changes, the stored keys are removed and must be entered again.
+
+## Vulnerability data
+
+The card *Vulnerability data* switches on three public sources for what is known about a CVE. They need no account. All are off by default, and while they are off Stellwerk makes no request to them at all.
+
+| Source | Address | What is sent |
+| --- | --- | --- |
+| NVD (NIST) | `services.nvd.nist.gov` | One CVE ID per request, or the words of a search |
+| CISA KEV | `www.cisa.gov` | Nothing: the whole catalogue is downloaded |
+| EPSS (FIRST) | `api.first.org` | The CVE IDs of open vulnerabilities, up to 100 per request |
+
+Host names, addresses and anything else about your organisation are never sent. The server must be allowed to reach these addresses over HTTPS (port 443).
+
+The NVD allows 5 requests in 30 seconds without an API key and 50 with one. Stellwerk keeps to that limit, asks per CVE at most once a week and keeps the answer. Request a free key on the NVD website and enter it under *API key (optional)*; it is stored encrypted. KEV and EPSS are fetched once a day by the background job.
+
+*Save and fetch now* saves the settings and fetches all switched-on sources at once. The card shows per source when it was last fetched and with what result.
+
+See [Vulnerabilities](../guide/vulnerabilities.md) for what the data is used for.
 
 ## References on records
 

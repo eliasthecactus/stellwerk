@@ -8,6 +8,7 @@ import { TEST_FREQUENCIES, isDate } from '../modules.js';
 import { badRequest, systemActor, type Actor } from '../http.js';
 import { subscribe, type AppEvent } from './events.js';
 import { createRecord, getRecord, linkRecords, updateRecord, type Rec } from './records.js';
+import { insertRef, resolveRef, type RefInput } from './integrations.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (date: string, days: number) => new Date(Date.parse(date + 'T00:00:00Z') + days * 86_400_000).toISOString().slice(0, 10);
@@ -138,6 +139,22 @@ export function recordEvidence(controlId: string, input: EvidenceInput, actor: A
   }, actor);
   linkRecords(rec.id, control.id, 'evidence_for', actor);
   refreshControl(control.id);
+  return rec;
+}
+
+/**
+ * The same, with a document that proves it: a d.3 document (or a TOPdesk object) is looked up first and referenced
+ * on the new evidence. Without a date the evidence counts from the day the document was last changed, so an old
+ * document does not pass for a fresh test.
+ */
+export async function recordEvidenceWith(controlId: string, input: EvidenceInput & { reference?: unknown }, actor: Actor): Promise<Rec> {
+  getRecord(controlId, 'controls');
+  const item = input.reference && typeof input.reference === 'object' ? await resolveRef(input.reference as RefInput) : null;
+  const values = { ...input };
+  const changed = item?.meta.modified?.slice(0, 10);
+  if (item && !values.collected_on && isDate(changed) && changed <= today()) values.collected_on = changed;
+  const rec = recordEvidence(controlId, values, actor);
+  if (item) insertRef(rec.id, item, actor);
   return rec;
 }
 

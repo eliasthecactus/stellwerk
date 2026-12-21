@@ -1,7 +1,7 @@
 [
   { "title": "Introduction", "pages": ["index"] },
   { "title": "Install and operate", "pages": ["install/installation", "install/configuration", "install/https", "install/reverse-proxy", "install/backup-and-restore", "install/upgrading", "install/command-line", "install/security", "install/troubleshooting"] },
-  { "title": "Using Stellwerk", "pages": ["guide/overview", "guide/records", "guide/registers", "guide/controls-and-evidence", "guide/frameworks", "guide/policy-acknowledgement", "guide/kpis", "guide/reports", "guide/forms", "guide/workflows", "guide/gap-check-and-ai", "guide/profile"] },
+  { "title": "Using Stellwerk", "pages": ["guide/overview", "guide/context-and-scope", "guide/records", "guide/registers", "guide/risk-method", "guide/controls-and-evidence", "guide/frameworks", "guide/document-control", "guide/policy-acknowledgement", "guide/data-protection", "guide/business-continuity", "guide/training", "guide/access-reviews", "guide/vulnerabilities", "guide/exceptions", "guide/kpis", "guide/reports", "guide/forms", "guide/workflows", "guide/gap-check-and-ai", "guide/profile"] },
   { "title": "Administration", "pages": ["admin/users-groups-roles", "admin/permissions", "admin/single-sign-on", "admin/scim", "admin/access-control", "admin/mail", "admin/branding", "admin/registers-and-fields", "admin/certificates", "admin/ai", "admin/integrations", "admin/http-connections", "admin/audit-log"] },
   { "title": "Developers", "pages": ["developers/api", "developers/mcp", "developers/development"] }
 ]

@@ -26,6 +26,19 @@ Each entry is a record with its gaps. Click it to open the record and fix them. 
 
 Records in a closed status are mostly left out.
 
+**The ISMS as a whole**
+
+These are shown in their own section at the top of the *Gaps* page, each only to people who may read the register it is about. See [Context and scope](context-and-scope.md).
+
+| Gap | Severity |
+| --- | --- |
+| No approved policy of the type *ISMS scope* | Serious |
+| No context issues, no interested parties or no obligations recorded | Medium each |
+| The DSG framework is rated, but no processing activity is recorded | Medium |
+| No active mandatory awareness training | Serious |
+| NIS 2 is rated, and nobody completed a training for management bodies in the last 12 months | Medium |
+| Hosts with open vulnerabilities are not in the asset register (A.5.9) | Minor |
+
 **All registers**
 
 | Gap | Severity |
@@ -33,6 +46,7 @@ Records in a closed status are mostly left out.
 | No owner (not checked for evidence and incidents) | Minor |
 | Review date or due date has passed | Medium |
 | A required field is empty | Minor |
+| A referenced d.3 document no longer exists (other registers than evidence; for a policy's source document see below) | Minor |
 
 **Risks and incidents, if switched on in the settings**
 
@@ -52,6 +66,8 @@ See [Registers](./registers.md) for the risk appetite and the reporting deadline
 | No classification | Minor |
 | Protection needs not rated | Minor |
 | A protection need of 4 or 5, and no risk linked | Medium |
+| A protection need set lower than derived, without a reason ([protection needs that flow](./risk-method.md#protection-needs-that-flow)) | Medium |
+| A protection need of 4 or 5, and critical vulnerabilities are open | Serious |
 
 **Risks**
 
@@ -59,11 +75,15 @@ See [Registers](./registers.md) for the risk appetite and the reporting deadline
 | --- | --- |
 | Treatment is *Mitigate* and no control is linked | Serious |
 | No treatment decided although the risk is past *Identified* | Medium |
-| Score of 15 or more without a residual rating | Medium |
-| Treatment is *Accept* with a score of 15 or more | Medium |
+| A high score (by default 15 or more, see [risk method](./risk-method.md)) without a residual rating | Medium |
+| Treatment is *Accept* with a high score | Medium |
+| Beyond *Identified*, but no threat named: none linked from the catalogue and the field *Threat* empty | Minor |
 | Treatment is *Mitigate* and there is no treatment plan | Minor |
 | Residual score higher than the inherent score | Minor |
 | No asset linked | Minor |
+| Impact below the lowest impact from the protection needs of the affected assets | Minor |
+
+Processing activities and DPIAs have their own rules, see [Data protection](./data-protection.md#gap-check). So do BIAs, continuity plans and exercises, see [Business continuity](./business-continuity.md#gap-check), trainings, see [Awareness and training](./training.md#figures-gap-check-and-reports), and the access reviews of assets, see [Access reviews](./access-reviews.md#gap-check-and-figures).
 
 **Controls**
 
@@ -85,6 +105,8 @@ See [Registers](./registers.md) for the risk appetite and the reporting deadline
 | --- | --- |
 | Not linked to a control as evidence | Medium |
 | Valid, with neither a description nor a document | Medium |
+| Valid, and a referenced d.3 document no longer exists | Medium |
+| Valid, and a referenced d.3 document was changed after the evidence was collected | Minor |
 
 **Policies**
 
@@ -93,7 +115,13 @@ See [Registers](./registers.md) for the risk appetite and the reporting deadline
 | Approved without text or document | Medium |
 | No version | Minor |
 | Approved without a review date | Minor |
-| Never sent for acknowledgement | Minor |
+| Never sent for acknowledgement, or the version in force is a major change that was not sent (a minor version counts with the last major one) | Minor |
+| The source document no longer exists in d.3 | Medium |
+| The source document in d.3 has another version than the version in force (before the first approval: than the policy) | Medium |
+| Approved, while the source document in d.3 is in editing or in review | Minor |
+| A published version no longer matches its approval | Serious |
+| In draft for more than 90 days and never published | Minor |
+| A revision has been open for more than 60 days while a version is in force | Minor |
 
 **Incidents & accidents**
 
@@ -114,6 +142,40 @@ See [Registers](./registers.md) for the risk appetite and the reporting deadline
 | The contract has ended | Medium |
 | No criticality | Minor |
 | No contact email | Minor |
+
+**Vulnerabilities** (see [Vulnerabilities](vulnerabilities.md))
+
+The general check for a passed due date does not apply; the deadline rules below do.
+
+| Gap | Severity |
+| --- | --- |
+| Not fixed by its deadline: critical or known exploited | Serious |
+| Not fixed by its deadline: other | Medium |
+| Listed by CISA as exploited in the wild, and still open | Serious |
+| *Risk accepted* without an approved exception in force | Serious |
+| *False positive* without a reason | Minor |
+| No affected asset linked, and no host matches an asset | Minor |
+
+**Exceptions** (see [Exceptions](exceptions.md))
+
+| Gap | Severity |
+| --- | --- |
+| Approved, and *Valid until* has passed | Serious |
+| Not linked with *exempts* to a policy or control | Medium |
+| Risk level high or critical, and no risk linked | Medium |
+| Runs longer than the longest duration in the settings | Minor |
+| No compensating measures | Minor |
+
+**Context issues, interested parties and obligations**
+
+| Gap | Severity |
+| --- | --- |
+| Obligation not complied with, and neither a corrective action nor a risk linked | Serious |
+| Obligation applies, and compliance not assessed | Medium |
+| Obligation applies, and no control or policy linked | Minor |
+| Context issue without what the ISMS does about it | Minor |
+| Relevant context issue (high or critical) without a linked risk | Minor |
+| Interested party without needs, or not addressed without a reason | Minor |
 
 **Audits, findings and tasks**
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TONES, bandOf, useRiskMethod } from '../scales';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, ChevronRight, Plus } from 'lucide-react';
@@ -13,26 +14,29 @@ import { KpiTile, type Kpi } from './Kpis';
 import { Progress, type Campaign } from './Acknowledgements';
 import { ASSURANCE, SEVERITY } from '../components/RecordExtras';
 import { DEADLINE_STATE, timeLeft } from '../components/RecordPanels';
+import { VulnerabilityDashboardCard } from '../components/VulnerabilityPanels';
+import { VERDICT } from '../components/ContinuityPanels';
 
 type Overview = { assurance: { counts: Record<string, number>; applicable: number; testsDue: any[]; attention: any[] } | null; frameworks: FrameworkBrief[]; kpis: Kpi[]; campaigns: Campaign[]; gaps: { counts: Record<string, number>; total: number }; mine: number; approvals?: number };
 
 type Cell = { l: number; i: number; n: number };
 
-// Cell tone follows the risk score, so position and colour say the same thing. The count is always printed.
-const tone = (score: number) => (score >= 15 ? 'bg-red-500/85 text-white' : score >= 10 ? 'bg-orange-400/85 text-white' : score >= 5 ? 'bg-amber-300/80 text-amber-950' : 'bg-emerald-300/70 text-emerald-950');
-
 function Matrix({ cells, kind }: { cells: Cell[]; kind: 'inherent' | 'residual' }) {
+  const risk = useRiskMethod();
+  // Cell tone follows the band of the score, so position and colour say the same thing. The count is always printed.
+  const tone = (score: number) => TONES[bandOf(score, risk.bands)?.color ?? 'green'].cell;
+  const ls = [...risk.likelihood].reverse(), is = risk.impact;
   const at = (l: number, i: number) => cells.find((c) => c.l === l && c.i === i)?.n ?? 0;
   const filter = kind === 'inherent' ? ['likelihood', 'impact'] : ['residual_likelihood', 'residual_impact'];
   return (
     <div className="flex gap-2">
       <div className="flex items-center"><span className="-rotate-90 text-[11px] font-medium whitespace-nowrap text-zinc-500">{t('Likelihood')} →</span></div>
       <div className="flex-1">
-        <div className="grid grid-cols-5 gap-1">
-          {[5, 4, 3, 2, 1].flatMap((l) => [1, 2, 3, 4, 5].map((i) => {
+        <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${is.length}, minmax(0, 1fr))` }}>
+          {ls.flatMap(({ value: l, label: ll }) => is.map(({ value: i, label: il }) => {
             const n = at(l, i);
             return (
-              <Link key={`${l}-${i}`} to={`/m/risks?open=1&f.${filter[0]}=${l}&f.${filter[1]}=${i}`} title={`${t('Likelihood')} ${l} × ${t('Impact')} ${i} = ${l * i}: ${n}`}
+              <Link key={`${l}-${i}`} to={`/m/risks?open=1&f.${filter[0]}=${l}&f.${filter[1]}=${i}`} title={`${t('Likelihood')} ${l} (${L(ll)}) × ${t('Impact')} ${i} (${L(il)}) = ${l * i}: ${n}`}
                 className={cx('flex aspect-[1.6] items-center justify-center rounded-md text-sm font-semibold tabular-nums transition hover:ring-2 hover:ring-brand-500', tone(l * i), n === 0 && 'opacity-35')}>
                 {n || ''}
               </Link>
@@ -81,6 +85,7 @@ export function Dashboard() {
     { n: o?.assurance?.counts.failed ?? 0, label: 'Controls with a failed test', to: '/m/controls?f.assurance=failed', urgent: true },
     { n: o?.assurance?.counts.stale ?? 0, label: 'Controls with expired evidence', to: '/m/controls?f.assurance=stale', urgent: false },
     { n: o?.assurance?.testsDue.length ?? 0, label: 'Control tests due', to: '/m/controls?sort=next_test&order=asc', urgent: false },
+    { n: data.recovery?.not_met ?? 0, label: 'Critical processes whose recovery exercise missed the target', to: '/m/bia?f.recovery_proven=not_met', urgent: true },
     { n: data.due.filter((d: any) => d.overdue).length, label: 'Overdue tasks, reviews and dates', to: '#due', urgent: true },
     { n: o?.approvals ?? 0, label: 'Approvals waiting for you', to: '/work', urgent: false },
     { n: o?.mine ?? 0, label: 'Policies waiting for your confirmation', to: '/work', urgent: false },
@@ -125,6 +130,19 @@ export function Dashboard() {
 
 
       <div className="grid gap-6 lg:grid-cols-2">
+        {data.recovery?.critical > 0 && (
+          <Card title={t('Critical processes with proven recovery')} actions={<Link className="text-xs text-brand-600 hover:underline dark:text-brand-400" to="/m/bia">{L(mod('bia').labelPlural)}</Link>}>
+            <div className="mb-4 flex items-baseline gap-2">
+              <span className="text-3xl font-semibold tabular-nums">{Math.round((data.recovery.proven / data.recovery.critical) * 100)}%</span>
+              <span className="text-sm text-zinc-500">{data.recovery.proven} / {data.recovery.critical} {t('processes of high or critical criticality')}</span>
+            </div>
+            <div className="space-y-2.5">
+              {(['proven', 'outdated', 'not_met', 'untested', 'no_plan'] as const).map((k) => (
+                <Link key={k} to={`/m/bia?f.recovery_proven=${k}`} className="block hover:opacity-80"><Bar label={t(VERDICT[k][1])} value={data.recovery[k]} max={data.recovery.critical} color={BAR[VERDICT[k][0]]} /></Link>
+              ))}
+            </div>
+          </Card>
+        )}
         {o?.assurance && o.assurance.applicable > 0 && (
           <Card title={t('Controls proven by evidence')} actions={<Link className="text-xs text-brand-600 hover:underline dark:text-brand-400" to="/m/controls?f.assurance=proven">{t('Show')}</Link>}>
             <div className="mb-4 flex items-baseline gap-2">
@@ -196,6 +214,7 @@ export function Dashboard() {
             </div>
           </Card>
         )}
+        <VulnerabilityDashboardCard />
         {count('incidents') && (
           <Card title={t('Open incidents by severity')}>
             {data.incidentsBySeverity.length === 0 ? <p className="text-sm text-zinc-500">{t('No open incidents.')}</p> : (

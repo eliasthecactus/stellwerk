@@ -9,6 +9,7 @@ import { importRecords } from '../services/import.js';
 import { deleteRecord, getModule, updateRecord } from '../services/records.js';
 import { addDecision, decisionsOf, isManagementReview } from '../services/reviewDecisions.js';
 import { acceptRisk, acceptancesOf, revokeAcceptance } from '../services/riskAcceptance.js';
+import { applyControlSuggestions, controlSuggestions } from '../services/threats.js';
 import { getSettings, productName } from '../services/settings.js';
 import type { RiskHistory } from '../shared.js';
 import { clearTotp, matchStep, newRecoveryCodes, newSecret, otpauthUri, pendingSecret, storeSecret, verifySecondFactor } from '../services/totp.js';
@@ -17,6 +18,18 @@ import { readable } from './records.js';
 const VIEW_KEYS = ['search', 'status', 'owner', 'open', 'sort', 'order'] as const;
 
 export function registerExtraRoutes(app: FastifyInstance): void {
+  // ----- threats and the controls they suggest -----
+  app.get('/api/risks/:id/control-suggestions', async (req) => {
+    const user = need(req, 'risks.read');
+    const rec = readable(req, (req.params as any).id, 'risks');
+    return controlSuggestions(rec.id, user);
+  });
+  app.post('/api/risks/:id/control-suggestions', async (req) => {
+    const user = need(req, 'risks.update');
+    const rec = readable(req, (req.params as any).id, 'risks');
+    return applyControlSuggestions(rec.id, (req.body as any)?.controls, actorOf(req), user);
+  });
+
   // ----- import -----
   app.post('/api/records/:module/import', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { module } = req.params as { module: string };

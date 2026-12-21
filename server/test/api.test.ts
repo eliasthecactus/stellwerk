@@ -185,30 +185,32 @@ describe('workflows', () => {
 
   it('runs an approval and continues after the decision', async () => {
     const me = (await admin.get('/api/me')).body;
-    const pol = (await admin.post('/api/records/policies', { title: 'Password policy', owner_id: me.id, data: { version: '1.0' } })).body;
-    await admin.patch(`/api/records/policies/${pol.id}`, { status: 'review' });
-    const work = (await admin.get('/api/my-work')).body;
-    const approval = work.approvals.find((a: any) => a.record_id === pol.id);
-    expect(approval.title).toBe(`Approve ${pol.ref} Password policy`);
+    const wf = await admin.post('/api/workflows', { name: 'Verify fixes', enabled: true, definition: {
+      trigger: { type: 'status_changed', module: 'findings', toStatus: 'resolved' }, conditions: [],
+      steps: [{ type: 'approval', title: 'Verify {{record.ref}} {{record.title}}', approver: 'owner', onRejectStatus: 'in_progress' }, { type: 'set_field', field: 'status', value: 'verified' }],
+    } });
+    expect(wf.status).toBe(201);
+    const f = (await admin.post('/api/records/findings', { title: 'Weak passwords', owner_id: me.id, data: { type: 'minor' } })).body;
+    await admin.patch(`/api/records/findings/${f.id}`, { status: 'resolved' });
+    const approval = (await admin.get('/api/my-work')).body.approvals.find((a: any) => a.record_id === f.id);
+    expect(approval.title).toBe(`Verify ${f.ref} Weak passwords`);
     expect(sent.some((m) => m.subject.startsWith('Approval requested')) || one<any>("SELECT 1 AS x FROM outbox WHERE subject LIKE 'Approval requested%'")).toBeTruthy();
 
     const outsider = await userWithRole(app, admin, 'Contributor');
     expect((await outsider.client.post(`/api/approvals/${approval.id}/decide`, { decision: 'approved' })).status).toBe(403);
 
     expect((await admin.post(`/api/approvals/${approval.id}/decide`, { decision: 'approved', comment: 'Looks good' })).status).toBe(200);
-    const after = (await admin.get(`/api/records/policies/${pol.id}`)).body;
-    expect(after.status).toBe('approved');
-    expect(after.data.approved_on).toBe(new Date().toISOString().slice(0, 10));
+    expect((await admin.get(`/api/records/findings/${f.id}`)).body.status).toBe('verified');
     expect((await admin.post(`/api/approvals/${approval.id}/decide`, { decision: 'approved' })).status).toBe(400);
   });
 
   it('returns a rejected record to its fallback status', async () => {
     const me = (await admin.get('/api/me')).body;
-    const pol = (await admin.post('/api/records/policies', { title: 'Clean desk policy', owner_id: me.id })).body;
-    await admin.patch(`/api/records/policies/${pol.id}`, { status: 'review' });
-    const approval = (await admin.get('/api/my-work')).body.approvals.find((a: any) => a.record_id === pol.id);
-    await admin.post(`/api/approvals/${approval.id}/decide`, { decision: 'rejected', comment: 'Scope unclear' });
-    expect((await admin.get(`/api/records/policies/${pol.id}`)).body.status).toBe('draft');
+    const f = (await admin.post('/api/records/findings', { title: 'Open share', owner_id: me.id, data: { type: 'minor' } })).body;
+    await admin.patch(`/api/records/findings/${f.id}`, { status: 'resolved' });
+    const approval = (await admin.get('/api/my-work')).body.approvals.find((a: any) => a.record_id === f.id);
+    await admin.post(`/api/approvals/${approval.id}/decide`, { decision: 'rejected', comment: 'Still open' });
+    expect((await admin.get(`/api/records/findings/${f.id}`)).body.status).toBe('in_progress');
   });
 
   it('validates definitions and runs custom workflows by hand', async () => {

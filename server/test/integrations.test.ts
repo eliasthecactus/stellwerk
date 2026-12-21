@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { setup, userWithRole, type Client } from './helpers.js';
+import { publish, setup, userWithRole, type Client } from './helpers.js';
 import { one } from '../src/db.js';
 import { setTestCompletion } from '../src/services/ai.js';
 
@@ -19,6 +19,16 @@ const d3Doc = { id: 'D000000123', sourceProperties: [{ key: 'property_caption', 
 const incident = { id: INCIDENT, number: 'I2612-042', briefDescription: 'Phishing mail reported', processingStatus: { name: 'In progress' }, caller: { dynamicName: 'Muster, Anna' } };
 
 let ticketGone = false, ticket: Record<string, unknown> = {};
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+/** A test report and a policy file in d.3, both changeable from the tests. */
+const docs: Record<string, { caption: string; version: string; state: string; modified: string; gone: boolean }> = {
+  D000000456: { caption: 'Restore test report', version: '1', state: 'Fr', modified: `${daysAgo(30)}T10:00:00.000+01:00`, gone: false },
+  D000000789: { caption: 'Password policy', version: '3', state: 'Fr', modified: `${daysAgo(60)}T08:00:00.000+01:00`, gone: false },
+};
+let d3Down = false;
+const d3Of = (id: string) => ({ id, sourceProperties: [
+  { key: 'property_caption', value: docs[id].caption }, { key: 'property_variant_number', value: docs[id].version },
+  { key: 'property_state', value: docs[id].state }, { key: 'property_last_modified_date', value: docs[id].modified }] });
 let assetGone = false, assetArchived = false, topdeskDown = false, assetName = 'SRV-DC01';
 
 /** One local server plays d.3, TOPdesk, an OpenAI-compatible proxy and the Anthropic API. */
@@ -31,6 +41,11 @@ function handler(req: http.IncomingMessage, res: http.ServerResponse, body: any)
     if (p === '/dms/r') return json(200, { repositories: [{ id: REPO, name: 'Main' }] });
     if (p === `/dms/r/${REPO}/srm`) return json(200, { page: 1, items: url.searchParams.get('fulltext') === 'policy' ? [d3Doc] : [] });
     if (p === `/dms/r/${REPO}/o2m/D000000123`) return json(200, d3Doc);
+    // The file of a document, for the frozen copy at approval.
+    const blob = /^\/dms\/r\/[^/]+\/o2m\/([^/]+)\/v\/current\/b\/main\/c$/.exec(p);
+    if (blob && docs[blob[1]]) { res.writeHead(200, { 'content-type': 'application/pdf' }); res.end(`%PDF ${docs[blob[1]].caption} ${docs[blob[1]].version}`); return; }
+    const id = p.split('/').pop()!;
+    if (p.startsWith(`/dms/r/${REPO}/o2m/`) && docs[id]) return d3Down ? json(500, {}) : docs[id].gone ? json(404, {}) : json(200, d3Of(id));
     return json(404, {});
   }
   if (p.startsWith('/tas/api/')) {
@@ -305,6 +320,146 @@ describe('d.3 and TOPdesk references', () => {
     expect(back.meta.closed).toBeUndefined();
   });
 
+  it('checks d.3 documents again and marks the ones deleted there', async () => {
+    const { run } = await import('../src/db.js');
+    const stale = () => run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
+    const risk = (await admin.post('/api/records/risks', { title: 'Lost restore know-how', data: { likelihood: 2, impact: 3 } })).body;
+    const added = (await admin.post(`/api/records/risks/${risk.id}/references`, { source: 'd3', kind: 'document', lookup: 'D000000456' })).body;
+    expect(added).toMatchObject({ title: 'Restore test report', role: null, meta: { version: '1', state: 'Fr' } });
+    const refresh = async () => (await admin.post(`/api/records/risks/${risk.id}/references/refresh`)).body[0];
+
+    docs.D000000456.caption = 'Restore test report 2026';
+    expect((await refresh()).title).toBe('Restore test report');
+    stale();
+    expect(await refresh()).toMatchObject({ title: 'Restore test report 2026', gone_at: null });
+
+    // d.3 answers with an error: nothing changes.
+    d3Down = true; stale();
+    expect((await refresh()).gone_at).toBeNull();
+    d3Down = false;
+
+    docs.D000000456.gone = true; stale();
+    const gone = await refresh();
+    expect(gone).toMatchObject({ title: 'Restore test report 2026' });
+    expect(gone.gone_at).toBeTruthy();
+    const findings = (await admin.get(`/api/records/risks/${risk.id}/check`)).body;
+    expect(findings.find((f: any) => f.code === 'reference.gone').message.en).toContain('Restore test report 2026');
+
+    docs.D000000456.gone = false; docs.D000000456.caption = 'Restore test report'; stale();
+    expect((await refresh()).gone_at).toBeNull();
+  });
+
+  it('does not let references that cannot be read hold up the others', async () => {
+    const { run } = await import('../src/db.js');
+    const { refreshStaleRefs } = await import('../src/services/integrations.js');
+    const holder = (await admin.post('/api/records/assets', { title: 'Many references', data: { type: 'application' } })).body;
+    for (let i = 0; i < 3; i++) run("INSERT INTO external_refs (id, record_id, source, kind, external_id, title, url, meta, created_at) VALUES (?, ?, 'topdesk', 'incident', ?, 'No id', '', '{}', '2020-01-01')", `noid-${i}`, holder.id, `I 2020 ${i}`);
+    run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z', tried_at = NULL WHERE id NOT LIKE 'noid-%'");
+    const readable = one<any>("SELECT COUNT(*) AS n FROM external_refs WHERE id NOT LIKE 'noid-%'").n;
+    expect(await refreshStaleRefs(24, 100)).toBe(readable);
+    // One whose last read failed waits an hour.
+    run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z' WHERE id NOT LIKE 'noid-%'");
+    run("UPDATE external_refs SET tried_at = ? WHERE id = (SELECT MIN(id) FROM external_refs WHERE id NOT LIKE 'noid-%')", new Date().toISOString());
+    expect(await refreshStaleRefs(24, 100)).toBe(readable - 1);
+    run('UPDATE external_refs SET tried_at = NULL');
+    await admin.del(`/api/records/assets/${holder.id}`);
+    run("DELETE FROM external_refs WHERE id LIKE 'noid-%'");
+  });
+
+  it('checks references in the background, the oldest first', async () => {
+    const { run } = await import('../src/db.js');
+    const { refreshStaleRefs } = await import('../src/services/integrations.js');
+    run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
+    const total = one<any>('SELECT COUNT(*) AS n FROM external_refs').n;
+    expect(await refreshStaleRefs(24, 2)).toBe(2);
+    expect(one<any>("SELECT COUNT(*) AS n FROM external_refs WHERE checked_at > '2021-01-01'").n).toBe(2);
+    expect(await refreshStaleRefs(24, 100)).toBe(total - 2);
+    expect(await refreshStaleRefs(24, 100)).toBe(0);
+  });
+
+  it('records a d.3 document as evidence, dated by the document', async () => {
+    const { run } = await import('../src/db.js');
+    const { refreshStaleRefs } = await import('../src/services/integrations.js');
+    const control = (await admin.post('/api/records/controls', { title: 'Restore tests', status: 'implemented', data: { test_frequency: 'annual' } })).body;
+    const r = await admin.post(`/api/controls/${control.id}/evidence`, { result: 'pass', method: 'report', reference: { source: 'd3', kind: 'document', lookup: `${base}/dms/r/${REPO}/o2/D000000456` } });
+    expect(r.status).toBe(201);
+    const evidence = (await admin.get(`/api/records/evidence/${r.body.id}`)).body;
+    expect(evidence.data.collected_on).toBe(daysAgo(30));
+    expect(evidence.status).toBe('valid');
+    expect(evidence.references).toHaveLength(1);
+    expect(evidence.references[0]).toMatchObject({ source: 'd3', external_id: 'D000000456' });
+    expect((await admin.get(`/api/records/controls/${control.id}`)).body.data.assurance).toBe('proven');
+    const codes = async () => (await admin.get(`/api/records/evidence/${r.body.id}/check`)).body.map((f: any) => f.code);
+    expect(await codes()).not.toContain('evidence.document_changed');
+
+    // An unknown document stops the evidence from being recorded at all.
+    expect((await admin.post(`/api/controls/${control.id}/evidence`, { result: 'pass', reference: { source: 'd3', kind: 'document', lookup: 'D404' } })).status).toBe(404);
+    expect((await admin.get(`/api/controls/${control.id}/evidence`)).body.evidence).toHaveLength(1);
+
+    // Changed in d.3 after the test: the evidence no longer shows what was found.
+    docs.D000000456.modified = `${daysAgo(2)}T09:00:00.000+01:00`;
+    run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
+    await refreshStaleRefs();
+    expect(await codes()).toContain('evidence.document_changed');
+
+    docs.D000000456.gone = true;
+    run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
+    await refreshStaleRefs();
+    expect(await codes()).toContain('evidence.document_gone');
+    docs.D000000456.gone = false;
+  });
+
+  it('compares a policy with its source document in d.3', async () => {
+    const { run } = await import('../src/db.js');
+    const pol = (await admin.post('/api/records/policies', { title: 'Password policy', data: { version: '2', content: 'Long passwords.' } })).body;
+    const src = (await admin.post(`/api/records/policies/${pol.id}/references`, { source: 'd3', kind: 'document', lookup: 'D000000789' })).body;
+    const codes = async () => (await admin.get(`/api/records/policies/${pol.id}/check`)).body.map((f: any) => f.code);
+    expect(await codes()).not.toContain('policy.source_version');
+
+    const marked = await admin.put(`/api/references/${src.id}/role`, { role: 'source' });
+    expect(marked.status).toBe(200);
+    expect(marked.body.role).toBe('source');
+    const findings = (await admin.get(`/api/records/policies/${pol.id}/check`)).body;
+    expect(findings.find((f: any) => f.code === 'policy.source_version').message.en).toContain('version 3, the policy in force 2');
+
+    // "v3" and "3.0" are the same version as 3.
+    await admin.patch(`/api/records/policies/${pol.id}`, { data: { version: 'v3.0' } });
+    expect(await codes()).not.toContain('policy.source_version');
+    await publish(admin, 'policies', pol.id);
+
+    docs.D000000789.state = 'Be';
+    run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
+    await admin.post(`/api/records/policies/${pol.id}/references/refresh`);
+    expect(await codes()).toContain('policy.source_not_released');
+    docs.D000000789.state = 'Fr';
+
+    // One source per policy: the mark moves.
+    const other = (await admin.post(`/api/records/policies/${pol.id}/references`, { source: 'd3', kind: 'document', lookup: 'D000000456' })).body;
+    await admin.put(`/api/references/${other.id}/role`, { role: 'source' });
+    const roles = (await admin.get(`/api/records/policies/${pol.id}/references`)).body.map((x: any) => [x.external_id, x.role]);
+    expect(roles).toEqual(expect.arrayContaining([['D000000456', 'source'], ['D000000789', null]]));
+    expect((await admin.put(`/api/references/${other.id}/role`, { role: null })).body.role).toBeNull();
+    await admin.put(`/api/references/${src.id}/role`, { role: 'source' });
+
+    docs.D000000789.gone = true;
+    run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
+    await admin.post(`/api/records/policies/${pol.id}/references/refresh`);
+    const now = await codes();
+    expect(now).toContain('policy.source_gone');
+    expect(now).not.toContain('reference.gone');
+    docs.D000000789.gone = false;
+
+    // Only a d.3 document on a policy can be a source, and only editors may set it.
+    const risk = (await admin.get('/api/records/risks')).body.items[0];
+    const onRisk = (await admin.get(`/api/records/risks/${risk.id}/references`)).body.find((x: any) => x.source === 'd3');
+    expect((await admin.put(`/api/references/${onRisk.id}/role`, { role: 'source' })).status).toBe(400);
+    expect((await admin.put(`/api/references/${src.id}/role`, { role: 'owner' })).status).toBe(400);
+    const auditor = await userWithRole(app, admin, 'Auditor', 'auditor3@test.example');
+    expect((await auditor.client.put(`/api/references/${src.id}/role`, { role: null })).status).toBe(403);
+    const history = (await admin.get(`/api/records/policies/${pol.id}/activity`)).body;
+    expect(history.some((h: any) => h.action === 'reference.source_set')).toBe(true);
+  });
+
   it('enforces permissions and validates input', async () => {
     const auditor = await userWithRole(app, admin, 'Auditor', 'auditor2@test.example');
     expect((await auditor.client.get(`/api/records/policies/${policy.id}/references`)).status).toBe(200);
@@ -325,6 +480,62 @@ describe('d.3 and TOPdesk references', () => {
     expect(r.body.error).toContain('credentials');
   });
 
+  it('reads d.3 again at approval and keeps a frozen copy', async () => {
+    const { one } = await import('../src/db.js');
+    const { sha256 } = await import('../src/crypto.js');
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { config } = await import('../src/config.js');
+    const pol = (await admin.post('/api/records/policies', { title: 'Restore policy', data: { version: '2', content: 'Restore monthly.' } })).body;
+    const src = (await admin.post(`/api/records/policies/${pol.id}/references`, { source: 'd3', kind: 'document', lookup: 'D000000456' })).body;
+    await admin.put(`/api/references/${src.id}/role`, { role: 'source' });
+    const before = (await admin.get('/api/admin/settings')).body.documents;
+    await admin.put('/api/admin/settings', { documents: { ...before, selfApproval: true, freezeSource: true } });
+    await admin.post(`/api/records/policies/${pol.id}/document/submit`, {});
+    const refused = await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '2' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toContain('version 1 in d.3, not 2');
+    // Changed and submitted again while d.3 is read: what is approved must be what was read.
+    const { updateRecord } = await import('../src/services/records.js');
+    const { systemActor } = await import('../src/http.js');
+    const d3doc = docs.D000000456;
+    let changed = false;
+    docs.D000000456 = new Proxy(d3doc, { get: (t, k) => {
+      if (!changed) {
+        changed = true;
+        updateRecord(pol.id, { status: 'draft' }, systemActor, { decided: true });
+        updateRecord(pol.id, { data: { content: 'Restore yearly.' } }, systemActor);
+        updateRecord(pol.id, { status: 'review' }, systemActor, { decided: true });
+      }
+      return Reflect.get(t, k);
+    } });
+    const raced = await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '2', override: 'Approved in spite of the version.' });
+    docs.D000000456 = d3doc;
+    expect(changed).toBe(true);
+    expect(raced.status).toBe(409);
+    expect(raced.body.error).toContain('changed while d.3 was read');
+    docs.D000000456.state = 'Be';
+    expect((await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '1' })).body.error).toContain('not released');
+    const ok = await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '2', override: 'd.3 is updated next week by the DMS team.' });
+    docs.D000000456.state = 'Fr';
+    expect(ok.status).toBe(200);
+    const cur = ok.body.current;
+    expect(cur.source).toMatchObject({ document: 'D000000456', d3_version: '1', d3_state: 'Be', override: 'd.3 is updated next week by the DMS team.' });
+    expect(cur.source.problems).toHaveLength(2);
+    const att = one<{ id: string; sha256: string; filename: string }>('SELECT id, sha256, filename FROM attachments WHERE id = ?', cur.attachment_id)!;
+    expect(att.filename).toContain('Restore');
+    expect(att.sha256).toBe(cur.source.file_sha256);
+    expect(sha256(fs.readFileSync(path.join(config.filesDir, att.id)))).toBe(att.sha256);
+    expect(ok.body.decisions[0].statement.source.override).toBe('d.3 is updated next week by the DMS team.');
+    // A newer version in d.3 starts a revision with its number.
+    docs.D000000456.version = '3';
+    const rev = await admin.post(`/api/records/policies/${pol.id}/document/revise`, { fromSource: true });
+    expect(rev.body.working.version).toBe('3');
+    expect(rev.body.current.version).toBe('2');
+    docs.D000000456.version = '1';
+    await admin.put('/api/admin/settings', { documents: before });
+  });
+
   it('offers references through MCP', async () => {
     const token = (await admin.post('/api/me/tokens', { name: 'mcp' })).body.token;
     const call = async (name: string, args: object) => {
@@ -337,5 +548,11 @@ describe('d.3 and TOPdesk references', () => {
     expect(rec.references[0].title).toBe('Information security policy v3');
     const added = await call('add_reference', { record: policy.ref, source: 'topdesk', kind: 'asset', external_id: ASSET, title: 'SRV-DC01' });
     expect(added.kind).toBe('asset');
+    const source = await call('add_reference', { record: policy.ref, source: 'd3', kind: 'document', lookup: 'D000000789', policy_source: true });
+    expect(source).toMatchObject({ role: 'source', external_id: 'D000000789' });
+    const control = (await admin.post('/api/records/controls', { title: 'Backups', data: { test_frequency: 'quarterly' } })).body;
+    // Dated by the document, which the evidence test above changed two days ago.
+    const evidence = await call('record_evidence', { control: control.ref, result: 'pass', document: 'D000000456' });
+    expect(evidence.data.collected_on).toBe(daysAgo(2));
   });
 });

@@ -18,6 +18,10 @@ import { registerWorkflowRoutes } from './routes/workflows.js';
 import { registerFormRoutes } from './routes/forms.js';
 import { registerScimRoutes } from './routes/scim.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
+import { registerContextRoutes } from './routes/context.js';
+import { registerCampaignRoutes } from './routes/campaigns.js';
+import { registerVulnerabilityRoutes } from './routes/vulnerabilities.js';
+import { registerDocumentRoutes } from './routes/documents.js';
 import { registerIsmsRoutes } from './routes/isms.js';
 import { registerReportRoutes } from './routes/reports.js';
 import { registerExtraRoutes } from './routes/extras.js';
@@ -25,7 +29,17 @@ import { sendDigests, sendReminders } from './services/reminders.js';
 import { loadCustom } from './services/customize.js';
 import { productName } from './services/settings.js';
 import { expireEvidence, initAssurance, testReminders } from './services/assurance.js';
-import { acknowledgementHousekeeping, initAcknowledgements } from './services/acknowledgements.js';
+import { refreshStaleRefs } from './services/integrations.js';
+import { expireExceptions, initExceptions } from './services/exceptions.js';
+import { initRiskMethod } from './services/riskMethod.js';
+import { initProtection } from './services/protection.js';
+import { continuityHousekeeping, initContinuity } from './services/continuity.js';
+import { campaignHousekeeping } from './services/campaigns.js';
+import './services/training.js';
+import { initAccessReviews, startDueReviews } from './services/accessReviews.js';
+import { initVulnerabilities, vulnerabilityHousekeeping } from './services/vulnerabilities.js';
+import { shadowedBuiltins } from './modules.js';
+import { acknowledgementHousekeeping } from './services/acknowledgements.js';
 import { initNotifications } from './services/notifications.js';
 import { initRecurrence } from './services/recurrence.js';
 import { initSupplierCycle, startReassessments } from './services/supplierCycle.js';
@@ -71,12 +85,18 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   const stopRenewal = startCertificateRenewal(app.server, app.log);
   app.addHook('onClose', async () => stopRenewal());
   loadCustom();
+  if (shadowedBuiltins.length) app.log.warn(`Registers made in the interface stand in for the built-in registers ${shadowedBuiltins.join(', ')} (same key or prefix). The built-in ones are left out.`);
   seed();
   ensureAdmin(app.log);
   seedDemo();
   if (!workflowsReady) { initWorkflows(); workflowsReady = true; }
   initAssurance();
-  initAcknowledgements();
+  initRiskMethod();
+  initProtection();
+  initContinuity();
+  initAccessReviews();
+  initExceptions();
+  initVulnerabilities();
   initNotifications();
   initRecurrence();
   initSupplierCycle();
@@ -123,6 +143,10 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerIsmsRoutes(app);
   registerReportRoutes(app);
   registerExtraRoutes(app);
+  registerContextRoutes(app);
+  registerCampaignRoutes(app);
+  registerVulnerabilityRoutes(app);
+  registerDocumentRoutes(app);
   registerMcp(app);
   registerAccessRoutes(app);
 
@@ -160,6 +184,36 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   return app;
 }
 
+type Job = [name: string, run: () => unknown];
+
+/** Runs the jobs one after the other. A job that fails is reported and does not keep the others from running. */
+export async function runJobs(jobs: Job[], onError: (err: unknown, job: string) => void): Promise<void> {
+  for (const [name, job] of jobs) {
+    try { await job(); } catch (err) { onError(err, name); }
+  }
+}
+
+export const JOBS: Job[] = [
+  ['mail', processOutbox],
+  ['evidence', expireEvidence],
+  ['exceptions', expireExceptions],
+  ['control tests', testReminders],
+  ['continuity', continuityHousekeeping],
+  ['date triggers', runDateTriggers],
+  ['acknowledgements', acknowledgementHousekeeping],
+  ['campaigns', campaignHousekeeping],
+  ['access reviews', startDueReviews],
+  ['vulnerabilities', () => vulnerabilityHousekeeping()],
+  ['KPIs', () => runDueKpis()],
+  ['reminders', () => sendReminders()],
+  ['digests', () => sendDigests()],
+  ['notifications', () => pruneNotifications()],
+  ['reports', () => runDueReports()],
+  ['reassessments', () => startReassessments()],
+  ['references', () => refreshStaleRefs()],
+  ['sessions', () => run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString())],
+];
+
 /** Background work: mail delivery, date-based workflow triggers and housekeeping. */
 export function startScheduler(app: FastifyInstance): () => void {
   let busy = false;
@@ -167,20 +221,7 @@ export function startScheduler(app: FastifyInstance): () => void {
     if (busy) return;
     busy = true;
     try {
-      await processOutbox();
-      expireEvidence();
-      testReminders();
-      await runDateTriggers();
-      acknowledgementHousekeeping();
-      await runDueKpis();
-      sendReminders();
-      sendDigests();
-      pruneNotifications();
-      runDueReports();
-      startReassessments();
-      run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString());
-    } catch (err) {
-      app.log.error({ err }, 'Scheduler tick failed');
+      await runJobs(JOBS, (err, job) => app.log.error({ err, job }, 'Background job failed'));
     } finally {
       busy = false;
     }

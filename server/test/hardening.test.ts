@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { client, login, setup, userWithRole, type Client } from './helpers.js';
+import { client, login, publish, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { areaOf } from '../src/access.js';
 import { loadUser, provisionSsoUser } from '../src/auth.js';
@@ -239,7 +239,7 @@ describe('policy acknowledgement', () => {
     const staff = await userWithRole(app, admin, 'Contributor', 'staff@test.example');
     const group = (await admin.post('/api/admin/groups', { name: 'Field service', memberIds: [staff.id] })).body;
     const policy = (await admin.post('/api/records/policies', { title: 'Clean desk policy', data: { version: '1.0', content: 'Lock your screen.', summary: 'Rules.' } })).body;
-    await admin.patch(`/api/records/policies/${policy.id}`, { status: 'approved' });
+    await publish(admin, 'policies', policy.id);
     const created = await admin.post('/api/acknowledgements', { policyId: policy.id, groups: [group.id], followGroups: true });
     expect(created.status).toBe(201);
     const url = `/api/acknowledgements/${created.body.id}`;

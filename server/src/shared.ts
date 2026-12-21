@@ -18,8 +18,18 @@ export type PendingApproval = {
 
 export type MyAcknowledgement = { id: string; title: string; version: string; status: string; due_date: string | null; overdue: boolean };
 
+/** A training assigned to the signed-in person. */
+export type MyTraining = {
+  id: string; campaignId: string; title: string; ref: string | null; trainingId: string | null; url: string | null; status: string;
+  due: string | null; overdue: boolean; completedOn: string | null; selfDeclare: boolean;
+};
+/** An access review in which the signed-in person reviews accounts. */
+export type MyReview = { id: string; title: string; due_date: string | null; total: number; pending: number; overdue: boolean };
+
 /** GET /api/my-work. The lists are pages: the totals say how many there are in all. */
 export type MyWork = {
+  trainings: MyTraining[];
+  reviews: MyReview[];
   approvals: PendingApproval[];
   tasks: OwnedRecord[]; tasksTotal: number;
   owned: OwnedRecord[]; ownedTotal: number;
@@ -118,3 +128,15 @@ export type EditionComparison = {
   counts: Record<EditionRow['status'], number>; carry: { ratings: number; controls: number };
   rows: EditionRow[];
 };
+
+/** One level of a scale: the value is its position, 1 to the number of levels. */
+export type ScaleLevel = { value: number; label: { en: string; de: string }; description: { en: string; de: string } };
+/** A range of risk scores from `min` up to the next band. Colours are a fixed set the interface and reports know. */
+export type RiskBand = { min: number; label: { en: string; de: string }; color: 'green' | 'amber' | 'orange' | 'red' | 'purple' };
+/** Guidance for choosing an impact: one text per impact level, for example what "major" means in money. */
+export type ImpactDimension = { key: string; label: { en: string; de: string }; levels: { en: string; de: string }[] };
+/** The risk criteria of ISO/IEC 27001 6.1.2: scales, how impact is judged, and how scores are banded. */
+export type RiskMethod = { likelihood: ScaleLevel[]; impact: ScaleLevel[]; dimensions: ImpactDimension[]; bands: RiskBand[]; high: number };
+export type ScaleKey = 'likelihood' | 'impact' | 'protection';
+/** GET /api/meta `risk`: what the interface needs to draw ratings, heat maps and bands. */
+export type RiskMeta = RiskMethod & { protection: ScaleLevel[]; appetite: number; max: number };

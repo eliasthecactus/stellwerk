@@ -40,6 +40,17 @@ What happens when you save:
 
 Files and d.3 documents can be attached to the evidence record afterwards: open it from the *Evidence* card and use *Attachments* or *References*, see [Records](./records.md).
 
+### A d.3 document as evidence
+
+When d.3 is connected, a document in d.3 can prove the test directly:
+
+- In the *Record test result* dialog, enter the ID or the link of the document under *d.3 document*.
+- Or reference the document on the control first (card *References*), then click the check mark next to it: *Record as evidence*. The dialog opens with the document.
+
+Stellwerk looks the document up in d.3 and references it on the new evidence record. Without another date, *Tested on* is the day the document was last changed in d.3, so an old report does not pass for a fresh test. *Valid until* then follows from that day. An unknown document stops the evidence from being saved.
+
+Stellwerk checks referenced d.3 documents again once a day, and when a record is opened. The [gap check](./gap-check-and-ai.md) then names valid evidence whose document was deleted in d.3, or changed after the evidence was collected. The evidence itself is not changed: decide whether to record the test again or to withdraw it.
+
 > [!TIP]
 > Evidence that exists already can be used as well. Create or open a record in the *Evidence* register and link it to the control with the relation `evidence_for`. It counts in the same way.
 

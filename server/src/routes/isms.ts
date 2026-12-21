@@ -1,4 +1,5 @@
 import { applyProposal, chat, discardProposal } from '../services/assistant.js';
+import { currentVersion } from '../services/documents.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { getRecord } from '../services/records.js';
 import { readable } from './records.js';
 import { recordContext } from './integrations.js';
 import { createRegister, customView, deleteRegister, updateRegister } from '../services/customize.js';
-import { assuranceSummary, evidenceOf, recordEvidence } from '../services/assurance.js';
+import { assuranceSummary, evidenceOf, recordEvidenceWith } from '../services/assurance.js';
 import { evidenceReuse } from '../services/evidenceReuse.js';
 import {
   applySuggestions, assessRequirement, createFramework, deleteFramework, frameworkCsv, getFramework, listFrameworks, requirementIndex, requirementsOfControl,
@@ -53,7 +54,7 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
     need(req, 'evidence.create');
     const control = readable(req, (req.params as any).id, 'controls');
     reply.code(201);
-    return recordEvidence(control.id, (req.body || {}) as any, actorOf(req));
+    return recordEvidenceWith(control.id, (req.body || {}) as any, actorOf(req));
   });
 
   // What each piece of evidence proves: its controls and, through them, the requirements of every framework.
@@ -117,7 +118,7 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
     const user = authed(req);
     const policy = readable(req, (req.params as any).id, 'policies');
     const sees = can(user, 'acknowledgements.read') || can(user, 'acknowledgements.manage');
-    return { versions: versionsOf(policy.id), campaigns: sees ? listCampaigns(policy.id) : [], can: { request: can(user, 'acknowledgements.manage') && policy.status === 'approved' } };
+    return { versions: versionsOf(policy.id), campaigns: sees ? listCampaigns(policy.id) : [], can: { request: can(user, 'acknowledgements.manage') && policy.status !== 'retired' && !!currentVersion(policy.id) } };
   });
   app.get('/api/policies/:id/versions/:vid', async (req) => {
     const policy = readable(req, (req.params as any).id, 'policies');

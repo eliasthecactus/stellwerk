@@ -16,9 +16,15 @@ How to work with records in general is described in [Records](./records.md).
 | Suppliers | `SUP` | *Registers* | Suppliers, their criticality and their assessment |
 | Security objectives | `OBJ` | *Registers* | What the ISMS is to achieve, how it is measured and by when |
 | Business impact analyses | `BIA` | *Registers* | Per process: what an outage costs and how fast it must be back |
+| Trainings | `TRN` | *Registers* | Courses, briefings and phishing simulations, see [Awareness and training](./training.md) |
+| Continuity plans | `BCP` | *Registers* | Continuity, recovery and crisis plans, see [Business continuity](./business-continuity.md) |
+| Vulnerabilities | `VUL` | *Registers* | Technical vulnerabilities with their hosts, deadlines and CVE data, see [Vulnerabilities](./vulnerabilities.md) |
+| Processing activities | `PRA` | *Registers* | The register of processing activities, see [Data protection](./data-protection.md) |
 | Evidence | `EVD` | *Assurance* | Results of control tests |
 | Audits | `AUD` | *Assurance* | Internal and external audits and management reviews |
 | Findings | `FND` | *Assurance* | Nonconformities, observations and opportunities for improvement |
+| Continuity exercises | `BCX` | *Assurance* | Exercises and tests of the plans, see [Business continuity](./business-continuity.md) |
+| DPIAs | `DPI` | *Assurance* | Data protection impact assessments with a sealed sign-off, see [Data protection](./data-protection.md) |
 | Corrective actions | `CAP` | *Assurance* | From nonconformity to proof that the fix worked |
 | Audit programme | `APG` | *Assurance* | Which areas are audited how often, when last and when next |
 | Tasks | `TSK` | *Work* | Follow-up work with owner and due date |
@@ -34,8 +40,13 @@ Statuses: *Active*, *Planned*, *Retired* (closed).
 | *Type* * | Information, Application, Hardware, Infrastructure, Service, Site, People |
 | *Description* | |
 | *Classification* | Public, Internal, Confidential, Strictly confidential |
-| *Confidentiality*, *Integrity*, *Availability* | Section *Protection needs*, each rated 1 to 5 |
+| *Confidentiality*, *Integrity*, *Availability* | Section *Protection needs*, each rated on the protection needs scale of the [risk method](./risk-method.md) (by default 1 to 5) |
+| *Confidentiality, derived* and so on, *Derived from* | Computed from the processes, processing activities and assets that depend on the asset, see [Protection needs that flow](./risk-method.md#protection-needs-that-flow) |
+| *Reason for a different need* | Why a need is set lower than the derived one |
 | *Location* | |
+| *Host names*, *IP addresses*, *Reachable from the internet* | Section *Technical identifiers*, comma-separated. Findings of [vulnerabilities](./vulnerabilities.md) are matched to the asset by them, and an asset reachable from the internet shortens the deadline to fix them |
+| *Access review*, *Accounts come from*, *Group, application or path*, *Reviewer* | Section *Access review*: how often and from where its accounts are reviewed, see [Access reviews](./access-reviews.md) |
+| *Last access review*, *Next access review*, *Removals not done* | Computed from the access reviews |
 
 Link the risks that affect an asset. An asset with a protection need of 4 or 5 and no linked risk is reported as a gap.
 
@@ -50,29 +61,31 @@ Statuses: *Identified*, *Assessed*, *In treatment*, *Accepted*, *Closed* (closed
 | | *Description* | |
 | | *Category* | Operational, Technical, Compliance, Supplier, Physical, People, Strategic |
 | | *Threat*, *Vulnerability* | |
-| *Inherent risk* | *Likelihood* *, *Impact* * | Each rated 1 to 5, before treatment |
+| *Inherent risk* | *Likelihood* *, *Impact* * | Each rated on the scale of the [risk method](./risk-method.md) (by default 1 to 5), before treatment |
 | *Inherent risk* | *Score* | Computed |
 | *Treatment* | *Treatment* | Mitigate, Accept, Transfer, Avoid |
 | *Treatment* | *Treatment plan* | |
-| *Residual risk* | *Residual likelihood*, *Residual impact* | Each rated 1 to 5, after treatment |
+| *Residual risk* | *Residual likelihood*, *Residual impact* | The same scales, after treatment |
 | *Residual risk* | *Residual score* | Computed |
 | *Residual risk* | *Next review* | |
 
 ### Risk score and matrix
 
-The score is likelihood multiplied by impact, so it ranges from 1 to 25. Stellwerk computes it twice:
+The score is likelihood multiplied by impact. With the default five levels each it ranges from 1 to 25; the [risk method](./risk-method.md) sets the scales. Stellwerk computes it twice:
 
 - **Inherent:** *Likelihood* x *Impact*, the risk before any treatment.
 - **Residual:** *Residual likelihood* x *Residual impact*, the risk that remains after treatment.
 
-The score is shown as a coloured badge:
+The score is shown as a coloured badge, in the colour of its band. By default:
 
-| Score | Colour |
-| --- | --- |
-| 15 to 25 | Red |
-| 10 to 14 | Orange |
-| 5 to 9 | Amber |
-| 1 to 4 | Green |
+| Score | Band | Colour |
+| --- | --- | --- |
+| 15 to 25 | High | Red |
+| 10 to 14 | Significant | Orange |
+| 5 to 9 | Moderate | Amber |
+| 1 to 4 | Low | Green |
+
+The card *Threats and weaknesses* links the threats and weaknesses of a risk from the catalogue and suggests the controls that usually counter them, see [Risk method and threat catalogue](./risk-method.md).
 
 The *Risk matrix* on the dashboard places every risk that is not closed on a 5 x 5 grid, with likelihood on the vertical axis and impact on the horizontal axis. Each cell shows the number of risks in it. Use the switch *Inherent* / *Residual* to change the view. A click on a cell opens the risk register filtered to that cell.
 
@@ -92,7 +105,7 @@ The [gap check](./gap-check-and-ai.md) points out what is missing, for example a
 
 ### Risk appetite and formal acceptance
 
-The risk appetite is the highest score a risk may have without a decision. An administrator sets it under *Settings → Risk and incidents* (1 to 25, 0 switches it off). The score after treatment counts if the residual risk is rated, otherwise the inherent score.
+The risk appetite is the highest score a risk may have without a decision. An administrator sets it under *Settings → Risk and incidents* (up to the highest score of the risk method, 0 switches it off). The score after treatment counts if the residual risk is rated, otherwise the inherent score.
 
 A risk above the appetite shows up in the gap check and in the card *Risks above the appetite* on the dashboard, until one of two things happens: treatment brings the score down, or somebody accepts the risk formally.
 
@@ -288,8 +301,9 @@ One record per process or service. Statuses: Draft, Approved, Outdated, Retired 
 | *Recovery objectives* | Computed: Consistent, RTO longer than MTD, or Incomplete while one of the three figures is missing |
 | *Depends on*, *Emergency operation* | |
 | *Next review* | |
+| *Recovery proven*, *Recovery last tested*, *Achieved RTO*, *Achieved RPO* | Section *Recovery readiness*, computed from the plans that cover the process and their exercises, see [Business continuity](./business-continuity.md#recovery-readiness) |
 
-Link the assets and suppliers the process depends on, so an outage of one of them leads to the processes it affects.
+Link the assets and suppliers the process depends on, so an outage of one of them leads to the processes it affects. Link the continuity plans that cover it with *covers*.
 
 ## Corrective actions
 

@@ -2,7 +2,12 @@ import { all, run, parse } from '../db.js';
 import { encrypt, decrypt } from '../crypto.js';
 import { HttpError } from '../http.js';
 import { accessDefaults, normalizeAccess, type Access } from './acl.js';
+import type { RiskMethod, ScaleLevel } from '../shared.js';
+import { DEFAULT_METHOD, DEFAULT_PROTECTION } from './riskDefaults.js';
 
+export type People = { users: string[]; groups: string[] };
+/** Approvers of a document type. With `all`, every user and one member of every group must approve before it is published. */
+export type Approvers = People & { all?: boolean };
 export type Settings = {
   general: { orgName: string; locale: 'en' | 'de' };
   /**
@@ -30,13 +35,45 @@ export type Settings = {
       /** Keeps the asset register in line with TOPdesk asset management. */
     };
     m365: { enabled: boolean; tenantId: string; clientId: string; clientSecret: string };
+    /** Tenable Vulnerability Management (cloud) or Tenable Security Center (on premises): searched to link its vulnerabilities and assets, read only. */
+    tenable: { enabled: boolean; product: 'vm' | 'sc'; baseUrl: string; accessKey: string; secretKey: string };
   };
   /** Trusted reverse proxies and the rules for who may reach which part of the server. */
   access: Access;
   /** Mails about what is due: one when a date comes close or passes, and a summary once a week. */
   notifications: { reminders: boolean; reminderDays: number; digest: boolean; digestWeekday: number; digestHour: number };
-  /** The highest risk score that needs no formal acceptance. 0: no appetite is set. */
-  risk: { appetite: number };
+  /** The highest risk score that needs no formal acceptance. 0: no appetite is set. The method is saved through services/riskMethod.ts. */
+  risk: { appetite: number; method: RiskMethod; protection: ScaleLevel[] };
+  /** Exceptions to policies and controls: the longest an exception may run, and whether its requester or owner may approve it (small teams). */
+  exceptions: { maxMonths: number; selfApproval: boolean };
+  /**
+   * Protection needs that flow (services/protection.ts): which level of the protection scale a business process asks
+   * for availability (by criticality and RTO), and a processing activity for confidentiality and integrity. 0: none.
+   */
+  protectionFlow: { criticality: { low: number; medium: number; high: number; critical: number }; rto: { hours: number; level: number }[]; sensitive: number; personal: number; integrity: number };
+  /** Data protection: the data protection advisor (DSG Art. 10), shown on DPIAs and in the register. */
+  privacy: { advisorName: string; advisorEmail: string };
+  /** Training: below this completion a campaign is a gap. Per-person phishing results only where a staff agreement allows them. */
+  training: { completionThreshold: number; phishingPerPerson: boolean };
+  /**
+   * Vulnerability management: the deadlines for fixing by severity (shorter when listed as known exploited, or when an
+   * affected asset is reachable from the internet), who owns a record when no asset says so, and the public sources of
+   * CVE data. The sources are off until an administrator allows the server to reach them; only CVE IDs are sent.
+   */
+  vulnerabilities: {
+    sla: { critical: number; high: number; medium: number; low: number; kevDays: number; internetFacingFactor: number; from: 'first_seen' | 'record_created' };
+    defaultOwnerId: string;
+    feeds: { nvd: { enabled: boolean; apiKey: string }; kev: { enabled: boolean }; epss: { enabled: boolean } };
+  };
+  /**
+   * Document control. Per document type (or '*' for every type): who reviews and who may approve, in addition to the
+   * permission <register>.approve. Empty: nobody reviews, everyone with the permission approves.
+   */
+  documents: {
+    reviewers: Record<string, People>; approvers: Record<string, Approvers>; selfApproval: boolean; freezeSource: boolean; checkSource: boolean;
+    /** The d.3 states that count as released, compared without regard to case. */
+    releasedStates: string[];
+  };
   /** Deadlines for reporting an incident to an authority, counted from the moment it was detected. */
   incidents: { deadlines: IncidentDeadline[] };
 };
@@ -67,10 +104,21 @@ const defaults: Settings = {
     d3: { enabled: false, baseUrl: '', apiKey: '', repositoryId: '' },
     topdesk: { enabled: false, baseUrl: '', username: '', password: '' },
     m365: { enabled: false, tenantId: '', clientId: '', clientSecret: '' },
+    tenable: { enabled: false, product: 'vm', baseUrl: 'https://cloud.tenable.com', accessKey: '', secretKey: '' },
   },
   access: accessDefaults,
   notifications: { reminders: true, reminderDays: 7, digest: true, digestWeekday: 1, digestHour: 7 },
-  risk: { appetite: 0 },
+  risk: { appetite: 0, method: DEFAULT_METHOD, protection: DEFAULT_PROTECTION },
+  exceptions: { maxMonths: 12, selfApproval: false },
+  protectionFlow: { criticality: { low: 0, medium: 2, high: 4, critical: 5 }, rto: [{ hours: 4, level: 5 }, { hours: 24, level: 4 }, { hours: 72, level: 3 }], sensitive: 4, personal: 3, integrity: 2 },
+  privacy: { advisorName: '', advisorEmail: '' },
+  training: { completionThreshold: 90, phishingPerPerson: false },
+  vulnerabilities: {
+    sla: { critical: 15, high: 30, medium: 90, low: 180, kevDays: 14, internetFacingFactor: 0.5, from: 'first_seen' },
+    defaultOwnerId: '',
+    feeds: { nvd: { enabled: false, apiKey: '' }, kev: { enabled: false }, epss: { enabled: false } },
+  },
+  documents: { reviewers: {}, approvers: {}, selfApproval: false, freezeSource: false, checkSource: true, releasedStates: ['Freigabe', 'Freigegeben', 'FR', 'Released'] },
   // Switched off until an administrator decides which duties apply to the organisation.
   incidents: {
     deadlines: [
@@ -83,7 +131,7 @@ const defaults: Settings = {
 };
 export const DEADLINE_APPLIES = ['all', 'severe', 'personal_data', 'security_severe'] as const;
 
-const SECRET_PATHS = ['backup.password', 'auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password', 'integrations.m365.clientSecret'];
+const SECRET_PATHS = ['backup.password', 'auth.oidc.clientSecret', 'mail.smtp.password', 'mail.graph.clientSecret', 'ai.apiKey', 'integrations.d3.apiKey', 'integrations.topdesk.password', 'integrations.m365.clientSecret', 'integrations.tenable.accessKey', 'integrations.tenable.secretKey', 'vulnerabilities.feeds.nvd.apiKey'];
 export const MASK = '********';
 const LOGO = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 
@@ -131,8 +179,23 @@ export function maskedSettings(): Settings {
 export function updateSettings(patch: unknown, check?: (next: Settings) => void): Settings {
   const current = getSettings();
   const next = merge(current, patch) as Settings;
+  // Maps keyed by document type are replaced as a whole: merging would keep only the keys there were before.
+  for (const k of ['reviewers', 'approvers', 'releasedStates'] as const) {
+    const v = (patch as any)?.documents?.[k];
+    if (v !== undefined) next.documents[k] = v;
+  }
+  // The risk method changes only with a mapping of the ratings: PUT /api/admin/risk-method.
+  next.risk.method = current.risk.method;
+  next.risk.protection = current.risk.protection;
   next.access = normalizeAccess(next.access);
   for (const p of SECRET_PATHS) if (get(next, p) === MASK) set(next, p, get(current, p));
+  // The Tenable keys only ever go to the address they were entered for: a new address needs them entered again.
+  const ten = next.integrations.tenable, tenWas = current.integrations.tenable;
+  ten.baseUrl = String(ten.baseUrl ?? '').trim().replace(/\/+$/, '').replace(/\/(rest|vulns|tio)(\/.*)?$/i, '');
+  if (ten.baseUrl !== tenWas.baseUrl || ten.product !== tenWas.product) {
+    if ((patch as any)?.integrations?.tenable?.accessKey === MASK || (patch as any)?.integrations?.tenable?.accessKey === undefined) ten.accessKey = '';
+    if ((patch as any)?.integrations?.tenable?.secretKey === MASK || (patch as any)?.integrations?.tenable?.secretKey === undefined) ten.secretKey = '';
+  }
   if (!['none', 'smtp', 'graph'].includes(next.mail.transport)) next.mail.transport = 'none';
   if (!['tls', 'starttls', 'none'].includes(next.mail.smtp.security)) next.mail.smtp.security = 'starttls';
   if (!['en', 'de'].includes(next.general.locale)) next.general.locale = 'en';
@@ -172,7 +235,58 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   next.notifications.reminderDays = int(next.notifications.reminderDays, 1, 60, 7);
   next.notifications.digestWeekday = int(next.notifications.digestWeekday, 0, 6, 1);
   next.notifications.digestHour = int(next.notifications.digestHour, 0, 23, 7);
-  if (!Number.isInteger(next.risk.appetite) || next.risk.appetite < 0 || next.risk.appetite > 25) throw new HttpError(400, 'The risk appetite is a score from 1 to 25, or 0 for none');
+  const maxScore = next.risk.method.likelihood.length * next.risk.method.impact.length;
+  if (!Number.isInteger(next.risk.appetite) || next.risk.appetite < 0 || next.risk.appetite > maxScore) throw new HttpError(400, `The risk appetite is a score from 1 to ${maxScore}, or 0 for none`);
+  next.exceptions.maxMonths = int(next.exceptions.maxMonths, 1, 60, 12);
+  next.exceptions.selfApproval = next.exceptions.selfApproval === true;
+  // The rule list is replaced as a whole, like the reviewers above.
+  if (Array.isArray((patch as any)?.protectionFlow?.rto)) next.protectionFlow.rto = (patch as any).protectionFlow.rto;
+  const levelsMax = next.risk.protection.length;
+  // A level above the scale becomes its highest level, so a smaller scale keeps the rules meaningful.
+  const lvl = (v: unknown, _fallback: number) => (Number.isInteger(v) ? Math.max(0, Math.min(levelsMax, v as number)) : 0);
+  const pf = next.protectionFlow;
+  for (const k of ['low', 'medium', 'high', 'critical'] as const) pf.criticality[k] = lvl(pf.criticality[k], 0);
+  if (!Array.isArray(pf.rto) || pf.rto.length > 8) throw new HttpError(400, 'At most 8 RTO thresholds');
+  pf.rto = pf.rto.map((t: any) => {
+    const hours = Number(t?.hours);
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 365) throw new HttpError(400, 'An RTO threshold is a number of hours');
+    return { hours, level: lvl(t?.level, 0) };
+  }).filter((t) => t.level > 0).sort((a, b) => a.hours - b.hours);
+  for (const k of ['sensitive', 'personal', 'integrity'] as const) pf[k] = lvl(pf[k], 0);
+  next.privacy.advisorName = String(next.privacy.advisorName ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  next.privacy.advisorEmail = String(next.privacy.advisorEmail ?? '').trim().slice(0, 200);
+  if (next.privacy.advisorEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.privacy.advisorEmail)) throw new HttpError(400, 'The address of the data protection advisor must be an email address');
+  const threshold = Number(next.training.completionThreshold);
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > 100) throw new HttpError(400, 'The completion threshold must be a whole number from 1 to 100');
+  next.training.completionThreshold = threshold;
+  next.training.phishingPerPerson = next.training.phishingPerPerson === true;
+  const sla = next.vulnerabilities.sla;
+  for (const k of ['critical', 'high', 'medium', 'low', 'kevDays'] as const) {
+    if (!Number.isInteger(sla[k]) || sla[k] < 1 || sla[k] > 730) throw new HttpError(400, 'A deadline for vulnerabilities is a whole number of days from 1 to 730');
+  }
+  if (typeof sla.internetFacingFactor !== 'number' || !(sla.internetFacingFactor > 0 && sla.internetFacingFactor <= 1)) throw new HttpError(400, 'The factor for assets reachable from the internet is a number above 0 and at most 1');
+  if (!['first_seen', 'record_created'].includes(sla.from)) sla.from = 'first_seen';
+  next.vulnerabilities.defaultOwnerId = String(next.vulnerabilities.defaultOwnerId ?? '').trim();
+  next.vulnerabilities.feeds.nvd.apiKey = next.vulnerabilities.feeds.nvd.apiKey.trim();
+  if (!['vm', 'sc'].includes(ten.product)) ten.product = 'vm';
+  if (ten.baseUrl && !/^https?:\/\/[^\s/]+/i.test(ten.baseUrl)) throw new HttpError(400, 'The Tenable address must start with http:// or https://');
+  ten.accessKey = ten.accessKey.trim();
+  ten.secretKey = ten.secretKey.trim();
+  const people = (v: any): People => ({
+    users: (Array.isArray(v?.users) ? v.users : []).filter((x: unknown) => typeof x === 'string').slice(0, 50),
+    groups: (Array.isArray(v?.groups) ? v.groups : []).filter((x: unknown) => typeof x === 'string').slice(0, 50),
+  });
+  const perType = (v: any, withAll = false): Record<string, Approvers> => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {})
+    .filter(([k]) => /^[\w*-]{1,40}$/.test(k)).slice(0, 40).map(([k, x]: [string, any]) => [k, { ...people(x), ...(withAll && x?.all === true ? { all: true } : {}) }]).filter(([, x]) => (x as People).users.length || (x as People).groups.length));
+  const states = Array.isArray(next.documents?.releasedStates) ? next.documents.releasedStates : defaults.documents.releasedStates;
+  const released = [...new Set(states.filter((x: unknown) => typeof x === 'string').map((x: string) => x.trim()).filter(Boolean))].slice(0, 20);
+  if (!released.length) throw new HttpError(400, 'Name at least one d.3 state that counts as released');
+  if (released.some((x) => x.length > 60)) throw new HttpError(400, 'A d.3 state has at most 60 characters');
+  next.documents = {
+    reviewers: perType(next.documents?.reviewers), approvers: perType(next.documents?.approvers, true),
+    selfApproval: next.documents?.selfApproval === true, freezeSource: next.documents?.freezeSource === true, checkSource: next.documents?.checkSource !== false,
+    releasedStates: released,
+  };
   if (!Array.isArray(next.incidents.deadlines) || next.incidents.deadlines.length > 20) throw new HttpError(400, 'At most 20 reporting deadlines');
   const seen = new Set<string>();
   next.incidents.deadlines = next.incidents.deadlines.map((d: any) => {
@@ -196,6 +310,13 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
 }
 
 export const resetSettingsCache = () => { cache = null; };
+
+/** Stores the risk settings as checked by services/riskMethod.ts. */
+export function storeRisk(risk: Settings['risk']): void {
+  const next = { ...getSettings(), risk };
+  run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'risk', JSON.stringify(risk));
+  cache = next;
+}
 
 /** Mail domains whose people sign in with single sign-on. */
 export const ssoDomains = (s: Settings = getSettings()): string[] => s.auth.oidc.domains.split(',').map((d) => d.trim()).filter(Boolean);

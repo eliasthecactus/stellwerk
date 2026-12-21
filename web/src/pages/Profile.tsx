@@ -9,6 +9,7 @@ import { useApp } from '../app-context';
 import { productName } from '../branding';
 import { Badge, Button, Card, FormRow, Modal, PageHeader, Toggle, useToast } from '../components/ui';
 import { CopyField } from './AdminSettings';
+import { MyTrainingRecord } from './Campaigns';
 
 function Tokens() {
   const qc = useQueryClient();
@@ -123,6 +124,7 @@ export function Profile() {
             <Button type="submit" loading={change.isPending}>{t('Change password')}</Button>
           </form>
         </Card>
+        <MyTrainingRecord />
         <AbsenceCard />
         <SecondFactor />
         <div className="lg:col-span-2"><Tokens /></div>

@@ -9,6 +9,7 @@ import { all, one, parse, run, tx } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor, type AuthUser } from '../http.js';
 import { audit } from './audit.js';
+import type { RiskMethod } from '../shared.js';
 import { getSettings, productName } from './settings.js';
 import { aiStatus, complete } from './ai.js';
 import type { Label } from '../modules.js';
@@ -23,7 +24,7 @@ export const FORMATS = { slide: { w: 1280, h: 720, rows: 8 }, a4l: { w: 1123, h:
 export type Format = keyof typeof FORMATS;
 export const FIELD_TYPES = ['text', 'longtext', 'number', 'date', 'choice', 'boolean', 'list', 'records', 'calc'] as const;
 export const BLOCK_TYPES = [
-  'heading', 'text', 'callout', 'image', 'divider', 'toc', 'field', 'stat', 'chart', 'riskMatrix', 'riskTable', 'riskMovement', 'kpis', 'records', 'maturity', 'assurance',
+  'heading', 'text', 'callout', 'image', 'divider', 'toc', 'field', 'stat', 'chart', 'riskMatrix', 'riskTable', 'riskMovement', 'riskMethod', 'kpis', 'records', 'maturity', 'assurance',
 ] as const;
 
 export type Column = { key: string; label: Txt; type: 'text' | 'longtext' | 'number' | 'choice'; options?: string[] };
@@ -125,6 +126,8 @@ export const periodLabel = (p: Period, lang: Lang) => `${fmtDate(p.start, lang)}
 export type Resolved = {
   period: Period; periodLabel: string; language: Lang; title: string; org: string;
   fields: Record<string, any>; blocks: Record<string, any>; texts: { pages: Record<string, string>; blocks: Record<string, string>; footer: string }; denied: string[];
+  /** The risk method when the report was made: heat maps and bands of a published report keep it. */
+  scale: RiskMethod;
 };
 
 function cleanValue(f: FieldDef, v: unknown): any {
@@ -196,7 +199,7 @@ export async function resolve(def: Definition, period: Period, values: Record<st
         switch (b.type) {
           case 'heading': case 'text': case 'callout': blocks[b.id] = { text: fill(tx_(o.text, lang)) }; break;
           case 'image': blocks[b.id] = { src: o.src ?? '' }; break;
-          case 'divider': case 'toc': blocks[b.id] = {}; break;
+          case 'divider': case 'toc': case 'riskMethod': blocks[b.id] = {}; break;
           case 'field': blocks[b.id] = fields[o.field] ?? { type: 'missing' }; break;
           case 'stat': {
             const m = METRICS.find((x) => x.key === o.metric);
@@ -224,7 +227,7 @@ export async function resolve(def: Definition, period: Period, values: Record<st
       }
     }
   }
-  return { period, periodLabel: periodLabel(period, lang), language: lang, title, org, fields, blocks, texts, denied: [...ctx.denied] };
+  return { period, periodLabel: periodLabel(period, lang), language: lang, title, org, fields, blocks, texts, denied: [...ctx.denied], scale: getSettings().risk.method };
 }
 
 // ----- report types -----

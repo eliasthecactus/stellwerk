@@ -3,10 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Archive, Check, Copy, Download, FileBadge, KeyRound, Lock, Pencil, Play, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { api } from '../api';
 import { applyBranding, toPngDataUrl } from '../branding';
-import { fmtDateTime, getLocale, t } from '../i18n';
+import { L, fmtDateTime, getLocale, t } from '../i18n';
 import { useApp } from '../app-context';
 import { AccessSettings } from './AdminAccess';
-import { Badge, Button, Card, FormRow, Modal, PageHeader, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
+import { RiskMethodEditor } from '../components/RiskMethodEditor';
+import { TenableSettings, VulnerabilityFeeds, VulnerabilitySettings } from '../components/VulnerabilityPanels';
+import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
 
 export function CopyField({ value, mono = true }: { value: string; mono?: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -21,7 +23,7 @@ export function CopyField({ value, mono = true }: { value: string; mono?: boolea
 const TABS = [['general', 'General'], ['branding', 'Branding'], ['sso', 'Single sign-on'], ['scim', 'Provisioning (SCIM)'], ['mail', 'Mail'], ['isms', 'Risk and incidents'], ['ai', 'AI assistant'], ['integrations', 'Integrations'], ['certificates', 'Certificates'], ['access', 'Access'], ['backup', 'Backup']] as const;
 
 export function AdminSettings() {
-  const { me, directory } = useApp();
+  const { me, directory, meta } = useApp();
   const qc = useQueryClient();
   const toast = useToast();
   const [tab, setTab] = useState<(typeof TABS)[number][0]>(() => { const q = new URLSearchParams(window.location.search).get('tab'); return (TABS.find(([k]) => k === q)?.[0] ?? 'general'); });
@@ -41,6 +43,11 @@ export function AdminSettings() {
     return () => { gone = true; };
   }, [logo, mailLogo]);
   const save = useMutation({ mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); qc.invalidateQueries({ queryKey: ['auth-config'] }); qc.invalidateQueries({ queryKey: ['integrations'] }); qc.invalidateQueries({ queryKey: ['access-info'] }); toast.ok(t('Saved')); }, onError: toast.error });
+  // Saving the risk method also moves the appetite and the protection rules on the server. Only those are taken over here,
+  // so that saving this page does not write the old ones back, and changes not saved yet on the other tabs stay.
+  const takeRiskSettings = () => {
+    api<any>('/api/admin/settings').then(({ settings }) => setS((prev: any) => prev && { ...prev, risk: settings.risk, protectionFlow: settings.protectionFlow })).catch(toast.error);
+  };
   const test = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-mail', { body: { to: testTo } }); }, onSuccess: (r) => toast.ok(`${t('Sent')}: ${r.to}`), onError: toast.error });
   const testAi = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-ai', { body: {} }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(`${t('Connection works')}: ${r.model}`); }, onError: toast.error });
   const testIntegration = useMutation({ mutationFn: async (source: string) => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-integration', { body: { source } }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(r.message); }, onError: toast.error });
@@ -245,6 +252,8 @@ export function AdminSettings() {
                 <div className="border-t pt-4"><Button loading={testIntegration.isPending && testIntegration.variables === 'topdesk'} onClick={() => testIntegration.mutate('topdesk')}>{t('Save and test')}</Button></div>
               </div>
             </Card>
+            <TenableSettings value={s.integrations.tenable} onChange={set} saveFirst={() => api('/api/admin/settings', { method: 'PUT', body: s })} />
+            <VulnerabilityFeeds value={s.vulnerabilities.feeds} onChange={set} saveFirst={() => api('/api/admin/settings', { method: 'PUT', body: s })} />
             <HttpConnections />
           </>
         )}
@@ -267,11 +276,41 @@ export function AdminSettings() {
           <>
             <Card title={t('Risk appetite')}>
               <div className="space-y-4">
-                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('The highest score (likelihood times impact, 1 to 25) a risk may have without a decision. A risk above it shows up in the gap check and on the dashboard until it is treated down or formally accepted. The score after treatment counts if it is rated. 0: no appetite.')}</p>
-                <FormRow label={t('Highest acceptable score')}><input className="input w-24" type="number" min={0} max={25} value={s.risk.appetite} onChange={(e) => set('risk.appetite', Number(e.target.value))} /></FormRow>
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('The highest score (likelihood times impact) a risk may have without a decision. A risk above it shows up in the gap check and on the dashboard until it is treated down or formally accepted. The score after treatment counts if it is rated. 0: no appetite.')}</p>
+                <FormRow label={t('Highest acceptable score')} hint={`${t('At most')} ${meta.risk.max}`}><input className="input w-24" type="number" min={0} max={meta.risk.max} value={s.risk.appetite} onChange={(e) => set('risk.appetite', Number(e.target.value))} /></FormRow>
                 <p className="text-xs text-zinc-500">{t('Who may accept a risk is decided by the permission "Risks: accept formally" (roles ISMS Manager and Administrator).')}</p>
               </div>
             </Card>
+            <RiskMethodEditor onSaved={takeRiskSettings} />
+            <DocumentSettings value={s.documents} onChange={(v) => set('documents', v)} />
+            <Card title={t('Exceptions')}>
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Every exception to a policy or control ends on a date. The gap check points out exceptions that run longer than this; a renewal starts with this duration.')}</p>
+                <FormRow label={t('Longest duration in months')}><input className="input w-24" type="number" min={1} max={60} value={s.exceptions.maxMonths} onChange={(e) => set('exceptions.maxMonths', Number(e.target.value))} /></FormRow>
+                <Toggle checked={s.exceptions.selfApproval} onChange={(v) => set('exceptions.selfApproval', v)} label={t('The requester or owner may approve their own exception (small teams)')} />
+                <p className="text-xs text-zinc-500">{t('Who may approve exceptions is decided by the permission "Exceptions: approve or reject" (role ISMS Manager).')}</p>
+              </div>
+            </Card>
+            <ProtectionFlowSettings value={s.protectionFlow} levels={meta.risk.protection} onChange={(v) => set('protectionFlow', v)} />
+            <Card title={t('Data protection')}>
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('The data protection advisor (DSG Art. 10) is named on DPIAs. Who may sign off a DPIA is decided by the permission "DPIAs: sign off" (role ISMS Manager).')}</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormRow label={t('Data protection advisor')}><input className="input" value={s.privacy.advisorName} onChange={(e) => set('privacy.advisorName', e.target.value)} /></FormRow>
+                  <FormRow label={t('Email')}><input className="input" type="email" value={s.privacy.advisorEmail} onChange={(e) => set('privacy.advisorEmail', e.target.value)} /></FormRow>
+                </div>
+              </div>
+            </Card>
+            <Card title={t('Training')}>
+              <div className="space-y-4">
+                <FormRow label={t('Completion threshold (%)')} hint={t('A closed training campaign at or above it is evidence that passes; from 50 % it partly passes. Below it, the gap check names the training.')}>
+                  <input className="input max-w-32" type="number" min={1} max={100} value={s.training.completionThreshold} onChange={(e) => set('training.completionThreshold', Number(e.target.value))} />
+                </FormRow>
+                <Toggle checked={s.training.phishingPerPerson} onChange={(v) => set('training.phishingPerPerson', v)} label={t('Keep phishing results per person')} />
+                <p className="text-xs text-zinc-500">{t('Off: only counts are kept, and the names in an import are not stored. Per-person results are employee data: agree on them with the employee representatives and data protection first. Only people who manage campaigns see them.')}</p>
+              </div>
+            </Card>
+            <VulnerabilitySettings value={s.vulnerabilities} onChange={set} />
             <Card title={t('Reporting deadlines of incidents')} actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => set('incidents.deadlines', [...s.incidents.deadlines, { id: '', name: '', hours: 24, enabled: true, applies: 'severe' }])}>{t('Add')}</Button>}>
               <div className="space-y-4">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Switch on the duties that apply to your organisation, or add your own (a contract, an insurer). The clock starts when the incident was detected. Which duties apply is a legal question this list cannot answer for you.')}</p>
@@ -787,4 +826,112 @@ function HttpConnections() {
       )}
     </Card>
   );
+}
+
+type People = { users: string[]; groups: string[]; all?: boolean };
+type DocSettings = { reviewers: Record<string, People>; approvers: Record<string, People>; selfApproval: boolean; freezeSource: boolean; checkSource: boolean; releasedStates: string[] };
+
+type FlowSettings = { criticality: Record<'low' | 'medium' | 'high' | 'critical', number>; rto: { hours: number; level: number }[]; sensitive: number; personal: number; integrity: number };
+
+/** Which level of the protection scale processes (BIA) and processing activities ask of the assets they depend on. */
+function ProtectionFlowSettings({ value, levels, onChange }: { value: FlowSettings; levels: { value: number; label: { en: string; de: string } }[]; onChange: (v: FlowSettings) => void }) {
+  const pick = (v: number, set: (n: number) => void, label: string) => (
+    <select className="input w-auto" aria-label={label} value={v} onChange={(e) => set(Number(e.target.value))}>
+      <option value={0}>{t('none')}</option>
+      {levels.map((l) => <option key={l.value} value={l.value}>{l.value} {L(l.label)}</option>)}
+    </select>
+  );
+  const crit: [keyof FlowSettings['criticality'], string][] = [['low', t('Low')], ['medium', t('Medium')], ['high', t('High')], ['critical', t('Critical')]];
+  return (
+    <Card title={t('Protection needs that flow')} actions={value.rto.length < 8 && <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => onChange({ ...value, rto: [...value.rto, { hours: 8, level: levels.length }] })}>{t('RTO threshold')}</Button>}>
+      <div className="space-y-5 text-sm">
+        <p className="text-zinc-600 dark:text-zinc-400">{t('Processes (business impact analyses) and processing activities pass their need on to the assets they depend on, and an asset to the assets it depends on (maximum principle, BSI 200-2). An asset shows the derived need next to the one set; the value set is never overwritten.')}</p>
+        <div>
+          <div className="label mb-2">{t('Availability from a business impact analysis')}</div>
+          <div className="flex flex-wrap gap-3">{crit.map(([k, label]) => <label key={k} className="flex items-center gap-2">{label}{pick(value.criticality[k], (n) => onChange({ ...value, criticality: { ...value.criticality, [k]: n } }), label)}</label>)}</div>
+          <ul className="mt-3 space-y-2">
+            {value.rto.map((r, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-2">
+                <span>{t('RTO of at most')}</span>
+                <input className="input w-20" type="number" min={1} aria-label={t('Hours')} value={r.hours} onChange={(e) => onChange({ ...value, rto: value.rto.map((x, n) => (n === i ? { ...x, hours: Number(e.target.value) } : x)) })} />
+                <span>{t('hours: at least')}</span>
+                {pick(r.level, (lv) => onChange({ ...value, rto: value.rto.map((x, n) => (n === i ? { ...x, level: lv } : x)) }), t('Level'))}
+                <button aria-label={t('Delete')} className="rounded p-1.5 text-zinc-400 hover:text-red-600" onClick={() => onChange({ ...value, rto: value.rto.filter((_, n) => n !== i) })}><Trash2 className="size-4" /></button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-zinc-500">{t('The highest level counts: from the criticality, or from any RTO threshold the process meets.')}</p>
+        </div>
+        <div>
+          <div className="label mb-2">{t('From a processing activity')}</div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <label className="flex items-center gap-2">{t('Confidentiality, sensitive personal data')}{pick(value.sensitive, (n) => onChange({ ...value, sensitive: n }), t('Sensitive personal data'))}</label>
+            <label className="flex items-center gap-2">{t('Confidentiality, other personal data')}{pick(value.personal, (n) => onChange({ ...value, personal: n }), t('Other personal data'))}</label>
+            <label className="flex items-center gap-2">{t('Integrity')}{pick(value.integrity, (n) => onChange({ ...value, integrity: n }), t('Integrity'))}</label>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/** Document control: who reviews and who approves, per document type, and how a d.3 source document is treated. */
+function DocumentSettings({ value, onChange }: { value: DocSettings; onChange: (v: DocSettings) => void }) {
+  const { meta, directory } = useApp();
+  const types = [{ value: '*', label: t('All types') }, ...(meta.modules.find((m) => m.key === 'policies')?.fields.find((f) => f.key === 'doc_type')?.options ?? []).map((o) => ({ value: o.value, label: L(o.label) }))];
+  const [type, setType] = useState('*');
+  const people = (k: 'reviewers' | 'approvers') => value[k][type] ?? { users: [], groups: [] };
+  const put = (k: 'reviewers' | 'approvers', p: People) => {
+    const next = { ...value[k] };
+    if (p.users.length || p.groups.length) next[type] = k === 'approvers' && p.all ? p : { users: p.users, groups: p.groups }; else delete next[type];
+    onChange({ ...value, [k]: next });
+  };
+  const named = (k: 'reviewers' | 'approvers', key: string) => { const p = value[k][key]; return p ? p.users.length + p.groups.length : 0; };
+  return (
+    <Card title={t('Documents')}>
+      <div className="space-y-4">
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Policies are approved through document control: a draft is reviewed, approved by somebody with the permission "Policies: approve, retire and confirm" who did not write it, and published as a version that cannot change.')}</p>
+        <FormRow label={t('Document type')}>
+          <select className="input w-auto" value={type} onChange={(e) => setType(e.target.value)}>
+            {types.map((x) => <option key={x.value} value={x.value}>{x.label}{named('reviewers', x.value) + named('approvers', x.value) ? ' •' : ''}</option>)}
+          </select>
+        </FormRow>
+        <p className="text-xs text-zinc-500">{t('A type without its own setting uses the one of "All types". Without reviewers a draft goes straight to approval; without approvers everyone with the permission may approve.')}</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(['reviewers', 'approvers'] as const).map((k) => (
+            <div key={k} className="space-y-2">
+              <div className="label">{t(k === 'reviewers' ? 'Reviewers' : 'Approvers')}</div>
+              <p className="text-xs text-zinc-500">{t('Users')}</p>
+              <MultiSelect options={directory.users.map((u) => ({ id: u.id, name: u.name }))} value={people(k).users} onChange={(users) => put(k, { ...people(k), users })} />
+              <p className="text-xs text-zinc-500">{t('Groups')}</p>
+              <MultiSelect options={directory.groups} value={people(k).groups} onChange={(groups) => put(k, { ...people(k), groups })} />
+              {k === 'approvers' && (people(k).users.length + people(k).groups.length > 1) && (
+                <div className="space-y-1 pt-1">
+                  <div className="flex flex-wrap gap-4 text-sm">
+                    <label className="flex items-center gap-2"><input type="radio" checked={!people(k).all} onChange={() => put(k, { ...people(k), all: false })} />{t('One of them approves')}</label>
+                    <label className="flex items-center gap-2"><input type="radio" checked={!!people(k).all} onChange={() => put(k, { ...people(k), all: true })} />{t('All of them approve')}</label>
+                  </div>
+                  {people(k).all && <p className="text-xs text-zinc-500">{t('Every user named and one member of every group named approves. The version is published with the last approval; the first approver sets its number, note and date, the others confirm them.')}</p>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="space-y-3 border-t pt-4">
+          <Toggle checked={value.selfApproval} onChange={(v) => onChange({ ...value, selfApproval: v })} label={t('The last author may approve their own document (small teams)')} />
+          <Toggle checked={value.checkSource} onChange={(v) => onChange({ ...value, checkSource: v })} label={t('At approval, check the d.3 source document: same version and released')} />
+          <Toggle checked={value.freezeSource} onChange={(v) => onChange({ ...value, freezeSource: v })} label={t('Keep a copy of the d.3 file with each published version')} />
+          <FormRow label={t('d.3 states that count as released')} hint={t('One per line, as d.3 shows them. Case does not matter. A source document in any other state blocks the approval unless the approver gives a reason.')}>
+            <ReleasedStates value={value.releasedStates} onChange={(releasedStates) => onChange({ ...value, releasedStates })} />
+          </FormRow>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/** Edited as text and handed on as a list; empty lines are dropped when saved. */
+function ReleasedStates({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [text, setText] = useState(value.join('\n'));
+  return <textarea className="input max-w-sm font-mono text-xs" rows={4} value={text} onChange={(e) => { setText(e.target.value); onChange(e.target.value.split('\n').map((x) => x.trim()).filter(Boolean)); }} />;
 }

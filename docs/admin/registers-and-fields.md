@@ -32,7 +32,7 @@ The built-in fields, the statuses, the name and the prefix of a built-in registe
 | *Yes / No* | A switch. |
 | *Email address* | An email address, checked for its form. |
 | *Link* | An address that starts with `http://` or `https://`. |
-| *Rating 1 to 5* | A whole number from 1 to 5. |
+| *Rating 1 to 5* | A whole number from 1 to 5. The built-in ratings of risks and assets follow the scales of the [risk method](../guide/risk-method.md) instead. |
 
 ### Field keys
 

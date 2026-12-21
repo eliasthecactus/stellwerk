@@ -25,7 +25,7 @@ export function AdminUsers() {
   const { save, remove } = useCrud('/api/admin/users', []);
   const [edit, setEdit] = useState<any>(null);
   if (!users.data || !roles.data || !groups.data) return <Spinner />;
-  const open = (u?: any) => setEdit(u ? { id: u.id, secondFactor: u.secondFactor, name: u.name, email: u.email, active: u.active, deputyId: u.deputyId ?? '', absentFrom: u.absentFrom ?? '', absentUntil: u.absentUntil ?? '', password: '', roleIds: u.roles.map((r: any) => r.id), groupIds: u.groups.filter((g: any) => g.source === 'local').map((g: any) => g.id), synced: u.groups.filter((g: any) => g.source !== 'local') } : { name: '', email: '', password: '', active: true, roleIds: [], groupIds: [], synced: [] });
+  const open = (u?: any) => setEdit(u ? { id: u.id, secondFactor: u.secondFactor, name: u.name, email: u.email, active: u.active, deputyId: u.deputyId ?? '', managerId: u.managerId ?? '', absentFrom: u.absentFrom ?? '', absentUntil: u.absentUntil ?? '', password: '', roleIds: u.roles.map((r: any) => r.id), groupIds: u.groups.filter((g: any) => g.source === 'local').map((g: any) => g.id), synced: u.groups.filter((g: any) => g.source !== 'local') } : { name: '', email: '', password: '', active: true, roleIds: [], groupIds: [], synced: [] });
   const submit = () => { const { synced: _s, secondFactor: _f, ...d } = edit; if (!d.password) delete d.password; save.mutate(d, { onSuccess: () => setEdit(null) }); };
   return (
     <>
@@ -71,6 +71,12 @@ export function AdminUsers() {
                 </FormRow>
                 <FormRow label={t('Away from')}><input className="input" type="date" value={edit.absentFrom} onChange={(e) => setEdit({ ...edit, absentFrom: e.target.value })} /></FormRow>
                 <FormRow label={t('Away until')}><input className="input" type="date" value={edit.absentUntil} min={edit.absentFrom || undefined} onChange={(e) => setEdit({ ...edit, absentUntil: e.target.value })} /></FormRow>
+                <FormRow label={t('Manager')} hint={t('Reviews this person\'s access in a review by manager. Set by SCIM when Entra ID sends it.')}>
+                  <select className="input" value={edit.managerId} onChange={(e) => setEdit({ ...edit, managerId: e.target.value })}>
+                    <option value="">—</option>
+                    {(users.data ?? []).filter((u: any) => u.id !== edit.id && u.active).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </select>
+                </FormRow>
               </div>
             )}
             {edit.id && <Toggle checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} label={t('Active')} />}
