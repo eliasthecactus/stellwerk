@@ -54,6 +54,8 @@ export function ModuleList() {
   // Another register starts with its own search text and nothing ticked.
   useEffect(() => { setSearchText(new URLSearchParams(window.location.search).get('search') || ''); setPicked([]); }, [module]);
   const picker = useColumns(mod);
+  // The command palette starts a new record here.
+  useEffect(() => { if ((location.state as { create?: boolean } | null)?.create && mod && can(me, `${mod.key}.create`)) setCreating(true); }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); p.delete('offset'); setParams(p, { replace: true }); };
   const query = new URLSearchParams(params);
   if (!query.get('limit')) query.set('limit', String(PAGE));

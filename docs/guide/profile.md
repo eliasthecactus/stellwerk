@@ -103,7 +103,7 @@ curl -H "Authorization: Bearer swk_..." \
   "https://stellwerk.example.com/api/records/risks?open=true"
 ```
 
-Details are in [API](../developers/api.md) and [MCP](../developers/mcp.md). The page *API & MCP* in the sidebar shows the addresses of your installation and has the same token card.
+Details are in [API](../developers/api.md) and [MCP](../developers/mcp.md). The page *API & MCP* in the menu behind your name shows the addresses of your installation and has the same token card.
 
 ### Revoking a token
 

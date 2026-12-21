@@ -51,7 +51,7 @@ Choose *New register* and fill in:
 | *Description* | Optional. |
 | *Prefix for references* | 2 to 5 letters. `EXC` gives the references EXC-0001, EXC-0002 and so on. Must not be used by another register. |
 | *Icon* | The icon in the navigation. |
-| *Shown under* | The section of the navigation: *Registers*, *Assurance* or *Work*. |
+| *Shown under* | The section of the navigation, for example *Governance*, *Risk* or *Audit and improvement*. Without a choice the register appears under *More registers*. |
 | *Statuses* | The statuses a record can have, each with a label, a colour and the box *counts as done*. |
 | *Roles that may edit* | Roles that get all four rights of the new register. |
 | *Roles that may read* | Roles that get the read right. |

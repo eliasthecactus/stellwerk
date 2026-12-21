@@ -95,7 +95,7 @@ A task with a value in *Repeats* (weekly, monthly, quarterly, every six months, 
 
 ### Recycle bin
 
-*Recycle bin* in the navigation lists the deleted records of the registers you may delete in, with who deleted them and when.
+*Recycle bin* in the menu behind your name lists the deleted records of the registers you may delete in, with who deleted them and when.
 
 - *Restore* puts a record back as it was, with its links, comments, attachments and history. A restored control or piece of evidence counts again for control assurance.
 - *Delete for good* removes a record with its links, comments and attachments. This cannot be undone and needs the permission to administer settings. The audit log keeps its entries about the record.

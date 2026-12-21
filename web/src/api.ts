@@ -30,11 +30,11 @@ export const errorText = (e: unknown): string => {
 export type Label = { en: string; de: string };
 export type Option = { value: string; label: Label; color?: string };
 export type Field = { key: string; label: Label; type: string; options?: Option[]; required?: boolean; list?: boolean; computed?: boolean; section?: Label; help?: Label; custom?: boolean; scale?: 'likelihood' | 'impact' | 'protection' };
-export type ModuleDef = { key: string; prefix: string; label: Label; labelPlural: Label; icon: string; group: string; description: Label; statuses: Option[]; closedStatuses: string[]; fields: Field[]; custom?: boolean; guard?: { statuses: string[] }; controlled?: { contentFields: string[]; versionField: string; approvedOnField: string; typeField?: string } };
+export type ModuleDef = { key: string; prefix: string; label: Label; labelPlural: Label; icon: string; area: string; description: Label; statuses: Option[]; closedStatuses: string[]; fields: Field[]; custom?: boolean; guard?: { statuses: string[] }; controlled?: { contentFields: string[]; versionField: string; approvedOnField: string; typeField?: string } };
 /** The statuses a person may pick: those set only by an approval are left out, unless the record has one already. */
 // A controlled document keeps its status in the form of an existing record: it changes through the document actions.
 export const pickableStatuses = (mod: ModuleDef, current?: string) => mod.statuses.filter((s) => s.value === current || (!mod.guard?.statuses.includes(s.value) && !(mod.controlled && current)));
-export type Meta = { version: string; modules: ModuleDef[]; permissions: { key: string; label: Label }[]; relations: string[]; risk: import('../../server/src/shared').RiskMeta };
+export type Meta = { version: string; modules: ModuleDef[]; areas: { key: string; label: Label }[]; permissions: { key: string; label: Label }[]; relations: string[]; risk: import('../../server/src/shared').RiskMeta };
 export type Me = { id: string; email: string; name: string; locale: string | null; permissions: string[]; groups: string[]; hasPassword: boolean; notifyAssigned?: boolean; notifyDue?: boolean; absence?: import('../../server/src/shared').Absence; totpEnabled?: boolean; recoveryCodesLeft?: number };
 export type Rec = { id: string; module: string; ref: string; title: string; status: string; owner_id: string | null; owner: { id: string; name: string } | null; data: Record<string, any>; created_at: string; updated_at: string; created_by: string | null; restricted_to?: string[] | null };
 export type Directory = { users: { id: string; name: string; email: string }[]; groups: { id: string; name: string }[] };

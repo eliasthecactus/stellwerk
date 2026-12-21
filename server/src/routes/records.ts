@@ -4,7 +4,7 @@ import path from 'node:path';
 import { all, one, run, parse } from '../db.js';
 import { config } from '../config.js';
 import { now, sha256, uuid } from '../crypto.js';
-import { modules, permissionCatalogue } from '../modules.js';
+import { AREAS, modules, permissionCatalogue } from '../modules.js';
 import { HttpError, actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import {
@@ -64,6 +64,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     return {
       version: config.version,
       modules: modules.map(({ compute: _c, ...m }) => m),
+      areas: AREAS,
       permissions: permissionCatalogue,
       relations: RELATIONS,
       risk: riskMeta(),
