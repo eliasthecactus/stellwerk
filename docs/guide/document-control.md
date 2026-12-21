@@ -18,6 +18,7 @@ The card *Document control* on the policy says which version is in force since w
 | In review | *Back to draft*, or a reviewer asks for changes | Draft | Editors, reviewers |
 | In review | *Approve and publish* | Approved | Permission *Policies: approve, retire and confirm*, not the last author |
 | Approved | *Start revision* | Draft | Editors. The version in force stays in force. |
+| Draft | *Discard revision* | Approved | Editors. The text of the version in force comes back. |
 | Approved | *Confirm without change* | Approved | As for approval |
 | Approved | *Retire* | Retired | As for approval |
 
@@ -34,7 +35,7 @@ The status *In review*, *Approved* and *Retired* can only be reached through the
 | Field | Notes |
 | --- | --- |
 | *Version* | Must differ from every version published before. Stellwerk suggests the next minor and major number, for example 2.2 and 3.0. |
-| *In force from* | The date from which the version applies. It becomes *Approved on* of the policy. |
+| *In force from* | The date from which the version applies: today or earlier, because a version is in force as soon as it is approved. It becomes *Approved on* of the policy. |
 | *Major change* | A major change asks the people of the last acknowledgement campaign to confirm again. Switch it off for corrections of spelling or layout. |
 | *Change note* | What changed. It is shown with the version and used as message for a new campaign. |
 
@@ -54,7 +55,9 @@ Approval writes a sealed statement: the hash of the text, the version, the chang
 
 ### Revision
 
-*Start revision* opens a draft with the next minor version number. Change the text, then submit it again. A draft that only has a new number and no other change cannot be submitted: use *Confirm without change* instead.
+*Start revision* opens a draft with the next minor version number. Change the text, then submit it again. A draft that only has a new number and no other change cannot be submitted.
+
+*Discard revision* ends a revision that is not needed after all: the draft gets the text of the version in force again and is approved. If the review date has come, use *Confirm without change* afterwards.
 
 ### Confirm without change
 
@@ -99,7 +102,7 @@ The sealed decision together with the audit log is a controlled approval in the 
 
 ## Upgrading from an earlier version
 
-- Every approved policy gets its newest frozen text as the version in force, with a decision that says it was migrated and approved before document control.
+- Every approved policy gets the frozen version with its present text as the version in force (one is made from the policy if there is none), with a decision that says it was migrated and approved before document control.
 - The built-in workflow *Policy approval*, which approved a policy by setting its status, is switched off; reviews and approval replace it. Own workflows that set a policy to *Approved* fail at that step and need to be changed.
 - Policies in review stay in review and can be approved with the new action.
 - From this version on the published versions are kept in the table `document_versions`, the former `policy_versions`. The table is renamed when the server starts; nothing else changes. Own queries or exports that read the table directly need the new name.

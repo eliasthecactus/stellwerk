@@ -17,7 +17,7 @@ import { HttpError, badRequest, notFound, type Actor, type AuthUser } from '../h
 import { audit } from './audit.js';
 import { cleanAudience, resolve, type Audience, type Person } from './audience.js';
 import { enqueueMail } from './mail.js';
-import { getRecord } from './records.js';
+import { getRecord, mayRead, type Viewer } from './records.js';
 import { getSettings, productName } from './settings.js';
 
 export type Kind = 'training' | 'access_review';
@@ -113,12 +113,19 @@ function brief(c: CampaignRow) {
   };
 }
 
-export function listCampaigns(filter: { kind?: string; recordId?: string } = {}) {
+/** The records a campaign is about: its training or system, or the systems of a review by manager. */
+const recordsOf = (c: CampaignRow): string[] => [...(c.record_id ? [c.record_id] : []), ...((optionsOf(c).assets as string[] | undefined) ?? [])];
+
+/** A campaign shows what its records are about, so it is seen only by people who may read all of them. */
+export const campaignVisible = (viewer: Viewer, c: CampaignRow): boolean => recordsOf(c).every((id) => mayRead(viewer, id));
+
+export function listCampaigns(filter: { kind?: string; recordId?: string } = {}, viewer?: Viewer) {
   const where = ['1=1'];
   const params: unknown[] = [];
   if (filter.kind) { handlerOf(filter.kind); where.push('kind = ?'); params.push(filter.kind); }
   if (filter.recordId) { where.push("(record_id = ? OR EXISTS (SELECT 1 FROM json_each(json_extract(options, '$.assets')) WHERE value = ?))"); params.push(filter.recordId, filter.recordId); }
-  return all<CampaignRow>(`SELECT * FROM campaigns WHERE ${where.join(' AND ')} ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC LIMIT 500`, ...params).map(brief);
+  return all<CampaignRow>(`SELECT * FROM campaigns WHERE ${where.join(' AND ')} ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC LIMIT 500`, ...params)
+    .filter((c) => !viewer || campaignVisible(viewer, c)).map(brief);
 }
 
 export function campaignDetail(id: string, manage: boolean) {
@@ -206,13 +213,16 @@ export function deleteCampaign(id: string, actor: Actor): void {
   audit({ actor, action: 'campaign.deleted', entityType: 'campaigns', entityId: id, summary: c.title });
 }
 
-/** Adds people as items (training). Somebody taken off by hand is not added again by following the groups. */
-export function addPeople(c: CampaignRow, people: Person[], due: string | null, opts: { evenIfRemoved?: boolean } = {}): ItemRow[] {
+/**
+ * Adds people as items (training). Somebody taken off by hand is not added again by following the groups. With `again`
+ * somebody who finished an earlier item of the campaign gets a new one (trainings assigned continuously).
+ */
+export function addPeople(c: CampaignRow, people: Person[], due: string | null, opts: { evenIfRemoved?: boolean; again?: boolean } = {}): ItemRow[] {
   const removed = opts.evenIfRemoved ? new Set<string>() : new Set(all<{ email: string }>('SELECT email FROM campaign_excluded WHERE campaign_id = ?', c.id).map((x) => x.email.toLowerCase()));
   const added: ItemRow[] = [];
   for (const p of people) {
     if (removed.has(p.email.toLowerCase())) continue;
-    if (one('SELECT 1 FROM campaign_items WHERE campaign_id = ? AND email = ?', c.id, p.email)) continue;
+    if (one(`SELECT 1 FROM campaign_items WHERE campaign_id = ? AND email = ? ${opts.again ? "AND status NOT IN ('completed', 'failed')" : ''}`, c.id, p.email)) continue;
     const id = uuid();
     run('INSERT INTO campaign_items (id, campaign_id, user_id, name, email, token_hash, status, due_date) VALUES (?,?,?,?,?,?,?,?)',
       id, c.id, p.user_id, p.name, p.email, sha256(itemToken(id)), 'assigned', due);
@@ -324,20 +334,28 @@ export function closeCampaign(id: string, actor: Actor, force = false) {
   return campaignDetail(id, true);
 }
 
-/** Background work: followed groups, overdue items, reminders, and what each kind starts by itself. */
+/**
+ * Background work: followed groups, overdue items, reminders, and what each kind starts by itself. Campaigns of a
+ * deleted record rest until it is restored. One that fails does not keep the others from being worked on.
+ */
 export function campaignHousekeeping(): void {
-  for (const c of all<CampaignRow>("SELECT * FROM campaigns WHERE status = 'active'")) {
-    const h = handlers.get(c.kind);
-    if (!h) continue;
-    h.housekeeping?.(c);
-    if (c.reminder_days > 0) {
-      const before = new Date(Date.now() - c.reminder_days * 86_400_000).toISOString();
-      const table = c.kind === 'access_review' ? 'campaign_reviewers' : 'campaign_items';
-      const due = new Set(all<{ id: string }>(`SELECT id FROM ${table} WHERE campaign_id = ? AND reminders < 6 AND COALESCE(reminded_at, sent_at) <= ?`, c.id, before).map((x) => x.id));
-      for (const t of h.targets(c, true).filter((x) => due.has(x.id))) { deliver(c, t, true); touch(c, t.id, true); }
-    }
-  }
-  for (const h of handlers.values()) h.daily?.();
+  const errors: unknown[] = [];
+  const attempt = (work: () => void) => { try { work(); } catch (err) { errors.push(err); } };
+  for (const c of all<CampaignRow>(`SELECT * FROM campaigns c WHERE status = 'active'
+    AND NOT EXISTS (SELECT 1 FROM records r WHERE r.id = c.record_id AND r.deleted_at IS NOT NULL)`)) attempt(() => workOn(c));
+  for (const h of handlers.values()) attempt(() => h.daily?.());
+  if (errors.length) throw errors.length === 1 ? errors[0] : new AggregateError(errors, `${errors.length} campaigns could not be worked on`);
+}
+
+function workOn(c: CampaignRow): void {
+  const h = handlers.get(c.kind);
+  if (!h) return;
+  h.housekeeping?.(c);
+  if (c.reminder_days <= 0) return;
+  const before = new Date(Date.now() - c.reminder_days * 86_400_000).toISOString();
+  const table = c.kind === 'access_review' ? 'campaign_reviewers' : 'campaign_items';
+  const due = new Set(all<{ id: string }>(`SELECT id FROM ${table} WHERE campaign_id = ? AND reminders < 6 AND COALESCE(reminded_at, sent_at) <= ?`, c.id, before).map((x) => x.id));
+  for (const t of h.targets(c, true).filter((x) => due.has(x.id))) { deliver(c, t, true); touch(c, t.id, true); }
 }
 
 // ----- tokens and "mine" -----

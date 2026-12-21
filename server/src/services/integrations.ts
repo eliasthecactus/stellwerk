@@ -3,11 +3,11 @@ import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { getSettings } from './settings.js';
-import { lookupTenableAsset, searchTenableAssets } from './tenable.js';
+import { lookupTenable, searchTenable } from './tenable.js';
 
 /**
  * References from records to objects in other systems: documents in d.velop documents (d.3, cloud tenant or
- * on-premises d.3one), and assets and incidents in TOPdesk. Only the reference is stored (id, title, link);
+ * on-premises d.3one), assets and incidents in TOPdesk, and vulnerabilities and assets in Tenable. Only the reference is stored (id, title, link);
  * the object itself stays in its system.
  */
 export type Source = 'd3' | 'topdesk' | 'tenable';
@@ -19,8 +19,7 @@ export type ExternalRef = ExternalItem & { id: string; record_id: string; role: 
 export const SOURCES: Record<Source, { label: string; kinds: { key: string; label: { en: string; de: string } }[] }> = {
   d3: { label: 'd.3', kinds: [{ key: 'document', label: { en: 'Document', de: 'Dokument' } }] },
   topdesk: { label: 'TOPdesk', kinds: [{ key: 'asset', label: { en: 'Asset', de: 'Asset' } }, { key: 'incident', label: { en: 'Ticket', de: 'Ticket' } }] },
-  /** Tenable assets as the imports saw them. Referenced on an asset record, they map their findings to it. */
-  tenable: { label: 'Tenable', kinds: [{ key: 'asset', label: { en: 'Asset', de: 'Asset' } }] },
+  tenable: { label: 'Tenable', kinds: [{ key: 'vulnerability', label: { en: 'Vulnerability', de: 'Schwachstelle' } }, { key: 'asset', label: { en: 'Asset', de: 'Asset' } }] },
 };
 
 export function integrationStatus() {
@@ -266,13 +265,13 @@ export async function searchExternal(source: string, kind: string, q: string): P
   const query = q.trim();
   if (query.length < 2) return [];
   if (query.length > 200) throw badRequest('The search text is too long');
-  if (source === 'tenable') return searchTenableAssets(query);
+  if (source === 'tenable') return searchTenable(kind, query);
   return source === 'd3' ? d3Search(query) : topdeskSearch(kind, query);
 }
 
 export async function lookupExternal(source: string, kind: string, idOrUrl: string): Promise<ExternalItem | null> {
   checkSource(source, kind);
-  if (source === 'tenable') return lookupTenableAsset(idOrUrl);
+  if (source === 'tenable') return lookupTenable(kind, idOrUrl);
   return source === 'd3' ? d3Lookup(idOrUrl) : topdeskLookup(kind, idOrUrl);
 }
 
@@ -300,32 +299,33 @@ export function refsOf(recordId: string): ExternalRef[] {
 
 /** The sources whose connection is set up. References to the others are left as they are. */
 function connectedSources(): Source[] {
-  const { d3, topdesk } = getSettings().integrations;
-  return (['d3', 'topdesk'] as const).filter((s) => (s === 'd3' ? d3 : topdesk).enabled && !!(s === 'd3' ? d3 : topdesk).baseUrl);
+  const c = getSettings().integrations;
+  return (['d3', 'topdesk', 'tenable'] as const).filter((s) => c[s].enabled && !!c[s].baseUrl);
 }
 
 type DueRef = { id: string; source: Source; kind: string; external_id: string; title: string; url: string; meta: string };
 
 /**
  * Reads one referenced object again. What is found refreshes the copy kept here. What the other system no longer has
- * is marked as gone and keeps its last copy. If the other system cannot be reached or answers with an error, nothing changes.
+ * is marked as gone and keeps its last copy. If the other system cannot be reached or answers with an error, only the
+ * time of the attempt is noted (tried_at, empty again after an answer), so one that always fails does not hold up the others.
  */
 async function recheck(r: DueRef): Promise<void> {
   let item: ExternalItem | null;
   try {
     if (r.source === 'd3') item = await d3Lookup(d3Link(r.url) ? r.url : r.external_id);
-    else if (r.source === 'tenable') item = lookupTenableAsset(r.external_id);
+    else if (r.source === 'tenable') item = await lookupTenable(r.kind, r.external_id);
     else if (isUuid(r.external_id)) item = await topdeskLookup(r.kind, r.external_id);
     else return;
-  } catch { return; }
+  } catch { run('UPDATE external_refs SET tried_at = ? WHERE id = ?', now(), r.id); return; }
   const at = now();
-  if (!item) { run('UPDATE external_refs SET checked_at = ?, gone_at = COALESCE(gone_at, ?) WHERE id = ?', at, at, r.id); return; }
+  if (!item) { run('UPDATE external_refs SET checked_at = ?, tried_at = NULL, gone_at = COALESCE(gone_at, ?) WHERE id = ?', at, at, r.id); return; }
   // The answer for one object can carry fewer details than a search result, so what is known stays unless it changed.
   const meta: Record<string, string> = { ...parse(r.meta, {}), ...item.meta };
   if (r.kind === 'asset' && !item.meta.archived) delete meta.archived;
   if (r.kind === 'incident' && !item.meta.closed) delete meta.closed;
   const title = item.title && item.title !== item.external_id ? item.title : r.title;
-  run('UPDATE external_refs SET title = ?, url = ?, meta = ?, checked_at = ?, seen_at = ?, gone_at = NULL WHERE id = ?', title, item.url || r.url, JSON.stringify(meta), at, at, r.id);
+  run('UPDATE external_refs SET title = ?, url = ?, meta = ?, checked_at = ?, tried_at = NULL, seen_at = ?, gone_at = NULL WHERE id = ?', title, item.url || r.url, JSON.stringify(meta), at, at, r.id);
 }
 
 /** Reads one reference again now and returns it as stored afterwards. Errors of the other system are passed on. */
@@ -333,7 +333,7 @@ export async function recheckNow(refId: string): Promise<ExternalRef> {
   const r = one<DueRef>('SELECT id, source, kind, external_id, title, url, meta FROM external_refs WHERE id = ?', refId);
   if (!r) throw notFound('Reference not found');
   const item = r.source === 'd3' ? await d3Lookup(d3Link(r.url) ? r.url : r.external_id) : null;
-  if (r.source === 'd3' && !item) { const at = now(); run('UPDATE external_refs SET checked_at = ?, gone_at = COALESCE(gone_at, ?) WHERE id = ?', at, at, r.id); }
+  if (r.source === 'd3' && !item) { const at = now(); run('UPDATE external_refs SET checked_at = ?, tried_at = NULL, gone_at = COALESCE(gone_at, ?) WHERE id = ?', at, at, r.id); }
   else await recheck(r);
   return getRef(r.id);
 }
@@ -344,8 +344,8 @@ async function recheckAll(rows: DueRef[]): Promise<void> {
 }
 
 /**
- * Reads the d.3 documents and TOPdesk objects referenced on a record again, at most every `maxAgeMinutes`, and only
- * reads: nothing is ever written to d.3 or TOPdesk.
+ * Reads the objects in d.3, TOPdesk and Tenable referenced on a record again, at most every `maxAgeMinutes`, and only
+ * reads: nothing is ever written to them.
  */
 export async function refreshRefs(recordId: string, maxAgeMinutes = 15): Promise<ExternalRef[]> {
   const sources = connectedSources();
@@ -359,7 +359,7 @@ export async function refreshRefs(recordId: string, maxAgeMinutes = 15): Promise
 }
 
 /**
- * Background check: the references not checked for `maxAgeHours`, the oldest first, at most `limit` per call. So a
+ * Background check: the references not checked for `maxAgeHours`, the oldest first, at most `limit` per call. One that failed is tried again after an hour. TOPdesk objects without an id of TOPdesk cannot be read. So a
  * document that is changed or deleted in d.3 shows in the gap checks without anybody opening the record.
  */
 export async function refreshStaleRefs(maxAgeHours = 24, limit = 60): Promise<number> {
@@ -369,7 +369,8 @@ export async function refreshStaleRefs(maxAgeHours = 24, limit = 60): Promise<nu
   const rows = all<DueRef>(
     `SELECT x.id, x.source, x.kind, x.external_id, x.title, x.url, x.meta FROM external_refs x JOIN records r ON r.id = x.record_id
      WHERE r.deleted_at IS NULL AND x.source IN (${sources.map(() => '?').join(',')}) AND (x.checked_at IS NULL OR x.checked_at < ?)
-     ORDER BY x.checked_at IS NOT NULL, x.checked_at LIMIT ?`, ...sources, before, limit);
+       AND (x.tried_at IS NULL OR x.tried_at < ?) AND (x.source != 'topdesk' OR x.external_id LIKE '________-____-____-____-____________')
+     ORDER BY COALESCE(x.tried_at, x.checked_at) IS NOT NULL, COALESCE(x.tried_at, x.checked_at) LIMIT ?`, ...sources, before, new Date(Date.now() - 3_600_000).toISOString(), limit);
   await recheckAll(rows);
   return rows.length;
 }

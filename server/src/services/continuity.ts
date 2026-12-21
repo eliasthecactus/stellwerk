@@ -11,7 +11,7 @@ import { all, run, tx } from '../db.js';
 import { systemActor } from '../http.js';
 import { addDays, addMonths, recordEvidence, today } from './assurance.js';
 import { subscribe, type AppEvent } from './events.js';
-import { createRecord, getRecord, linkRecords } from './records.js';
+import { createRecord, getRecord, linkRecords, mayRead, type Viewer } from './records.js';
 
 type Row = { id: string; module: string; ref: string; title: string; status: string; owner_id: string | null; data: Record<string, any> };
 export type Verdict = 'proven' | 'not_met' | 'outdated' | 'untested' | 'no_plan';
@@ -39,10 +39,18 @@ function load() {
     }
     return out;
   };
-  return { rows, byId, plansOf: pairs('covers', 'bc_plans', 'bia'), exercisesOf: pairs('tests', 'bc_exercises', 'bc_plans') };
+  // A plan in force: approved, or in revision while its published version still applies. Then the figures of that version count.
+  const inForce = new Map(rows.filter((r) => r.module === 'bc_plans' && r.status === 'approved').map((r) => [r.id, r.data]));
+  for (const v of all<{ record_id: string; data: string }>("SELECT record_id, data FROM document_versions WHERE module = 'bc_plans' AND state = 'current'")) {
+    const plan = byId.get(v.record_id);
+    if (plan && !inForce.has(plan.id) && plan.status !== 'retired') inForce.set(plan.id, JSON.parse(v.data || '{}'));
+  }
+  return { rows, byId, inForce, plansOf: pairs('covers', 'bc_plans', 'bia'), exercisesOf: pairs('tests', 'bc_exercises', 'bc_plans') };
 }
 
 type Data = ReturnType<typeof load>;
+/** The fields of a plan as they apply: of the version in force, else of the working copy. */
+const applying = (d: Data, plan: Row) => ({ data: d.inForce.get(plan.id) ?? plan.data });
 
 /** The held exercises of a plan, the newest first. */
 function heldOf(d: Data, planId: string) {
@@ -52,7 +60,7 @@ function heldOf(d: Data, planId: string) {
 /** What the plan page and the BIA card explain: the verdict and the facts it rests on. */
 export function readiness(d: Data, bia: Row, day = today()) {
   const plans = (d.plansOf.get(bia.id) ?? []).map((id) => d.byId.get(id)!).filter((p) => p.status !== 'retired');
-  const approved = plans.filter((p) => p.status === 'approved');
+  const approved = plans.filter((p) => d.inForce.has(p.id));
   const rto = num(bia.data.rto_hours), rpo = num(bia.data.rpo_hours);
   // The newest held exercise of any approved plan that measured the recovery time.
   let last: { ex: Row; plan: Row } | null = null;
@@ -66,11 +74,12 @@ export function readiness(d: Data, bia: Row, day = today()) {
   else {
     const a = num(last.ex.data.achieved_rto_hours)!, p = num(last.ex.data.achieved_rpo_hours);
     const met = last.ex.data.result !== 'failed' && (rto === null || a <= rto) && (rpo === null || p === null || p <= rpo);
-    verdict = !met ? 'not_met' : addMonths(heldOn(last.ex), monthsOfPlan(last.plan)) < day ? 'outdated' : 'proven';
+    verdict = !met ? 'not_met' : addMonths(heldOn(last.ex), monthsOfPlan(applying(d, last.plan))) < day ? 'outdated' : 'proven';
   }
-  const short = approved.filter((p) => (rto !== null && num(p.data.achievable_rto_hours) !== null && p.data.achievable_rto_hours > rto) || (rpo !== null && num(p.data.achievable_rpo_hours) !== null && p.data.achievable_rpo_hours > rpo));
+  const designed = (p: Row) => { const x = applying(d, p).data; return { rto: num(x.achievable_rto_hours), rpo: num(x.achievable_rpo_hours) }; };
+  const short = approved.filter((p) => { const x = designed(p); return (rto !== null && x.rto !== null && x.rto > rto) || (rpo !== null && x.rpo !== null && x.rpo > rpo); });
   return {
-    verdict, target: { rto, rpo }, plans: plans.map((p) => ({ id: p.id, ref: p.ref, title: p.title, status: p.status, designedRto: num(p.data.achievable_rto_hours), designedRpo: num(p.data.achievable_rpo_hours), lastExercised: p.data.last_exercised ?? null })),
+    verdict, target: { rto, rpo }, plans: plans.map((p) => ({ id: p.id, ref: p.ref, title: p.title, status: p.status, inForce: d.inForce.has(p.id), designedRto: designed(p).rto, designedRpo: designed(p).rpo, lastExercised: p.data.last_exercised ?? null })),
     short: short.map((p) => p.ref),
     last: last ? { id: last.ex.id, ref: last.ex.ref, title: last.ex.title, plan: last.plan.ref, heldOn: heldOn(last.ex), kind: last.ex.data.kind ?? null, result: last.ex.data.result ?? null, rto: num(last.ex.data.achieved_rto_hours), rpo: num(last.ex.data.achieved_rpo_hours) } : null,
   };
@@ -81,7 +90,7 @@ function planDates(d: Data, plan: Row) {
   const held = heldOf(d, plan.id);
   const last = held[0] ? heldOn(held[0]) : null;
   const planned = (d.exercisesOf.get(plan.id) ?? []).map((id) => d.byId.get(id)!).filter((x) => x.status === 'planned' && typeof x.data.planned_for === 'string').map((x) => x.data.planned_for as string).sort()[0] ?? null;
-  const due = last ? addMonths(last, monthsOfPlan(plan)) : null;
+  const due = last ? addMonths(last, monthsOfPlan(applying(d, plan))) : null;
   const next = [planned, due].filter((x): x is string => !!x).sort()[0] ?? null;
   return { last_exercised: last, next_exercise: plan.status === 'retired' ? null : next };
 }
@@ -107,11 +116,14 @@ export function recomputeContinuity(): number {
   return changed;
 }
 
-/** For the BIA card. */
-export function readinessOf(biaId: string) {
+/** For the BIA card: the verdict for everybody who may read the process, the plans and the exercise only as far as this person may read them. */
+export function readinessOf(biaId: string, viewer: Viewer) {
   const d = load();
   const bia = d.byId.get(biaId);
-  return bia && bia.module === 'bia' ? readiness(d, bia) : null;
+  if (!bia || bia.module !== 'bia') return null;
+  const x = readiness(d, bia);
+  const sees = (ref: string) => mayRead(viewer, ref);
+  return { ...x, plans: x.plans.filter((p) => sees(p.id)), short: x.short.filter(sees), last: x.last && sees(x.last.id) && sees(x.last.plan) ? x.last : null };
 }
 
 /** For the gap check: plans designed too slowly for a process they cover, plans with a held exercise, processes covered by an approved plan. */
@@ -126,7 +138,7 @@ export function continuityIndex() {
     }
   }
   const exercised = new Set(d.rows.filter((r) => r.module === 'bc_plans' && heldOf(d, r.id).length).map((r) => r.id));
-  return { short, exercised };
+  return { short, exercised, inForce: new Set(d.inForce.keys()) };
 }
 
 /** For the AI overview and the dashboard: processes of high or critical criticality by verdict. */
@@ -142,7 +154,8 @@ export function readinessSummary() {
 export function exerciseReminders(): number {
   const limit = addDays(today(), 30);
   let created = 0;
-  for (const p of all<{ id: string }>(`SELECT id FROM records WHERE module = 'bc_plans' AND deleted_at IS NULL AND status = 'approved' AND owner_id IS NOT NULL
+  for (const p of all<{ id: string }>(`SELECT id FROM records WHERE module = 'bc_plans' AND deleted_at IS NULL AND owner_id IS NOT NULL
+    AND (status = 'approved' OR (status != 'retired' AND EXISTS (SELECT 1 FROM document_versions v WHERE v.record_id = records.id AND v.state = 'current')))
     AND json_extract(data, '$.next_exercise') <= ? AND COALESCE(json_extract(data, '$.exercise_reminded'), '') != json_extract(data, '$.next_exercise')`, limit)) {
     const plan = getRecord(p.id);
     const task = createRecord('tasks', {

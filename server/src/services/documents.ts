@@ -72,16 +72,30 @@ export function versionText(mod: ModuleDef, data: Record<string, any>): { summar
 export const currentVersion = (recordId: string) => one<VersionRow>("SELECT * FROM document_versions WHERE record_id = ? AND state = 'current'", recordId) ?? null;
 const published = (recordId: string) => all<VersionRow>('SELECT * FROM document_versions WHERE record_id = ? ORDER BY created_at DESC, rowid DESC', recordId);
 
+/** The fields of a version as it was approved. For policies the summary and content columns are the text; elsewhere the stored data is, and the columns only show it. */
+function dataOf(mod: ModuleDef, v: VersionRow): Record<string, any> {
+  return { ...parse<Record<string, any>>(v.data, {}), [mod.controlled?.versionField ?? 'version']: v.version, ...(mod.key === 'policies' ? { summary: v.summary, content: v.content } : {}) };
+}
+
+/** Whether the working copy says the same as a version. Only a new number is no change; another document type is one, although the hash of a policy leaves it out. */
+function sameAs(mod: ModuleDef, rec: Rec, v: VersionRow): boolean {
+  const c = mod.controlled!;
+  if (hashOf(mod, rec.title, { ...rec.data, [c.versionField]: v.version }) !== v.content_hash) return false;
+  const was = dataOf(mod, v);
+  return c.contentFields.filter((k) => !['title', c.versionField, c.approvedOnField].includes(k)).every((k) => (rec.data[k] ?? '') === (was[k] ?? ''));
+}
+
 /** Whether a stored version still matches its hash and the sealed decision that published it. */
 export function versionIntact(v: VersionRow): boolean {
   const mod = getModule(v.module);
-  // For policies the summary and content columns are the text; elsewhere the stored data is, and the columns only show it.
-  const data = { ...parse<Record<string, any>>(v.data, {}), [mod.controlled?.versionField ?? 'version']: v.version, ...(mod.key === 'policies' ? { summary: v.summary, content: v.content } : {}) };
-  if (hashOf(mod, v.title, data) !== v.content_hash) return false;
+  if (hashOf(mod, v.title, dataOf(mod, v)) !== v.content_hash) return false;
   if (!v.decision_id) return true;
   const d = getDecision(v.decision_id);
   return d.sealValid && d.statement.content_hash === v.content_hash && d.statement.version === v.version;
 }
+
+/** The last logged change of the record itself, leaving out comments and the like. */
+const lastChange = (recordId: string): number => one<{ v: number }>("SELECT COALESCE(MAX(seq), 0) AS v FROM audit_log WHERE entity_id = ? AND action = 'record.updated'", recordId)!.v;
 
 /** The person who last changed the content of the working copy: they may not approve it (four eyes). */
 function lastAuthor(rec: Rec, mod: ModuleDef): string | null {
@@ -194,6 +208,7 @@ export function documentState(module: string, recordId: string, user: AuthUser) 
       withdraw: edit && rec.status === 'review',
       approve: may.ok && !own && !mine && rec.status === 'review',
       revise: edit && rec.status === 'approved',
+      discard: edit && rec.status === 'draft' && !!current,
       retire: may.ok && rec.status === 'approved',
       confirm: may.ok && rec.status === 'approved' && !!current,
     },
@@ -214,8 +229,7 @@ export function submitForReview(module: string, recordId: string, input: { note?
   if (!can(user, `${mod.key}.update`)) throw forbidden();
   if (rec.status !== 'draft') throw new HttpError(409, 'Only a draft can be submitted for review');
   const current = currentVersion(rec.id);
-  // Only a new number is no change.
-  if (current && hashOf(mod, rec.title, { ...rec.data, [mod.controlled.versionField]: current.version }) === current.content_hash) throw new HttpError(409, 'The draft is the same as the version in force. Change it first, or confirm the version in force without a change.');
+  if (current && sameAs(mod, rec, current)) throw new HttpError(409, 'The draft is the same as the version in force. Change it first, or discard the revision.');
   const note = typeof input.note === 'string' ? input.note.trim().slice(0, 3000) : '';
   const reviewers = peopleFor(getSettings().documents.reviewers, typeOf(rec, mod));
   tx(() => {
@@ -287,6 +301,8 @@ export async function approveDocument(module: string, recordId: string, input: A
   const major = input.major !== false;
   const effectiveFrom = typeof input.effectiveFrom === 'string' && input.effectiveFrom ? input.effectiveFrom : today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) throw badRequest('effectiveFrom must be a date (YYYY-MM-DD)');
+  // The version is in force as soon as it is published, so it cannot say that it applies only later.
+  if (effectiveFrom > today()) throw badRequest('effectiveFrom: a version is in force from its approval on, so the date cannot be in the future');
   const override = typeof input.override === 'string' ? input.override.trim().slice(0, 2000) : '';
 
   if (round) {
@@ -304,6 +320,9 @@ export async function approveDocument(module: string, recordId: string, input: A
       return { ...documentState(module, rec.id, user), offerCampaign: null, published: null };
     }
   }
+
+  // What is approved is the document as it is now. Reading d.3 takes time, and it could be changed and submitted again meanwhile.
+  const seen = lastChange(rec.id);
 
   // The d.3 source document, as d.3 has it now.
   const s = getSettings();
@@ -333,7 +352,7 @@ export async function approveDocument(module: string, recordId: string, input: A
   }
 
   rec = getRecord(recordId, module);
-  if (rec.status !== 'review') throw new HttpError(409, 'The document changed while d.3 was read. Try again.');
+  if (rec.status !== 'review' || lastChange(rec.id) !== seen) throw new HttpError(409, 'The document changed while d.3 was read. Read it again before you approve it.');
   const result = tx(() => {
     const data = { ...rec.data, [c.versionField]: version, [c.approvedOnField]: effectiveFrom };
     const hash = hashOf(mod, rec.title, data);
@@ -392,6 +411,25 @@ export async function startRevision(module: string, recordId: string, input: { f
   return documentState(module, rec.id, user);
 }
 
+/** Ends a revision that is not needed after all: the working copy becomes the version in force again. */
+export function discardRevision(module: string, recordId: string, user: AuthUser, actor: Actor) {
+  const mod = controlledModule(module);
+  const c = mod.controlled;
+  const rec = getRecord(recordId, module);
+  if (!can(user, `${mod.key}.update`)) throw forbidden();
+  const current = currentVersion(rec.id);
+  if (rec.status !== 'draft' || !current) throw new HttpError(409, 'Only a draft with a version in force can be discarded');
+  const was = dataOf(mod, current);
+  const data = Object.fromEntries(c.contentFields.filter((k) => k !== 'title').map((k) => [k, was[k] ?? null]));
+  // The approval date is the day the version came into force, also for versions from before document control.
+  data[c.approvedOnField] = current.effective_from ?? data[c.approvedOnField];
+  tx(() => {
+    updateRecord(rec.id, { title: current.title, status: 'approved', data }, actor, { decided: true });
+    audit({ actor, action: 'document.revision_discarded', entityType: mod.key, entityId: rec.id, summary: `${rec.ref} revision discarded, version ${current.version} stays in force` });
+  });
+  return documentState(module, rec.id, user);
+}
+
 /** Approved to retired: the current version is withdrawn and running acknowledgement campaigns are closed. */
 export function retireDocument(module: string, recordId: string, input: { reason?: unknown }, user: AuthUser, actor: Actor) {
   const mod = controlledModule(module);
@@ -438,8 +476,8 @@ export function getPublished(recordId: string, versionId: string): VersionRow {
 }
 
 /**
- * Brings documents from before document control into the model: per approved policy the newest frozen version becomes
- * current (one is made from the record if there is none), and each gets a decision that says it was migrated, so the
+ * Brings documents from before document control into the model: per approved policy the frozen version with the text
+ * of the record becomes current (one is made from the record if there is none), and each gets a decision that says it was migrated, so the
  * history is honest about what it knows. Runs once.
  */
 export function migrateDocuments(): number {
@@ -448,7 +486,8 @@ export function migrateDocuments(): number {
     for (const r of all<{ id: string }>("SELECT id FROM records WHERE module = ? AND status = 'approved' AND deleted_at IS NULL", mod.key)) {
       if (currentVersion(r.id)) continue;
       const rec = getRecord(r.id);
-      let v = one<VersionRow>('SELECT * FROM document_versions WHERE record_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1', rec.id);
+      // Not simply the newest: a text that was changed and changed back was stored only the first time.
+      let v = one<VersionRow>('SELECT * FROM document_versions WHERE record_id = ? AND content_hash = ? ORDER BY created_at DESC, rowid DESC LIMIT 1', rec.id, hashOf(mod, rec.title, rec.data));
       if (!v) {
         const id = uuid();
         run("INSERT INTO document_versions (id, record_id, module, version, title, summary, content, content_hash, approved_by, created_at, state, data) VALUES (?,?,?,?,?,?,?,?,NULL,?,'superseded',?)",

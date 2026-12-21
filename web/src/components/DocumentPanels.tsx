@@ -15,7 +15,7 @@ type DocDecision = { id: string; kind: string; reason: string; decided_by_name: 
 export type DocumentState = {
   status: string; current: VersionView | null; versions: VersionView[]; working: { version: string | null; changed: boolean }; suggest: { minor: string; major: string };
   reviews: Review[]; decisions: DocDecision[]; source: { id: string; title: string; version: string | null; state: string | null; gone: boolean } | null;
-  can: { submit: boolean; withdraw: boolean; approve: boolean; revise: boolean; retire: boolean; confirm: boolean }; blocked: 'permission' | 'approvers' | 'four_eyes' | 'approved_already' | null;
+  can: { submit: boolean; withdraw: boolean; approve: boolean; revise: boolean; discard: boolean; retire: boolean; confirm: boolean }; blocked: 'permission' | 'approvers' | 'four_eyes' | 'approved_already' | null;
   /** Only when all approvers of the document type must approve. */
   approval: {
     parties: { kind: 'user' | 'group'; name: string; by: string | null; at: string | null }[]; last: boolean;
@@ -34,7 +34,7 @@ export function DocumentControlCard({ rec }: { rec: Rec }) {
   const toast = useToast();
   const base = `/api/records/${rec.module}/${rec.id}/document`;
   const { data } = useQuery({ queryKey: ['document', rec.id, rec.updated_at], queryFn: () => api<DocumentState>(base) });
-  const [dialog, setDialog] = useState<null | 'submit' | 'approve' | 'retire' | 'confirm'>(null);
+  const [dialog, setDialog] = useState<null | 'submit' | 'approve' | 'discard' | 'retire' | 'confirm'>(null);
   const [showing, setShowing] = useState<VersionView | null>(null);
   const [offer, setOffer] = useState<CampaignPrefill | null>(null);
   const [asking, setAsking] = useState(false);
@@ -43,7 +43,7 @@ export function DocumentControlCard({ rec }: { rec: Rec }) {
     mutationFn: ({ path, body }: { path: string; body?: object }) => api<DocumentState>(`${base}/${path}`, { body: body ?? {} }),
     onSuccess: (s, v) => {
       done(); setDialog(null);
-      toast.ok(t(v.path === 'approve' && !s.published ? 'Approved. Waiting for the other approvers.' : ({ submit: 'Submitted for review', withdraw: 'Back to draft', approve: 'Version published', revise: 'Revision started', retire: 'Document retired', confirm: 'Confirmed without change' } as Record<string, string>)[v.path] ?? 'Saved'));
+      toast.ok(t(v.path === 'approve' && !s.published ? 'Approved. Waiting for the other approvers.' : ({ submit: 'Submitted for review', withdraw: 'Back to draft', approve: 'Version published', revise: 'Revision started', discard: 'Revision discarded', retire: 'Document retired', confirm: 'Confirmed without change' } as Record<string, string>)[v.path] ?? 'Saved'));
       if (v.path === 'approve' && s.offerCampaign) setOffer(s.offerCampaign);
     },
     onError: toast.error,
@@ -85,6 +85,7 @@ export function DocumentControlCard({ rec }: { rec: Rec }) {
           {data.can.approve && <Button size="sm" variant="primary" icon={<ShieldCheck className="size-3.5" />} onClick={() => setDialog('approve')}>{t(data.approval && !data.approval.last ? 'Approve' : 'Approve and publish')}</Button>}
           {data.can.withdraw && <Button size="sm" icon={<Undo2 className="size-3.5" />} loading={act.isPending} onClick={() => act.mutate({ path: 'withdraw' })}>{t('Back to draft')}</Button>}
           {data.can.revise && <Button size="sm" icon={<FilePen className="size-3.5" />} loading={act.isPending} onClick={() => act.mutate({ path: 'revise' })}>{t('Start revision')}</Button>}
+          {data.can.discard && <Button size="sm" variant="ghost" icon={<Undo2 className="size-3.5" />} loading={act.isPending} onClick={() => setDialog('discard')}>{t('Discard revision')}</Button>}
           {data.can.confirm && <Button size="sm" icon={<CheckCheck className="size-3.5" />} onClick={() => setDialog('confirm')}>{t('Confirm without change')}</Button>}
           {data.can.retire && <Button size="sm" variant="ghost" icon={<Archive className="size-3.5" />} onClick={() => setDialog('retire')}>{t('Retire')}</Button>}
         </div>
@@ -120,6 +121,11 @@ export function DocumentControlCard({ rec }: { rec: Rec }) {
       {dialog === 'submit' && <SubmitModal rec={rec} busy={act.isPending} onClose={() => setDialog(null)} onSubmit={(note) => act.mutate({ path: 'submit', body: { note } })} />}
       {dialog === 'approve' && <ApproveModal rec={rec} state={data} busy={act.isPending} onClose={() => setDialog(null)} onSubmit={(body) => act.mutate({ path: 'approve', body })} />}
       {dialog === 'retire' && <ReasonModal title={`${t('Retire')}: ${rec.ref}`} text={t('The version in force is withdrawn and running acknowledgement campaigns are closed. The document and its versions stay readable.')} action={t('Retire')} busy={act.isPending} onClose={() => setDialog(null)} onSubmit={(reason) => act.mutate({ path: 'retire', body: { reason } })} />}
+      {dialog === 'discard' && (
+        <Modal title={`${t('Discard revision')}: ${rec.ref}`} onClose={() => setDialog(null)} footer={<><Button onClick={() => setDialog(null)}>{t('Cancel')}</Button><Button variant="primary" loading={act.isPending} onClick={() => act.mutate({ path: 'discard' })}>{t('Discard revision')}</Button></>}>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('The changes of the draft are dropped and the document is approved again, with the text of the version in force. The history keeps what was changed.')}</p>
+        </Modal>
+      )}
       {dialog === 'confirm' && <ConfirmModal rec={rec} busy={act.isPending} onClose={() => setDialog(null)} onSubmit={(body) => act.mutate({ path: 'confirm', body })} />}
       {showing && <VersionModal rec={rec} version={showing} versions={data.versions} onClose={() => setShowing(null)} />}
       {offer && !asking && (
@@ -167,7 +173,7 @@ function ApproveModal({ rec, state, busy, onClose, onSubmit }: { rec: Rec; state
           <FormRow label={t('Version')} required hint={state.current && !terms ? `${t('Suggested')}: ${state.suggest.minor} / ${state.suggest.major}` : undefined}>
             <input className="input" value={version} disabled={!!terms} onChange={(e) => setVersion(e.target.value)} />
           </FormRow>
-          <FormRow label={t('In force from')}><input type="date" className="input" value={from} disabled={!!terms} onChange={(e) => setFrom(e.target.value)} /></FormRow>
+          <FormRow label={t('In force from')}><input type="date" className="input" max={new Date().toISOString().slice(0, 10)} value={from} disabled={!!terms} onChange={(e) => setFrom(e.target.value)} /></FormRow>
         </div>
         {taken.has(version.trim()) && <p className="text-xs text-red-600">{t('This number was published already.')}</p>}
         <Toggle checked={major} onChange={(v) => !terms && setMajor(v)} label={t('Major change: people confirm it again')} />

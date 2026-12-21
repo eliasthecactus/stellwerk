@@ -13,8 +13,8 @@ import { readable } from './records.js';
 export function registerContextRoutes(app: FastifyInstance): void {
   // ----- business continuity -----
   app.get('/api/bia/:id/readiness', async (req) => {
-    need(req, 'bia.read');
-    return readinessOf(readable(req, (req.params as any).id, 'bia').id);
+    const user = need(req, 'bia.read');
+    return readinessOf(readable(req, (req.params as any).id, 'bia').id, user);
   });
   /** The exercises of a plan, the newest first, as far as this person may see them. */
   app.get('/api/bc_plans/:id/exercises', async (req) => {
@@ -71,9 +71,9 @@ export function registerContextRoutes(app: FastifyInstance): void {
   });
   /** The exceptions that exempt a policy or control. Only for people who may read exceptions. */
   app.get('/api/records/:module/:id/exceptions', async (req) => {
-    need(req, 'exceptions.read');
+    const user = need(req, 'exceptions.read');
     const { module, id } = req.params as { module: string; id: string };
-    return exceptionsFor(readable(req, id, module).id);
+    return exceptionsFor(readable(req, id, module).id, user);
   });
 
   app.get('/api/obligations/:id/coverage', async (req) => {

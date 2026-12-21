@@ -1,7 +1,7 @@
 /**
  * Vulnerability management (ISO/IEC 27001 A.8.8, NIS 2 Art. 21 para. 2 e).
  *
- * Two levels: a finding is one host with one vulnerability, as a scanner or a test saw it (table vuln_findings, no
+ * Two levels: a finding is one host with one vulnerability, entered by hand or read from a CSV (table vuln_findings, no
  * history of its own). A vulnerability record is what people work on: one per vulnerability, with the hosts as its
  * findings, an owner and a deadline. This file keeps the two in step:
  *
@@ -19,7 +19,7 @@ import { audit } from './audit.js';
 import { catalogOf, cvesIn, feedsOn, lookupCve, nvdQueue, refreshEpss, refreshKev } from './cve.js';
 import { subscribe, type AppEvent } from './events.js';
 import { MAX_IMPORT_ROWS, parseCsv } from './import.js';
-import { createRecord, getRecord, linkRecords, updateRecord, visibleSql, type Viewer } from './records.js';
+import { createRecord, getRecord, linkRecords, mayRead, updateRecord, visibleSql, type Viewer } from './records.js';
 import { getSettings } from './settings.js';
 
 export const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
@@ -39,37 +39,35 @@ type VulnRow = { id: string; ref: string; title: string; status: string; owner_i
 // ----- host mapping -----
 
 const hostKey = (h: unknown) => String(h ?? '').trim().toLowerCase().replace(/\.$/, '');
+const isIp = (h: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.includes(':');
+/** The name without its domain. An IP address has none: cut at the first dot it would match its whole network. */
+const shortName = (h: string) => (isIp(h) ? h : h.split('.')[0]);
 const list = (v: unknown) => String(v ?? '').split(/[\s,;]+/).map(hostKey).filter(Boolean);
 
 /**
- * Who an address belongs to: first a Tenable asset referenced on an asset record, then a host name (also without its
- * domain, when only one asset has that short name), then an IP address. Retired and deleted assets are left out.
+ * Who an address belongs to: first by host name (also without its domain, when only one asset has that short name),
+ * then by IP address. Retired and deleted assets are left out.
  */
 export function hostIndex() {
-  const names = new Map<string, string>(), short = new Map<string, string | null>(), ips = new Map<string, string>(), external = new Map<string, string>();
+  const names = new Map<string, string>(), short = new Map<string, string | null>(), ips = new Map<string, string>();
   for (const a of all<{ id: string; hostnames: string | null; ips: string | null }>(
     "SELECT id, json_extract(data, '$.hostnames') AS hostnames, json_extract(data, '$.ip_addresses') AS ips FROM records WHERE module = 'assets' AND deleted_at IS NULL AND status != 'retired' ORDER BY created_at")) {
     for (const h of list(a.hostnames)) {
       if (!names.has(h)) names.set(h, a.id);
-      const s = h.split('.')[0];
+      const s = shortName(h);
       if (s !== h) short.set(s, short.has(s) && short.get(s) !== a.id ? null : a.id);
     }
     for (const ip of list(a.ips)) if (!ips.has(ip)) ips.set(ip, a.id);
   }
-  for (const r of all<{ record_id: string; external_id: string }>(
-    "SELECT e.record_id, e.external_id FROM external_refs e JOIN records r ON r.id = e.record_id WHERE e.source = 'tenable' AND e.kind = 'asset' AND r.deleted_at IS NULL AND r.status != 'retired'")) {
-    external.set(r.external_id.toLowerCase(), r.record_id);
-  }
   return {
-    match(f: { host: string; ip: string; external_asset?: string }): string | null {
-      const ext = (f.external_asset ?? '').toLowerCase();
-      if (ext && external.has(ext)) return external.get(ext)!;
+    match(f: { host: string; ip: string }): string | null {
       const h = hostKey(f.host);
       if (h) {
         if (names.has(h)) return names.get(h)!;
-        const s = h.split('.')[0];
+        const s = shortName(h);
         if (names.has(s)) return names.get(s)!;
-        if (short.get(s)) return short.get(s)!;
+        // Two full names that differ are two hosts: web01 of one domain is not web01 of another.
+        if (s === h && short.get(s)) return short.get(s)!;
       }
       const ip = hostKey(f.ip);
       return ip && ips.has(ip) ? ips.get(ip)! : null;
@@ -191,7 +189,7 @@ function syncStatus(recordId: string, depth = 0): void {
   const n = one<{ total: number; open: number }>("SELECT COUNT(*) AS total, SUM(state != 'fixed') AS open FROM vuln_findings WHERE record_id = ?", recordId)!;
   if (!n.total) return;
   if (!n.open && ['open', 'in_progress', 'reopened'].includes(r.status)) {
-    // Fixed on the day the last host was fixed, as the scanner saw it.
+    // Fixed on the day the last host was fixed.
     const last = one<{ at: string | null }>('SELECT MAX(fixed_at) AS at FROM vuln_findings WHERE record_id = ?', recordId)?.at?.slice(0, 10);
     updateRecord(recordId, { status: 'fixed', data: isDay(last) ? { fixed_on: last } : {} }, systemActor, { depth: depth + 1 });
   }
@@ -238,17 +236,16 @@ export function addFinding(recordId: string, input: FindingInput, actor: Actor):
   return one<FindingRow>('SELECT * FROM vuln_findings WHERE id = ?', id)!;
 }
 
-function manualFinding(id: string): FindingRow & { record: VulnRow } {
+function findingWithRecord(id: string): FindingRow & { record: VulnRow } {
   const f = one<FindingRow>('SELECT * FROM vuln_findings WHERE id = ?', id);
   if (!f || !f.record_id) throw notFound('Finding not found');
-  if (f.source !== 'manual') throw badRequest('This host comes from the scanner. Its next import says whether it is fixed.');
   return { ...f, record: getRecord(f.record_id, 'vulnerabilities') as unknown as VulnRow };
 }
 
-/** Marks a host fixed or open again. Only for hosts entered by hand; the scanner decides about its own. */
+/** Marks a host fixed or open again. */
 export function setFindingState(id: string, state: unknown, actor: Actor): FindingRow {
   if (state !== 'fixed' && state !== 'open') throw badRequest('state must be fixed or open');
-  const f = manualFinding(id);
+  const f = findingWithRecord(id);
   if ((state === 'fixed') === (f.state === 'fixed')) return f;
   tx(() => {
     run('UPDATE vuln_findings SET state = ?, fixed_at = ? WHERE id = ?', state === 'fixed' ? 'fixed' : 'reopened', state === 'fixed' ? now() : null, id);
@@ -259,7 +256,7 @@ export function setFindingState(id: string, state: unknown, actor: Actor): Findi
 }
 
 export function deleteFinding(id: string, actor: Actor): void {
-  const f = manualFinding(id);
+  const f = findingWithRecord(id);
   tx(() => {
     run('DELETE FROM vuln_findings WHERE id = ?', id);
     audit({ actor, action: 'vulnerability.host_removed', entityType: 'vulnerabilities', entityId: f.record.id, summary: `${f.record.ref}: ${f.host || f.ip}` });
@@ -276,13 +273,16 @@ export function afterFindings(ids: string[]): void {
 
 // ----- views -----
 
-export function findingsOf(recordId: string) {
+/** The hosts of a record. An asset is named only to people who may read it. */
+export function findingsOf(recordId: string, viewer: Viewer) {
+  const seen = new Map<string, boolean>();
+  const readable = (id: string) => { if (!seen.has(id)) seen.set(id, mayRead(viewer, id)); return seen.get(id)!; };
   return all<FindingRow & { asset_ref: string | null; asset_title: string | null }>(
     `SELECT f.*, a.ref AS asset_ref, a.title AS asset_title FROM vuln_findings f LEFT JOIN records a ON a.id = f.asset_record_id AND a.deleted_at IS NULL
      WHERE f.record_id = ? ORDER BY f.state = 'fixed', f.host, f.ip, f.port`, recordId,
   ).map((f) => ({
-    id: f.id, source: f.source, host: f.host, ip: f.ip, port: f.port, protocol: f.protocol, state: f.state, severity: f.severity, firstSeen: f.first_seen, lastSeen: f.last_seen,
-    fixedAt: f.fixed_at, output: f.output, editable: f.source === 'manual', asset: f.asset_record_id && f.asset_ref ? { id: f.asset_record_id, ref: f.asset_ref, title: f.asset_title } : null,
+    id: f.id, host: f.host, ip: f.ip, port: f.port, protocol: f.protocol, state: f.state, severity: f.severity, firstSeen: f.first_seen, lastSeen: f.last_seen,
+    fixedAt: f.fixed_at, output: f.output, asset: f.asset_record_id && f.asset_ref && readable(f.asset_record_id) ? { id: f.asset_record_id, ref: f.asset_ref, title: f.asset_title } : null,
   }));
 }
 
@@ -524,6 +524,21 @@ function exemptedBy(exceptionId: string): { id: string; status: string }[] {
      WHERE (l.a_id = ? OR l.b_id = ?) AND l.relation = 'exempts' AND r.module = 'vulnerabilities' AND r.deleted_at IS NULL`, exceptionId, exceptionId, exceptionId);
 }
 
+/** An approved exception accepts the risk of the vulnerabilities it exempts. */
+function acceptThrough(exceptionId: string, depth: number): void {
+  for (const v of exemptedBy(exceptionId)) {
+    if (!CLOSED.includes(v.status)) updateRecord(v.id, { status: 'risk_accepted' }, systemActor, { depth: depth + 1, decided: true });
+  }
+}
+
+/** Without an exception in force the risk is not accepted any more: open again, or fixed when every host is by now. */
+function reopenAccepted(id: string, depth: number, except?: string): void {
+  const v = one<{ status: string }>("SELECT status FROM records WHERE id = ? AND module = 'vulnerabilities' AND deleted_at IS NULL", id);
+  if (v?.status !== 'risk_accepted' || acceptedBy(id, except)) return;
+  updateRecord(id, { status: 'open' }, systemActor, { depth: depth + 1 });
+  syncStatus(id, depth + 1);
+}
+
 async function onEvent(e: AppEvent): Promise<void> {
   if (e.type === 'record.created' && e.record.module === 'vulnerabilities') {
     remapFindings([e.record.id]);
@@ -534,24 +549,24 @@ async function onEvent(e: AppEvent): Promise<void> {
     const c = e.changes;
     if (c.status) {
       if (e.record.status === 'fixed') {
-        // Hosts entered by hand are fixed with the record; the scanner decides about its own.
-        run("UPDATE vuln_findings SET state = 'fixed', fixed_at = ? WHERE record_id = ? AND source = 'manual' AND state != 'fixed'", now(), e.record.id);
+        // The hosts are fixed with the record.
+        run("UPDATE vuln_findings SET state = 'fixed', fixed_at = ? WHERE record_id = ? AND state != 'fixed'", now(), e.record.id);
         if (!isDay(e.record.data.fixed_on)) updateRecord(e.record.id, { data: { fixed_on: today() } }, systemActor, { depth: e.depth + 1 });
       }
     }
     refreshVulnerabilities([e.record.id]);
     if (c.cves && !e.bulk && feedsOn().nvd) await nvdQueue(cvesIn(e.record.data.cves).slice(0, 3)).then((n) => { if (n) refreshVulnerabilities([e.record.id]); }).catch(() => 0);
   }
-  if (e.type === 'record.updated' && e.record.module === 'exceptions' && e.changes.status) {
-    if (e.record.status === 'approved') {
-      for (const v of exemptedBy(e.record.id)) {
-        if (!['risk_accepted', 'fixed', 'false_positive'].includes(v.status)) updateRecord(v.id, { status: 'risk_accepted' }, systemActor, { depth: e.depth + 1, decided: true });
-      }
-    } else if (e.previous.status === 'approved') {
-      for (const v of exemptedBy(e.record.id)) {
-        if (v.status === 'risk_accepted' && !acceptedBy(v.id, e.record.id)) updateRecord(v.id, { status: 'open' }, systemActor, { depth: e.depth + 1 });
-      }
-    }
+  if (e.type === 'record.updated' && e.record.module === 'exceptions') {
+    // A record restored from the recycle bin comes without changes: an approved exception is in force again.
+    if (e.record.status === 'approved' && (e.changes.status || !Object.keys(e.changes).length)) acceptThrough(e.record.id, e.depth);
+    else if (e.changes.status && e.previous.status === 'approved') for (const v of exemptedBy(e.record.id)) reopenAccepted(v.id, e.depth, e.record.id);
+  }
+  if (e.type === 'record.deleted' && e.record.module === 'exceptions') for (const v of exemptedBy(e.record.id)) reopenAccepted(v.id, e.depth, e.record.id);
+  if (e.type === 'link.changed' && e.relation === 'exempts') {
+    // Taken off its exception. While the link is there, the status of the exception decides.
+    const vulnerability = [e.a, e.b].find((r) => r.module === 'vulnerabilities'), exception = [e.a, e.b].find((r) => r.module === 'exceptions');
+    if (vulnerability && exception && !exemptedBy(exception.id).some((v) => v.id === vulnerability.id)) reopenAccepted(vulnerability.id, e.depth, exception.id);
   }
   // Host names, addresses and whether an asset faces the internet change which findings it has and how fast they are due.
   if ((e.type === 'record.created' || e.type === 'record.updated') && e.record.module === 'assets') {

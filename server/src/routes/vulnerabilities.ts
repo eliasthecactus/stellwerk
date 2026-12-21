@@ -6,7 +6,6 @@ import {
   vulnerabilityHousekeeping, vulnerabilitySummary,
 } from '../services/vulnerabilities.js';
 import { one } from '../db.js';
-import { startTenableImport, tenableImports } from '../services/tenable.js';
 import { readable } from './records.js';
 
 /**
@@ -23,7 +22,7 @@ export function registerVulnerabilityRoutes(app: FastifyInstance): void {
   };
 
   app.get('/api/vulnerabilities/summary', async (req) => { need(req, 'vulnerabilities.read'); return vulnerabilitySummary(authed(req)); });
-  app.get('/api/vulnerabilities/:id/findings', async (req) => findingsOf(readable(req, id(req), 'vulnerabilities').id));
+  app.get('/api/vulnerabilities/:id/findings', async (req) => findingsOf(readable(req, id(req), 'vulnerabilities').id, authed(req)));
   app.post('/api/vulnerabilities/:id/findings', async (req, reply) => {
     const rec = editable(req, id(req));
     reply.code(201);
@@ -61,17 +60,5 @@ export function registerVulnerabilityRoutes(app: FastifyInstance): void {
     need(req, 'admin.settings');
     await vulnerabilityHousekeeping(true);
     return feedState();
-  });
-
-  /** Tenable: start a run now (in the background), and the last runs with their progress. */
-  app.post('/api/admin/tenable/import', async (req, reply) => {
-    need(req, 'admin.settings');
-    const row = startTenableImport(actorOf(req), { full: (req.body as any)?.full === true });
-    reply.code(202);
-    return row;
-  });
-  app.get('/api/admin/tenable/imports', async (req) => {
-    need(req, 'admin.settings');
-    return tenableImports();
   });
 }

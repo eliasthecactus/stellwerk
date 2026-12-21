@@ -9,7 +9,7 @@ import { badRequest, forbidden, systemActor, type Actor, type AuthUser } from '.
 import { audit } from './audit.js';
 import { decisionsOf, recordDecision, revokeDecisions } from './decisions.js';
 import { subscribe, type AppEvent } from './events.js';
-import { createRecord, getRecord, linkRecords, linksOf, updateRecord, type Rec } from './records.js';
+import { createRecord, getRecord, linkRecords, linksOf, mayRead, updateRecord, type Rec, type Viewer } from './records.js';
 import { getSettings } from './settings.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -31,10 +31,16 @@ function mayDecide(rec: Rec, user: AuthUser): { ok: boolean; why?: string } {
 
 export function exceptionState(recordId: string, user: AuthUser) {
   const rec = getRecord(recordId, 'exceptions');
-  const { exempts, risks } = targetsOf(rec);
+  const all = targetsOf(rec);
   const may = mayDecide(rec, user);
+  // Linked records this person may not read are only counted, here and in what the decisions say.
+  const sees = (x: { ref?: unknown }) => mayRead(user, String(x.ref ?? ''));
+  const exempts = all.exempts.filter(sees), risks = all.risks.filter(sees);
+  const decisions = decisionsOf(rec.id, 'exception.').map((d) => ({
+    ...d, statement: { ...d.statement, ...Object.fromEntries((['exempts', 'risks'] as const).filter((k) => Array.isArray(d.statement[k])).map((k) => [k, (d.statement[k] as { ref?: unknown }[]).filter(sees)])) },
+  }));
   return {
-    status: rec.status, exempts, risks, decisions: decisionsOf(rec.id, 'exception.'),
+    status: rec.status, exempts, risks, hidden: all.exempts.length - exempts.length, decisions,
     can: { decide: may.ok && rec.status === 'requested', renew: ['approved', 'expired'].includes(rec.status) }, blocked: may.ok ? null : may.why,
   };
 }
@@ -105,12 +111,12 @@ function addMonths(date: string, months: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** The exceptions linked to a policy or control with "exempts", those in force first. */
-export function exceptionsFor(recordId: string) {
+/** The exceptions linked to a policy or control with "exempts" that this person may read, those in force first. */
+export function exceptionsFor(recordId: string, viewer: Viewer) {
   return all<any>(
     `SELECT r.id, r.ref, r.title, r.status, json_extract(r.data, '$.valid_until') AS valid_until FROM links l JOIN records r ON r.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END
      WHERE (l.a_id = ? OR l.b_id = ?) AND l.relation = 'exempts' AND r.module = 'exceptions' AND r.deleted_at IS NULL ORDER BY r.status = 'approved' DESC, valid_until`, recordId, recordId, recordId,
-  ).map((r) => ({ ...r, current: r.status === 'approved' && (!r.valid_until || r.valid_until >= today()) }));
+  ).filter((r) => mayRead(viewer, r.id)).map((r) => ({ ...r, current: r.status === 'approved' && (!r.valid_until || r.valid_until >= today()) }));
 }
 
 /** Approved exceptions whose end date has passed are set to expired. Owners hear of it through the usual notifications. */

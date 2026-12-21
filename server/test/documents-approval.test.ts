@@ -40,7 +40,7 @@ describe('approval by all approvers', () => {
     expect(s.approval.parties.map((p: any) => [p.name, p.by])).toEqual([['Anna Approver', null], ['Ben Approver', null], ['Board', null]]);
     expect(s.approval.last).toBe(false);
 
-    const first = await anna.client.post(`${doc(pol.id)}/approve`, { version: '1.0', changeNote: 'First release', major: true, effectiveFrom: day(1) });
+    const first = await anna.client.post(`${doc(pol.id)}/approve`, { version: '1.0', changeNote: 'First release', major: true, effectiveFrom: day(0) });
     expect(first.status).toBe(200);
     expect(first.body.status).toBe('review');
     expect(first.body.published).toBeNull();
@@ -55,13 +55,13 @@ describe('approval by all approvers', () => {
     expect(other.body.error).toMatch(/Version 1.0 was approved by the others/);
     expect((await ben.client.post(`${doc(pol.id)}/approve`, {})).status).toBe(200);
     const s2 = (await cleo.client.get(doc(pol.id))).body;
-    expect(s2.approval.terms).toEqual({ version: '1.0', changeNote: 'First release', major: true, effectiveFrom: day(1) });
+    expect(s2.approval.terms).toEqual({ version: '1.0', changeNote: 'First release', major: true, effectiveFrom: day(0) });
     expect(s2.approval.last).toBe(true);
 
     const last = await cleo.client.post(`${doc(pol.id)}/approve`, { changeNote: 'ignored' });
     expect(last.status).toBe(200);
     expect(last.body.status).toBe('approved');
-    expect(last.body.current).toMatchObject({ version: '1.0', approved_by: 'Anna Approver, Ben Approver, Cleo Board', change_note: 'First release', effective_from: day(1), intact: true });
+    expect(last.body.current).toMatchObject({ version: '1.0', approved_by: 'Anna Approver, Ben Approver, Cleo Board', change_note: 'First release', effective_from: day(0), intact: true });
     const sealed = last.body.decisions.find((d: any) => d.kind === 'document.approved');
     expect(sealed.statement.approvals.map((a: any) => a.by)).toEqual(['Anna Approver', 'Ben Approver']);
     expect(sealed.sealValid).toBe(true);

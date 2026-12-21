@@ -38,7 +38,6 @@ These are shown in their own section at the top of the *Gaps* page, each only to
 | No active mandatory awareness training | Serious |
 | NIS 2 is rated, and nobody completed a training for management bodies in the last 12 months | Medium |
 | Hosts with open vulnerabilities are not in the asset register (A.5.9) | Minor |
-| The Tenable connection is on, and no import has gone through for three days | Medium |
 
 **All registers**
 
@@ -156,7 +155,6 @@ The general check for a passed due date does not apply; the deadline rules below
 | *Risk accepted* without an approved exception in force | Serious |
 | *False positive* without a reason | Minor |
 | No affected asset linked, and no host matches an asset | Minor |
-| The scanner last saw it more than 30 days ago | Minor |
 
 **Exceptions** (see [Exceptions](exceptions.md))
 

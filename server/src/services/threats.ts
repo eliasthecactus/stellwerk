@@ -5,7 +5,7 @@
  */
 import { all } from '../db.js';
 import { badRequest, type Actor } from '../http.js';
-import { getRecord, linkRecords, linksOf, type Viewer } from './records.js';
+import { getRecord, linkRecords, linksOf, mayRead, type Viewer } from './records.js';
 
 export const annexNumbers = (text: unknown): string[] =>
   String(text ?? '').split(/[\s,;]+/).map((x) => x.replace(/^A\./i, '')).filter((x) => /^[5-8]\.\d{1,2}$/.test(x));
@@ -24,6 +24,7 @@ export function controlSuggestions(riskId: string, viewer?: Viewer) {
     : [];
   const order = (cid: string) => cid.replace(/^A\./, '').split('.').map((x) => x.padStart(2, '0')).join('.');
   const suggestions: ControlSuggestion[] = controls
+    .filter((c) => !viewer || mayRead(viewer, c.id))
     .map((c) => ({ id: c.id, ref: c.ref, title: c.title, controlId: c.cid, from: wanted.get(c.cid.replace(/^A\./, '')) ?? [], linked: mitigating.has(c.id) }))
     .sort((a, b) => b.from.length - a.from.length || order(a.controlId).localeCompare(order(b.controlId)));
   return {

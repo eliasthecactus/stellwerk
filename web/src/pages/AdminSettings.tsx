@@ -43,6 +43,11 @@ export function AdminSettings() {
     return () => { gone = true; };
   }, [logo, mailLogo]);
   const save = useMutation({ mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); qc.invalidateQueries({ queryKey: ['auth-config'] }); qc.invalidateQueries({ queryKey: ['integrations'] }); qc.invalidateQueries({ queryKey: ['access-info'] }); toast.ok(t('Saved')); }, onError: toast.error });
+  // Saving the risk method also moves the appetite and the protection rules on the server. Only those are taken over here,
+  // so that saving this page does not write the old ones back, and changes not saved yet on the other tabs stay.
+  const takeRiskSettings = () => {
+    api<any>('/api/admin/settings').then(({ settings }) => setS((prev: any) => prev && { ...prev, risk: settings.risk, protectionFlow: settings.protectionFlow })).catch(toast.error);
+  };
   const test = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-mail', { body: { to: testTo } }); }, onSuccess: (r) => toast.ok(`${t('Sent')}: ${r.to}`), onError: toast.error });
   const testAi = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-ai', { body: {} }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(`${t('Connection works')}: ${r.model}`); }, onError: toast.error });
   const testIntegration = useMutation({ mutationFn: async (source: string) => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-integration', { body: { source } }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(r.message); }, onError: toast.error });
@@ -276,7 +281,7 @@ export function AdminSettings() {
                 <p className="text-xs text-zinc-500">{t('Who may accept a risk is decided by the permission "Risks: accept formally" (roles ISMS Manager and Administrator).')}</p>
               </div>
             </Card>
-            <RiskMethodEditor />
+            <RiskMethodEditor onSaved={takeRiskSettings} />
             <DocumentSettings value={s.documents} onChange={(v) => set('documents', v)} />
             <Card title={t('Exceptions')}>
               <div className="space-y-4">

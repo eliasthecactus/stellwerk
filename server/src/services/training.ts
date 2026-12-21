@@ -18,7 +18,7 @@ import {
 import { recordDecision } from './decisions.js';
 import { parseCsv, MAX_IMPORT_ROWS } from './import.js';
 import { graphItems } from './kpis.js';
-import { getRecord } from './records.js';
+import { findRecord, getRecord } from './records.js';
 import { getSettings } from './settings.js';
 
 const FREQ: Record<string, number> = { yearly: 12, two_years: 24 };
@@ -71,7 +71,7 @@ export function refreshTraining(trainingId: string): void {
   else {
     const rows = all<ItemRow & { campaign_due: string | null }>(
       `SELECT i.*, c.due_date AS campaign_due FROM campaign_items i JOIN campaigns c ON c.id = i.campaign_id
-       WHERE c.record_id = ? AND c.kind = 'training' AND c.status != 'draft' ORDER BY COALESCE(i.done_at, c.sent_at, c.created_at)`, trainingId);
+       WHERE c.record_id = ? AND c.kind = 'training' AND c.status != 'draft' ORDER BY COALESCE(i.done_at, i.sent_at, c.sent_at, c.created_at)`, trainingId);
     const latest = new Map<string, ItemRow>();
     for (const r of rows) {
       const k = (r.user_id ?? r.email ?? r.id).toLowerCase();
@@ -114,7 +114,7 @@ registerKind('training', {
       .map((i): Target => ({ id: i.id, name: i.name, email: i.email!, user_id: i.user_id, locale: localeOf(i.locale), link: linkOf(itemToken(i.id)), external: !i.user_id }));
   },
   mail(c, t, reminder, org) {
-    const training = c.record_id ? getRecord(c.record_id) : null;
+    const training = c.record_id ? findRecord(c.record_id) : null;
     const name = training?.title ?? c.title;
     const url = training?.data.url ? String(training.data.url) : '';
     const item = one<ItemRow>('SELECT * FROM campaign_items WHERE id = ?', t.id);
@@ -153,7 +153,8 @@ registerKind('training', {
   openWork: () => [],
   close(c, actor) {
     const counts = trainingCounts(c);
-    const training = c.record_id ? getRecord(c.record_id) : null;
+    // The campaign of a deleted training can still be closed; it leaves no evidence.
+    const training = c.record_id ? findRecord(c.record_id) : null;
     const results: Record<string, unknown> = { counts, evidence: [] as string[] };
     if (!training) return results;
     const months = FREQ[String(training.data.frequency)] ?? 12;
@@ -238,7 +239,7 @@ export function assignContinuously(): number {
       run("UPDATE campaigns SET status = 'active', sent_at = ? WHERE id = ?", now(), made.id);
       c = getCampaign(made.id);
     }
-    for (const d of due) n += addPeople(c, [d.person], d.date, { evenIfRemoved: true }).length;
+    for (const d of due) n += addPeople(c, [d.person], d.date, { evenIfRemoved: true, again: true }).length;
   }
   return n;
 }
@@ -283,7 +284,8 @@ export function recordCompletions(campaignId: string, entries: Completion[], opt
   const run1 = () => entries.forEach((x, n) => {
     let v: ReturnType<typeof cleanCompletion>;
     try { v = cleanCompletion(x, training); } catch (e) { rows.push({ line: n + 1, email: String(x?.email ?? ''), name: '', action: 'error', errors: [(e as Error).message] }); return; }
-    let item = one<ItemRow>('SELECT * FROM campaign_items WHERE campaign_id = ? AND email = ?', c.id, v.email);
+    // In the ongoing campaign of a training somebody can have several items: the open one counts, else the latest.
+    let item = one<ItemRow>("SELECT * FROM campaign_items WHERE campaign_id = ? AND email = ? ORDER BY status IN ('assigned', 'overdue') DESC, done_at DESC, rowid DESC LIMIT 1", c.id, v.email);
     let action: (typeof rows)[number]['action'] = item ? (OPEN.includes(item.status) ? 'complete' : 'update') : opts.addMissing ? 'add' : 'not_assigned';
     if (item && item.decision_id) action = 'unchanged';
     if (item && !item.decision_id) {
@@ -324,7 +326,7 @@ const ALIASES: Record<string, string[]> = {
 };
 
 /** Reads a CSV by its header row: known column names in English or German, case and spaces ignored. */
-export function readTable(csv: unknown): { columns: Record<string, number>; rows: string[][] } {
+export function readTable(csv: unknown): { head: string[]; columns: Record<string, number>; rows: string[][] } {
   if (typeof csv !== 'string' || !csv.trim()) throw badRequest('Paste or upload a CSV with a header row');
   const all1 = parseCsv(csv);
   if (all1.length < 2) throw badRequest('The CSV has no lines below the header');
@@ -335,7 +337,7 @@ export function readTable(csv: unknown): { columns: Record<string, number>; rows
     const at = head.findIndex((h) => names.some((n) => n.replace(/[_\s]+/g, ' ') === h));
     if (at >= 0) columns[k] = at;
   }
-  return { columns, rows: all1.slice(1) };
+  return { head, columns, rows: all1.slice(1) };
 }
 
 export function importCompletions(campaignId: string, input: { csv?: unknown; dryRun?: unknown; addMissing?: unknown }, actor: Actor) {

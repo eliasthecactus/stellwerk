@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, BookMarked, ExternalLink, FileText, HardDrive, Plus, Ticket, X } from 'lucide-react';
+import { BadgeCheck, BookMarked, ExternalLink, FileText, HardDrive, Plus, ShieldAlert, Ticket, X } from 'lucide-react';
 import { api, errorText, type Rec } from '../api';
 import { L, fmtDate, t } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -11,7 +11,11 @@ import { EvidenceModal } from './RecordExtras';
 export type ExternalRef = { id: string; source: 'd3' | 'topdesk' | 'tenable'; kind: string; external_id: string; title: string; url: string; meta: Record<string, string>; role?: 'source' | null; seen_at?: string | null; gone_at?: string | null; created_at?: string };
 type Item = Omit<ExternalRef, 'id'>;
 
-const icon = (kind: string) => (kind === 'document' ? FileText : kind === 'asset' ? HardDrive : Ticket);
+const icon = (kind: string) => (kind === 'document' ? FileText : kind === 'asset' ? HardDrive : kind === 'vulnerability' ? ShieldAlert : Ticket);
+const SEVERITY: Record<string, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', info: 'Informational' };
+/** Tenable is offered where it says something: on vulnerabilities and on assets. */
+const TENABLE_KINDS: Record<string, string[]> = { vulnerabilities: ['vulnerability', 'asset'], assets: ['asset'] };
+const GONE = { d3: 'No longer in d.3', topdesk: 'No longer in TOPdesk', tenable: 'No longer in Tenable' } as const;
 
 /** The state of a d.3 document: a short code (Be, Pr, Fr, AR) or the spelled-out name. */
 function d3State(state?: string): string | undefined {
@@ -24,7 +28,8 @@ function d3State(state?: string): string | undefined {
   return state;
 }
 const sub = (r: Item, label: string) => [label, r.meta.category, r.meta.type, r.meta.status, r.meta.caller, r.meta.filename,
-  r.meta.version && `${t('Version')} ${r.meta.version}`, r.source === 'd3' ? d3State(r.meta.state) : undefined].filter(Boolean).join(' · ');
+  r.meta.version && `${t('Version')} ${r.meta.version}`, r.source === 'd3' ? d3State(r.meta.state) : undefined,
+  ...(r.source === 'tenable' ? [r.meta.severity && t(SEVERITY[r.meta.severity] ?? r.meta.severity), r.meta.vpr && `VPR ${r.meta.vpr}`, r.meta.plugin && `Plugin ${r.meta.plugin}`, r.meta.ip, r.meta.os] : [])].filter(Boolean).join(' · ');
 /** "3", "v3" and "3.0" are the same version. Kept in step with the gap check on the server. */
 const sameVersion = (a: unknown, b: unknown) => {
   const n = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/^v(ersion)?\s*/, '').replace(/(\.0)+$/, '');
@@ -41,8 +46,9 @@ function useDebounced<T>(value: T, ms = 300): T {
 function AddReference({ module, recordId, integrations, existing, onClose }: { module: string; recordId: string; integrations: Integrations; existing: ExternalRef[]; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  // A Tenable asset only belongs on an asset record: it maps the findings of that host to it.
-  const choices = (['d3', 'topdesk', 'tenable'] as const).filter((s) => integrations[s]?.enabled && (s !== 'tenable' || module === 'assets')).flatMap((s) => integrations[s]!.kinds.map((k) => ({ source: s, kind: k.key, label: `${integrations[s]!.label}: ${L(k.label)}` })));
+  // On a vulnerability Tenable comes first: that is where it was most likely found.
+  const order = module === 'vulnerabilities' ? (['tenable', 'd3', 'topdesk'] as const) : (['d3', 'topdesk', 'tenable'] as const);
+  const choices = order.filter((s) => integrations[s]?.enabled).flatMap((s) => integrations[s]!.kinds.filter((k) => s !== 'tenable' || TENABLE_KINDS[module]?.includes(k.key)).map((k) => ({ source: s, kind: k.key, label: `${integrations[s]!.label}: ${L(k.label)}` })));
   const [choice, setChoice] = useState(0);
   const [q, setQ] = useState('');
   const [direct, setDirect] = useState('');
@@ -58,8 +64,8 @@ function AddReference({ module, recordId, integrations, existing, onClose }: { m
     onError: toast.error,
   });
   const has = (i: Item) => existing.some((e) => e.source === i.source && e.kind === i.kind && e.external_id === i.external_id);
-  const hint = source === 'tenable' ? 'Host name, IP address or Tenable asset UUID' : kind === 'document' ? 'Full-text search in d.3' : kind === 'asset' ? 'Part of the asset name' : 'Ticket number, or the start of the short description';
-  const directHint = source === 'tenable' ? 'Tenable asset UUID' : kind === 'document' ? 'Document ID or link' : kind === 'asset' ? 'Exact asset name or link' : 'Ticket number or link';
+  const hint = source === 'tenable' ? (kind === 'asset' ? 'Host name or IP address' : 'Name, CVE or plugin ID') : kind === 'document' ? 'Full-text search in d.3' : kind === 'asset' ? 'Part of the asset name' : 'Ticket number, or the start of the short description';
+  const directHint = source === 'tenable' ? (kind === 'asset' ? 'Exact host name, IP address or asset ID' : 'Plugin ID or link') : kind === 'document' ? 'Document ID or link' : kind === 'asset' ? 'Exact asset name or link' : 'Ticket number or link';
   return (
     <Modal title={t('Add reference')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('Close')}</Button>}>
       <div className="space-y-3">
@@ -78,7 +84,7 @@ function AddReference({ module, recordId, integrations, existing, onClose }: { m
             return (
               <li key={r.external_id} className="flex items-center gap-2.5 px-3 py-2 text-sm">
                 <Icon className="size-4 shrink-0 text-zinc-400" />
-                <span className="min-w-0 flex-1"><span className="block truncate">{r.title}</span><span className="block truncate text-xs text-zinc-500">{sub(r, r.external_id)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate">{r.title}</span><span className="block truncate text-xs text-zinc-500">{sub(r, r.meta.plugin ? '' : r.external_id)}</span></span>
                 {has(r) ? <span className="text-xs text-zinc-400">{t('Added')}</span> : <Button size="sm" loading={add.isPending && (add.variables as any)?.external_id === r.external_id} onClick={() => add.mutate(r)}>{t('Add')}</Button>}
               </li>
             );
@@ -94,7 +100,7 @@ function AddReference({ module, recordId, integrations, existing, onClose }: { m
 }
 
 /**
- * Documents in d.3 and assets and tickets in TOPdesk that belong to a record. Hidden when nothing is connected and
+ * Documents in d.3, assets and tickets in TOPdesk, and vulnerabilities and assets in Tenable that belong to a record. Hidden when nothing is connected and
  * nothing is referenced. On a policy a d.3 document can be marked as its source; on a control a d.3 document can be
  * recorded as evidence.
  */
@@ -115,8 +121,8 @@ export function ReferencesCard({ module, recordId, references, editable, rec }: 
       : api(`/api/records/${module}/${recordId}`, { method: 'PATCH', body: { data: { version } } }),
     onSuccess: () => { changed(); qc.invalidateQueries({ queryKey: ['document'] }); toast.ok(rec?.status === 'approved' ? t('Revision started') : t('Version taken over')); }, onError: toast.error,
   });
-  const connected = !!integrations && (integrations.d3.enabled || integrations.topdesk.enabled || (module === 'assets' && !!integrations.tenable?.enabled));
-  // d.3 and TOPdesk are only read: what is referenced is looked up again, and what is gone there is shown from the copy kept here.
+  const connected = !!integrations && (integrations.d3.enabled || integrations.topdesk.enabled || (!!TENABLE_KINDS[module] && !!integrations.tenable?.enabled));
+  // The other systems are only read: what is referenced is looked up again, and what is gone there is shown from the copy kept here.
   const checkable = references.filter((r) => integrations?.[r.source]?.enabled);
   const stamp = checkable.map((r) => r.id).join(',');
   const fresh = useQuery({ queryKey: ['references-refresh', recordId, stamp], queryFn: () => api<ExternalRef[]>(`/api/records/${module}/${recordId}/references/refresh`, { method: 'POST' }), enabled: stamp !== '', staleTime: 5 * 60_000, retry: false });
@@ -125,7 +131,7 @@ export function ReferencesCard({ module, recordId, references, editable, rec }: 
   const sourceOf = module === 'policies' && editable;
   const proves = module === 'controls' && !!rec && can(me, 'evidence.create') && rec.data.assurance !== 'not_required';
   if (!connected && references.length === 0) return null;
-  const label = (r: ExternalRef) => `${integrations?.[r.source]?.label ?? r.source}${r.meta.number ? '' : ` · ${L(integrations?.[r.source]?.kinds.find((k) => k.key === r.kind)?.label) || r.kind}`}`;
+  const label = (r: ExternalRef) => `${integrations?.[r.source]?.label ?? r.source}${r.meta.number || r.meta.plugin ? '' : ` · ${L(integrations?.[r.source]?.kinds.find((k) => k.key === r.kind)?.label) || r.kind}`}`;
   return (
     <>
       <Card title={t('References')} pad={false} actions={editable && connected && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>{t('Add')}</Button>}>
@@ -140,7 +146,7 @@ export function ReferencesCard({ module, recordId, references, editable, rec }: 
                     <div className="min-w-0 flex-1">
                       <span className="block truncate text-xs text-zinc-500">{sub(r, label(r))}</span>
                       <span className="block truncate text-zinc-600 dark:text-zinc-300">{r.title}</span>
-                      <span className="block truncate text-xs text-amber-700 dark:text-amber-400">{t(r.source === 'd3' ? 'No longer in d.3' : 'No longer in TOPdesk')} · {t('copy from')} {fmtDate(r.seen_at ?? r.created_at ?? r.gone_at)}</span>
+                      <span className="block truncate text-xs text-amber-700 dark:text-amber-400">{t(GONE[r.source])} · {t('copy from')} {fmtDate(r.seen_at ?? r.created_at ?? r.gone_at)}</span>
                       {r.role === 'source' && <Badge color="blue">{t('Source document')}</Badge>}
                     </div>
                   ) : (

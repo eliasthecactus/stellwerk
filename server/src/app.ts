@@ -38,7 +38,6 @@ import { campaignHousekeeping } from './services/campaigns.js';
 import './services/training.js';
 import { initAccessReviews, startDueReviews } from './services/accessReviews.js';
 import { initVulnerabilities, vulnerabilityHousekeeping } from './services/vulnerabilities.js';
-import { tenableTick } from './services/tenable.js';
 import { shadowedBuiltins } from './modules.js';
 import { acknowledgementHousekeeping } from './services/acknowledgements.js';
 import { initNotifications } from './services/notifications.js';
@@ -185,6 +184,36 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   return app;
 }
 
+type Job = [name: string, run: () => unknown];
+
+/** Runs the jobs one after the other. A job that fails is reported and does not keep the others from running. */
+export async function runJobs(jobs: Job[], onError: (err: unknown, job: string) => void): Promise<void> {
+  for (const [name, job] of jobs) {
+    try { await job(); } catch (err) { onError(err, name); }
+  }
+}
+
+export const JOBS: Job[] = [
+  ['mail', processOutbox],
+  ['evidence', expireEvidence],
+  ['exceptions', expireExceptions],
+  ['control tests', testReminders],
+  ['continuity', continuityHousekeeping],
+  ['date triggers', runDateTriggers],
+  ['acknowledgements', acknowledgementHousekeeping],
+  ['campaigns', campaignHousekeeping],
+  ['access reviews', startDueReviews],
+  ['vulnerabilities', () => vulnerabilityHousekeeping()],
+  ['KPIs', () => runDueKpis()],
+  ['reminders', () => sendReminders()],
+  ['digests', () => sendDigests()],
+  ['notifications', () => pruneNotifications()],
+  ['reports', () => runDueReports()],
+  ['reassessments', () => startReassessments()],
+  ['references', () => refreshStaleRefs()],
+  ['sessions', () => run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString())],
+];
+
 /** Background work: mail delivery, date-based workflow triggers and housekeeping. */
 export function startScheduler(app: FastifyInstance): () => void {
   let busy = false;
@@ -192,27 +221,7 @@ export function startScheduler(app: FastifyInstance): () => void {
     if (busy) return;
     busy = true;
     try {
-      await processOutbox();
-      expireEvidence();
-      expireExceptions();
-      testReminders();
-      continuityHousekeeping();
-      await runDateTriggers();
-      acknowledgementHousekeeping();
-      campaignHousekeeping();
-      await startDueReviews();
-      await vulnerabilityHousekeeping();
-      tenableTick();
-      await runDueKpis();
-      sendReminders();
-      sendDigests();
-      pruneNotifications();
-      runDueReports();
-      startReassessments();
-      await refreshStaleRefs();
-      run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString());
-    } catch (err) {
-      app.log.error({ err }, 'Scheduler tick failed');
+      await runJobs(JOBS, (err, job) => app.log.error({ err, job }, 'Background job failed'));
     } finally {
       busy = false;
     }

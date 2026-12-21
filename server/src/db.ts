@@ -409,6 +409,10 @@ const migrations: string[] = [
   CREATE INDEX document_versions_record ON document_versions(record_id, created_at);
   CREATE INDEX document_versions_current ON document_versions(record_id, state);
   `,
+  // When reading a reference last failed, so one that cannot be read does not keep the others from being checked.
+  `
+  ALTER TABLE external_refs ADD COLUMN tried_at TEXT;
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

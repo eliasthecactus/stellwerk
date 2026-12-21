@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { riskMeta } from './services/riskMethod.js';
 import { privacyOverview } from './services/privacy.js';
 import { readinessSummary } from './services/continuity.js';
-import { campaignDetail, getCampaign, listCampaigns as listCampaigns2 } from './services/campaigns.js';
+import { campaignDetail, campaignVisible, getCampaign, listCampaigns as listCampaigns2 } from './services/campaigns.js';
 import { recordCompletions, trainingSummary } from './services/training.js';
 import { accessReviewSummary } from './services/accessReviews.js';
 import { applyControlSuggestions, controlSuggestions } from './services/threats.js';
@@ -139,8 +139,8 @@ export const tools: Tool[] = [
   },
   {
     name: 'search_external',
-    description: 'Searches a connected system: documents in d.3 (source d3, kind document), or assets and tickets in TOPdesk (source topdesk, kind asset or incident). Returns objects that add_reference can attach to a record.',
-    inputSchema: obj({ source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] }, query: { type: 'string' } }, ['source', 'kind', 'query']),
+    description: 'Searches a connected system: documents in d.3 (source d3, kind document), assets and tickets in TOPdesk (source topdesk, kind asset or incident), or vulnerabilities and assets in Tenable (source tenable, kind vulnerability or asset; vulnerabilities by name, CVE or plugin ID). Returns objects that add_reference can attach to a record.',
+    inputSchema: obj({ source: { type: 'string', enum: ['d3', 'topdesk', 'tenable'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident', 'vulnerability'] }, query: { type: 'string' } }, ['source', 'kind', 'query']),
     annotations: { readOnlyHint: true, openWorldHint: true },
     run: async (a, user) => {
       if (!canEditSomething(user)) throw forbidden();
@@ -149,9 +149,9 @@ export const tools: Tool[] = [
   },
   {
     name: 'add_reference',
-    description: 'Attaches a d.3 document or a TOPdesk asset or ticket to a record. Give `lookup` (document id, ticket number, asset name or a link) to have the object fetched, or external_id and title from search_external. On a policy, `policy_source: true` marks a d.3 document as the file the policy is kept in: its version is then compared with the policy.',
+    description: 'Attaches a d.3 document, a TOPdesk asset or ticket, or a Tenable vulnerability or asset to a record. Only the reference is stored: nothing is copied into the fields of the record. Give `lookup` (document id, ticket number, asset name, Tenable plugin ID or a link) to have the object fetched, or external_id and title from search_external. On a policy, `policy_source: true` marks a d.3 document as the file the policy is kept in: its version is then compared with the policy.',
     inputSchema: obj({
-      record: { type: 'string' }, source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] },
+      record: { type: 'string' }, source: { type: 'string', enum: ['d3', 'topdesk', 'tenable'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident', 'vulnerability'] },
       lookup: { type: 'string' }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, policy_source: { type: 'boolean' },
     }, ['record', 'source', 'kind']),
     run: async (a, user, actor) => {
@@ -355,7 +355,7 @@ export const tools: Tool[] = [
     inputSchema: obj({ kind: { type: 'string', enum: ['training', 'access_review'] } }), annotations: { readOnlyHint: true },
     run: (a, user) => {
       if (!can(user, 'campaigns.read') && !can(user, 'campaigns.manage')) throw forbidden();
-      return listCampaigns2({ kind: a.kind }).map((c) => ({ id: c.id, kind: c.kind, title: c.title, status: c.status, record: c.record?.ref ?? null, due_date: c.due_date, overdue: c.overdue, counts: c.counts, closed_at: c.closed_at }));
+      return listCampaigns2({ kind: a.kind }, user).map((c) => ({ id: c.id, kind: c.kind, title: c.title, status: c.status, record: c.record?.ref ?? null, due_date: c.due_date, overdue: c.overdue, counts: c.counts, closed_at: c.closed_at }));
     },
   },
   {
@@ -365,7 +365,7 @@ export const tools: Tool[] = [
     run: (a, user) => {
       if (!can(user, 'campaigns.read') && !can(user, 'campaigns.manage')) throw forbidden();
       const c = getCampaign(String(a.campaign));
-      if (c.record_id) readableRecord(user, c.record_id);
+      if (!campaignVisible(user, c)) throw notFound('Campaign not found');
       const { audience: _a, ...d } = campaignDetail(c.id, can(user, 'campaigns.manage'));
       return { ...d, items: d.items.slice(0, 500), itemsTotal: d.items.length };
     },

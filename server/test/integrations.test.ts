@@ -349,6 +349,23 @@ describe('d.3 and TOPdesk references', () => {
     expect((await refresh()).gone_at).toBeNull();
   });
 
+  it('does not let references that cannot be read hold up the others', async () => {
+    const { run } = await import('../src/db.js');
+    const { refreshStaleRefs } = await import('../src/services/integrations.js');
+    const holder = (await admin.post('/api/records/assets', { title: 'Many references', data: { type: 'application' } })).body;
+    for (let i = 0; i < 3; i++) run("INSERT INTO external_refs (id, record_id, source, kind, external_id, title, url, meta, created_at) VALUES (?, ?, 'topdesk', 'incident', ?, 'No id', '', '{}', '2020-01-01')", `noid-${i}`, holder.id, `I 2020 ${i}`);
+    run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z', tried_at = NULL WHERE id NOT LIKE 'noid-%'");
+    const readable = one<any>("SELECT COUNT(*) AS n FROM external_refs WHERE id NOT LIKE 'noid-%'").n;
+    expect(await refreshStaleRefs(24, 100)).toBe(readable);
+    // One whose last read failed waits an hour.
+    run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z' WHERE id NOT LIKE 'noid-%'");
+    run("UPDATE external_refs SET tried_at = ? WHERE id = (SELECT MIN(id) FROM external_refs WHERE id NOT LIKE 'noid-%')", new Date().toISOString());
+    expect(await refreshStaleRefs(24, 100)).toBe(readable - 1);
+    run('UPDATE external_refs SET tried_at = NULL');
+    await admin.del(`/api/records/assets/${holder.id}`);
+    run("DELETE FROM external_refs WHERE id LIKE 'noid-%'");
+  });
+
   it('checks references in the background, the oldest first', async () => {
     const { run } = await import('../src/db.js');
     const { refreshStaleRefs } = await import('../src/services/integrations.js');
@@ -478,6 +495,25 @@ describe('d.3 and TOPdesk references', () => {
     const refused = await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '2' });
     expect(refused.status).toBe(409);
     expect(refused.body.error).toContain('version 1 in d.3, not 2');
+    // Changed and submitted again while d.3 is read: what is approved must be what was read.
+    const { updateRecord } = await import('../src/services/records.js');
+    const { systemActor } = await import('../src/http.js');
+    const d3doc = docs.D000000456;
+    let changed = false;
+    docs.D000000456 = new Proxy(d3doc, { get: (t, k) => {
+      if (!changed) {
+        changed = true;
+        updateRecord(pol.id, { status: 'draft' }, systemActor, { decided: true });
+        updateRecord(pol.id, { data: { content: 'Restore yearly.' } }, systemActor);
+        updateRecord(pol.id, { status: 'review' }, systemActor, { decided: true });
+      }
+      return Reflect.get(t, k);
+    } });
+    const raced = await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '2', override: 'Approved in spite of the version.' });
+    docs.D000000456 = d3doc;
+    expect(changed).toBe(true);
+    expect(raced.status).toBe(409);
+    expect(raced.body.error).toContain('changed while d.3 was read');
     docs.D000000456.state = 'Be';
     expect((await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '1' })).body.error).toContain('not released');
     const ok = await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '2', override: 'd.3 is updated next week by the DMS team.' });

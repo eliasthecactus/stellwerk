@@ -229,15 +229,14 @@ function previousHttp(assetId: string): LoadInput | undefined {
 
 /** A CSV of accounts: account (or email, UPN), name, entitlement (role, group, right), privileged, last sign-in. */
 function readTableOf(csv: unknown): Account[] {
-  const { rows } = readTable(csv);
-  const head = (typeof csv === 'string' ? csv.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] : '').split(/[;,\t]/).map((h) => h.trim().replace(/^"|"$/g, '').toLowerCase());
+  const { head, rows } = readTable(csv);
   const col = (...names: string[]) => head.findIndex((h) => names.includes(h));
   const account = col('account', 'email', 'upn', 'userprincipalname', 'user', 'login', 'konto', 'benutzer');
   if (account < 0) throw badRequest('The CSV needs a column "account"');
-  const name = col('name', 'display name', 'displayname', 'display_name');
+  const name = col('name', 'display name', 'displayname');
   const ent = col('entitlement', 'role', 'group', 'right', 'rolle', 'gruppe', 'recht');
   const priv = col('privileged', 'admin', 'privilegiert');
-  const last = col('last sign-in', 'last_sign_in', 'last login', 'letzte anmeldung');
+  const last = col('last sign-in', 'last sign in', 'last login', 'letzte anmeldung');
   const cell = (r: string[], i: number) => (i < 0 ? undefined : (r[i] ?? '').trim() || undefined);
   return rows.map((r) => ({
     account: cell(r, account) ?? '', display_name: cell(r, name), entitlement: cell(r, ent), privileged: /^(1|true|yes|ja|x)$/i.test(cell(r, priv) ?? ''), last_sign_in: cell(r, last) ?? null,
@@ -298,6 +297,9 @@ const userWho = (id: string | null | undefined): Who | null => {
   return u && u.active ? { user_id: u.id, name: u.name, email: u.email } : null;
 };
 
+/** Whether an item is this person's own account. */
+const isOwn = (i: ItemRow, w: Who) => (!!i.user_id && w.user_id === i.user_id) || (!!i.email && w.email.toLowerCase() === i.email.toLowerCase());
+
 /** Who reviews each item. Nobody reviews their own account: that item goes to the campaign owner, else to the asset owner. */
 function assignReviewers(c: CampaignRow): void {
   const o = optionsOf(c);
@@ -327,8 +329,7 @@ function assignReviewers(c: CampaignRow): void {
     const candidates: (Who | null)[] = o.byManager
       ? [userWho(i.user_id ? one<{ manager_id: string | null }>('SELECT manager_id FROM users WHERE id = ?', i.user_id)?.manager_id : null), userWho(asset?.owner_id), creator]
       : [named(o.reviewerEmail ?? parse<any>(asset?.data ?? '{}', {}).access_reviewer), userWho(asset?.owner_id), creator];
-    const own = (w: Who) => (i.user_id && w.user_id === i.user_id) || (!!i.email && w.email.toLowerCase() === i.email.toLowerCase());
-    const who = candidates.find((w): w is Who => !!w && !own(w));
+    const who = candidates.find((w): w is Who => !!w && !isOwn(i, w));
     if (!who) throw new HttpError(409, `Nobody but ${s.display_name ?? s.account} could review their own access to ${s.asset.title}. Set a reviewer on the campaign.`);
     run('UPDATE campaign_items SET reviewer_id = ? WHERE id = ?', rowFor(who), i.id);
   }
@@ -391,16 +392,20 @@ export function decide(campaignId: string, reviewerIds: string[], decisions: Dec
 
 function decideOne(c: CampaignRow, i: ItemRow, decision: DecisionKey, note: string, by: By): void {
   const s = subjectOf(i);
-  const asset = getRecord(s.asset.id);
+  // The system may have been deleted since the review was sent. Its accounts are still decided.
+  const stored = one<{ id: string; ref: string; title: string; owner_id: string | null; deleted_at: string | null }>('SELECT id, ref, title, owner_id, deleted_at FROM records WHERE id = ?', s.asset.id);
+  const asset = stored ?? { ...s.asset, owner_id: null, deleted_at: now() };
   const sealed = recordDecision({
-    kind: 'access_review.item', recordId: asset.id, subjectId: i.id, outcome: decision, reason: note, by: { id: by.user_id, name: by.name },
+    kind: 'access_review.item', recordId: stored?.id ?? null, subjectId: i.id, outcome: decision, reason: note, by: { id: by.user_id, name: by.name },
     statement: { campaign: c.id, item: i.id, asset: asset.ref, account: s.account, display_name: s.display_name ?? null, entitlement: s.entitlement ?? null, privileged: !!s.privileged, method: by.method, ip: by.ip, user_agent: by.userAgent.slice(0, 300) },
   });
   const r = resultOf(i);
   if (decision === 'not_sure') {
     // The question goes to whoever started the review; the earlier reviewer's note stays with the item.
-    const owner = userWho(c.created_by) ?? userWho(asset.owner_id);
-    if (!owner || owner.user_id === by.user_id) throw badRequest('There is nobody else to ask. Decide keep, remove or change.');
+    // Nobody is asked about their own access, so the owner of the system is next.
+    const reviewer = one<{ email: string }>('SELECT email FROM campaign_reviewers WHERE id = ?', i.reviewer_id)?.email.toLowerCase();
+    const owner = [userWho(c.created_by), userWho(asset.owner_id)].find((w) => w && !isOwn(i, w) && w.user_id !== by.user_id && w.email.toLowerCase() !== reviewer);
+    if (!owner) throw badRequest('There is nobody else to ask. Decide keep, remove or change.');
     let row = one<{ id: string }>('SELECT id FROM campaign_reviewers WHERE campaign_id = ? AND email = ?', c.id, owner.email.toLowerCase());
     if (!row) { const id = uuid(); run('INSERT INTO campaign_reviewers (id, campaign_id, user_id, name, email, sent_at) VALUES (?,?,?,?,?,?)', id, c.id, owner.user_id, owner.name, owner.email.toLowerCase(), now()); row = { id }; }
     run('UPDATE campaign_items SET reviewer_id = ?, result = ? WHERE id = ?', row.id, JSON.stringify({ ...r, escalated: [...(r.escalated ?? []), { by: by.name, note, at: now() }] }), i.id);
@@ -414,7 +419,7 @@ function decideOne(c: CampaignRow, i: ItemRow, decision: DecisionKey, note: stri
       data: { due_date: c.due_date && c.due_date >= today() ? c.due_date : addDays(today(), 14), priority: s.privileged ? 'high' : 'medium',
         description: `${by.name} decided in the access review "${c.title}": ${decision === 'remove' ? 'remove' : 'change'} the access of ${s.account}${s.entitlement ? ` (${s.entitlement})` : ''}.${note ? `\n\n${note}` : ''}\n\nMark the task as done when the change is made in ${asset.title}.` },
     }, systemActor, { depth: 99 });
-    linkRecords(task.id, asset.id, 'related', systemActor);
+    if (!asset.deleted_at) linkRecords(task.id, asset.id, 'related', systemActor);
     taskId = task.id;
   }
   run("UPDATE campaign_items SET status = 'decided', result = ?, decision_id = ?, task_id = COALESCE(?, task_id), done_at = ? WHERE id = ?",
@@ -463,7 +468,8 @@ export async function startDueReviews(): Promise<number> {
   let started = 0;
   const due = all<{ id: string }>(`SELECT id FROM records WHERE module = 'assets' AND deleted_at IS NULL AND status != 'retired'
     AND json_extract(data, '$.access_review') IN ('quarterly', 'half_yearly', 'yearly') AND json_extract(data, '$.next_access_review') <= ?
-    AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.kind = 'access_review' AND c.status IN ('draft', 'active') AND c.record_id = records.id)`, addDays(today(), 14));
+    AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.kind = 'access_review' AND c.status IN ('draft', 'active')
+      AND (c.record_id = records.id OR EXISTS (SELECT 1 FROM json_each(json_extract(c.options, '$.assets')) a WHERE a.value = records.id)))`, addDays(today(), 14));
   for (const { id } of due) {
     const asset = getRecord(id);
     const starter = { id: asset.owner_id ?? '', name: 'Stellwerk' } as AuthUser;

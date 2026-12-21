@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { parse } from '../db.js';
 import { actorOf, authed, need } from '../http.js';
-import { approveDocument, backToDraft, confirmUnchanged, documentState, getPublished, retireDocument, startRevision, submitForReview } from '../services/documents.js';
+import { approveDocument, backToDraft, confirmUnchanged, discardRevision, documentState, getPublished, retireDocument, startRevision, submitForReview } from '../services/documents.js';
 import { readable } from './records.js';
 
 /** Document control: the lifecycle of a controlled document and its published versions. */
@@ -17,6 +17,7 @@ export function registerDocumentRoutes(app: FastifyInstance): void {
   app.post(`${base}/withdraw`, async (req) => { const t = target(req); need(req, `${t.module}.update`); return backToDraft(t.module, t.id, authed(req), actorOf(req)); });
   app.post(`${base}/approve`, async (req) => { const t = target(req); return approveDocument(t.module, t.id, (req.body || {}) as any, authed(req), actorOf(req)); });
   app.post(`${base}/revise`, async (req) => { const t = target(req); return startRevision(t.module, t.id, (req.body || {}) as any, authed(req), actorOf(req)); });
+  app.post(`${base}/discard`, async (req) => { const t = target(req); return discardRevision(t.module, t.id, authed(req), actorOf(req)); });
   app.post(`${base}/retire`, async (req) => { const t = target(req); return retireDocument(t.module, t.id, (req.body || {}) as any, authed(req), actorOf(req)); });
   app.post(`${base}/confirm`, async (req) => { const t = target(req); return confirmUnchanged(t.module, t.id, (req.body || {}) as any, authed(req), actorOf(req)); });
   /** The full text of one published version, as it was approved. */

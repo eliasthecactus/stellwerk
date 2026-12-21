@@ -158,7 +158,7 @@ export async function lookupCve(input: unknown): Promise<CveInfo | null> {
   }
   if (feeds().epss.enabled) {
     const r = rowOf(cve);
-    if (!r?.epss_date || Date.parse(r.epss_date) < Date.now() - 2 * DAY) await refreshEpss([cve], true).catch(() => 0);
+    if (!r?.epss_date || Date.parse(r.epss_date) < Date.now() - 2 * DAY) await storeEpss([cve]).catch(() => 0);
   }
   const r = rowOf(cve);
   // An entry for a CVE the NVD does not know holds nothing but the date it was asked.
@@ -253,8 +253,15 @@ export async function refreshEpss(cves: string[], force = false): Promise<number
   if (!feeds().epss.enabled || !cves.length) return null;
   const last = one<{ fetched_at: string; ok: number }>("SELECT fetched_at, ok FROM vuln_feeds WHERE name = 'epss'");
   if (!force && last?.ok && Date.parse(last.fetched_at) > Date.now() - 20 * 3_600_000) return null;
-  let got: Awaited<ReturnType<typeof epssOf>>;
-  try { got = await epssOf(cves); } catch (err: any) { noteFeed('epss', false, err?.message ?? String(err)); throw err; }
+  let n: number;
+  try { n = await storeEpss(cves); } catch (err: any) { noteFeed('epss', false, err?.message ?? String(err)); throw err; }
+  noteFeed('epss', true, `EPSS for ${n} CVEs`, n);
+  return n;
+}
+
+/** Asks FIRST for these CVEs and keeps the answer. It says nothing about the daily refresh, so a lookup does not delay it. */
+async function storeEpss(cves: string[]): Promise<number> {
+  const got = await epssOf(cves);
   tx(() => {
     for (const [cve, e] of got) {
       run(`INSERT INTO cve_catalog (cve, epss, epss_percentile, epss_date) VALUES (?, ?, ?, ?)
@@ -263,7 +270,6 @@ export async function refreshEpss(cves: string[], force = false): Promise<number
     // A CVE without a score is noted as asked, so it is not asked again before the next day.
     for (const cve of cves) if (!got.has(cve)) run('UPDATE cve_catalog SET epss_date = ? WHERE cve = ? AND epss IS NULL', now().slice(0, 10), cve);
   });
-  noteFeed('epss', true, `EPSS for ${got.size} CVEs`, got.size);
   return got.size;
 }
 

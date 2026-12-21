@@ -1,8 +1,8 @@
 # Vulnerabilities
 
-The register *Vulnerabilities* (prefix `VUL`) holds the technical vulnerabilities you know about: from Tenable, a penetration test, a supplier notice, a CERT or NCSC warning, or found by hand. Each record is one vulnerability with the hosts it was found on. Stellwerk computes the deadline to fix it, follows the hosts to the asset register, and adds what the public databases know about its CVEs: ISO/IEC 27001 A.8.8, NIS 2 Art. 21 para. 2 e, and the IKT-Minimalstandard.
+The register *Vulnerabilities* (prefix `VUL`) holds the technical vulnerabilities you know about: from a scanner such as Tenable, a penetration test, a supplier notice, a CERT or NCSC warning, or found by hand. Each record is one vulnerability with the hosts it was found on. Stellwerk computes the deadline to fix it, follows the hosts to the asset register, and adds what the public databases know about its CVEs: ISO/IEC 27001 A.8.8, NIS 2 Art. 21 para. 2 e, and the IKT-Minimalstandard.
 
-Findings from Tenable Vulnerability Management or Tenable Security Center are imported by the Tenable connection, see [Integrations](../admin/integrations.md#tenable) for setting it up. Nothing is ever written back to Tenable.
+When Tenable is connected (see [Integrations](../admin/integrations.md#tenable)), you can link a vulnerability to what Tenable knows about it. Create the vulnerability, click *Add* in the card *References*, choose *Tenable: Vulnerability* or *Tenable: Asset*, search and add. Nothing is imported from Tenable, and a link changes no field of the record.
 
 ## The register
 
@@ -15,8 +15,8 @@ Statuses: *Open*, *In progress*, *Fixed* (closed), *Risk accepted* (closed), *Fa
 | *Source* | Tenable Vulnerability Management, Tenable Security Center, Penetration test, Found by hand, Supplier notice, CERT or NCSC warning |
 | *Scanner plugin* | The plugin ID of the scanner, if any |
 | *Description*, *Solution* | The solution in Markdown |
-| *CVSS base score*, *CVSS vector* | Section *Rating*. From Tenable, from the NVD when empty, or set by hand |
-| *VPR (Tenable)* | The Vulnerability Priority Rating of Tenable, kept up to date by the import |
+| *CVSS base score*, *CVSS vector* | Section *Rating*. From the NVD when empty, or set by hand |
+| *VPR (Tenable)* | The Vulnerability Priority Rating of Tenable, entered by hand |
 | *Known exploited (CISA KEV)*, *Due date given by CISA* | Computed from the CISA catalogue of exploited vulnerabilities |
 | *EPSS*, *EPSS percentile* | Computed: how likely the CVE is to be exploited in the next 30 days (FIRST). With several CVEs, the highest |
 | *Affected hosts* | Section *Deadline*. Computed: hosts that are not fixed |
@@ -50,18 +50,15 @@ These are defaults, not a standard. Set what your organisation commits to under 
 
 The card *Affected hosts* on a vulnerability lists where it was found: host name, IP address, port, and what was seen. *Add host* adds one by hand. Each host is matched to an asset:
 
-1. a Tenable asset referenced on an asset record (card *References*, *Tenable: Asset*),
-2. the full host name, in the field *Host names* of an asset,
-3. the short name (`web01` for `web01.corp.example`), if only one asset has it,
-4. the IP address, in the field *IP addresses* of an asset.
+1. the full host name, in the field *Host names* of an asset,
+2. the short name (`web01` for `web01.corp.example`), if only one asset has it,
+3. the IP address, in the field *IP addresses* of an asset.
 
 Retired assets are not used. A matched asset is linked to the vulnerability with *affects*, so the asset shows up on the record and the vulnerability on the asset page (card *Vulnerabilities*). Fill in the section *Technical identifiers* of your assets (*Host names*, *IP addresses*, *Reachable from the internet*) for this to work. When you change them, all findings are matched again.
 
 A host that matches no asset is an inventory gap (A.5.9). The tile *Hosts not in the asset register* on the register lists them, and *Create asset* puts one into the asset register with its name and address.
 
-Hosts that a Tenable import brought, and findings kept below its threshold for records, are described under [Tenable](../admin/integrations.md#what-is-imported).
-
-The hosts decide the status: when every host is fixed, the vulnerability becomes *Fixed*; when a host comes back, it becomes *Reopened*. Setting a vulnerability to *Fixed* by hand marks the hosts entered by hand as fixed too. Hosts from a scanner can only be changed by the scanner.
+The hosts decide the status: when every host is fixed, the vulnerability becomes *Fixed*; when a host comes back, it becomes *Reopened*. Setting a vulnerability to *Fixed* by hand marks its hosts as fixed too.
 
 ## Accepting the risk
 
@@ -113,8 +110,6 @@ The preview shows per line what will happen. Nothing is saved while a line has a
 | *Risk accepted* without an approved exception in force | Serious |
 | *False positive* without a reason | Minor |
 | No affected asset linked, and no host matches an asset | Minor |
-| Scanner findings not seen for more than 30 days | Minor |
-| The Tenable connection is on, and no import has gone through for three days (ISMS as a whole) | Medium |
 | An asset with a protection need of 4 or 5 has open critical vulnerabilities | Serious |
 | Hosts with open findings are not in the asset register (ISMS as a whole) | Minor |
 

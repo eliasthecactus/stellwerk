@@ -9,7 +9,7 @@ import { Badge, Button, Card, FormRow, Modal, useToast } from './ui';
 
 type Brief = { id: string; module: string; ref: string; title: string; status: string };
 type Decision = { id: string; kind: string; outcome: string; reason: string; decided_by_name: string; decided_at: string; valid_until: string | null; revoked_at: string | null; revoked_by: string | null; sealValid: boolean };
-type ApprovalState = { status: string; exempts: Brief[]; risks: Brief[]; decisions: Decision[]; can: { decide: boolean; renew: boolean }; blocked: 'permission' | 'four_eyes' | null };
+type ApprovalState = { status: string; exempts: Brief[]; hidden: number; risks: Brief[]; decisions: Decision[]; can: { decide: boolean; renew: boolean }; blocked: 'permission' | 'four_eyes' | null };
 
 const refresh = (qc: ReturnType<typeof useQueryClient>) => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['checks'] }); };
 
@@ -32,7 +32,8 @@ export function ExceptionApprovalCard({ rec }: { rec: Rec }) {
   return (
     <Card title={t('Approval')} pad={false} actions={data.can.renew && can(me, 'exceptions.create') && <Button size="sm" variant="ghost" icon={<CopyPlus className="size-3.5" />} loading={renew.isPending} onClick={() => renew.mutate()}>{t('Renew')}</Button>}>
       <div className="space-y-3 p-5 text-sm">
-        {data.exempts.length === 0
+        {data.hidden > 0 && <p className="text-zinc-500">{t('It also exempts records you may not see:')} {data.hidden}</p>}
+        {data.exempts.length === 0 && !data.hidden
           ? <p className="text-amber-700 dark:text-amber-400">{t('Link the policies or controls this exception deviates from, with the relation "exempts". Until then it cannot be approved.')}</p>
           : (
             <div>
@@ -43,7 +44,7 @@ export function ExceptionApprovalCard({ rec }: { rec: Rec }) {
         {rec.status === 'requested' && (
           data.can.decide ? (
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="primary" icon={<ShieldCheck className="size-3.5" />} disabled={!data.exempts.length} onClick={() => setDeciding('approved')}>{t('Approve')}</Button>
+              <Button size="sm" variant="primary" icon={<ShieldCheck className="size-3.5" />} disabled={!data.exempts.length && !data.hidden} onClick={() => setDeciding('approved')}>{t('Approve')}</Button>
               <Button size="sm" icon={<ShieldX className="size-3.5" />} onClick={() => setDeciding('rejected')}>{t('Reject')}</Button>
             </div>
           ) : <p className="text-xs text-zinc-500">{data.blocked === 'four_eyes' ? t('Somebody other than the requester and the owner decides on this exception.') : t('Waiting for a decision by somebody who may approve exceptions.')}</p>

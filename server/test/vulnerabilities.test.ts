@@ -137,9 +137,6 @@ describe('hosts', () => {
     // Fixed by hand: the hosts entered by hand are fixed with it.
     await admin.patch(`/api/records/vulnerabilities/${v.id}`, { status: 'fixed' });
     expect((await admin.get(`/api/vulnerabilities/${v.id}/findings`)).body.every((f: any) => f.state === 'fixed')).toBe(true);
-    // Hosts from a scanner are not changed by hand.
-    run("UPDATE vuln_findings SET source = 'tenable_vm' WHERE id = ?", f1.id);
-    expect((await admin.del(`/api/vulnerability-findings/${f1.id}`)).status).toBe(400);
     expect((await admin.del(`/api/vulnerability-findings/${f2.id}`)).status).toBe(204);
   });
 
@@ -232,6 +229,10 @@ describe('public vulnerability data', () => {
     expect(intel.references).toEqual([{ url: 'https://vendor.example/advisory', tags: ['Vendor Advisory'] }]);
     expect((await admin.get('/api/cve/CVE-2024-3400')).status).toBe(200);
     expect(hits.filter((h) => h.path === '/nvd')).toHaveLength(1);
+
+    // Looking up one CVE is not the daily refresh of EPSS and does not put it off.
+    expect(hits.filter((h) => h.path === '/epss').length).toBeGreaterThan(0);
+    expect(one("SELECT 1 FROM vuln_feeds WHERE name = 'epss'")).toBeUndefined();
 
     const refreshed = await admin.post('/api/admin/vulnerability-feeds/refresh');
     expect(refreshed.body.map((f: any) => [f.name, f.ok])).toEqual([['nvd', true], ['kev', true], ['epss', true]]);

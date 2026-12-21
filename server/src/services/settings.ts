@@ -35,15 +35,8 @@ export type Settings = {
       /** Keeps the asset register in line with TOPdesk asset management. */
     };
     m365: { enabled: boolean; tenantId: string; clientId: string; clientSecret: string };
-    /**
-     * Tenable Vulnerability Management (cloud) or Tenable Security Center (on premises), read only. Findings from
-     * `minSeverity` up are imported; a plugin gets a vulnerability record from `recordThreshold` up, or when it is
-     * listed as known exploited. Lower ones stay findings and count on the asset.
-     */
-    tenable: {
-      enabled: boolean; product: 'vm' | 'sc'; baseUrl: string; accessKey: string; secretKey: string;
-      minSeverity: 'low' | 'medium' | 'high' | 'critical'; recordThreshold: 'low' | 'medium' | 'high' | 'critical'; schedule: 'manual' | 'daily' | 'hourly';
-    };
+    /** Tenable Vulnerability Management (cloud) or Tenable Security Center (on premises): searched to link its vulnerabilities and assets, read only. */
+    tenable: { enabled: boolean; product: 'vm' | 'sc'; baseUrl: string; accessKey: string; secretKey: string };
   };
   /** Trusted reverse proxies and the rules for who may reach which part of the server. */
   access: Access;
@@ -111,7 +104,7 @@ const defaults: Settings = {
     d3: { enabled: false, baseUrl: '', apiKey: '', repositoryId: '' },
     topdesk: { enabled: false, baseUrl: '', username: '', password: '' },
     m365: { enabled: false, tenantId: '', clientId: '', clientSecret: '' },
-    tenable: { enabled: false, product: 'vm', baseUrl: 'https://cloud.tenable.com', accessKey: '', secretKey: '', minSeverity: 'medium', recordThreshold: 'high', schedule: 'daily' },
+    tenable: { enabled: false, product: 'vm', baseUrl: 'https://cloud.tenable.com', accessKey: '', secretKey: '' },
   },
   access: accessDefaults,
   notifications: { reminders: true, reminderDays: 7, digest: true, digestWeekday: 1, digestHour: 7 },
@@ -277,11 +270,6 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   next.vulnerabilities.feeds.nvd.apiKey = next.vulnerabilities.feeds.nvd.apiKey.trim();
   if (!['vm', 'sc'].includes(ten.product)) ten.product = 'vm';
   if (ten.baseUrl && !/^https?:\/\/[^\s/]+/i.test(ten.baseUrl)) throw new HttpError(400, 'The Tenable address must start with http:// or https://');
-  const levels = ['low', 'medium', 'high', 'critical'];
-  if (!levels.includes(ten.minSeverity)) ten.minSeverity = 'medium';
-  if (!levels.includes(ten.recordThreshold)) ten.recordThreshold = 'high';
-  if (levels.indexOf(ten.recordThreshold) < levels.indexOf(ten.minSeverity)) throw new HttpError(400, 'Records can only be made from findings that are imported: the threshold for records must not be below the lowest severity imported');
-  if (!['manual', 'daily', 'hourly'].includes(ten.schedule)) ten.schedule = 'daily';
   ten.accessKey = ten.accessKey.trim();
   ten.secretKey = ten.secretKey.trim();
   const people = (v: any): People => ({

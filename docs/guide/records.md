@@ -187,9 +187,9 @@ Not everything can be restored from here: the visibility of a record is changed 
 
 Use *Upload* in the *Attachments* card to add files to a record, such as a contract, a screenshot or a report. Files can be downloaded and deleted there. Uploading needs the permission to update the record, or you must be the person who created it. The maximum file size is set by the administrator (25 MB unless changed, see [Configuration](../install/configuration.md)).
 
-## External references (d.3 and TOPdesk)
+## External references (d.3, TOPdesk and Tenable)
 
-A record can point to documents in d.3 and to assets or tickets in TOPdesk without copying them. The *References* card appears when one of these systems is connected, or when the record already has references. Connecting the systems is described in [Integrations](../admin/integrations.md).
+A record can point to documents in d.3 and to assets or tickets in TOPdesk without copying them. Vulnerabilities and assets can also point to Tenable. The *References* card appears when one of these systems is connected, or when the record already has references. Connecting the systems is described in [Integrations](../admin/integrations.md).
 
 1. Click *Add* in the *References* card.
 2. Choose the source and the kind of reference.
@@ -200,10 +200,12 @@ A record can point to documents in d.3 and to assets or tickets in TOPdesk witho
 | d.3 document | *Full-text search in d.3* | *Document ID or link* |
 | TOPdesk asset | *Part of the asset name* | *Exact asset name or link* |
 | TOPdesk ticket | *Ticket number, or the start of the short description* | *Ticket number or link* |
+| Tenable vulnerability (on vulnerabilities) | *Name, CVE or plugin ID* | *Plugin ID or link* |
+| Tenable asset (on vulnerabilities and assets) | *Host name or IP address* | *Exact host name, IP address or asset ID* |
 
 Adding and removing references needs the permission to edit the record and is written to the history.
 
-Stellwerk only reads from d.3 and TOPdesk. It looks referenced objects up again when the record is opened (at most every 15 minutes) and once a day in the background. A changed title or version is taken over. An object the other system no longer has stays on the record with the last copy and is marked *No longer in d.3* or *No longer in TOPdesk*. The gap check names d.3 documents that are gone. Note that the check runs with the rights of the d.3 user of the connection: a document that user may no longer read counts as gone.
+Stellwerk only reads from d.3, TOPdesk and Tenable. It looks referenced objects up again when the record is opened (at most every 15 minutes) and once a day in the background. A changed title or version is taken over. An object the other system no longer has stays on the record with the last copy and is marked *No longer in d.3*, *No longer in TOPdesk* or *No longer in Tenable*. The gap check names d.3 documents that are gone. Note that the check runs with the rights of the d.3 user of the connection: a document that user may no longer read counts as gone.
 
 On a control, a d.3 document can be recorded as evidence, see [Controls and evidence](./controls-and-evidence.md). On a policy, a d.3 document can be its source document, see [Policy acknowledgement](./policy-acknowledgement.md).
 

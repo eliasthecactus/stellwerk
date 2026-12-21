@@ -27,8 +27,8 @@ type Ctx = { appetite: number; high: number; protectionHigh: number; accepted: R
   continuity: ReturnType<typeof continuityIndex>;
   /** Campaigns: trainings ever assigned, assets with a review running, open removals of closed reviews per asset, the completion threshold. */
   assigned: Set<string>; reviewing: Set<string>; removalsAfterClose: Map<string, number>; completionThreshold: number;
-  /** Vulnerabilities: those with an exception in force, their findings (mapped to an asset, from a scanner, last seen), open critical ones per asset. */
-  vulnAccepted: Set<string>; vulnFindings: Map<string, { mapped: number; scanned: number; lastScanned: string | null }>; criticalVulns: Map<string, number> };
+  /** Vulnerabilities: those with an exception in force, those with a host that matches an asset, open critical ones per asset. */
+  vulnAccepted: Set<string>; mappedVulns: Set<string>; criticalVulns: Map<string, number> };
 
 const L = (en: string, de: string): Label => ({ en, de });
 const date = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
@@ -71,9 +71,7 @@ export function buildContext(): Ctx {
     completionThreshold: getSettings().training.completionThreshold,
     vulnAccepted: ids(`SELECT DISTINCT CASE WHEN e.id = l.a_id THEN l.b_id ELSE l.a_id END AS id FROM links l JOIN records e ON e.id IN (l.a_id, l.b_id)
       WHERE l.relation = 'exempts' AND e.module = 'exceptions' AND e.deleted_at IS NULL AND e.status = 'approved' AND COALESCE(json_extract(e.data, '$.valid_until'), '9999') >= date('now')`),
-    vulnFindings: new Map(all<{ id: string; mapped: number; scanned: number; last: string | null }>(
-      `SELECT record_id AS id, SUM(asset_record_id IS NOT NULL) AS mapped, SUM(source != 'manual') AS scanned, MAX(CASE WHEN source != 'manual' THEN last_seen END) AS last
-       FROM vuln_findings WHERE record_id IS NOT NULL GROUP BY record_id`).map((r) => [r.id, { mapped: r.mapped, scanned: r.scanned, lastScanned: r.last }])),
+    mappedVulns: ids('SELECT DISTINCT record_id AS id FROM vuln_findings WHERE record_id IS NOT NULL AND asset_record_id IS NOT NULL'),
     criticalVulns: new Map(all<{ id: string; n: number }>(
       `SELECT a.id, COUNT(DISTINCT v.id) AS n FROM records v JOIN records a ON a.module = 'assets' AND a.deleted_at IS NULL AND (
          a.id IN (SELECT CASE WHEN l.a_id = v.id THEN l.b_id ELSE l.a_id END FROM links l WHERE l.a_id = v.id OR l.b_id = v.id)
@@ -264,8 +262,9 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
     if (r.status === 'retired') return;
     const short = c.continuity.short.get(r.id);
     if (short?.length) add('plan.capability_short', 'high', `Designed for a slower recovery than ${short.join(', ')} require.`, `Auf einen langsameren Wiederanlauf ausgelegt, als ${short.join(', ')} verlangen.`);
-    if (r.status === 'approved' && !c.continuity.exercised.has(r.id)) add('plan.never_exercised', 'medium', 'The plan is approved but was never exercised.', 'Der Plan ist freigegeben, wurde aber nie geübt.');
-    if (r.status === 'approved' && isDay(d.next_exercise) && d.next_exercise < c.today) add('plan.exercise_overdue', 'medium', `The next exercise was due on ${date(d.next_exercise)}.`, `Die nächste Übung war am ${date(d.next_exercise)} fällig.`);
+    const inForce = c.continuity.inForce.has(r.id);
+    if (inForce && !c.continuity.exercised.has(r.id)) add('plan.never_exercised', 'medium', 'The plan is approved but was never exercised.', 'Der Plan ist freigegeben, wurde aber nie geübt.');
+    if (inForce && isDay(d.next_exercise) && d.next_exercise < c.today) add('plan.exercise_overdue', 'medium', `The next exercise was due on ${date(d.next_exercise)}.`, `Die nächste Übung war am ${date(d.next_exercise)} fällig.`);
     if (!has('bia', 'covers') && d.kind !== 'playbook') add('plan.no_process', 'low', 'No business impact analysis is linked that the plan covers (relation "covers").', 'Keine Business-Impact-Analyse verknüpft, die der Plan abdeckt (Beziehung "deckt ab").');
   },
   bc_exercises(r, _c, has, add) {
@@ -298,7 +297,7 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
   exceptions(r, c, has, add) {
     const d = r.data;
     if (['rejected', 'expired', 'revoked', 'closed'].includes(r.status)) return;
-    if (!has('policies', 'exempts') && !has('controls', 'exempts')) add('exception.no_target', 'medium', 'Not linked to the policy or control it deviates from (relation "exempts").', 'Nicht mit der Richtlinie oder Massnahme verknüpft, von der abgewichen wird (Beziehung "nimmt aus").');
+    if (!['policies', 'controls', 'vulnerabilities'].some((m) => has(m, 'exempts'))) add('exception.no_target', 'medium', 'Not linked to the policy, control or vulnerability it is about (relation "exempts").', 'Nicht mit der Richtlinie, Massnahme oder Schwachstelle verknüpft, um die es geht (Beziehung "nimmt aus").');
     if (['high', 'critical'].includes(d.risk_level) && !has('risks')) add('exception.no_risk', 'medium', 'A high-risk exception without a linked risk.', 'Eine Ausnahme mit hohem Risiko ohne verknüpftes Risiko.');
     if (r.status === 'approved' && !empty(d.valid_until) && d.valid_until < c.today) add('exception.expired_in_use', 'high', `Approved, but ended on ${d.valid_until}.`, `Genehmigt, aber am ${date(d.valid_until)} abgelaufen.`);
     const from = isDay(d.valid_from) ? d.valid_from : r.created_at.slice(0, 10);
@@ -333,11 +332,7 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
       add('vulnerability.overdue', d.severity === 'critical' || d.kev === true ? 'high' : 'medium', `Not fixed by its deadline, ${date(d.due_date)}.`, `Nicht bis zur Frist am ${date(d.due_date)} behoben.`);
     }
     if (d.kev === true) add('vulnerability.kev_open', 'high', 'Listed by CISA as exploited in the wild, and still open.', 'Von CISA als aktiv ausgenutzt gelistet und noch offen.');
-    const f = c.vulnFindings.get(r.id);
-    if (!has('assets') && !f?.mapped) add('vulnerability.no_asset', 'low', 'No affected asset is linked, and no host matches an asset.', 'Kein betroffenes Asset ist verknüpft, und kein Host passt zu einem Asset.');
-    if (f?.scanned && f.lastScanned && daysSince(f.lastScanned, c.today) > 30) {
-      add('vulnerability.stale', 'low', `The scanner last saw it on ${date(f.lastScanned)}. Check whether the hosts are still scanned.`, `Der Scanner hat sie zuletzt am ${date(f.lastScanned)} gesehen. Prüfen Sie, ob die Hosts noch gescannt werden.`);
-    }
+    if (!has('assets') && !c.mappedVulns.has(r.id)) add('vulnerability.no_asset', 'low', 'No affected asset is linked, and no host matches an asset.', 'Kein betroffenes Asset ist verknüpft, und kein Host passt zu einem Asset.');
   },
   tasks(r, _c, _has, add) {
     if (!['done', 'cancelled'].includes(r.status) && empty(r.data.due_date)) add('task.no_due', 'low', 'No due date is set.', 'Es ist keine Fälligkeit gesetzt.');
@@ -452,14 +447,6 @@ export function systemChecks(readable: (m: ModuleDef) => boolean = () => true): 
   }
   if (may('vulnerabilities') && may('assets')) {
     const hosts = all<{ n: number }>("SELECT COUNT(*) AS n FROM (SELECT 1 FROM vuln_findings WHERE asset_record_id IS NULL AND state != 'fixed' GROUP BY lower(host), ip)")[0].n;
-    const ten = getSettings().integrations.tenable;
-    if (ten.enabled && ten.baseUrl) {
-      const good = all<{ at: string | null }>("SELECT MAX(finished_at) AS at FROM vuln_imports WHERE source IN ('tenable_vm', 'tenable_sc') AND status = 'done'")[0].at;
-      if (!good || Date.parse(good) < Date.now() - 3 * 86_400_000) {
-        add('isms.tenable_stale', 'medium', good ? `No import from Tenable has gone through since ${good.slice(0, 10)}. Check the connection under Settings, Integrations.` : 'The Tenable connection is on, but no import has gone through yet. Check it under Settings, Integrations.',
-          good ? `Seit dem ${good.slice(8, 10)}.${good.slice(5, 7)}.${good.slice(0, 4)} ist kein Import aus Tenable durchgelaufen. Prüfen Sie die Verbindung unter Einstellungen, Integrationen.` : 'Die Verbindung zu Tenable ist eingeschaltet, aber noch kein Import ist durchgelaufen. Prüfen Sie sie unter Einstellungen, Integrationen.');
-      }
-    }
     if (hosts) add('isms.unmapped_hosts', 'low', `${hosts} host(s) with open vulnerabilities are not in the asset register (A.5.9).`, `${hosts} Hosts mit offenen Schwachstellen sind nicht im Asset-Register (A.5.9).`);
   }
   if (may('obligations') && !count('obligations')) add('isms.no_obligations', 'medium', 'No legal, regulatory or contractual obligations are recorded (A.5.31).', 'Es sind keine rechtlichen, regulatorischen oder vertraglichen Verpflichtungen erfasst (A.5.31).');

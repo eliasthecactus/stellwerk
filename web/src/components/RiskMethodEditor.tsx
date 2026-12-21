@@ -24,7 +24,7 @@ export const proposeMapping = (from: number, to: number): number[] =>
  * at a time. When a scale gets another number of levels while records are rated on it, the card asks what each old
  * value becomes before it saves.
  */
-export function RiskMethodEditor() {
+export function RiskMethodEditor({ onSaved }: { onSaved: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { data } = useQuery({ queryKey: ['risk-method'], queryFn: () => api<RiskMeta & { usage: Usage }>('/api/admin/risk-method') });
@@ -36,6 +36,7 @@ export function RiskMethodEditor() {
     mutationFn: (body: object) => api<RiskMeta & { changed: number; revoked: number }>('/api/admin/risk-method', { method: 'PUT', body }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['meta'] }); qc.invalidateQueries({ queryKey: ['risk-method'] });
+      onSaved();
       setD({ method: strip(r), protection: r.protection }); setMapping({});
       toast.ok(r.changed ? `${t('Risk method saved')}: ${r.changed} ${t('ratings changed')}${r.revoked ? `, ${r.revoked} ${t('acceptances revoked')}` : ''}` : t('Risk method saved'));
     },

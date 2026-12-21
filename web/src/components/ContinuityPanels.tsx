@@ -10,7 +10,7 @@ import { Badge, Button, Card, FormRow, Modal, useToast } from './ui';
 type Verdict = 'proven' | 'not_met' | 'outdated' | 'untested' | 'no_plan';
 type Readiness = {
   verdict: Verdict; target: { rto: number | null; rpo: number | null }; short: string[];
-  plans: { id: string; ref: string; title: string; status: string; designedRto: number | null; designedRpo: number | null; lastExercised: string | null }[];
+  plans: { id: string; ref: string; title: string; status: string; inForce: boolean; designedRto: number | null; designedRpo: number | null; lastExercised: string | null }[];
   last: { id: string; ref: string; title: string; plan: string; heldOn: string; kind: string | null; result: string | null; rto: number | null; rpo: number | null } | null;
 };
 type Exercise = { id: string; ref: string; title: string; status: string; kind: string | null; planned_for: string | null; held_on: string | null; result: string | null; achieved_rto_hours: number | null; achieved_rpo_hours: number | null };
@@ -59,7 +59,7 @@ export function RecoveryReadinessCard({ rec }: { rec: Rec }) {
                 <Link to={`/m/bc_plans/${p.id}`} className="block hover:text-brand-600">
                   <div className="text-xs text-zinc-500"><span className="font-mono">{p.ref}</span> · {t('designed for')} RTO {hours(p.designedRto)}{p.lastExercised ? ` · ${t('exercised')} ${fmtDate(p.lastExercised)}` : ''}</div>
                   <div className="flex items-center justify-between gap-2"><span className="truncate">{p.title}</span>
-                    {p.status !== 'approved' ? <Badge color="gray">{t('not approved')}</Badge> : data.short.includes(p.ref) && <Badge color="red">{t('too slow')}</Badge>}</div>
+                    {!p.inForce ? <Badge color="gray">{t('not approved')}</Badge> : data.short.includes(p.ref) && <Badge color="red">{t('too slow')}</Badge>}</div>
                 </Link>
               </li>
             ))}

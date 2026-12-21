@@ -7,7 +7,7 @@ Under *Settings → Integrations* you connect Stellwerk to four other systems: M
 | *Microsoft 365* | KPIs that read figures from Microsoft Graph, for example MFA registration or device compliance. The accounts of Entra ID groups and enterprise applications for [access reviews](../guide/access-reviews.md), and the results of attack simulations in Microsoft Defender for [phishing simulations](../guide/training.md#phishing-simulations). |
 | *d.velop documents (d.3)* | Referencing d.3 documents on any record. |
 | *TOPdesk* | Referencing TOPdesk assets and tickets on any record, and KPIs computed from TOPdesk assets and tickets. |
-| *Tenable* | Importing the findings of Tenable Vulnerability Management or Tenable Security Center into the [vulnerability register](../guide/vulnerabilities.md). |
+| *Tenable* | Linking vulnerabilities and assets of Tenable Vulnerability Management or Tenable Security Center to vulnerabilities and assets. Nothing is imported. |
 
 Each card has a switch in its title bar and a button *Save and test*, which saves the settings and tries the connection. A connection is active when its switch is on and its address (for Microsoft 365: the tenant ID) is filled in. Secrets are stored encrypted and shown as `********` afterwards.
 
@@ -121,51 +121,42 @@ With the reference, Stellwerk keeps a copy of the name and the details shown on 
 
 ## Tenable
 
-Stellwerk reads the findings of your scans from **Tenable Vulnerability Management** (the cloud service) or **Tenable Security Center** (on your own servers) into the [vulnerability register](../guide/vulnerabilities.md). It only reads: nothing is ever written to Tenable, no scan is started, no finding is accepted or recast there.
+Links vulnerabilities and assets of **Tenable Vulnerability Management** (the cloud service) or **Tenable Security Center** (on your own servers) to your records, the same way as documents of d.3 and assets of TOPdesk. **Nothing is imported**: no record is made or changed from Tenable, and there is no schedule. You create a vulnerability in the [vulnerability register](../guide/vulnerabilities.md) and link what belongs to it. Nothing is ever written to Tenable either.
 
-### How to use the Tenable connection
+### How to set it up
 
 1. **Create a user of its own in Tenable** for Stellwerk, not an administrator.
-   - *Tenable Vulnerability Management*: a user with the role **Basic** and, under *Settings → Access control*, the permission **Can View** on the assets to import (on the object *All Assets* for all of them). The role allows the vulnerability export, the permission decides which hosts it contains.
-   - *Tenable Security Center*: a user in an organisation whose group sees the **repositories** to import, with a role that may look at vulnerability data (for example *Auditor* or a role of your own with read access only).
+   - *Tenable Vulnerability Management*: a user with the role **Basic** and, under *Settings → Access control*, the permission **Can View** on the assets to search (on the object *All Assets* for all of them).
+   - *Tenable Security Center*: a user in an organisation whose group sees the **repositories** to search, with a role that may look at vulnerability data (for example *Auditor* or a role of your own with read access only).
 2. **Create the API keys** of that user.
    - *Tenable Vulnerability Management*: sign in as an administrator, open the user under *Settings → Access control → Users*, and choose *Generate API keys*. Make sure API access is allowed for the user.
    - *Tenable Security Center*: API keys must be allowed under *System → Configuration → Security*. Then open the user under *Users*, and choose *Generate API keys*.
    - You get an access key and a secret key. The secret key is shown once.
-3. **In Stellwerk**, under *Settings → Integrations*, card *Tenable*:
-   - switch it on and choose the product;
-   - *Address*: `https://cloud.tenable.com` for Tenable Vulnerability Management (the default), or the address of your Security Center, for example `https://sc.example.ch`;
-   - enter the *Access key* and the *Secret key*;
-   - *Import from*: the lowest severity read (default *Medium*);
-   - *A record from*: from which severity a plugin gets a vulnerability record (default *High*);
-   - *Runs*: daily (the default), hourly, or only when started here.
+3. **In Stellwerk**, under *Settings → Integrations*, card *Tenable*: switch it on, choose the product, and enter the *Access key* and the *Secret key*. *Address* is `https://cloud.tenable.com` for Tenable Vulnerability Management (the default), or the address of your Security Center, for example `https://sc.example.ch`.
 4. Click **Save and test**. The message names the user the keys belong to (for Security Center also its role).
-5. Click **Import now**. The import runs in the background; the table below the buttons shows its progress and, when it is done, what it found.
-6. **Look at the result**: the vulnerability register lists the new records, and the tile *Hosts not in the asset register* lists the hosts no asset matched. Fill in *Host names* and *IP addresses* of your assets, or create an asset per host there, and the next run matches them. On an asset whose host names change often, add its Tenable asset as a reference (card *References*, *Tenable: Asset*): that matches the host whatever its name.
 
 If your Security Center uses a certificate of an internal certificate authority, upload its root under *Settings → Certificates* first.
 
-### What is imported
+Everybody who may edit records can search Tenable with the rights of this user. Give it access only to what these people may see.
 
-- **One record per plugin.** A plugin is one check of Tenable, for example "OpenSSH < 9.8 RCE". Its record carries the title, CVEs, severity, description, solution, CVSS score and vector and the **VPR** (Tenable's own priority rating) of the plugin. The hosts it was found on become the record's findings, with host name, IP address, port and the plugin output.
-- **Below the threshold** a finding is kept without a record. It counts on the asset (card *Vulnerabilities*). A finding whose CVE is listed by CISA as known exploited always gets a record, whatever its severity; this needs the [vulnerability data](#vulnerability-data) of CISA KEV switched on.
-- **Owner** of a new record: the owner of the first asset it affects, otherwise the owner set under *Settings → Risk and incidents → Vulnerabilities*, otherwise the person who started the import.
-- **What people change stays.** An import updates only the severity and the VPR of records it made. Status, owner, deadline set by hand, comments and links belong to people.
-- **Informational** findings (severity *Info*) are never imported.
+### What can be linked
 
-### Each run
+| Kind | On | Search by |
+| --- | --- | --- |
+| *Vulnerability* (a plugin, one check of Tenable) | Vulnerabilities | Name, CVE or plugin ID |
+| *Asset* | Vulnerabilities and assets | Host name or IP address |
 
-- The **first run** reads what is open: from Tenable Vulnerability Management all open and reopened findings, from Security Center the findings seen in the last 30 days.
-- **Later runs** read only what changed since the last run that went through. Tenable Vulnerability Management sends what was seen, fixed or reopened since then; Security Center the findings seen and the findings fixed (patched) in that time.
-- A finding that Tenable reports **fixed** is fixed here. When all findings of a record are fixed, the record becomes *Fixed*, on the day of the last fix. A host that **comes back** reopens its finding and its record (*Reopened*).
-- *Read everything again* reads everything open as on the first run. Use it after lowering *Import from* or *A record from*: plugins that now reach the threshold get their record, and their findings kept so far are added to it.
-- One run at a time. When Tenable asks Stellwerk to slow down (HTTP 429), it waits as long as Tenable says and tries again.
-- Every run is written to the [audit log](./audit-log.md) once, with its counts (findings, new records, fixed, reopened), not with hosts. A failed run keeps what it read up to the error; the next run reads the rest.
-- When the connection is on and no run has gone through for three days, the gap check says so on the *Gaps* page.
+Only the reference is stored: name, ID, severity and VPR of a vulnerability, or name, address and operating system of an asset. The fields of the record stay as people filled them in.
 
-### What is sent to Tenable
+- The link of a vulnerability opens the public page of the plugin on `www.tenable.com`; the link of an asset opens your Tenable.
+- *Tenable Vulnerability Management* lists at most 5000 vulnerabilities and assets at once. The search keeps that list in memory for five minutes, so something new can take that long to appear. In a larger tenant, search by CVE or plugin ID when a name is not found.
+- *Tenable Security Center* searches an asset by its complete IP address or its DNS name.
 
-Only the keys, to the address entered with them, and the requests of the export (Vulnerability Management: `POST /vulns/export`, then its status and parts) or of the analysis (Security Center: `POST /rest/analysis`). If the address or the product changes, the stored keys are removed and must be entered again, so the keys never go to an address they were not entered for.
+### When something changes in Tenable
+
+Stellwerk looks a linked object up again when the record is opened (at most every 15 minutes) and once a day in the background. A new name, severity or VPR is taken over on the reference, never on the record. What Tenable no longer has stays with its last copy and is marked *No longer in Tenable*. If Tenable cannot be reached, nothing changes.
+
+The keys are sent only to the address entered with them. If the address or the product changes, the stored keys are removed and must be entered again.
 
 ## Vulnerability data
 

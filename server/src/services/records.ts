@@ -1,7 +1,7 @@
 import { all, one, run, tx, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { moduleMap, validateData, ValidationError, type ModuleDef } from '../modules.js';
-import { HttpError, badRequest, notFound, type Actor } from '../http.js';
+import { HttpError, badRequest, can, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
 import { notify } from './inbox.js';
@@ -55,6 +55,18 @@ export function visibleSql(v: Viewer, alias = 'r'): { sql: string; params: unkno
   const a = alias ? `${alias}.` : '';
   const groups = v.groups.length ? ` OR EXISTS (SELECT 1 FROM json_each(${a}restricted_to) j WHERE j.value IN (${v.groups.map(() => '?').join(',')}))` : '';
   return { sql: `(${a}restricted_to IS NULL OR ${a}owner_id = ? OR ${a}created_by = ?${groups})`, params: [v.id, v.id, ...v.groups] };
+}
+
+/**
+ * Whether this person may read a record, given its id or reference. Deleted records count as they were, and one that
+ * was removed for good is nothing to hide. For lists that name records of other registers.
+ */
+export function mayRead(v: Viewer, idOrRef: string): boolean {
+  const r = one<RecordRow>('SELECT * FROM records WHERE id = ? OR ref = ?', idOrRef, idOrRef);
+  if (!r) return true;
+  const rec = hydrate(r);
+  const own = rec.created_by === v.id || rec.owner_id === v.id;
+  return (can(v, `${rec.module}.read`) || (own && can(v, `${rec.module}.create`))) && canSee(v, rec);
 }
 
 export function getModule(key: string): ModuleDef {
@@ -308,6 +320,8 @@ export function purgeRecord(id: string, actor: Actor): string[] {
   const files = all<{ id: string }>('SELECT id FROM attachments WHERE record_id = ?', rec.id).map((a) => a.id);
   tx(() => {
     run('DELETE FROM workflow_fired WHERE record_id = ?', rec.id);
+    // Decisions go with the record. An access review by manager stays, so its items let go of them first.
+    run('UPDATE campaign_items SET decision_id = NULL WHERE decision_id IN (SELECT id FROM decisions WHERE record_id = ?)', rec.id);
     run('DELETE FROM records WHERE id = ?', rec.id);
     audit({ actor, action: 'record.purged', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${rec.title}`, details: { attachments: files.length } });
   });

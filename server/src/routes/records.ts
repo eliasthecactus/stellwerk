@@ -5,7 +5,7 @@ import { all, one, run, parse } from '../db.js';
 import { config } from '../config.js';
 import { now, sha256, uuid } from '../crypto.js';
 import { modules, permissionCatalogue } from '../modules.js';
-import { actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
+import { HttpError, actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import {
   RELATIONS, addComment, canSee, commentsOf, createRecord, deleteRecord, getDeleted, getModule, getRecord, linkRecords, linksOf, listDeleted, listRecords, purgeRecord, restoreRecord, restoreVersion, unlink, updateRecord, versionAt, versionOf, visibleSql, type Rec,
@@ -265,6 +265,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     if (!a) throw notFound();
     const rec = readable(req, a.record_id);
     if (!can(user, `${rec.module}.update`) && a.uploaded_by !== user.id) throw forbidden();
+    if (one('SELECT 1 FROM document_versions WHERE attachment_id = ?', a.id)) throw new HttpError(409, 'This file is the copy kept with a published version and cannot be deleted');
     run('DELETE FROM attachments WHERE id = ?', a.id);
     fs.rmSync(path.join(config.filesDir, a.id), { force: true });
     audit({ actor: actorOf(req), action: 'attachment.deleted', entityType: rec.module, entityId: rec.id, summary: `${rec.ref} ${a.filename}` });

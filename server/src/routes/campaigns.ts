@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { actorOf, authed, badRequest, can, forbidden, need, notFound } from '../http.js';
 import { all } from '../db.js';
 import {
-  byToken, campaignDetail, closeCampaign, createCampaign, csvOf, deleteCampaign, extendCampaign, getCampaign, handlerOf, itemsOf, listCampaigns, mine, remind,
+  byToken, campaignDetail, campaignVisible, closeCampaign, createCampaign, csvOf, deleteCampaign, extendCampaign, getCampaign, handlerOf, itemsOf, listCampaigns, mine, remind,
   removeItem, sendCampaign, updateCampaign,
 } from '../services/campaigns.js';
 import {
@@ -18,13 +18,21 @@ const csv = (reply: any, name: string, body: string) => { reply.header('content-
 export function registerCampaignRoutes(app: FastifyInstance): void {
   const read = (req: FastifyRequest) => need(req, 'campaigns.read', 'campaigns.manage');
   const manage = (req: FastifyRequest) => need(req, 'campaigns.manage');
-  const id = (req: FastifyRequest) => (req.params as any).id as string;
+  /** The campaign of the address, if this person may read what it is about. For everybody else it does not exist. */
+  const campaign = (req: FastifyRequest) => {
+    const c = getCampaign((req.params as any).id);
+    if (!campaignVisible(authed(req), c)) throw notFound('Campaign not found');
+    return c;
+  };
+  const id = (req: FastifyRequest) => campaign(req).id;
+  /** Reviewers and trainees do their part also when they may not read the register. */
+  const own = (req: FastifyRequest) => (req.params as any).id as string;
 
   app.get('/api/campaigns', async (req) => {
-    read(req);
+    const user = read(req);
     const q = req.query as { kind?: string; recordId?: string };
     if (q.recordId) readable(req, q.recordId);
-    return listCampaigns({ kind: q.kind || undefined, recordId: q.recordId || undefined });
+    return listCampaigns({ kind: q.kind || undefined, recordId: q.recordId || undefined }, user);
   });
   app.post('/api/campaigns', async (req, reply) => {
     const user = manage(req);
@@ -52,9 +60,7 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
 
   app.get('/api/campaigns/:id', async (req) => {
     const user = read(req);
-    const c = getCampaign(id(req));
-    if (c.record_id) readable(req, c.record_id);
-    return campaignDetail(c.id, can(user, 'campaigns.manage'));
+    return campaignDetail(id(req), can(user, 'campaigns.manage'));
   });
   app.get('/api/campaigns/:id/export.csv', async (req, reply) => {
     const user = read(req);
@@ -86,7 +92,7 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
   /** CSV: completions of a training, results of a phishing simulation, or the accounts of an access review. */
   app.post('/api/campaigns/:id/import', async (req) => {
     manage(req);
-    const c = getCampaign(id(req));
+    const c = campaign(req);
     const b = (req.body || {}) as any;
     if (c.kind === 'access_review') return loadCsvAccounts(c.id, b.csv, actorOf(req));
     return importCompletions(c.id, b, actorOf(req));
@@ -103,17 +109,17 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
   // ----- access reviews -----
   app.post('/api/campaigns/:id/load', async (req) => {
     manage(req);
-    const c = getCampaign(id(req));
+    const c = campaign(req);
     for (const a of assetsOf(c)) readable(req, a, 'assets');
     return loadAccounts(c.id, (req.body || {}) as any, actorOf(req));
   });
-  app.get('/api/campaigns/:id/review', async (req) => myReview(id(req), authed(req)));
-  app.post('/api/campaigns/:id/review', async (req) => decideSession(id(req), authed(req), (req.body as any)?.decisions, meta(req)));
+  app.get('/api/campaigns/:id/review', async (req) => myReview(own(req), authed(req)));
+  app.post('/api/campaigns/:id/review', async (req) => decideSession(own(req), authed(req), (req.body as any)?.decisions, meta(req)));
   app.post('/api/campaigns/:id/review/keep-remaining', async (req) => {
     const user = authed(req);
-    const ids = all<{ id: string }>('SELECT id FROM campaign_reviewers WHERE campaign_id = ? AND user_id = ?', id(req), user.id).map((r) => r.id);
+    const ids = all<{ id: string }>('SELECT id FROM campaign_reviewers WHERE campaign_id = ? AND user_id = ?', own(req), user.id).map((r) => r.id);
     if (!ids.length) throw forbidden();
-    return keepRemaining(id(req), ids, { user_id: user.id, name: user.name, method: 'session', ...meta(req) });
+    return keepRemaining(own(req), ids, { user_id: user.id, name: user.name, method: 'session', ...meta(req) });
   });
 
   // ----- personal links (/c/:token): no sign-in, rate limited, the link is the secret -----
