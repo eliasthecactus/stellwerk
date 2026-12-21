@@ -98,6 +98,14 @@ describe('registers and fields made in the interface', () => {
     });
     expect(res.status).toBe(201);
     expect(res.body.key).toBe('waivers');
+    // Without an area an own register goes under "More registers"; the three groups from before 0.35 are still understood.
+    expect(res.body.area).toBe('more');
+    expect((await admin.patch('/api/admin/registers/waivers', { area: 'governance' })).body.area).toBe('governance');
+    expect((await admin.patch('/api/admin/registers/waivers', { group: 'assurance' })).body.area).toBe('audit');
+    const navMeta = (await admin.get('/api/meta')).body;
+    expect(navMeta.modules.find((m: any) => m.key === 'waivers')).toMatchObject({ area: 'audit' });
+    expect(navMeta.modules.find((m: any) => m.key === 'waivers').group).toBeUndefined();
+    expect(navMeta.modules.every((m: any) => navMeta.areas.some((a: any) => a.key === m.area))).toBe(true);
     expect((await admin.post('/api/records/waivers', { title: 'No reason' })).status).toBe(400);
     const reason = res.body.fields.find((f: any) => f.label.en === 'Reason').key;
     const { client: member } = await userWithRole(app, admin, 'Contributor');

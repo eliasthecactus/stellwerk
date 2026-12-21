@@ -15,8 +15,33 @@ export type Field = {
   /** A rating on one of the scales of the risk method (Settings, Risk). Without it a rating goes from 1 to 5. */
   scale?: 'likelihood' | 'impact' | 'protection';
 };
+/**
+ * The areas of the ISMS, in the order of the navigation. Every register belongs to one. 'reporting' holds pages only,
+ * 'more' the own registers that were given no area.
+ */
+export const AREAS = [
+  { key: 'governance', label: { en: 'Governance', de: 'Governance' } },
+  { key: 'risk', label: { en: 'Risk', de: 'Risiko' } },
+  { key: 'compliance', label: { en: 'Controls and compliance', de: 'Massnahmen und Compliance' } },
+  { key: 'operations', label: { en: 'Operations', de: 'Betrieb' } },
+  { key: 'awareness', label: { en: 'Awareness', de: 'Sensibilisierung' } },
+  { key: 'continuity', label: { en: 'Continuity', de: 'Kontinuität' } },
+  { key: 'privacy', label: { en: 'Data protection', de: 'Datenschutz' } },
+  { key: 'audit', label: { en: 'Audit and improvement', de: 'Audit und Verbesserung' } },
+  { key: 'more', label: { en: 'More registers', de: 'Weitere Register' } },
+  { key: 'reporting', label: { en: 'Reporting', de: 'Berichtswesen' } },
+  { key: 'work', label: { en: 'Work', de: 'Arbeit' } },
+] as const satisfies readonly { key: string; label: Label }[];
+export type AreaKey = (typeof AREAS)[number]['key'];
+/** Before 0.35 a register had one of three groups. An own register stored with a group gets the area that replaced it. */
+const AREA_OF_GROUP: Record<string, AreaKey> = { register: 'more', assurance: 'audit', work: 'work' };
+export const areaOf = (area: unknown, group?: unknown): AreaKey =>
+  AREAS.some((a) => a.key === area) ? (area as AreaKey) : AREA_OF_GROUP[String(group)] ?? 'more';
+
 export type ModuleDef = {
-  key: string; prefix: string; label: Label; labelPlural: Label; icon: string; group: 'register' | 'assurance' | 'work';
+  key: string; prefix: string; label: Label; labelPlural: Label; icon: string;
+  /** The section of the navigation the register is shown under: one of AREAS. */
+  area: AreaKey;
   description: Label; statuses: Option[]; closedStatuses: string[]; fields: Field[];
   compute?: (data: Record<string, any>) => void;
   /** Further checks of the data, after the field types. Returns what is wrong. */
@@ -52,7 +77,7 @@ const levels = [o('low', 'Low', 'Tief', 'green'), o('medium', 'Medium', 'Mittel'
 
 const builtin: ModuleDef[] = [
   {
-    key: 'assets', prefix: 'AST', icon: 'box', group: 'register',
+    key: 'assets', prefix: 'AST', icon: 'box', area: 'risk',
     label: L('Asset', 'Asset'), labelPlural: L('Assets', 'Assets'),
     description: L('Inventory of information and associated assets.', 'Inventar der Informationen und zugehörigen Werte.'),
     statuses: [o('active', 'Active', 'Aktiv', 'green'), o('planned', 'Planned', 'Geplant', 'blue'), o('retired', 'Retired', 'Ausgemustert', 'gray')],
@@ -95,7 +120,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'risks', prefix: 'RSK', icon: 'flame', group: 'register',
+    key: 'risks', prefix: 'RSK', icon: 'flame', area: 'risk',
     label: L('Risk', 'Risiko'), labelPlural: L('Risks', 'Risiken'),
     description: L('Risk register with assessment and treatment.', 'Risikoregister mit Bewertung und Behandlung.'),
     statuses: [o('identified', 'Identified', 'Identifiziert', 'gray'), o('assessed', 'Assessed', 'Bewertet', 'blue'), o('treatment', 'In treatment', 'In Behandlung', 'amber'), o('accepted', 'Accepted', 'Akzeptiert', 'purple'), o('closed', 'Closed', 'Geschlossen', 'green')],
@@ -126,7 +151,7 @@ const builtin: ModuleDef[] = [
     },
   },
   {
-    key: 'threats', prefix: 'THR', icon: 'bug', group: 'register',
+    key: 'threats', prefix: 'THR', icon: 'bug', area: 'risk',
     label: L('Threat or weakness', 'Bedrohung oder Schwachstelle'), labelPlural: L('Threats and weaknesses', 'Bedrohungen und Schwachstellen'),
     description: L('Catalogue of threats and weaknesses that risks are built from, with the controls that usually counter them.', 'Katalog der Bedrohungen und Schwachstellen, aus denen Risiken gebildet werden, mit den Massnahmen, die ihnen üblicherweise begegnen.'),
     statuses: [o('active', 'Active', 'Aktiv', 'green'), o('retired', 'Retired', 'Ausser Gebrauch', 'gray')],
@@ -147,7 +172,7 @@ const builtin: ModuleDef[] = [
     },
   },
   {
-    key: 'controls', prefix: 'CTL', icon: 'shield-check', group: 'register',
+    key: 'controls', prefix: 'CTL', icon: 'shield-check', area: 'compliance',
     label: L('Control', 'Massnahme'), labelPlural: L('Controls', 'Massnahmen (SoA)'),
     description: L('Controls and statement of applicability.', 'Massnahmen und Erklärung zur Anwendbarkeit.'),
     statuses: [o('not_started', 'Not started', 'Nicht begonnen', 'gray'), o('in_progress', 'In progress', 'In Umsetzung', 'amber'), o('implemented', 'Implemented', 'Umgesetzt', 'green'), o('not_applicable', 'Not applicable', 'Nicht anwendbar', 'slate')],
@@ -174,7 +199,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'evidence', prefix: 'EVD', icon: 'badge-check', group: 'assurance',
+    key: 'evidence', prefix: 'EVD', icon: 'badge-check', area: 'compliance',
     label: L('Evidence', 'Nachweis'), labelPlural: L('Evidence', 'Nachweise'),
     description: L('Dated proof that a control works: test results, samples, reports. Each piece expires.', 'Datierte Belege, dass eine Massnahme wirkt: Prüfergebnisse, Stichproben, Berichte. Jeder Nachweis läuft ab.'),
     statuses: [o('valid', 'Valid', 'Gültig', 'green'), o('expired', 'Expired', 'Abgelaufen', 'amber'), o('withdrawn', 'Withdrawn', 'Zurückgezogen', 'slate')],
@@ -192,7 +217,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'policies', prefix: 'POL', icon: 'file-text', group: 'register',
+    key: 'policies', prefix: 'POL', icon: 'file-text', area: 'governance',
     label: L('Policy', 'Richtlinie'), labelPlural: L('Policies', 'Richtlinien'),
     description: L('Policies, standards and procedures.', 'Richtlinien, Standards und Verfahren.'),
     statuses: [o('draft', 'Draft', 'Entwurf', 'gray'), o('review', 'In review', 'In Prüfung', 'amber'), o('approved', 'Approved', 'Freigegeben', 'green'), o('retired', 'Retired', 'Zurückgezogen', 'slate')],
@@ -211,7 +236,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'exceptions', prefix: 'EXC', icon: 'key-round', group: 'register',
+    key: 'exceptions', prefix: 'EXC', icon: 'key-round', area: 'governance',
     label: L('Exception', 'Ausnahme'), labelPlural: L('Exceptions', 'Ausnahmen'),
     description: L('Approved deviations from a policy or control, with a reason, compensating measures and an end date.', 'Genehmigte Abweichungen von einer Richtlinie oder Massnahme, mit Begründung, kompensierenden Massnahmen und Enddatum.'),
     statuses: [o('requested', 'Requested', 'Beantragt', 'amber'), o('approved', 'Approved', 'Genehmigt', 'green'), o('rejected', 'Rejected', 'Abgelehnt', 'red'),
@@ -231,7 +256,7 @@ const builtin: ModuleDef[] = [
     validate: (d) => (isDate(d.valid_from) && isDate(d.valid_until) && d.valid_until < d.valid_from ? ['valid_until: must not be before valid_from'] : []),
   },
   {
-    key: 'vulnerabilities', prefix: 'VUL', icon: 'bug', group: 'register',
+    key: 'vulnerabilities', prefix: 'VUL', icon: 'bug', area: 'risk',
     label: L('Vulnerability', 'Schwachstelle'), labelPlural: L('Vulnerabilities', 'Schwachstellen'),
     description: L('Technical vulnerabilities to fix: from a scanner, a penetration test, a supplier or a CERT warning, with a deadline by severity.', 'Technische Schwachstellen, die zu beheben sind: aus einem Scanner, einem Penetrationstest, von einem Lieferanten oder aus einer CERT-Warnung, mit einer Frist nach Schweregrad.'),
     statuses: [o('open', 'Open', 'Offen', 'red'), o('in_progress', 'In progress', 'In Bearbeitung', 'amber'), o('fixed', 'Fixed', 'Behoben', 'green'),
@@ -272,7 +297,7 @@ const builtin: ModuleDef[] = [
     },
   },
   {
-    key: 'incidents', prefix: 'INC', icon: 'siren', group: 'register',
+    key: 'incidents', prefix: 'INC', icon: 'siren', area: 'operations',
     label: L('Incident', 'Vorfall'), labelPlural: L('Incidents & accidents', 'Vorfälle & Unfälle'),
     description: L('Security incidents, accidents, near misses and data breaches.', 'Sicherheitsvorfälle, Unfälle, Beinaheereignisse und Datenschutzverletzungen.'),
     statuses: [o('reported', 'Reported', 'Gemeldet', 'red'), o('triage', 'Triage', 'Triage', 'orange'), o('investigating', 'Investigating', 'In Untersuchung', 'amber'), o('contained', 'Contained', 'Eingedämmt', 'blue'), o('resolved', 'Resolved', 'Behoben', 'green'), o('closed', 'Closed', 'Geschlossen', 'gray')],
@@ -296,7 +321,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'suppliers', prefix: 'SUP', icon: 'truck', group: 'register',
+    key: 'suppliers', prefix: 'SUP', icon: 'truck', area: 'operations',
     label: L('Supplier', 'Lieferant'), labelPlural: L('Suppliers', 'Lieferanten'),
     description: L('Suppliers and their security assessments.', 'Lieferanten und ihre Sicherheitsbeurteilungen.'),
     statuses: [o('onboarding', 'Onboarding', 'In Aufnahme', 'blue'), o('active', 'Active', 'Aktiv', 'green'), o('under_review', 'Under review', 'In Überprüfung', 'amber'), o('offboarded', 'Offboarded', 'Beendet', 'gray')],
@@ -322,7 +347,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'audits', prefix: 'AUD', icon: 'clipboard-check', group: 'assurance',
+    key: 'audits', prefix: 'AUD', icon: 'clipboard-check', area: 'audit',
     label: L('Audit', 'Audit'), labelPlural: L('Audits', 'Audits'),
     description: L('Internal and external audits and reviews.', 'Interne und externe Audits und Überprüfungen.'),
     statuses: [o('planned', 'Planned', 'Geplant', 'blue'), o('in_progress', 'In progress', 'Laufend', 'amber'), o('completed', 'Completed', 'Abgeschlossen', 'green')],
@@ -339,7 +364,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'findings', prefix: 'FND', icon: 'search-x', group: 'assurance',
+    key: 'findings', prefix: 'FND', icon: 'search-x', area: 'audit',
     label: L('Finding', 'Feststellung'), labelPlural: L('Findings', 'Feststellungen'),
     description: L('Nonconformities, observations and improvements.', 'Abweichungen, Beobachtungen und Verbesserungen.'),
     statuses: [o('open', 'Open', 'Offen', 'red'), o('in_progress', 'In progress', 'In Arbeit', 'amber'), o('resolved', 'Resolved', 'Behoben', 'blue'), o('verified', 'Verified', 'Verifiziert', 'green'), o('closed', 'Closed', 'Geschlossen', 'gray')],
@@ -355,7 +380,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'objectives', prefix: 'OBJ', icon: 'target', group: 'register',
+    key: 'objectives', prefix: 'OBJ', icon: 'target', area: 'governance',
     label: L('Security objective', 'Sicherheitsziel'), labelPlural: L('Security objectives', 'Sicherheitsziele'),
     description: L('What the ISMS is to achieve, how it is measured and by when.', 'Was das ISMS erreichen soll, woran es gemessen wird und bis wann.'),
     statuses: [o('planned', 'Planned', 'Geplant', 'gray'), o('on_track', 'On track', 'Auf Kurs', 'blue'), o('at_risk', 'At risk', 'Gefährdet', 'amber'), o('achieved', 'Achieved', 'Erreicht', 'green'), o('missed', 'Missed', 'Verfehlt', 'red'), o('dropped', 'Dropped', 'Aufgegeben', 'slate')],
@@ -372,7 +397,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'context_issues', prefix: 'ISS', icon: 'landmark', group: 'register',
+    key: 'context_issues', prefix: 'ISS', icon: 'landmark', area: 'governance',
     label: L('Issue', 'Thema'), labelPlural: L('Internal and external issues', 'Interne und externe Themen'),
     description: L('What inside and outside the organisation affects what the ISMS can achieve (ISO/IEC 27001, 4.1).', 'Was innerhalb und ausserhalb der Organisation beeinflusst, was das ISMS erreichen kann (ISO/IEC 27001, 4.1).'),
     statuses: [o('active', 'Active', 'Aktiv', 'blue'), o('monitoring', 'Monitoring', 'Beobachten', 'amber'), o('closed', 'Closed', 'Erledigt', 'gray')],
@@ -390,7 +415,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'interested_parties', prefix: 'IPT', icon: 'users', group: 'register',
+    key: 'interested_parties', prefix: 'IPT', icon: 'users', area: 'governance',
     label: L('Interested party', 'Interessierte Partei'), labelPlural: L('Interested parties', 'Interessierte Parteien'),
     description: L('Who has a stake in information security, what they need and which of it the ISMS addresses (ISO/IEC 27001, 4.2).', 'Wer ein Interesse an der Informationssicherheit hat, was sie brauchen und was davon das ISMS abdeckt (ISO/IEC 27001, 4.2).'),
     statuses: [o('active', 'Active', 'Aktiv', 'blue'), o('inactive', 'Inactive', 'Inaktiv', 'gray')],
@@ -411,7 +436,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'obligations', prefix: 'OBL', icon: 'gavel', group: 'register',
+    key: 'obligations', prefix: 'OBL', icon: 'gavel', area: 'governance',
     label: L('Obligation', 'Verpflichtung'), labelPlural: L('Legal and contractual obligations', 'Rechtliche und vertragliche Verpflichtungen'),
     description: L('Laws, regulations and contracts the organisation must meet, whether they apply and how well (ISO/IEC 27001, A.5.31).', 'Gesetze, Vorschriften und Verträge, welche die Organisation einhalten muss, ob sie gelten und wie gut (ISO/IEC 27001, A.5.31).'),
     statuses: [o('identified', 'Identified', 'Erfasst', 'gray'), o('applicable', 'Applicable', 'Anwendbar', 'blue'), o('not_applicable', 'Not applicable', 'Nicht anwendbar', 'slate'), o('retired', 'Retired', 'Ausser Kraft', 'gray')],
@@ -439,7 +464,7 @@ const builtin: ModuleDef[] = [
     },
   },
   {
-    key: 'bia', prefix: 'BIA', icon: 'life-buoy', group: 'register',
+    key: 'bia', prefix: 'BIA', icon: 'life-buoy', area: 'continuity',
     label: L('Business impact analysis', 'Business-Impact-Analyse'), labelPlural: L('Business impact analyses', 'Business-Impact-Analysen'),
     description: L('Per process: what an outage costs and how fast it must be back.', 'Pro Prozess: was ein Ausfall kostet und wie schnell er wieder laufen muss.'),
     statuses: [o('draft', 'Draft', 'Entwurf', 'gray'), o('approved', 'Approved', 'Freigegeben', 'green'), o('outdated', 'Outdated', 'Veraltet', 'amber'), o('retired', 'Retired', 'Ausser Betrieb', 'slate')],
@@ -473,7 +498,7 @@ const builtin: ModuleDef[] = [
     },
   },
   {
-    key: 'trainings', prefix: 'TRN', icon: 'graduation-cap', group: 'register',
+    key: 'trainings', prefix: 'TRN', icon: 'graduation-cap', area: 'awareness',
     label: L('Training', 'Schulung'), labelPlural: L('Trainings', 'Schulungen'),
     description: L('Courses, briefings and phishing simulations: what people must learn. Campaigns assign them and track who completed them.', 'Kurse, Unterweisungen und Phishing-Simulationen: was Mitarbeitende lernen müssen. Kampagnen weisen sie zu und halten fest, wer sie abgeschlossen hat.'),
     statuses: [o('draft', 'Draft', 'Entwurf', 'gray'), o('active', 'Active', 'Aktiv', 'green'), o('retired', 'Retired', 'Zurückgezogen', 'slate')],
@@ -504,7 +529,7 @@ const builtin: ModuleDef[] = [
     validate: (d) => (typeof d.pass_mark === 'number' && (d.pass_mark < 0 || d.pass_mark > 100) ? ['pass_mark: between 0 and 100'] : []),
   },
   {
-    key: 'bc_plans', prefix: 'BCP', icon: 'life-buoy', group: 'register',
+    key: 'bc_plans', prefix: 'BCP', icon: 'life-buoy', area: 'continuity',
     label: L('Continuity plan', 'Kontinuitätsplan'), labelPlural: L('Continuity plans', 'Kontinuitätspläne'),
     description: L('Business continuity, disaster recovery and crisis plans, playbooks and restore procedures: approved through document control and tested in exercises.', 'Pläne für Geschäftsfortführung, IT-Wiederherstellung und Krisen, Playbooks und Wiederherstellungsverfahren: über die Dokumentenlenkung freigegeben und in Übungen getestet.'),
     statuses: [o('draft', 'Draft', 'Entwurf', 'gray'), o('review', 'In review', 'In Prüfung', 'amber'), o('approved', 'Approved', 'Freigegeben', 'green'), o('retired', 'Retired', 'Zurückgezogen', 'slate')],
@@ -534,7 +559,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'bc_exercises', prefix: 'BCX', icon: 'calendar', group: 'assurance',
+    key: 'bc_exercises', prefix: 'BCX', icon: 'calendar', area: 'continuity',
     label: L('Exercise', 'Übung'), labelPlural: L('Continuity exercises', 'Kontinuitätsübungen'),
     description: L('Exercises and tests of continuity plans, and real events that showed how recovery works.', 'Übungen und Tests der Kontinuitätspläne, und echte Ereignisse, die gezeigt haben, wie der Wiederanlauf funktioniert.'),
     statuses: [o('planned', 'Planned', 'Geplant', 'blue'), o('held', 'Held', 'Durchgeführt', 'green'), o('cancelled', 'Cancelled', 'Abgesagt', 'gray')],
@@ -563,7 +588,7 @@ const builtin: ModuleDef[] = [
     },
   },
   {
-    key: 'processing_activities', prefix: 'PRA', icon: 'database', group: 'register',
+    key: 'processing_activities', prefix: 'PRA', icon: 'database', area: 'privacy',
     label: L('Processing activity', 'Bearbeitungstätigkeit'), labelPlural: L('Processing activities', 'Bearbeitungstätigkeiten'),
     description: L('Register of processing activities (DSG Art. 12, GDPR Art. 30): what personal data is processed, why, for whom and how long, and whether a DPIA is needed.', 'Verzeichnis der Bearbeitungstätigkeiten (DSG Art. 12, DSGVO Art. 30): welche Personendaten wozu, für wen und wie lange bearbeitet werden, und ob eine DSFA nötig ist.'),
     statuses: [o('draft', 'Draft', 'Entwurf', 'gray'), o('active', 'Active', 'Aktiv', 'green'), o('retired', 'Retired', 'Ausser Betrieb', 'slate')],
@@ -600,7 +625,7 @@ const builtin: ModuleDef[] = [
     compute: (d) => { d.dpia_needed = dpiaRule(d).needed; },
   },
   {
-    key: 'dpias', prefix: 'DPI', icon: 'scale', group: 'assurance',
+    key: 'dpias', prefix: 'DPI', icon: 'scale', area: 'privacy',
     label: L('Data protection impact assessment', 'Datenschutz-Folgenabschätzung'), labelPlural: L('DPIAs', 'DSFA'),
     description: L('Data protection impact assessments (DSG Art. 22, GDPR Art. 35), signed off with a sealed decision.', 'Datenschutz-Folgenabschätzungen (DSG Art. 22, DSGVO Art. 35), mit einem versiegelten Entscheid abgeschlossen.'),
     statuses: [o('draft', 'Draft', 'Entwurf', 'gray'), o('in_review', 'In review', 'In Prüfung', 'blue'), o('signed_off', 'Signed off', 'Abgeschlossen', 'green'),
@@ -624,7 +649,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'corrective_actions', prefix: 'CAP', icon: 'wrench', group: 'assurance',
+    key: 'corrective_actions', prefix: 'CAP', icon: 'wrench', area: 'audit',
     label: L('Corrective action', 'Korrekturmassnahme'), labelPlural: L('Corrective actions', 'Korrekturmassnahmen'),
     description: L('From nonconformity to proof that the fix worked: cause, correction, action, effectiveness.', 'Von der Abweichung bis zum Beleg, dass die Korrektur gewirkt hat: Ursache, Korrektur, Massnahme, Wirksamkeit.'),
     statuses: [o('open', 'Open', 'Offen', 'red'), o('analysis', 'Cause analysis', 'Ursachenanalyse', 'orange'), o('in_progress', 'In progress', 'In Umsetzung', 'amber'), o('implemented', 'Implemented', 'Umgesetzt', 'blue'),
@@ -646,7 +671,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'audit_programme', prefix: 'APG', icon: 'calendar', group: 'assurance',
+    key: 'audit_programme', prefix: 'APG', icon: 'calendar', area: 'audit',
     label: L('Audit programme item', 'Auditprogramm-Eintrag'), labelPlural: L('Audit programme', 'Auditprogramm'),
     description: L('Which areas are audited how often, when last and when next.', 'Welche Bereiche wie oft auditiert werden, wann zuletzt und wann wieder.'),
     statuses: [o('planned', 'Planned', 'Geplant', 'blue'), o('scheduled', 'Scheduled', 'Terminiert', 'amber'), o('done', 'Done for this cycle', 'In diesem Zyklus erledigt', 'green'), o('dropped', 'Dropped', 'Gestrichen', 'slate')],
@@ -665,7 +690,7 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
-    key: 'tasks', prefix: 'TSK', icon: 'check-square', group: 'work',
+    key: 'tasks', prefix: 'TSK', icon: 'check-square', area: 'work',
     label: L('Task', 'Aufgabe'), labelPlural: L('Tasks', 'Aufgaben'),
     description: L('Actions, measures and follow-ups.', 'Aufgaben, Massnahmen und Pendenzen.'),
     statuses: [o('open', 'Open', 'Offen', 'blue'), o('in_progress', 'In progress', 'In Arbeit', 'amber'), o('done', 'Done', 'Erledigt', 'green'), o('cancelled', 'Cancelled', 'Abgebrochen', 'gray')],
@@ -704,7 +729,10 @@ export function applyCustom(customModules: ModuleDef[] = [], customFields: Recor
     const extra = (customFields[b.key] ?? []).map((f, i) => ({ ...f, custom: true, ...(i === 0 && !f.section ? { section: L('Additional fields', 'Weitere Angaben') } : {}) }));
     modules.push({ ...b, fields: [...b.fields, ...extra] });
   }
-  for (const c of customModules) modules.push({ ...c, custom: true, fields: c.fields.map((f) => ({ ...f, custom: true })) });
+  for (const c of customModules) {
+    const { group, ...rest } = c as ModuleDef & { group?: string };
+    modules.push({ ...rest, area: areaOf(c.area, group), custom: true, fields: c.fields.map((f) => ({ ...f, custom: true })) });
+  }
   for (const m of modules) moduleMap.set(m.key, m);
   permissionCatalogue.length = 0;
   permissionCatalogue.push(...modules.flatMap((m) => [

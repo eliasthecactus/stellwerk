@@ -7,8 +7,8 @@ import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, 
 
 type Opt = { value?: string; label: Label; color?: string; closed?: boolean };
 type FieldDraft = { key?: string; label: Label; type: string; required?: boolean; list?: boolean; options?: Opt[]; help?: Label; section?: Label };
-type Register = { key: string; prefix: string; label: Label; labelPlural: Label; description: Label; icon: string; group: string; custom: boolean; statuses: Opt[]; records: number; builtinFields: { key: string; label: Label; type: string }[]; fields: FieldDraft[] };
-type View = { icons: string[]; colors: string[]; fieldTypes: string[]; registers: Register[] };
+type Register = { key: string; prefix: string; label: Label; labelPlural: Label; description: Label; icon: string; area: string; custom: boolean; statuses: Opt[]; records: number; builtinFields: { key: string; label: Label; type: string }[]; fields: FieldDraft[] };
+type View = { icons: string[]; colors: string[]; fieldTypes: string[]; areas: { key: string; label: Label }[]; registers: Register[] };
 
 const TYPE_LABEL: Record<string, string> = { text: 'Short text', textarea: 'Long text', markdown: 'Formatted text', select: 'Selection', number: 'Number', date: 'Date', datetime: 'Date and time', boolean: 'Yes / No', email: 'Email address', url: 'Link', rating: 'Rating 1 to 5' };
 const blank = (): Label => ({ en: '', de: '' });
@@ -75,7 +75,7 @@ function RegisterEditor({ reg, view, onClose }: { reg: Register | null; view: Vi
   const toast = useToast();
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<{ id: string; name: string }[]>('/api/admin/roles'), enabled: !reg });
   const [d, setD] = useState(() => ({
-    label: reg?.label ?? blank(), labelPlural: reg?.labelPlural ?? blank(), description: reg?.description ?? blank(), prefix: reg?.prefix ?? '', icon: reg?.icon ?? 'folder', group: reg?.group ?? 'register',
+    label: reg?.label ?? blank(), labelPlural: reg?.labelPlural ?? blank(), description: reg?.description ?? blank(), prefix: reg?.prefix ?? '', icon: reg?.icon ?? 'folder', area: reg?.area ?? 'more',
     statuses: reg?.statuses ?? [{ label: { en: 'Open', de: 'Offen' }, color: 'blue' }, { label: { en: 'Closed', de: 'Geschlossen' }, color: 'gray', closed: true }] as Opt[],
     fields: reg?.fields ?? [] as FieldDraft[], full: [] as string[], read: [] as string[],
   }));
@@ -83,7 +83,7 @@ function RegisterEditor({ reg, view, onClose }: { reg: Register | null; view: Vi
   const builtin = !!reg && !reg.custom;
   const refresh = () => { qc.invalidateQueries({ queryKey: ['registers'] }); qc.invalidateQueries({ queryKey: ['meta'] }); qc.invalidateQueries({ queryKey: ['me'] }); };
   const save = useMutation({
-    mutationFn: () => (reg ? api(`/api/admin/registers/${reg.key}`, { method: 'PATCH', body: builtin ? { fields: d.fields } : { label: d.label, labelPlural: d.labelPlural, description: d.description, icon: d.icon, group: d.group, statuses: d.statuses, fields: d.fields } })
+    mutationFn: () => (reg ? api(`/api/admin/registers/${reg.key}`, { method: 'PATCH', body: builtin ? { fields: d.fields } : { label: d.label, labelPlural: d.labelPlural, description: d.description, icon: d.icon, area: d.area, statuses: d.statuses, fields: d.fields } })
       : api('/api/admin/registers', { body: { ...d, roles: { full: d.full, read: d.read } } })),
     onSuccess: () => { refresh(); toast.ok(t('Saved')); onClose(); }, onError: toast.error,
   });
@@ -104,7 +104,7 @@ function RegisterEditor({ reg, view, onClose }: { reg: Register | null; view: Vi
             <div className="grid gap-4 sm:grid-cols-3">
               <FormRow label={t('Prefix for references')} required hint={reg ? undefined : t('2 to 5 letters, for example EXC gives EXC-0001. Cannot be changed later.')}><input className="input font-mono uppercase" maxLength={5} disabled={!!reg} value={d.prefix} onChange={(e) => set({ prefix: e.target.value.toUpperCase().replace(/[^A-Z]/g, '') })} /></FormRow>
               <FormRow label={t('Icon')}><select className="input" value={d.icon} onChange={(e) => set({ icon: e.target.value })}>{view.icons.map((i) => <option key={i} value={i}>{i}</option>)}</select></FormRow>
-              <FormRow label={t('Shown under')}><select className="input" value={d.group} onChange={(e) => set({ group: e.target.value })}><option value="register">{t('Registers')}</option><option value="assurance">{t('Assurance')}</option><option value="work">{t('Work')}</option></select></FormRow>
+              <FormRow label={t('Shown under')}><select className="input" value={d.area} onChange={(e) => set({ area: e.target.value })}>{view.areas.map((a) => <option key={a.key} value={a.key}>{L(a.label)}</option>)}</select></FormRow>
             </div>
             <div><div className="label">{t('Statuses')}</div><OptionsEditor value={d.statuses} onChange={(s) => set({ statuses: s })} colors={view.colors} closable /><p className="mt-1 text-xs text-zinc-500">{t('The first status is given to new records.')}</p></div>
             {!reg && roles.data && (

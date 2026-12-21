@@ -6,27 +6,27 @@ How to work with records in general is described in [Records](./records.md).
 
 ## Summary
 
-| Register | Prefix | Sidebar group | Purpose |
+| Register | Prefix | Sidebar section | Purpose |
 | --- | --- | --- | --- |
-| Assets | `AST` | *Registers* | What you protect: information, applications, hardware, sites, people |
-| Risks | `RSK` | *Registers* | What could go wrong, how likely and how severe, and what you do about it |
-| Controls | `CTL` | *Registers* | The measures you apply, with the statement of applicability and testing |
-| Policies | `POL` | *Registers* | Policies, standards, procedures and guidelines |
-| Incidents & accidents | `INC` | *Registers* | Security incidents, data breaches, accidents and near misses |
-| Suppliers | `SUP` | *Registers* | Suppliers, their criticality and their assessment |
-| Security objectives | `OBJ` | *Registers* | What the ISMS is to achieve, how it is measured and by when |
-| Business impact analyses | `BIA` | *Registers* | Per process: what an outage costs and how fast it must be back |
-| Trainings | `TRN` | *Registers* | Courses, briefings and phishing simulations, see [Awareness and training](./training.md) |
-| Continuity plans | `BCP` | *Registers* | Continuity, recovery and crisis plans, see [Business continuity](./business-continuity.md) |
-| Vulnerabilities | `VUL` | *Registers* | Technical vulnerabilities with their hosts, deadlines and CVE data, see [Vulnerabilities](./vulnerabilities.md) |
-| Processing activities | `PRA` | *Registers* | The register of processing activities, see [Data protection](./data-protection.md) |
-| Evidence | `EVD` | *Assurance* | Results of control tests |
-| Audits | `AUD` | *Assurance* | Internal and external audits and management reviews |
-| Findings | `FND` | *Assurance* | Nonconformities, observations and opportunities for improvement |
-| Continuity exercises | `BCX` | *Assurance* | Exercises and tests of the plans, see [Business continuity](./business-continuity.md) |
-| DPIAs | `DPI` | *Assurance* | Data protection impact assessments with a sealed sign-off, see [Data protection](./data-protection.md) |
-| Corrective actions | `CAP` | *Assurance* | From nonconformity to proof that the fix worked |
-| Audit programme | `APG` | *Assurance* | Which areas are audited how often, when last and when next |
+| Assets | `AST` | *Risk* | What you protect: information, applications, hardware, sites, people |
+| Risks | `RSK` | *Risk* | What could go wrong, how likely and how severe, and what you do about it |
+| Controls | `CTL` | *Controls and compliance* | The measures you apply, with the statement of applicability and testing |
+| Policies | `POL` | *Governance* | Policies, standards, procedures and guidelines |
+| Incidents & accidents | `INC` | *Operations* | Security incidents, data breaches, accidents and near misses |
+| Suppliers | `SUP` | *Operations* | Suppliers, their criticality and their assessment |
+| Security objectives | `OBJ` | *Governance* | What the ISMS is to achieve, how it is measured and by when |
+| Business impact analyses | `BIA` | *Continuity* | Per process: what an outage costs and how fast it must be back |
+| Trainings | `TRN` | *Awareness* | Courses, briefings and phishing simulations, see [Awareness and training](./training.md) |
+| Continuity plans | `BCP` | *Continuity* | Continuity, recovery and crisis plans, see [Business continuity](./business-continuity.md) |
+| Vulnerabilities | `VUL` | *Risk* | Technical vulnerabilities with their hosts, deadlines and CVE data, see [Vulnerabilities](./vulnerabilities.md) |
+| Processing activities | `PRA` | *Data protection* | The register of processing activities, see [Data protection](./data-protection.md) |
+| Evidence | `EVD` | *Controls and compliance* | Results of control tests |
+| Audits | `AUD` | *Audit and improvement* | Internal and external audits and management reviews |
+| Findings | `FND` | *Audit and improvement* | Nonconformities, observations and opportunities for improvement |
+| Continuity exercises | `BCX` | *Continuity* | Exercises and tests of the plans, see [Business continuity](./business-continuity.md) |
+| DPIAs | `DPI` | *Data protection* | Data protection impact assessments with a sealed sign-off, see [Data protection](./data-protection.md) |
+| Corrective actions | `CAP` | *Audit and improvement* | From nonconformity to proof that the fix worked |
+| Audit programme | `APG` | *Audit and improvement* | Which areas are audited how often, when last and when next |
 | Tasks | `TSK` | *Work* | Follow-up work with owner and due date |
 
 In the lists below, fields marked with an asterisk are required. Statuses marked "(closed)" take the record out of the open counts.

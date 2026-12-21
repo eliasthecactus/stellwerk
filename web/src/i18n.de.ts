@@ -1269,4 +1269,6 @@ export const more: Record<string, string> = {
   'You approve this text in your name; the decision is sealed. It is published when all approvers have approved it.': 'Sie geben diesen Text in Ihrem Namen frei; der Entscheid wird versiegelt. Veröffentlicht wird, wenn alle freigegeben haben.',
   'Approve': 'Freigeben',
   'group': 'Gruppe',
+  'Search or jump to…': 'Suchen oder springen…', 'Pinned': 'Angeheftet', 'Pin to the top': 'Oben anheften', 'Unpin': 'Lösen', 'Back to the ISMS': 'Zurück zum ISMS',
+  'Training campaigns': 'Schulungskampagnen', 'Actions': 'Aktionen',
 };

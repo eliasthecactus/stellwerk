@@ -5,14 +5,13 @@
 import { all, one, parse, run, tx } from '../db.js';
 import { now } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor } from '../http.js';
-import { applyCustom, builtinKeys, moduleMap, modules, type Field, type FieldType, type Label, type ModuleDef, type Option } from '../modules.js';
+import { AREAS, applyCustom, areaOf, builtinKeys, moduleMap, modules, type Field, type FieldType, type Label, type ModuleDef, type Option } from '../modules.js';
 import { audit } from './audit.js';
 
 export const CUSTOM_FIELD_TYPES: FieldType[] = ['text', 'textarea', 'markdown', 'select', 'number', 'date', 'datetime', 'boolean', 'email', 'url', 'rating'];
 export const COLORS = ['gray', 'slate', 'blue', 'green', 'amber', 'orange', 'red'];
 export const ICONS = ['box', 'flame', 'shield-check', 'badge-check', 'file-text', 'siren', 'truck', 'clipboard-check', 'search-x', 'check-square', 'folder', 'database', 'server', 'laptop',
   'key-round', 'lock', 'users', 'building-2', 'graduation-cap', 'scale', 'gavel', 'book-open', 'landmark', 'life-buoy', 'map-pin', 'wrench', 'bug', 'cloud', 'network', 'calendar'];
-const GROUPS = ['register', 'assurance', 'work'];
 // Names that would collide with permissions or routes that are not registers.
 const RESERVED = new Set(['forms', 'workflows', 'frameworks', 'kpis', 'acknowledgements', 'audit', 'admin', 'records', 'api', 'meta', 'links', 'search', 'reports', 'docs', 'access']);
 
@@ -91,9 +90,9 @@ function storeFields(moduleKey: string, fields: Field[]): void {
 export function customView() {
   const counts = Object.fromEntries(all<{ module: string; n: number }>('SELECT module, COUNT(*) AS n FROM records WHERE deleted_at IS NULL GROUP BY module').map((r) => [r.module, r.n]));
   return {
-    icons: ICONS, colors: COLORS, fieldTypes: CUSTOM_FIELD_TYPES,
+    icons: ICONS, colors: COLORS, fieldTypes: CUSTOM_FIELD_TYPES, areas: AREAS.filter((a) => a.key !== 'reporting'),
     registers: modules.map((m) => ({
-      key: m.key, prefix: m.prefix, label: m.label, labelPlural: m.labelPlural, description: m.description, icon: m.icon, group: m.group, custom: !!m.custom,
+      key: m.key, prefix: m.prefix, label: m.label, labelPlural: m.labelPlural, description: m.description, icon: m.icon, area: m.area, custom: !!m.custom,
       statuses: m.statuses.map((s) => ({ ...s, closed: m.closedStatuses.includes(s.value) })), records: counts[m.key] ?? 0,
       builtinFields: m.fields.filter((f) => !f.custom).map((f) => ({ key: f.key, label: f.label, type: f.type })),
       fields: m.fields.filter((f) => f.custom),
@@ -102,7 +101,9 @@ export function customView() {
 }
 
 export type RegisterInput = {
-  key?: unknown; prefix?: unknown; label?: unknown; labelPlural?: unknown; description?: unknown; icon?: unknown; group?: unknown;
+  key?: unknown; prefix?: unknown; label?: unknown; labelPlural?: unknown; description?: unknown; icon?: unknown; area?: unknown;
+  /** Before 0.35: 'register', 'assurance' or 'work'. Still read, and turned into an area. */
+  group?: unknown;
   statuses?: unknown; fields?: unknown; roles?: { full?: unknown; read?: unknown };
 };
 
@@ -136,7 +137,7 @@ export function createRegister(input: RegisterInput, actor: Actor): ModuleDef {
   if (modules.some((m) => m.prefix === prefix)) throw new HttpError(409, `The prefix ${prefix} is already used by another register`);
   const def: ModuleDef = {
     key, prefix, label: singular, labelPlural: plural, description: label(input.description, 'description', true) ?? { en: '', de: '' },
-    icon: ICONS.includes(input.icon as string) ? (input.icon as string) : 'folder', group: GROUPS.includes(input.group as string) ? (input.group as any) : 'register',
+    icon: ICONS.includes(input.icon as string) ? (input.icon as string) : 'folder', area: areaOf(input.area, input.group),
     ...cleanStatuses(input.statuses), fields: [], custom: true,
   };
   const fields = cleanFields(key, input.fields ?? [], [], new Set());
@@ -163,7 +164,8 @@ export function updateRegister(key: string, input: RegisterInput, actor: Actor):
       if (input.labelPlural !== undefined) next.labelPlural = label(input.labelPlural, 'Name (plural)')!;
       if (input.description !== undefined) next.description = label(input.description, 'description', true) ?? { en: '', de: '' };
       if (input.icon !== undefined && ICONS.includes(input.icon as string)) next.icon = input.icon as string;
-      if (input.group !== undefined && GROUPS.includes(input.group as string)) next.group = input.group as any;
+      if (input.area !== undefined || input.group !== undefined) next.area = areaOf(input.area, input.group);
+      delete (next as { group?: string }).group;
       if (input.statuses !== undefined) {
         const s = cleanStatuses(input.statuses, stored.statuses);
         const gone = stored.statuses.filter((o) => !s.statuses.some((n) => n.value === o.value)).map((o) => o.value);
@@ -174,7 +176,7 @@ export function updateRegister(key: string, input: RegisterInput, actor: Actor):
         Object.assign(next, s);
       }
       run('UPDATE custom_registers SET definition = ? WHERE key = ?', JSON.stringify({ ...next, fields: [] }), key);
-    } else if (['label', 'labelPlural', 'description', 'icon', 'group', 'statuses'].some((k) => (input as any)[k] !== undefined)) {
+    } else if (['label', 'labelPlural', 'description', 'icon', 'area', 'group', 'statuses'].some((k) => (input as any)[k] !== undefined)) {
       throw badRequest('Only the additional fields of a built-in register can be changed');
     }
     if (input.fields !== undefined) {

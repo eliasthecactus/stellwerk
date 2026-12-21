@@ -46,6 +46,7 @@ A self-hosted information security management system (ISMS). One container holds
 - **AI assistant**: long text fields get a menu that rewrites, expands, shortens, corrects, translates or drafts text, using the rest of the record as context. It also reviews a record for what is missing and answers questions across the whole ISMS. Works with Claude, OpenAI, OpenRouter, Microsoft Foundry (Azure) or your own LiteLLM proxy, with any model.
 - **d.3 and TOPdesk**: reference d.velop documents (d.3) and TOPdesk assets and tickets on any record. References are checked again every day and keep a copy, so they stay readable after they are removed there. A d.3 document can be recorded as the evidence of a control test (dated by its last change), or be the source document of a policy, whose version and state are then compared with the policy.
 - **Audit log**: every change is recorded in a hash chain that can be verified.
+- **Navigation**: a sidebar by area of the ISMS with sections that fold, pinned entries per person, and one box (`Ctrl+K`) that jumps to any page, starts a new record or finds one.
 - English and German interface, light and dark theme.
 
 | Risk with links | Workflow builder | Signed supplier form |

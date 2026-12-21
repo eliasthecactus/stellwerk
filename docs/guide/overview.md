@@ -6,20 +6,35 @@ Stellwerk keeps the parts of an information security management system (ISMS) in
 
 ## Navigation
 
-The sidebar on the left is divided into groups. You only see the entries your role allows. A register appears when you may read it or create records in it.
+The sidebar on the left is divided into sections, one per area of the ISMS. You only see the entries your role allows. A register appears when you may read it or create records in it.
 
-| Group | Entries | What you find there |
+| Section | Entries | What you find there |
 | --- | --- | --- |
-| (top) | *Dashboard*, *My work* | The overall picture, and what is waiting for you personally |
-| *Registers* | Assets, Risks, Controls, Policies, Incidents & accidents, Suppliers | The core registers of the ISMS, see [Registers](./registers.md) |
-| *Assurance* | Evidence, Audits, Findings, *Frameworks*, *KPIs*, *Acknowledgements*, *Reports*, *Gaps*, *Ask the ISMS* | Everything that shows whether the ISMS works |
+| (top) | *Dashboard*, *My work*, pinned entries | The overall picture, what is waiting for you personally, and the pages you use most |
+| *Governance* | Internal and external issues, Interested parties, Legal and contractual obligations, Security objectives, Policies, Exceptions | Context, scope and rules of the ISMS, see [Context and scope](./context-and-scope.md) |
+| *Risk* | Assets, Risks, Threats and weaknesses, Vulnerabilities | What is protected and what threatens it, see [Risk method](./risk-method.md) |
+| *Controls and compliance* | Controls, Evidence, *Frameworks*, *Gaps* | Controls, the proof that they work, and the frameworks they answer |
+| *Operations* | Incidents & accidents, Suppliers, *Access reviews* | What happens day to day |
+| *Awareness* | Trainings, *Training campaigns*, *Acknowledgements* | Training and the confirmation of policies |
+| *Continuity* | Business impact analyses, Continuity plans, Continuity exercises | See [Business continuity](./business-continuity.md) |
+| *Data protection* | Processing activities, DPIAs | See [Data protection](./data-protection.md) |
+| *Audit and improvement* | Audit programme, Audits, Findings, Corrective actions | Audits and what follows from them |
+| *More registers* | Own registers without an area | Only shown when there are such registers |
+| *Reporting* | *KPIs*, *Reports*, *Ask the ISMS* | Figures and reports |
 | *Work* | Tasks, *Forms*, *Workflows* | Day-to-day work and automation |
-| *Administration* | *Users*, *Groups*, *Roles*, *Audit log*, *Registers and fields*, *Settings* | Set-up, for administrators |
-| (bottom) | *API & MCP* | Connection details for developers, see [API](../developers/api.md) and [MCP](../developers/mcp.md) |
+| (bottom) | *Administration* | Set-up, for administrators |
 
-Administrators can add their own registers and fields, so your installation may show more entries than listed here. See [Registers and fields](../admin/registers-and-fields.md).
+A section opens and closes with a click on its title; a closed section shows how many entries it holds. The section of the page you are on is always open. Which sections you opened is remembered in your browser.
 
-The header holds the search box, the switch between light and dark, your name (which opens your [profile](./profile.md)) and *Sign out*.
+**Pinned entries.** Move the pointer over an entry (on a touch screen the pin is always shown) and click the pin to put it at the top, under *My work*. Click the pin again to remove it. Pins are kept per person in the browser.
+
+**Administration.** *Administration* at the bottom replaces the sidebar with the administration pages (*Users*, *Groups*, *Roles*, *Audit log*, *Registers and fields*, *Settings*). *Back to the ISMS* returns to the normal sidebar.
+
+Administrators can add their own registers and fields and choose the section a register is shown under, so your installation may show more entries than listed here. See [Registers and fields](../admin/registers-and-fields.md).
+
+**Search or jump to.** The box in the header, also opened with `Ctrl+K` (`Cmd+K` on a Mac), finds pages, records and actions. Type part of a name: *Pages* lists the entries of the navigation, *Actions* offers *New: …* for every register you may create records in, and *Records* lists matching records with reference and status. Move with the arrow keys, open with Enter, close with Esc.
+
+The header also holds the notifications, the switch between light and dark, and your name. A click on your name opens a menu with your [profile](./profile.md), the *Documentation*, *API & MCP* (connection details for developers, see [API](../developers/api.md) and [MCP](../developers/mcp.md)), the *Recycle bin* and *Sign out*.
 
 ## Dashboard
 

@@ -43,7 +43,7 @@ The card *Impact assessment* on the activity shows the result with the reasons, 
 
 ## DPIAs
 
-Register *DPIAs* (prefix `DPI`, group *Assurance*). Statuses: *Draft*, *In review*, *Signed off*, *FDPIC consultation*, *Closed* (closed).
+Register *DPIAs* (prefix `DPI`, section *Data protection*). Statuses: *Draft*, *In review*, *Signed off*, *FDPIC consultation*, *Closed* (closed).
 
 | Field | Notes |
 | --- | --- |
