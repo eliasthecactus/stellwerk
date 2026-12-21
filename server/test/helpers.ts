@@ -50,3 +50,18 @@ export async function userWithRole(app: FastifyInstance, admin: Client, role: st
 
 // A tiny valid PNG, long enough to count as a drawn signature.
 export const SIGNATURE = 'data:image/png;base64,' + 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='.repeat(3).replace(/=/g, '') + '==';
+
+/**
+ * Publishes a controlled document through document control: submit, then approve. The admin wrote it, so self-approval
+ * is allowed for the moment of the approval.
+ */
+export async function publish(admin: Client, module: string, id: string, input: { version?: string; major?: boolean; changeNote?: string } = {}) {
+  const submit = await admin.post(`/api/records/${module}/${id}/document/submit`, {});
+  if (submit.status !== 200) throw new Error(JSON.stringify(submit.body));
+  const before = (await admin.get('/api/admin/settings')).body.settings.documents;
+  await admin.put('/api/admin/settings', { documents: { ...before, selfApproval: true } });
+  const res = await admin.post(`/api/records/${module}/${id}/document/approve`, input);
+  await admin.put('/api/admin/settings', { documents: before });
+  if (res.status !== 200) throw new Error(JSON.stringify(res.body));
+  return res.body;
+}

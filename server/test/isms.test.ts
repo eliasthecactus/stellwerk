@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { setup, userWithRole, type Client, client } from './helpers.js';
+import { publish, setup, userWithRole, type Client, client } from './helpers.js';
 import { one, run } from '../src/db.js';
 import { processOutbox, setTestSender, type Mail } from '../src/services/mail.js';
 import { setTestCompletion } from '../src/services/ai.js';
@@ -242,9 +242,11 @@ describe('policy acknowledgement', () => {
   it('freezes each approved version', async () => {
     policy = await create('policies', { title: 'Acceptable use policy', data: { version: '1.0', content: 'Lock your screen.', summary: 'Rules for everyone.' } });
     expect((await admin.post('/api/acknowledgements', { policyId: policy.id, externals: [{ name: 'A', email: 'a@x.example' }] })).status).toBe(409);
-    await admin.patch(`/api/records/policies/${policy.id}`, { status: 'approved' });
-    await admin.patch(`/api/records/policies/${policy.id}`, { status: 'review' });
-    await admin.patch(`/api/records/policies/${policy.id}`, { status: 'approved', data: { version: '1.1', content: 'Lock your screen. Use the password manager.' } });
+    await publish(admin, 'policies', policy.id);
+    expect((await admin.patch(`/api/records/policies/${policy.id}`, { data: { content: 'Changed while approved.' } })).status).toBe(409);
+    await admin.post(`/api/records/policies/${policy.id}/document/revise`, {});
+    await admin.patch(`/api/records/policies/${policy.id}`, { data: { content: 'Lock your screen. Use the password manager.' } });
+    await publish(admin, 'policies', policy.id, { version: '1.1' });
     const v = (await admin.get(`/api/policies/${policy.id}/versions`)).body;
     expect(v.versions.map((x: any) => x.version)).toEqual(['1.1', '1.0']);
     expect(v.can.request).toBe(true);

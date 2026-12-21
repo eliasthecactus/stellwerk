@@ -1,4 +1,12 @@
 import type { FastifyInstance } from 'fastify';
+import { riskMeta } from './services/riskMethod.js';
+import { privacyOverview } from './services/privacy.js';
+import { readinessSummary } from './services/continuity.js';
+import { campaignDetail, getCampaign, listCampaigns as listCampaigns2 } from './services/campaigns.js';
+import { recordCompletions, trainingSummary } from './services/training.js';
+import { accessReviewSummary } from './services/accessReviews.js';
+import { applyControlSuggestions, controlSuggestions } from './services/threats.js';
+import { currentVersion, documentState, submitForReview } from './services/documents.js';
 import { all, one, parse } from './db.js';
 import { config } from './config.js';
 import { productName } from './services/settings.js';
@@ -15,6 +23,8 @@ import { assessRequirement, getFramework, listFrameworks } from './services/fram
 import { addValue, listKpis } from './services/kpis.js';
 import { checkAll, checkRecord } from './services/checks.js';
 import { listCampaigns } from './services/acknowledgements.js';
+import { assetVulnerabilities, vulnerabilitySummary } from './services/vulnerabilities.js';
+import { feedsOn, lookupCve } from './services/cve.js';
 import { createReport, getReport, getType, listReports, listTypes, publishReport, updateReport } from './services/reports.js';
 
 const needReports = (user: AuthUser) => { if (!can(user, 'reports.read') && !can(user, 'reports.write') && !can(user, 'reports.design')) throw forbidden(); };
@@ -74,12 +84,16 @@ export const tools: Tool[] = [
   },
   {
     name: 'get_record',
-    description: 'Returns one record by id or reference (for example RSK-0004) with its links and comments.',
+    description: 'Returns one record by id or reference (for example RSK-0004) with its links and comments. For a controlled document (a policy) `document` holds the version in force; the fields of the record are the working copy, which may be a draft of the next version.',
     inputSchema: obj({ record: { type: 'string', description: 'Record id or reference' } }, ['record']),
     annotations: { readOnlyHint: true },
     run: (a, user) => {
       const rec = readableRecord(user, a.record);
-      return { ...brief(rec), links: linksOf(rec.id, user).filter((l) => can(user, `${l.record.module}.read`)).map((l) => ({ relation: l.relation, ref: l.record.ref, module: l.record.module, title: l.record.title, status: l.record.status })), references: refsOf(rec.id).map(refBrief), comments: commentsOf(rec.id) };
+      const cur = getModule(rec.module).controlled ? currentVersion(rec.id) : null;
+      const document = getModule(rec.module).controlled
+        ? { status: rec.status, working_copy: rec.status === 'approved' ? 'same as the version in force' : 'draft of the next version, not in force', in_force: cur ? { version: cur.version, effective_from: cur.effective_from, approved_by: cur.approved_by, title: cur.title, summary: cur.summary, content: cur.content } : null }
+        : undefined;
+      return { ...brief(rec), ...(document ? { document } : {}), links: linksOf(rec.id, user).filter((l) => can(user, `${l.record.module}.read`)).map((l) => ({ relation: l.relation, ref: l.record.ref, module: l.record.module, title: l.record.title, status: l.record.status })), references: refsOf(rec.id).map(refBrief), comments: commentsOf(rec.id) };
     },
   },
   {
@@ -149,19 +163,53 @@ export const tools: Tool[] = [
     },
   },
   {
+    name: 'list_document_versions',
+    description: 'Lists the published versions of a controlled document (a policy): which is in force, who approved it, the change note and whether its seal is intact, plus what the working copy is.',
+    inputSchema: obj({ record: { type: 'string', description: 'Id or reference of the document, for example POL-0003' } }, ['record']),
+    annotations: { readOnlyHint: true },
+    run: (a, user) => {
+      const rec = readableRecord(user, a.record);
+      const s = documentState(rec.module, rec.id, user);
+      return { ref: rec.ref, status: s.status, current: s.current?.version ?? null, versions: s.versions.map((v) => ({ version: v.version, state: v.state, major: v.major, approved_by: v.approved_by, effective_from: v.effective_from, change_note: v.change_note, intact: v.intact })), working: s.working };
+    },
+  },
+  {
+    name: 'submit_for_review',
+    description: 'Submits the draft of a controlled document (a policy) for review. Approval is never done through this interface: a person approves it in Stellwerk.',
+    inputSchema: obj({ record: { type: 'string', description: 'Id or reference of the document' }, note: { type: 'string', description: 'What changed, for the reviewers' } }, ['record']),
+    run: (a, user, actor) => {
+      const rec = readableRecord(user, a.record);
+      const s = submitForReview(rec.module, rec.id, { note: a.note }, user, actor);
+      return { ref: rec.ref, status: s.status, reviews: s.reviews.length };
+    },
+  },
+  {
+    name: 'suggest_controls',
+    description: 'For a risk: the threats and weaknesses linked to it from the catalogue, and the Annex A controls they usually call for, with whether each is already linked to the risk. Pass "link" to link the chosen controls with "mitigates".',
+    inputSchema: obj({ risk: { type: 'string', description: 'Id or reference of the risk' }, link: { type: 'array', items: { type: 'string' }, description: 'Optional: ids of suggested controls to link' } }, ['risk']),
+    run: (a, user, actor) => {
+      const rec = readableRecord(user, a.risk);
+      if (rec.module !== 'risks') throw badRequest('risk: give a risk');
+      const out = Array.isArray(a.link) && a.link.length
+        ? (can(user, 'risks.update') ? applyControlSuggestions(rec.id, a.link, actor, user) : (() => { throw forbidden(); })())
+        : controlSuggestions(rec.id, user);
+      return { ref: rec.ref, ...out };
+    },
+  },
+  {
     name: 'request_exception',
-    description: 'Requests an exception to one or more policies or controls: creates it in the Exceptions register and links it with "exempts" (and a risk with "related"). It is approved or rejected later by somebody else in Stellwerk, never through this tool.',
+    description: 'Requests an exception to one or more policies, controls or vulnerabilities (accepting the risk of a vulnerability): creates it in the Exceptions register and links it with "exempts" (and a risk with "related"). It is approved or rejected later by somebody else in Stellwerk, never through this tool.',
     inputSchema: obj({
       title: { type: 'string' }, description: { type: 'string', description: 'What deviates from what' }, reason: { type: 'string', description: 'Why it is needed' },
       valid_until: { type: 'string', description: 'YYYY-MM-DD: every exception ends' }, compensating: { type: 'string', description: 'Compensating measures' }, scope: { type: 'string' },
       risk_level: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] },
-      exempts: { type: 'array', items: { type: 'string' }, description: 'Ids or references of the policies and controls, for example CTL-0042' },
+      exempts: { type: 'array', items: { type: 'string' }, description: 'Ids or references of the policies, controls or vulnerabilities, for example CTL-0042 or VUL-0003' },
       risk: { type: 'string', description: 'Optional: id or reference of the risk the exception leaves open' },
     }, ['title', 'description', 'reason', 'valid_until', 'exempts']),
     run: (a, user, actor) => {
       if (!can(user, 'exceptions.create')) throw forbidden();
       const targets = (Array.isArray(a.exempts) ? a.exempts : []).map((x: string) => readableRecord(user, x));
-      if (!targets.length || targets.some((t: any) => !['policies', 'controls'].includes(t.module))) throw badRequest('exempts: give at least one policy or control');
+      if (!targets.length || targets.some((t: any) => !['policies', 'controls', 'vulnerabilities'].includes(t.module))) throw badRequest('exempts: give at least one policy, control or vulnerability');
       const risk = a.risk ? readableRecord(user, a.risk) : null;
       if (risk && risk.module !== 'risks') throw badRequest('risk: not a risk');
       const rec = createRecord('exceptions', { title: a.title, data: { description: a.description, reason: a.reason, valid_until: a.valid_until, compensating: a.compensating, scope: a.scope, risk_level: a.risk_level, requested_by: user.name } }, actor);
@@ -302,8 +350,85 @@ export const tools: Tool[] = [
     },
   },
   {
+    name: 'list_campaigns',
+    description: 'Lists training campaigns (including phishing simulations) and access reviews, with their figures: completion for trainings, click and report rates for phishing, decisions and open removals for access reviews.',
+    inputSchema: obj({ kind: { type: 'string', enum: ['training', 'access_review'] } }), annotations: { readOnlyHint: true },
+    run: (a, user) => {
+      if (!can(user, 'campaigns.read') && !can(user, 'campaigns.manage')) throw forbidden();
+      return listCampaigns2({ kind: a.kind }).map((c) => ({ id: c.id, kind: c.kind, title: c.title, status: c.status, record: c.record?.ref ?? null, due_date: c.due_date, overdue: c.overdue, counts: c.counts, closed_at: c.closed_at }));
+    },
+  },
+  {
+    name: 'campaign_status',
+    description: 'One campaign in detail: who completed a training and who has not, or for an access review which accounts are decided, how, and which removals are open. Per-person phishing results only for people who may manage campaigns.',
+    inputSchema: obj({ campaign: { type: 'string', description: 'The campaign id' } }, ['campaign']), annotations: { readOnlyHint: true },
+    run: (a, user) => {
+      if (!can(user, 'campaigns.read') && !can(user, 'campaigns.manage')) throw forbidden();
+      const c = getCampaign(String(a.campaign));
+      if (c.record_id) readableRecord(user, c.record_id);
+      const { audience: _a, ...d } = campaignDetail(c.id, can(user, 'campaigns.manage'));
+      return { ...d, items: d.items.slice(0, 500), itemsTotal: d.items.length };
+    },
+  },
+  {
+    name: 'record_completions',
+    description: 'Records training completions on a running training campaign, for example from an export of a learning platform: a list of email, completion date (YYYY-MM-DD), score in percent and passed. With dryRun true (the default) it only says what would change; call again with dryRun false to save. Nobody is assigned who is not, unless addMissing is true.',
+    inputSchema: obj({
+      campaign: { type: 'string' }, dryRun: { type: 'boolean' }, addMissing: { type: 'boolean' },
+      items: { type: 'array', items: { type: 'object', properties: { email: { type: 'string' }, completed_on: { type: 'string' }, score: { type: 'number' }, passed: { type: 'boolean' }, status: { type: 'string', enum: ['completed', 'failed', 'exempt'] } }, required: ['email'] } },
+    }, ['campaign', 'items']),
+    run: (a, user, actor) => {
+      if (!can(user, 'campaigns.manage')) throw forbidden();
+      return recordCompletions(String(a.campaign), a.items, { source: 'api', actor, addMissing: a.addMissing === true, dryRun: a.dryRun !== false });
+    },
+  },
+  {
+    name: 'search_vulnerabilities',
+    description: 'Searches the vulnerability register: by severity, whether CISA lists it as exploited (kev), whether it is past its deadline (overdue), an affected asset, and text. Open ones by default, the earliest deadline first.',
+    inputSchema: obj({
+      severity: { type: 'array', items: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] } }, kev: { type: 'boolean' }, overdue: { type: 'boolean' },
+      asset: { type: 'string', description: 'Id or reference of an asset, for example AST-0004' }, q: { type: 'string' }, includeClosed: { type: 'boolean' }, limit: { type: 'number' },
+    }), annotations: { readOnlyHint: true },
+    run: (a, user) => {
+      if (!can(user, 'vulnerabilities.read')) throw forbidden();
+      const day = new Date().toISOString().slice(0, 10);
+      const onAsset = a.asset ? new Set(assetVulnerabilities(readableRecord(user, String(a.asset)).id, user).records.map((r) => r.id)) : null;
+      const sev = Array.isArray(a.severity) ? a.severity.map(String) : null;
+      const items = listRecords('vulnerabilities', { viewer: user, open: a.includeClosed !== true, search: typeof a.q === 'string' ? a.q : undefined, limit: 1000 }).items
+        .filter((r) => (!sev || sev.includes(r.data.severity)) && (a.kev === undefined || (r.data.kev === true) === a.kev)
+          && (a.overdue === undefined || (typeof r.data.due_date === 'string' && r.data.due_date < day && !['fixed', 'risk_accepted', 'false_positive'].includes(r.status)) === a.overdue)
+          && (!onAsset || onAsset.has(r.id)))
+        .sort((x, y) => String(x.data.due_date ?? '9').localeCompare(String(y.data.due_date ?? '9')));
+      const limit = Math.min(Math.max(Number(a.limit) || 50, 1), 200);
+      return {
+        total: items.length,
+        items: items.slice(0, limit).map((r) => ({ id: r.id, ref: r.ref, title: r.title, status: r.status, severity: r.data.severity, cves: r.data.cves ?? null, kev: r.data.kev ?? null,
+          epss: r.data.epss ?? null, cvss: r.data.cvss_score ?? null, hosts: r.data.affected_count ?? null, first_seen: r.data.first_seen ?? null, due_date: r.data.due_date ?? null, owner: r.owner?.name ?? null })),
+      };
+    },
+  },
+  {
+    name: 'cve_lookup',
+    description: 'What public sources say about one CVE: NVD description, CVSS score and vector, CWE, references, whether CISA lists it as exploited, and its EPSS. Only the CVE ID is sent out, and only when an administrator switched the sources on.',
+    inputSchema: obj({ cve: { type: 'string', description: 'For example CVE-2024-3400' } }, ['cve']), annotations: { readOnlyHint: true, openWorldHint: true },
+    run: async (a, user) => {
+      if (!can(user, 'vulnerabilities.read')) throw forbidden();
+      const item = await lookupCve(a.cve);
+      return item ?? { cve: String(a.cve).toUpperCase(), known: false, sources: feedsOn(), note: 'Nothing is known about this CVE here. The public sources may be switched off (Settings, Integrations, Vulnerability data).' };
+    },
+  },
+  {
+    name: 'vulnerability_summary',
+    description: 'Figures on vulnerability management: open by severity, past their deadline, due within 7 days, listed by CISA as exploited, accepted risks, the share fixed in time and the median days to fix over the last 90 days, and hosts with open findings that are not in the asset register.',
+    inputSchema: obj({}), annotations: { readOnlyHint: true },
+    run: (_a, user) => {
+      if (!can(user, 'vulnerabilities.read')) throw forbidden();
+      return vulnerabilitySummary(user);
+    },
+  },
+  {
     name: 'isms_overview',
-    description: 'Summarises the state of the ISMS: record counts per register and status, open incidents, top risks and items due for review.',
+    description: 'Summarises the state of the ISMS: record counts per register and status, open incidents, top risks, the risk method, and how many processing activities need a DPIA without a signed one, whether the recovery of critical processes is proven by an exercise, training completion and the last phishing simulation, whether access reviews are on time, and the open vulnerabilities.',
     inputSchema: obj({}), annotations: { readOnlyHint: true },
     run: (_a, user) => {
       const visible = modules.filter((m) => can(user, `${m.key}.read`));
@@ -317,7 +442,24 @@ export const tools: Tool[] = [
       const openIncidents = visible.some((m) => m.key === 'incidents')
         ? listRecords('incidents', { viewer: user, open: true, limit: 20 }).items.map((r) => ({ ref: r.ref, title: r.title, status: r.status, severity: r.data.severity, type: r.data.type }))
         : [];
-      return { registers, topRisks, openIncidents };
+      // The scales, so that "likelihood 4" can be said with its meaning, and scores with their band.
+      const r = riskMeta();
+      const level = (l: { value: number; label: { en: string }; description: { en: string } }) => ({ value: l.value, label: l.label.en, meaning: l.description.en });
+      const riskMethod = {
+        score: 'likelihood × impact', likelihood: r.likelihood.map(level), impact: r.impact.map(level), protectionNeeds: r.protection.map(level),
+        bands: r.bands.map((b) => ({ from: b.min, label: b.label.en })), highFrom: r.high, appetite: r.appetite || null,
+      };
+      // Counts over the whole register, so only for people who may read it.
+      const dataProtection = can(user, 'processing_activities.read') ? privacyOverview() : undefined;
+      // Processes of high or critical criticality by whether an exercise proved their recovery objectives.
+      const recoveryReadiness = can(user, 'bia.read') ? readinessSummary() : undefined;
+      // Training and access reviews: completion of mandatory trainings, the last phishing simulation, reviews on time.
+      const sees = can(user, 'campaigns.read') || can(user, 'campaigns.manage');
+      const training = sees && can(user, 'trainings.read') ? trainingSummary() : undefined;
+      const accessReviews = sees && can(user, 'assets.read') ? accessReviewSummary() : undefined;
+      const vulnerabilities = can(user, 'vulnerabilities.read') ? (({ feeds: _f, ...v }) => v)(vulnerabilitySummary(user)) : undefined;
+      return { registers, topRisks, openIncidents, riskMethod, ...(dataProtection ? { dataProtection } : {}), ...(recoveryReadiness ? { recoveryReadiness } : {}),
+        ...(training ? { training } : {}), ...(accessReviews ? { accessReviews } : {}), ...(vulnerabilities ? { vulnerabilities } : {}) };
     },
   },
   {

@@ -8,7 +8,7 @@ import { Badge, Button, Card, Modal, Spinner, cx, useToast } from './ui';
 import { useIntegrations, type Integrations } from './AiAssist';
 import { EvidenceModal } from './RecordExtras';
 
-export type ExternalRef = { id: string; source: 'd3' | 'topdesk'; kind: string; external_id: string; title: string; url: string; meta: Record<string, string>; role?: 'source' | null; seen_at?: string | null; gone_at?: string | null; created_at?: string };
+export type ExternalRef = { id: string; source: 'd3' | 'topdesk' | 'tenable'; kind: string; external_id: string; title: string; url: string; meta: Record<string, string>; role?: 'source' | null; seen_at?: string | null; gone_at?: string | null; created_at?: string };
 type Item = Omit<ExternalRef, 'id'>;
 
 const icon = (kind: string) => (kind === 'document' ? FileText : kind === 'asset' ? HardDrive : Ticket);
@@ -41,7 +41,8 @@ function useDebounced<T>(value: T, ms = 300): T {
 function AddReference({ module, recordId, integrations, existing, onClose }: { module: string; recordId: string; integrations: Integrations; existing: ExternalRef[]; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const choices = (['d3', 'topdesk'] as const).filter((s) => integrations[s].enabled).flatMap((s) => integrations[s].kinds.map((k) => ({ source: s, kind: k.key, label: `${integrations[s].label}: ${L(k.label)}` })));
+  // A Tenable asset only belongs on an asset record: it maps the findings of that host to it.
+  const choices = (['d3', 'topdesk', 'tenable'] as const).filter((s) => integrations[s]?.enabled && (s !== 'tenable' || module === 'assets')).flatMap((s) => integrations[s]!.kinds.map((k) => ({ source: s, kind: k.key, label: `${integrations[s]!.label}: ${L(k.label)}` })));
   const [choice, setChoice] = useState(0);
   const [q, setQ] = useState('');
   const [direct, setDirect] = useState('');
@@ -57,8 +58,8 @@ function AddReference({ module, recordId, integrations, existing, onClose }: { m
     onError: toast.error,
   });
   const has = (i: Item) => existing.some((e) => e.source === i.source && e.kind === i.kind && e.external_id === i.external_id);
-  const hint = kind === 'document' ? 'Full-text search in d.3' : kind === 'asset' ? 'Part of the asset name' : 'Ticket number, or the start of the short description';
-  const directHint = kind === 'document' ? 'Document ID or link' : kind === 'asset' ? 'Exact asset name or link' : 'Ticket number or link';
+  const hint = source === 'tenable' ? 'Host name, IP address or Tenable asset UUID' : kind === 'document' ? 'Full-text search in d.3' : kind === 'asset' ? 'Part of the asset name' : 'Ticket number, or the start of the short description';
+  const directHint = source === 'tenable' ? 'Tenable asset UUID' : kind === 'document' ? 'Document ID or link' : kind === 'asset' ? 'Exact asset name or link' : 'Ticket number or link';
   return (
     <Modal title={t('Add reference')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('Close')}</Button>}>
       <div className="space-y-3">
@@ -108,10 +109,13 @@ export function ReferencesCard({ module, recordId, references, editable, rec }: 
   const remove = useMutation({ mutationFn: (id: string) => api(`/api/references/${id}`, { method: 'DELETE' }), onSuccess: changed, onError: toast.error });
   const role = useMutation({ mutationFn: ({ id, source }: { id: string; source: boolean }) => api(`/api/references/${id}/role`, { method: 'PUT', body: { role: source ? 'source' : null } }), onSuccess: changed, onError: toast.error });
   const takeVersion = useMutation({
-    mutationFn: (version: string) => api(`/api/records/${module}/${recordId}`, { method: 'PATCH', body: { data: { version } } }),
-    onSuccess: () => { changed(); toast.ok(t('Version taken over')); }, onError: toast.error,
+    // A draft takes the number directly. An approved document starts a revision with it; the version in force stays.
+    mutationFn: (version: string) => rec?.status === 'approved'
+      ? api(`/api/records/${module}/${recordId}/document/revise`, { body: { fromSource: true } })
+      : api(`/api/records/${module}/${recordId}`, { method: 'PATCH', body: { data: { version } } }),
+    onSuccess: () => { changed(); qc.invalidateQueries({ queryKey: ['document'] }); toast.ok(rec?.status === 'approved' ? t('Revision started') : t('Version taken over')); }, onError: toast.error,
   });
-  const connected = !!integrations && (integrations.d3.enabled || integrations.topdesk.enabled);
+  const connected = !!integrations && (integrations.d3.enabled || integrations.topdesk.enabled || (module === 'assets' && !!integrations.tenable?.enabled));
   // d.3 and TOPdesk are only read: what is referenced is looked up again, and what is gone there is shown from the copy kept here.
   const checkable = references.filter((r) => integrations?.[r.source]?.enabled);
   const stamp = checkable.map((r) => r.id).join(',');
@@ -151,7 +155,7 @@ export function ReferencesCard({ module, recordId, references, editable, rec }: 
                           {rec && r.meta.version && !sameVersion(r.meta.version, rec.data.version) && (
                             <span className="text-amber-700 dark:text-amber-400">
                               {t('d.3 has version')} {r.meta.version}, {t('the policy')} {rec.data.version || '—'}
-                              {editable && <button type="button" className="ml-2 font-medium text-brand-600 hover:underline disabled:opacity-50 dark:text-brand-400" disabled={takeVersion.isPending} onClick={() => takeVersion.mutate(r.meta.version)}>{t('Take over')}</button>}
+                              {editable && (rec.status === 'draft' || rec.status === 'approved') && <button type="button" className="ml-2 font-medium text-brand-600 hover:underline disabled:opacity-50 dark:text-brand-400" disabled={takeVersion.isPending} onClick={() => takeVersion.mutate(r.meta.version)}>{rec.status === 'approved' ? t('Start revision from d.3') : t('Take over')}</button>}
                             </span>
                           )}
                         </div>

@@ -25,7 +25,8 @@ const base = () => `${config.baseUrl}/scim/v2`;
 function userResource(u: any) {
   const [given, ...rest] = String(u.name || '').split(' ');
   return {
-    schemas: [USER], id: u.id, externalId: u.external_id ?? undefined, userName: u.email, displayName: u.name,
+    schemas: u.manager_id ? [USER, ENTERPRISE] : [USER], id: u.id, externalId: u.external_id ?? undefined, userName: u.email, displayName: u.name,
+    ...(u.manager_id ? { [ENTERPRISE]: { manager: { value: u.manager_id } } } : {}),
     name: { formatted: u.name, givenName: given, familyName: rest.join(' ') },
     emails: [{ value: u.email, type: 'work', primary: true }], active: !!u.active,
     meta: { resourceType: 'User', created: u.created_at, lastModified: u.updated_at, location: `${base()}/Users/${u.id}` },
@@ -63,7 +64,20 @@ function paging(q: Record<string, string>) {
 function userFields(body: any, current?: any) {
   const email = String(body.userName ?? body.emails?.find?.((e: any) => e.primary)?.value ?? body.emails?.[0]?.value ?? current?.email ?? '').toLowerCase().trim();
   const name = String(body.displayName ?? body.name?.formatted ?? ([body.name?.givenName, body.name?.familyName].filter(Boolean).join(' ') || current?.name || email)).trim();
-  return { email, name, externalId: body.externalId ?? current?.external_id ?? null, active: body.active === undefined ? (current ? !!current.active : true) : truthy(body.active) };
+  // The enterprise extension names the manager by the SCIM id of another user; null takes it away.
+  const ext = body[ENTERPRISE];
+  const manager: string | null | undefined = ext && 'manager' in ext ? (typeof ext.manager === 'string' ? ext.manager : ext.manager?.value ?? null) : body.manager;
+  return { email, name, externalId: body.externalId ?? current?.external_id ?? null, active: body.active === undefined ? (current ? !!current.active : true) : truthy(body.active), manager };
+}
+
+const ENTERPRISE = 'urn:ietf:params:scim:schemas:extension:enterprise:2.0:User';
+
+/** Stores the manager of a user, for access reviews by manager. An unknown id is ignored, as is the user itself. */
+function setManager(userId: string, manager: string | null | undefined): void {
+  if (manager === undefined) return;
+  const m = manager ? one<{ id: string }>('SELECT id FROM users WHERE (id = ? OR external_id = ?) AND id != ?', manager, manager, userId) : null;
+  if (manager && !m) return;
+  run('UPDATE users SET manager_id = ? WHERE id = ?', m?.id ?? null, userId);
 }
 
 function setMembers(groupId: string, members: any[], mode: 'replace' | 'add'): void {
@@ -133,12 +147,14 @@ export function registerScimRoutes(app: FastifyInstance): void {
         // A local account with the same address is adopted instead of rejected, so existing users keep their history.
         if (existing.source === 'scim') throw new ScimError(409, 'A user with this userName already exists', 'uniqueness');
         run("UPDATE users SET source = 'scim', external_id = COALESCE(?, external_id), name = ?, active = ?, updated_at = ? WHERE id = ?", f.externalId, f.name, f.active ? 1 : 0, now(), existing.id);
+        setManager(existing.id, f.manager);
         audit({ actor, action: 'user.updated', entityType: 'user', entityId: existing.id, summary: `${f.email} linked to identity provider` });
         reply.code(201);
         return userResource(one('SELECT * FROM users WHERE id = ?', existing.id));
       }
       const id = uuid();
       run("INSERT INTO users (id, email, name, active, external_id, source, created_at, updated_at) VALUES (?,?,?,?,?,'scim',?,?)", id, f.email, f.name, f.active ? 1 : 0, f.externalId, now(), now());
+      setManager(id, f.manager);
       audit({ actor, action: 'user.created', entityType: 'user', entityId: id, summary: f.email });
       reply.code(201);
       return userResource(one('SELECT * FROM users WHERE id = ?', id));
@@ -159,6 +175,7 @@ export function registerScimRoutes(app: FastifyInstance): void {
     function saveUser(current: any, f: ReturnType<typeof userFields>) {
       if (f.email !== current.email && one('SELECT 1 FROM users WHERE email = ? AND id != ?', f.email, current.id)) throw new ScimError(409, 'A user with this userName already exists', 'uniqueness');
       run('UPDATE users SET email = ?, name = ?, external_id = ?, active = ?, updated_at = ? WHERE id = ?', f.email, f.name, f.externalId, f.active ? 1 : 0, now(), current.id);
+      setManager(current.id, f.manager);
       if (!f.active) run('DELETE FROM sessions WHERE user_id = ?', current.id);
       if (!!current.active !== f.active) audit({ actor, action: f.active ? 'user.enabled' : 'user.disabled', entityType: 'user', entityId: current.id, summary: f.email });
       return userResource(getUser(current.id));
@@ -183,6 +200,7 @@ export function registerScimRoutes(app: FastifyInstance): void {
           else if (p === 'username') patch.userName = value;
           else if (p === 'displayname') patch.displayName = value;
           else if (p === 'externalid') patch.externalId = value;
+          else if (p === `${ENTERPRISE}:manager`.toLowerCase() || p === `${ENTERPRISE}:manager.value`.toLowerCase()) patch.manager = kind === 'remove' ? null : typeof value === 'string' ? value : value?.value ?? null;
           else if (p === 'name.formatted') patch.displayName = patch.displayName ?? value;
           else if (p === 'name.givenname') patch.name = { ...(patch.name || {}), givenName: value };
           else if (p === 'name.familyname') patch.name = { ...(patch.name || {}), familyName: value };
@@ -195,6 +213,7 @@ export function registerScimRoutes(app: FastifyInstance): void {
         if (op.path) assign(String(op.path), op.value);
         else if (op.value && typeof op.value === 'object') for (const [k, v] of Object.entries(op.value)) {
           if (k === 'name' && v && typeof v === 'object') for (const [nk, nv] of Object.entries(v)) assign(`name.${nk}`, nv);
+          else if (k === ENTERPRISE && v && typeof v === 'object') { if ('manager' in v) assign(`${ENTERPRISE}:manager`, (v as any).manager); }
           else assign(k, v);
         }
       }

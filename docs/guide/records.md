@@ -117,7 +117,7 @@ Deleted records stay in the recycle bin until somebody deletes them for good. No
 | Date, date and time | A date picker |
 | Yes / no | Two buttons |
 | Email, link | An email address or a web address |
-| Rating | Buttons 1 to 5 |
+| Rating | Buttons 1 to 5, or the levels of the risk method with their names for likelihood, impact and protection needs |
 | Computed | Filled by Stellwerk, for example the *Score* of a risk or the *Assurance* of a control. Not editable. |
 
 The *AI* menu is described in [Gap check and AI](./gap-check-and-ai.md).

@@ -12,8 +12,11 @@ import {
 } from '../services/records.js';
 import { deadlinesOf, openDeadlines } from '../services/deadlines.js';
 import { appetiteSummary } from '../services/riskAcceptance.js';
+import { readinessSummary } from '../services/continuity.js';
+import { riskMeta } from '../services/riskMethod.js';
 import { refsOf } from '../services/integrations.js';
 import { mine } from '../services/acknowledgements.js';
+import { mine as myCampaigns } from '../services/campaigns.js';
 import { dueItems } from '../services/reminders.js';
 import type { MyWork, Notifications, OwnedRecord, PendingApproval, RecordVersion, RecycleBin } from '../shared.js';
 import { markRead, notificationsOf } from '../services/inbox.js';
@@ -63,6 +66,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
       modules: modules.map(({ compute: _c, ...m }) => m),
       permissions: permissionCatalogue,
       relations: RELATIONS,
+      risk: riskMeta(),
     };
   });
 
@@ -308,7 +312,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const due: any[] = [];
     const vis = visibleSql(user, '');
     for (const m of visible) {
-      for (const f of m.fields.filter((x) => x.type === 'date' && ['review_date', 'due_date', 'contract_end', 'valid_until'].includes(x.key))) {
+      for (const f of m.fields.filter((x) => x.type === 'date' && ['review_date', 'due_date', 'contract_end', 'valid_until', 'next_exercise'].includes(x.key))) {
         const closed = m.closedStatuses.length ? `AND status NOT IN (${m.closedStatuses.map(() => '?').join(',')})` : '';
         due.push(...all<any>(
           `SELECT id, module, ref, title, status, json_extract(data, '$.${f.key}') AS date FROM records
@@ -324,6 +328,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
       counts, matrix, residual, incidentsBySeverity, incidentsByMonth, due: due.slice(0, 25), recent,
       appetite: sees('risks') ? appetiteSummary(user) : { appetite: 0, above: [], unaccepted: 0 },
       deadlines: sees('incidents') ? openDeadlines(user).slice(0, 20) : [],
+      recovery: sees('bia') ? readinessSummary() : null,
     };
   });
 
@@ -348,7 +353,7 @@ export function registerRecordRoutes(app: FastifyInstance): void {
     const owned = all<OwnedRecord>(`SELECT ${cols} ${from} AND module != 'tasks' ORDER BY updated_at DESC LIMIT ${MY_WORK_PAGE}`, ...params);
     const count = (rest: string) => one<{ n: number }>(`SELECT COUNT(*) AS n ${from} AND ${rest}`, ...params)!.n;
     // The totals say when a list is longer than what is shown.
-    return { approvals, tasks, tasksTotal: count("module = 'tasks'"), owned, ownedTotal: count("module != 'tasks'"), acknowledgements: mine(user),
+    return { approvals, tasks, tasksTotal: count("module = 'tasks'"), owned, ownedTotal: count("module != 'tasks'"), acknowledgements: mine(user), ...myCampaigns(user),
       // Every date of the records this person owns that has passed or comes up in the next 30 days: due dates, reviews, contract ends, tests.
       due: dueItems(user.id, 30) };
   });

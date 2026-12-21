@@ -1,4 +1,5 @@
 import { checkHost, cleanRequest, pick, send } from './requests.js';
+import { reviewDecided } from './documents.js';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { config } from '../config.js';
@@ -409,6 +410,7 @@ export async function decideApproval(id: string, decision: 'approved' | 'rejecte
     run('INSERT INTO comments (id, record_id, user_id, body, created_at) VALUES (?,?,?,?,?)', uuid(), a.record_id, user.id,
       `${decision === 'approved' ? 'Approved' : 'Rejected'}: ${a.title}${comment ? `\n\n${comment}` : ''}`, now());
   }
+  if (a.kind === 'document_review') { reviewDecided(a, decision, comment, user); return; }
   if (!a.run_id) return;
   const r = one<any>(RUN_WITH_DEFINITION, a.run_id);
   if (!r || r.status !== 'waiting') return;

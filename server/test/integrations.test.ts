@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { setup, userWithRole, type Client } from './helpers.js';
+import { publish, setup, userWithRole, type Client } from './helpers.js';
 import { one } from '../src/db.js';
 import { setTestCompletion } from '../src/services/ai.js';
 
@@ -41,6 +41,9 @@ function handler(req: http.IncomingMessage, res: http.ServerResponse, body: any)
     if (p === '/dms/r') return json(200, { repositories: [{ id: REPO, name: 'Main' }] });
     if (p === `/dms/r/${REPO}/srm`) return json(200, { page: 1, items: url.searchParams.get('fulltext') === 'policy' ? [d3Doc] : [] });
     if (p === `/dms/r/${REPO}/o2m/D000000123`) return json(200, d3Doc);
+    // The file of a document, for the frozen copy at approval.
+    const blob = /^\/dms\/r\/[^/]+\/o2m\/([^/]+)\/v\/current\/b\/main\/c$/.exec(p);
+    if (blob && docs[blob[1]]) { res.writeHead(200, { 'content-type': 'application/pdf' }); res.end(`%PDF ${docs[blob[1]].caption} ${docs[blob[1]].version}`); return; }
     const id = p.split('/').pop()!;
     if (p.startsWith(`/dms/r/${REPO}/o2m/`) && docs[id]) return d3Down ? json(500, {}) : docs[id].gone ? json(404, {}) : json(200, d3Of(id));
     return json(404, {});
@@ -391,7 +394,7 @@ describe('d.3 and TOPdesk references', () => {
 
   it('compares a policy with its source document in d.3', async () => {
     const { run } = await import('../src/db.js');
-    const pol = (await admin.post('/api/records/policies', { title: 'Password policy', status: 'approved', data: { version: '2', content: 'Long passwords.' } })).body;
+    const pol = (await admin.post('/api/records/policies', { title: 'Password policy', data: { version: '2', content: 'Long passwords.' } })).body;
     const src = (await admin.post(`/api/records/policies/${pol.id}/references`, { source: 'd3', kind: 'document', lookup: 'D000000789' })).body;
     const codes = async () => (await admin.get(`/api/records/policies/${pol.id}/check`)).body.map((f: any) => f.code);
     expect(await codes()).not.toContain('policy.source_version');
@@ -400,11 +403,12 @@ describe('d.3 and TOPdesk references', () => {
     expect(marked.status).toBe(200);
     expect(marked.body.role).toBe('source');
     const findings = (await admin.get(`/api/records/policies/${pol.id}/check`)).body;
-    expect(findings.find((f: any) => f.code === 'policy.source_version').message.en).toContain('version 3, the policy says 2');
+    expect(findings.find((f: any) => f.code === 'policy.source_version').message.en).toContain('version 3, the policy in force 2');
 
     // "v3" and "3.0" are the same version as 3.
     await admin.patch(`/api/records/policies/${pol.id}`, { data: { version: 'v3.0' } });
     expect(await codes()).not.toContain('policy.source_version');
+    await publish(admin, 'policies', pol.id);
 
     docs.D000000789.state = 'Be';
     run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
@@ -457,6 +461,43 @@ describe('d.3 and TOPdesk references', () => {
     const r = await admin.post('/api/admin/settings/test-integration', { source: 'topdesk' });
     expect(r.status).toBe(502);
     expect(r.body.error).toContain('credentials');
+  });
+
+  it('reads d.3 again at approval and keeps a frozen copy', async () => {
+    const { one } = await import('../src/db.js');
+    const { sha256 } = await import('../src/crypto.js');
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { config } = await import('../src/config.js');
+    const pol = (await admin.post('/api/records/policies', { title: 'Restore policy', data: { version: '2', content: 'Restore monthly.' } })).body;
+    const src = (await admin.post(`/api/records/policies/${pol.id}/references`, { source: 'd3', kind: 'document', lookup: 'D000000456' })).body;
+    await admin.put(`/api/references/${src.id}/role`, { role: 'source' });
+    const before = (await admin.get('/api/admin/settings')).body.documents;
+    await admin.put('/api/admin/settings', { documents: { ...before, selfApproval: true, freezeSource: true } });
+    await admin.post(`/api/records/policies/${pol.id}/document/submit`, {});
+    const refused = await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '2' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toContain('version 1 in d.3, not 2');
+    docs.D000000456.state = 'Be';
+    expect((await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '1' })).body.error).toContain('not released');
+    const ok = await admin.post(`/api/records/policies/${pol.id}/document/approve`, { version: '2', override: 'd.3 is updated next week by the DMS team.' });
+    docs.D000000456.state = 'Fr';
+    expect(ok.status).toBe(200);
+    const cur = ok.body.current;
+    expect(cur.source).toMatchObject({ document: 'D000000456', d3_version: '1', d3_state: 'Be', override: 'd.3 is updated next week by the DMS team.' });
+    expect(cur.source.problems).toHaveLength(2);
+    const att = one<{ id: string; sha256: string; filename: string }>('SELECT id, sha256, filename FROM attachments WHERE id = ?', cur.attachment_id)!;
+    expect(att.filename).toContain('Restore');
+    expect(att.sha256).toBe(cur.source.file_sha256);
+    expect(sha256(fs.readFileSync(path.join(config.filesDir, att.id)))).toBe(att.sha256);
+    expect(ok.body.decisions[0].statement.source.override).toBe('d.3 is updated next week by the DMS team.');
+    // A newer version in d.3 starts a revision with its number.
+    docs.D000000456.version = '3';
+    const rev = await admin.post(`/api/records/policies/${pol.id}/document/revise`, { fromSource: true });
+    expect(rev.body.working.version).toBe('3');
+    expect(rev.body.current.version).toBe('2');
+    docs.D000000456.version = '1';
+    await admin.put('/api/admin/settings', { documents: before });
   });
 
   it('offers references through MCP', async () => {

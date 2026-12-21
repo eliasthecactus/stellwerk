@@ -109,6 +109,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {(can(me, 'frameworks.read') || can(me, 'frameworks.manage')) && <NavItem to="/frameworks" icon={Icons.LibraryBig}>{t('Frameworks')}</NavItem>}
         {(can(me, 'kpis.read') || can(me, 'kpis.manage')) && <NavItem to="/kpis" icon={Icons.Gauge}>{t('KPIs')}</NavItem>}
         {(can(me, 'acknowledgements.read') || can(me, 'acknowledgements.manage')) && <NavItem to="/acknowledgements" icon={Icons.Stamp}>{t('Acknowledgements')}</NavItem>}
+        {(can(me, 'campaigns.read') || can(me, 'campaigns.manage')) && <NavItem to="/campaigns" icon={Icons.GraduationCap}>{t('Campaigns')}</NavItem>}
         {(can(me, 'reports.read') || can(me, 'reports.write') || can(me, 'reports.design')) && <NavItem to="/reports" icon={Icons.Presentation}>{t('Reports')}</NavItem>}
         <NavItem to="/gaps" icon={Icons.ListChecks}>{t('Gaps')}</NavItem>
         <NavItem to="/ask" icon={Icons.MessageCircleQuestion}>{t('Ask the ISMS')}</NavItem>

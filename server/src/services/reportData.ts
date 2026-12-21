@@ -6,6 +6,7 @@
  * made after that day is undone in reverse order. Nothing has to be snapshotted in advance, so a report can cover
  * any period, also one that ended before reports existed.
  */
+import { getSettings } from './settings.js';
 import { all, one, parse } from '../db.js';
 import { HttpError, badRequest, can, type AuthUser } from '../http.js';
 import { moduleMap, type Field, type Label, type ModuleDef } from '../modules.js';
@@ -13,6 +14,7 @@ import { AGGREGATES, cleanCond, cleanDefinition, evaluate, evaluateFormula, matc
 import { getFramework } from './frameworks.js';
 import { checkAll } from './checks.js';
 import { listCampaigns } from './acknowledgements.js';
+import { handlerOf } from './campaigns.js';
 import { assess } from './assurance.js';
 
 export type Lang = 'en' | 'de';
@@ -227,6 +229,8 @@ export async function calculate(ctx: Ctx, measures: ReportMeasure[], formula: st
 export type RiskRow = {
   id: string; ref: string; n: number; title: string; likelihood: number | null; impact: number | null; score: number | null;
   previous: number | null; movement: 'new' | 'worse' | 'better' | 'same'; treatment: string; plan: string; owner: string; description: string; status: string; category: string;
+  /** The codes of the threats and weaknesses from the catalogue linked to the risk, for example "G 0.39, W 8". */
+  threats: string;
 };
 
 const rating = (r: Item | undefined, basis: string) => {
@@ -253,9 +257,49 @@ export function riskRows(ctx: Ctx, o: { basis?: string; ids?: string[] | null; f
     return {
       id: r.id, ref: r.ref, n: idx + 1, title: r.title, likelihood: cur.l, impact: cur.i, score: cur.s, previous: prev.s, movement,
       treatment: display(mod, 'treatment', r.treatment, ctx.lang), plan: String(r.treatment_plan ?? ''), owner: r.owner ?? '', description: String(r.description ?? ''),
-      status: display(mod, 'status', r.status, ctx.lang), category: display(mod, 'category', r.category, ctx.lang),
+      status: display(mod, 'status', r.status, ctx.lang), category: display(mod, 'category', r.category, ctx.lang), threats: threatCodes(r.id),
     };
   });
+}
+
+/** Threats first, then weaknesses, each by code. An entry without a code is named by its reference. */
+function threatCodes(riskId: string): string {
+  return all<{ ref: string; code: string | null; kind: string | null }>(
+    `SELECT t.ref, json_extract(t.data, '$.code') AS code, json_extract(t.data, '$.kind') AS kind FROM links l
+     JOIN records t ON t.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END
+     WHERE (l.a_id = ? OR l.b_id = ?) AND t.module = 'threats' AND t.deleted_at IS NULL`, riskId, riskId, riskId)
+    .map((t) => ({ kind: t.kind === 'weakness' ? 1 : 0, code: String(t.code || t.ref) }))
+    .sort((a, b) => a.kind - b.kind || a.code.localeCompare(b.code, undefined, { numeric: true }))
+    .map((t) => t.code).filter((c, i, a) => a.indexOf(c) === i).join(', ');
+}
+
+/**
+ * The version of a controlled document in force at the end of a day: the newest published by then. A document retired
+ * by then has none. Reports name this version, not the number of the working copy.
+ */
+function versionAt(recordId: string, date: string): { version: string; since: string } | null {
+  const v = one<{ version: string; effective_from: string | null; created_at: string }>(
+    'SELECT version, effective_from, created_at FROM document_versions WHERE record_id = ? AND created_at <= ? ORDER BY created_at DESC, rowid DESC LIMIT 1', recordId, endOf(date));
+  return v ? { version: v.version, since: v.effective_from ?? v.created_at } : null;
+}
+
+/** Columns a record list can show that are not fields: the policies of a control, with their version in force. */
+export const EXTRA_COLUMNS: Record<string, Record<string, Label>> = {
+  controls: { policies: { en: 'Policies', de: 'Richtlinien' } },
+};
+
+function policiesOf(ctx: Ctx, controlId: string): string {
+  if (!can(ctx.user, 'policies.read')) return '';
+  const end = ctx.period.end;
+  return all<{ id: string; title: string; restricted: number; created_at: string }>(
+    `SELECT p.id, p.title, p.restricted_to IS NOT NULL AS restricted, p.created_at FROM links l
+     JOIN records p ON p.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END
+     WHERE (l.a_id = ? OR l.b_id = ?) AND p.module = 'policies' AND p.deleted_at IS NULL ORDER BY p.ref`, controlId, controlId, controlId)
+    .filter((p) => !p.restricted && p.created_at <= endOf(end))
+    .map((p) => {
+      const v = ctx.at('policies', end).find((x) => x.id === p.id)?.status === 'retired' ? null : versionAt(p.id, end);
+      return v ? `${p.title}, ${ctx.lang === 'de' ? 'Version' : 'version'} ${v.version}` : `${p.title} (${ctx.lang === 'de' ? 'nicht freigegeben' : 'not approved'})`;
+    }).join('\n');
 }
 
 export function riskMovement(ctx: Ctx, o: { basis?: string; filter?: Cond }) {
@@ -317,10 +361,24 @@ export function recordTable(ctx: Ctx, o: { module?: string; scope?: string; date
   }
   const columns = (o.columns?.length ? o.columns : ['ref', 'title', 'status', 'owner']).slice(0, 10);
   const limit = Math.min(Math.max(Number(o.limit) || 200, 1), 1000);
+  const extra = EXTRA_COLUMNS[mod.key] ?? {};
+  // A controlled document shows the version in force at the end of the period, with the day it came into force.
+  const versionKey = mod.controlled?.versionField;
+  const cell = (i: Item, c: string): string => {
+    if (c === 'policies' && extra.policies) return policiesOf(ctx, i.id);
+    if (c === versionKey) {
+      const v = i.status === 'retired' ? null : versionAt(i.id, ctx.period.end);
+      return v ? `${v.version} (${fmtDate(v.since, ctx.lang)})` : '';
+    }
+    return display(mod, c, i[c], ctx.lang);
+  };
   return {
     module: mod.key, total: items.length,
-    columns: columns.map((key) => ({ key, label: fieldLabel(mod, key, ctx.lang), long: ['textarea', 'markdown'].includes(mod.fields.find((f) => f.key === key)?.type ?? '') || key === 'title' })),
-    rows: items.slice(0, limit).map((i) => ({ id: i.id, ref: i.ref, cells: columns.map((c) => display(mod, c, i[c], ctx.lang)) })),
+    columns: columns.map((key) => ({
+      key, long: ['textarea', 'markdown'].includes(mod.fields.find((f) => f.key === key)?.type ?? '') || key === 'title' || !!extra[key],
+      label: extra[key] ? L(extra[key], ctx.lang) : key === versionKey ? (ctx.lang === 'de' ? 'Gültige Version' : 'Version in force') : fieldLabel(mod, key, ctx.lang),
+    })),
+    rows: items.slice(0, limit).map((i) => ({ id: i.id, ref: i.ref, cells: columns.map((c) => cell(i, c)) })),
   };
 }
 
@@ -373,6 +431,28 @@ export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): C
     const bucketOf = (v: string) => { const m = Number(v.slice(5, 7)) - 1; return `${v.slice(0, 4)}-${String(m - (m % step) + 1).padStart(2, '0')}`; };
     const groups = o.groupBy ? [...new Set(items.map((i) => display(mod, o.groupBy, i[o.groupBy], ctx.lang) || '–'))].slice(0, 8) : [L(mod.labelPlural, ctx.lang)];
     return { categories: buckets.map((b) => bucketLabel(b, step, ctx.lang)), series: groups.map((gname) => ({ name: gname, values: buckets.map((b) => items.filter((i) => bucketOf(String(i[field])) === b && (!o.groupBy || (display(mod, o.groupBy, i[o.groupBy], ctx.lang) || '–') === gname)).length) })) };
+  }
+  if (src === 'records_open') {
+    // How many were open at the end of each month (or quarter, year): the register as it was on that day.
+    const step = o.interval === 'quarter' ? 3 : o.interval === 'year' ? 12 : 1;
+    const from = o.lookback ? shiftDays(ctx.period.start, -Math.min(Number(o.lookback) || 0, 1500)) : ctx.period.start;
+    const buckets = monthsBetween(from, ctx.period.end, step);
+    const endOfBucket = (b: string) => {
+      const d = new Date(Date.UTC(Number(b.slice(0, 4)), Number(b.slice(5, 7)) - 1 + step, 0)).toISOString().slice(0, 10);
+      return d < ctx.period.end ? d : ctx.period.end;
+    };
+    const perBucket = buckets.map((b) => ctx.at(mod.key, endOfBucket(b)).filter((i) => i.open && (!o.filter || matches(i, o.filter))));
+    const f = o.groupBy ? mod.fields.find((x) => x.key === o.groupBy) : null;
+    const seen = [...new Set(perBucket.flat().map((i) => String(i[o.groupBy] ?? '')))];
+    const order = f?.options?.map((x) => x.value) ?? [];
+    const keys = o.groupBy ? seen.sort((a, b) => (order.indexOf(b) < 0 ? -1 : order.indexOf(b)) - (order.indexOf(a) < 0 ? -1 : order.indexOf(a))).slice(0, 8) : [''];
+    return {
+      categories: buckets.map((b) => bucketLabel(b, step, ctx.lang)),
+      series: keys.map((k) => ({
+        name: o.groupBy ? (k ? display(mod, o.groupBy, k, ctx.lang) : ctx.lang === 'de' ? 'Ohne Angabe' : 'Not set') : L(mod.labelPlural, ctx.lang),
+        values: perBucket.map((items) => items.filter((i) => !o.groupBy || String(i[o.groupBy] ?? '') === k).length),
+      })),
+    };
   }
   const items = scoped(ctx, mod.key, o);
   const key = String(o.groupBy || 'status');
@@ -451,6 +531,14 @@ export const METRICS: { key: string; label: Label; unit?: string; good: 'up' | '
   { key: 'suppliers_critical', label: { en: 'Critical suppliers', de: 'Kritische Lieferanten' }, good: 'down' },
   { key: 'kpis_off_target', label: { en: 'KPIs off target', de: 'Kennzahlen neben dem Ziel' }, good: 'down' },
   { key: 'maturity', label: { en: 'Maturity (IKT-Minimalstandard)', de: 'Reifegrad (IKT-Minimalstandard)' }, good: 'up' },
+  { key: 'recovery_proven', label: { en: 'Critical processes with proven recovery', de: 'Kritische Prozesse mit nachgewiesenem Wiederanlauf' }, unit: '%', good: 'up' },
+  { key: 'training_completion', label: { en: 'Mandatory training completed', de: 'Obligatorische Schulungen abgeschlossen' }, unit: '%', good: 'up' },
+  { key: 'phishing_click_rate', label: { en: 'Phishing click rate (last simulation)', de: 'Klickrate Phishing (letzte Simulation)' }, unit: '%', good: 'down' },
+  { key: 'access_reviews_on_time', label: { en: 'Access reviews on time', de: 'Zugriffsüberprüfungen fristgerecht' }, unit: '%', good: 'up' },
+  { key: 'vulns_open_critical', label: { en: 'Open critical vulnerabilities', de: 'Offene kritische Schwachstellen' }, good: 'down' },
+  { key: 'vulns_overdue', label: { en: 'Vulnerabilities past their deadline', de: 'Schwachstellen über der Frist' }, good: 'down' },
+  { key: 'vulns_within_sla', label: { en: 'Vulnerabilities fixed in time', de: 'Schwachstellen fristgerecht behoben' }, unit: '%', good: 'up' },
+  { key: 'vulns_mttr', label: { en: 'Median days to fix a vulnerability', de: 'Median Tage bis zur Behebung einer Schwachstelle' }, unit: 'd', good: 'down' },
 ];
 
 const pct = (a: number, b: number) => (b ? Math.round((1000 * a) / b) / 10 : null);
@@ -464,7 +552,7 @@ export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
   const reg = (m: string) => (day && ctx.allowed(`${m}.read`) ? ctx.at(m, day) : null);
   switch (key) {
     case 'risks_open': return reg('risks')?.filter((r) => r.open).length ?? null;
-    case 'risks_high': return reg('risks')?.filter((r) => r.open && (rating(r, 'residual').s ?? 0) >= 15).length ?? null;
+    case 'risks_high': return reg('risks')?.filter((r) => r.open && (rating(r, 'residual').s ?? 0) >= getSettings().risk.method.high).length ?? null;
     case 'risks_new': return span && ctx.allowed('risks.read') ? ctx.at('risks', span.end).filter((r) => inSpan(r.created_at, span.start, span.end)).length : null;
     case 'incidents': return span && ctx.allowed('incidents.read') ? ctx.at('incidents', span.end).filter((r) => inSpan(r.occurred_at ?? r.created_at, span.start, span.end)).length : null;
     case 'incidents_serious': return span && ctx.allowed('incidents.read') ? ctx.at('incidents', span.end).filter((r) => inSpan(r.occurred_at ?? r.created_at, span.start, span.end) && ['high', 'critical'].includes(r.severity)).length : null;
@@ -474,6 +562,35 @@ export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
     case 'tasks_overdue': return reg('tasks')?.filter((r) => r.open && r.due_date && r.due_date < day!).length ?? null;
     case 'suppliers_critical': return reg('suppliers')?.filter((r) => r.open && r.criticality === 'critical').length ?? null;
     case 'kpis_off_target': return shift ? null : kpiRows(ctx, { ids: all<{ id: string }>('SELECT id FROM kpis').map((k) => k.id), all: true }).filter((k) => k.status === 'bad').length;
+    case 'recovery_proven': { const b = reg('bia')?.filter((r) => r.open && ['high', 'critical'].includes(r.criticality)); return b ? pct(b.filter((r) => r.recovery_proven === 'proven').length, b.length) : null; }
+    case 'training_completion': {
+      const t = reg('trainings')?.filter((r) => r.open && r.mandatory && r.kind !== 'phishing' && typeof r.assigned_count === 'number');
+      return t ? pct(t.reduce((s, r) => s + (r.completed_count ?? 0), 0), t.reduce((s, r) => s + r.assigned_count, 0)) : null;
+    }
+    case 'phishing_click_rate': {
+      // Campaigns are not kept as history: the last simulation sent by the day counts.
+      if (!day || !(ctx.allowed('campaigns.read') || ctx.allowed('campaigns.manage'))) return null;
+      const c = one<any>("SELECT * FROM campaigns WHERE kind = 'training' AND json_extract(options, '$.phishing') = 1 AND sent_at IS NOT NULL AND substr(sent_at, 1, 10) <= ? ORDER BY sent_at DESC", day);
+      if (!c) return null;
+      const n = handlerOf('training').counts(c) as Record<string, number>;
+      return n.sent ? pct(n.clicked, n.sent) : null;
+    }
+    case 'access_reviews_on_time': {
+      const a = reg('assets')?.filter((r) => r.open && ['quarterly', 'half_yearly', 'yearly'].includes(r.access_review));
+      return a ? pct(a.filter((r) => r.next_access_review && r.next_access_review >= day!).length, a.length) : null;
+    }
+    case 'vulns_open_critical': return reg('vulnerabilities')?.filter((r) => r.open && r.severity === 'critical').length ?? null;
+    case 'vulns_overdue': return reg('vulnerabilities')?.filter((r) => r.open && r.due_date && r.due_date < day!).length ?? null;
+    case 'vulns_within_sla': case 'vulns_mttr': {
+      // Fixed in the period: by the fixed date, as the records were at its end.
+      if (!span || !ctx.allowed('vulnerabilities.read')) return null;
+      const fixed = ctx.at('vulnerabilities', span.end).filter((r) => r.status === 'fixed' && inSpan(r.fixed_on, span.start, span.end));
+      if (key === 'vulns_within_sla') return pct(fixed.filter((r) => r.due_date && r.fixed_on <= r.due_date).length, fixed.length);
+      const days = fixed.filter((r) => isDate(r.first_seen)).map((r) => (Date.parse(r.fixed_on) - Date.parse(r.first_seen)) / DAY).sort((a, b) => a - b);
+      if (!days.length) return null;
+      const mid = Math.floor(days.length / 2);
+      return Math.round(days.length % 2 ? days[mid] : (days[mid - 1] + days[mid]) / 2);
+    }
     case 'maturity': { const m = maturity(ctx, {}); return shift ? m.previous : m.average; }
     default: throw new HttpError(400, `Unknown figure "${key}"`);
   }
@@ -485,6 +602,8 @@ export function sources(user: AuthUser, lang: Lang) {
     modules: [...moduleMap.values()].filter((m) => can(user, `${m.key}.read`)).map((m) => ({
       key: m.key, label: L(m.labelPlural, lang),
       fields: [...Object.keys(BUILTIN).map((k) => ({ key: k, label: L(BUILTIN[k], lang), type: k.endsWith('_at') ? 'date' : k === 'status' ? 'select' : 'text' })), ...m.fields.map((f) => ({ key: f.key, label: L(f.label, lang), type: f.type }))],
+      // Only for the columns of a record list: they cannot be filtered or sorted by.
+      columns: Object.entries(EXTRA_COLUMNS[m.key] ?? {}).map(([key, label]) => ({ key, label: L(label, lang) })),
     })),
     kpis: can(user, 'kpis.read') || can(user, 'kpis.manage') ? all<{ id: string; name: string; unit: string }>('SELECT id, name, unit FROM kpis ORDER BY name') : [],
     frameworks: can(user, 'frameworks.read') || can(user, 'frameworks.manage') ? all<{ key: string; name: string }>('SELECT key, name FROM frameworks ORDER BY position, name') : [],

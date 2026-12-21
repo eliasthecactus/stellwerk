@@ -57,13 +57,13 @@ export function Acknowledgements() {
   );
 }
 
-type AudienceDraft = { groups: string[]; users: string[]; externals: string };
-const parseExternals = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+export type AudienceDraft = { groups: string[]; users: string[]; externals: string };
+export const parseExternals = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
   const m = /^(.*?)[\s,;<]*([^\s,;<>]+@[^\s,;<>]+)>?$/.exec(l);
   return m ? { name: m[1].trim().replace(/[,;]$/, '') || m[2], email: m[2] } : { name: l, email: '' };
 });
 
-function AudienceFields({ a, set }: { a: AudienceDraft; set: (a: AudienceDraft) => void }) {
+export function AudienceFields({ a, set }: { a: AudienceDraft; set: (a: AudienceDraft) => void }) {
   const { directory } = useApp();
   const ext = parseExternals(a.externals);
   return (
@@ -80,14 +80,16 @@ function AudienceFields({ a, set }: { a: AudienceDraft; set: (a: AudienceDraft) 
   );
 }
 
-export function StartCampaignModal({ policy, onClose }: { policy: { id: string; ref: string; title: string; data: Record<string, any> }; onClose: () => void }) {
+/** `initial`: the audience and message to start from, for example those of the last campaign after a major version. */
+export type CampaignPrefill = { audience?: { groups?: string[]; users?: string[]; externals?: { name: string; email: string }[] }; followGroups?: boolean; message?: string };
+export function StartCampaignModal({ policy, onClose, initial }: { policy: { id: string; ref: string; title: string; data: Record<string, any> }; onClose: () => void; initial?: CampaignPrefill | null }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [a, setA] = useState<AudienceDraft>({ groups: [], users: [], externals: '' });
+  const [a, setA] = useState<AudienceDraft>(() => ({ groups: initial?.audience?.groups ?? [], users: initial?.audience?.users ?? [], externals: (initial?.audience?.externals ?? []).map((e) => `${e.name} <${e.email}>`).join('\n') }));
   const [due, setDue] = useState(() => new Date(Date.now() + 21 * 86_400_000).toISOString().slice(0, 10));
   const [reminder, setReminder] = useState(7);
-  const [follow, setFollow] = useState(true);
-  const [message, setMessage] = useState('');
+  const [follow, setFollow] = useState(initial?.followGroups ?? true);
+  const [message, setMessage] = useState(initial?.message ?? '');
   const ext = parseExternals(a.externals);
   const start = useMutation({
     mutationFn: () => api<Campaign>('/api/acknowledgements', { body: { policyId: policy.id, groups: a.groups, users: a.users, externals: ext, dueDate: due || null, reminderDays: reminder, followGroups: follow, message } }),

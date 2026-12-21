@@ -44,6 +44,9 @@ const board = {
         tile(0, 0, 'incidents', 3), tile(0, 2, 'incidents_serious', 3),
         b('chart', 0, 4, 3, 4, { kind: 'bar', source: 'records_time', module: 'incidents', dateField: 'occurred_at', interval: 'quarter', lookback: 365 }, L('Last four quarters', 'Letzte vier Quartale')),
         incidentsInPeriod(3, 0, 9, 8)]),
+      page(L('Vulnerabilities', 'Schwachstellen'), [
+        tile(0, 0, 'vulns_open_critical', 3), tile(0, 2, 'vulns_overdue', 3), tile(0, 4, 'vulns_within_sla', 3), tile(0, 6, 'vulns_mttr', 3),
+        b('chart', 3, 0, 9, 8, { kind: 'stacked', source: 'records_open', module: 'vulnerabilities', groupBy: 'severity', interval: 'month', lookback: 365 }, L('Open vulnerabilities at the end of each month', 'Offene Schwachstellen am Ende jedes Monats'))]),
       page(L('Threat landscape', 'Bedrohungslage'), [b('field', 0, 0, 12, 8, { field: 'threats', overflow: 'continue' })], true),
       page(L('Maturity and assurance', 'Reifegrad und Nachweise'), [
         b('maturity', 0, 0, 7, 8, { framework: 'ikt-minimalstandard', level: 'functions' }, L('IKT-Minimalstandard', 'IKT-Minimalstandard')),
@@ -69,7 +72,8 @@ const brief = {
         b('riskTable', 5, 5, 7, 7, { source: 'field', field: 'top_risks', basis: 'residual', show: { rating: true, movement: true, owner: true }, overflow: 'clip' })]),
       page(L('Development and decisions', 'Entwicklung und Entscheide'), [
         b('riskMovement', 0, 0, 12, 3, { basis: 'residual' }, L('How the risks moved', 'Entwicklung der Risiken')),
-        b('kpis', 0, 3, 12, 3, { display: 'table', overflow: 'clip' }, L('Key figures', 'Kennzahlen')),
+        b('kpis', 0, 3, 12, 2, { display: 'table', overflow: 'clip' }, L('Key figures', 'Kennzahlen')),
+        tile(0, 5, 'training_completion', 3, 1), tile(3, 5, 'phishing_click_rate', 3, 1), tile(6, 5, 'access_reviews_on_time', 3, 1), tile(9, 5, 'recovery_proven', 3, 1),
         b('field', 0, 6, 12, 4, { field: 'decisions', showLabel: true, overflow: 'continue' }), b('field', 0, 10, 12, 2, { field: 'outlook', showLabel: true, overflow: 'clip' })]),
     ],
   },
@@ -97,7 +101,8 @@ const review = {
         b('field', 0, 5, 12, 4, { field: 'changes', showLabel: true, overflow: 'continue' }), b('field', 0, 9, 12, 3, { field: 'feedback', showLabel: true, overflow: 'continue' })]),
       page(L('Performance of the ISMS', 'Leistung des ISMS'), [
         tile(0, 0, 'controls_implemented', 3, 1), tile(3, 0, 'controls_proven', 3, 1), tile(6, 0, 'findings_open', 3, 1), tile(9, 0, 'incidents', 3, 1),
-        b('kpis', 0, 1, 12, 4, { display: 'table', overflow: 'continue' }, L('Monitoring and measurement', 'Überwachung und Messung')),
+        tile(0, 1, 'training_completion', 3, 1), tile(3, 1, 'phishing_click_rate', 3, 1), tile(6, 1, 'access_reviews_on_time', 3, 1), tile(9, 1, 'recovery_proven', 3, 1),
+        b('kpis', 0, 2, 12, 3, { display: 'table', overflow: 'continue' }, L('Monitoring and measurement', 'Überwachung und Messung')),
         b('maturity', 0, 5, 7, 4, { framework: 'ikt-minimalstandard', level: 'functions' }, L('IKT-Minimalstandard', 'IKT-Minimalstandard')),
         b('assurance', 7, 5, 5, 4, { kind: 'controls' }, L('Controls proven by evidence', 'Massnahmen mit Nachweis')),
         b('records', 0, 9, 12, 3, { module: 'audits', scope: 'period', dateField: 'created_at', columns: ['ref', 'title', 'status', 'owner'], overflow: 'continue' }, L('Audits in the period', 'Audits im Zeitraum'))]),
@@ -120,7 +125,7 @@ const soa = {
       page(L('{{title}}', '{{title}}'), [
         b('text', 0, 0, 8, 1, { text: L('Version {{version}} · Status on {{end}} · Approved by {{approved_by}}', 'Version {{version}} · Stand {{end}} · Freigegeben durch {{approved_by}}') }),
         tile(8, 0, 'controls_implemented', 2, 1), tile(10, 0, 'controls_proven', 2, 1),
-        b('records', 0, 1, 12, 7, { module: 'controls', scope: 'all', columns: ['title', 'applicable', 'justification', 'status', 'assurance', 'owner'], sort: 'ref', overflow: 'continue' })]),
+        b('records', 0, 1, 12, 7, { module: 'controls', scope: 'all', columns: ['title', 'applicable', 'justification', 'status', 'assurance', 'policies', 'owner'], sort: 'ref', overflow: 'continue' })]),
     ],
   },
 };
@@ -144,4 +149,86 @@ const treatment = {
   },
 };
 
-export const BUILTIN_TYPES: { key: string; name: string; description: string; definition: any }[] = [board, brief, review, soa, treatment];
+const processing = {
+  key: 'processing-register', name: 'Register of processing activities', description: 'All processing activities as the DSG (Art. 12) and the GDPR (Art. 30) ask for, to show the FDPIC on request.',
+  definition: {
+    format: 'a4l', header: { logo: true, title: true }, footer,
+    fields: [{ key: 'controller', label: L('Controller', 'Verantwortlicher'), type: 'text', help: L('Name and address of the organisation.', 'Name und Adresse der Organisation.') },
+      { key: 'advisor', label: L('Data protection advisor', 'Datenschutzberater'), type: 'text' }],
+    pages: [
+      page(L('{{title}}', '{{title}}'), [
+        b('text', 0, 0, 12, 1, { text: L('Controller: {{controller}} · Data protection advisor: {{advisor}} · Status on {{end}}', 'Verantwortlicher: {{controller}} · Datenschutzberater: {{advisor}} · Stand {{end}}') }),
+        b('records', 0, 1, 12, 7, { module: 'processing_activities', scope: 'open', columns: ['ref', 'title', 'role', 'purpose', 'data_subjects', 'data_categories', 'recipients', 'countries', 'safeguard', 'retention', 'dpia_needed'], sort: 'ref', overflow: 'continue' })]),
+      page(L('Security measures and impact assessments', 'Datensicherheit und Folgenabschätzungen'), [
+        b('records', 0, 0, 12, 4, { module: 'processing_activities', scope: 'open', columns: ['ref', 'title', 'security_measures', 'sensitive', 'profiling', 'dpia_needed'], sort: 'ref', overflow: 'continue' }, L('Security measures', 'Massnahmen zur Datensicherheit')),
+        b('records', 0, 4, 12, 4, { module: 'dpias', scope: 'all', columns: ['ref', 'title', 'status', 'residual_risk', 'fdpic_consultation', 'review_date'], sort: 'ref', overflow: 'continue' }, L('Data protection impact assessments', 'Datenschutz-Folgenabschätzungen'))]),
+    ],
+  },
+};
+
+const protection = {
+  key: 'protection-needs', name: 'Protection needs', description: 'Assets with the protection needs set and those derived from the processes, processing activities and assets that depend on them.',
+  definition: {
+    format: 'a4l', header: { logo: true, title: true }, footer, fields: [],
+    pages: [
+      page(L('{{title}}', '{{title}}'), [
+        b('text', 0, 0, 12, 1, { text: L('Status on {{end}}. Derived: the highest need of what depends on the asset (maximum principle).', 'Stand {{end}}. Abgeleitet: der höchste Bedarf dessen, was vom Asset abhängt (Maximumprinzip).') }),
+        b('records', 0, 1, 12, 7, { module: 'assets', scope: 'open', columns: ['ref', 'title', 'type', 'confidentiality', 'derived_confidentiality', 'integrity', 'derived_integrity', 'availability', 'derived_availability', 'derived_from', 'protection_note'], sort: 'ref', overflow: 'continue' })]),
+    ],
+  },
+};
+
+const continuity = {
+  key: 'continuity-status', name: 'Business continuity status', description: 'Per critical process whether its recovery objectives are proven by an exercise, the plans and the exercises of the period: for the management review and NIS 2 reporting.',
+  definition: {
+    format: 'a4l', header: { logo: true, title: true }, footer,
+    fields: [{ key: 'comment', label: L('Assessment', 'Beurteilung'), type: 'longtext', help: L('What the exercises showed and what is to change.', 'Was die Übungen gezeigt haben und was sich ändern soll.') }],
+    pages: [
+      page(L('{{title}}', '{{title}}'), [
+        b('text', 0, 0, 9, 1, { text: L('Status on {{end}}. Proven: the last exercise of an approved plan that covers the process measured a recovery within its RTO and RPO.', 'Stand {{end}}. Nachgewiesen: Die letzte Übung eines freigegebenen Plans, der den Prozess abdeckt, hat einen Wiederanlauf innerhalb von RTO und RPO gemessen.') }),
+        tile(9, 0, 'recovery_proven', 3, 1),
+        b('records', 0, 1, 12, 5, { module: 'bia', scope: 'open', columns: ['ref', 'title', 'criticality', 'rto_hours', 'rpo_hours', 'recovery_achieved_rto', 'recovery_achieved_rpo', 'recovery_tested_on', 'recovery_proven'], sort: 'ref', overflow: 'continue' }, L('Recovery readiness', 'Bereitschaft zum Wiederanlauf')),
+        b('field', 0, 6, 12, 2, { field: 'comment', showLabel: true, overflow: 'clip' })]),
+      page(L('Plans and exercises', 'Pläne und Übungen'), [
+        b('records', 0, 0, 12, 4, { module: 'bc_plans', scope: 'open', columns: ['ref', 'title', 'kind', 'status', 'version', 'achievable_rto_hours', 'achievable_rpo_hours', 'last_exercised', 'next_exercise'], sort: 'ref', overflow: 'continue' }, L('Continuity plans', 'Kontinuitätspläne')),
+        b('records', 0, 4, 12, 4, { module: 'bc_exercises', scope: 'period', dateField: 'held_on', columns: ['ref', 'title', 'kind', 'held_on', 'achieved_rto_hours', 'achieved_rpo_hours', 'result', 'lessons'], sort: 'held_on', dir: 'desc', overflow: 'continue' }, L('Exercises in the period', 'Übungen im Zeitraum'))]),
+    ],
+  },
+};
+
+const vulnerabilities = {
+  key: 'vulnerability-status', name: 'Vulnerability status', description: 'Open vulnerabilities by severity and deadline, how they developed, and what was fixed in the period and how fast: ISO/IEC 27001 A.8.8, NIS 2 Art. 21 para. 2 e.',
+  definition: {
+    format: 'a4l', header: { logo: true, title: true }, footer,
+    fields: [{ key: 'comment', label: L('Assessment', 'Beurteilung'), type: 'longtext' }],
+    pages: [
+      page(L('Vulnerabilities', 'Schwachstellen'), [
+        tile(0, 0, 'vulns_open_critical', 3, 1), tile(3, 0, 'vulns_overdue', 3, 1), tile(6, 0, 'vulns_within_sla', 3, 1), tile(9, 0, 'vulns_mttr', 3, 1),
+        b('chart', 0, 1, 8, 4, { kind: 'stacked', source: 'records_open', module: 'vulnerabilities', groupBy: 'severity', interval: 'month', lookback: 365 }, L('Open at the end of each month', 'Offen am Ende jedes Monats')),
+        b('chart', 8, 1, 4, 4, { kind: 'donut', source: 'records_group', module: 'vulnerabilities', scope: 'open', groupBy: 'severity' }, L('Open by severity', 'Offen nach Schweregrad')),
+        b('field', 0, 5, 12, 3, { field: 'comment', showLabel: true, overflow: 'clip' })]),
+      page(L('Open vulnerabilities', 'Offene Schwachstellen'), [
+        b('records', 0, 0, 12, 8, { module: 'vulnerabilities', scope: 'open', columns: ['ref', 'title', 'severity', 'kev', 'epss', 'affected_count', 'due_date', 'owner', 'status'], sort: 'due_date', overflow: 'continue' }, L('By deadline', 'Nach Frist'))]),
+      page(L('Fixed in the period', 'Im Zeitraum behoben'), [
+        b('records', 0, 0, 12, 8, { module: 'vulnerabilities', scope: 'period', dateField: 'fixed_on', filter: { field: 'status', op: 'eq', value: 'fixed' }, columns: ['ref', 'title', 'severity', 'first_seen', 'due_date', 'fixed_on', 'owner'], sort: 'fixed_on', dir: 'desc', overflow: 'continue' }, L('Fixed vulnerabilities', 'Behobene Schwachstellen'))], true),
+    ],
+  },
+};
+
+const awareness = {
+  key: 'awareness-access', name: 'Training and access reviews', description: 'Who completed the mandatory trainings, the phishing simulations, and whether the access to important systems was reviewed on time: ISO/IEC 27001 7.2, 7.3, A.6.3 and A.5.18.',
+  definition: {
+    format: 'a4l', header: { logo: true, title: true }, footer,
+    fields: [{ key: 'comment', label: L('Assessment', 'Beurteilung'), type: 'longtext' }],
+    pages: [
+      page(L('Awareness and training', 'Sensibilisierung und Schulung'), [
+        tile(0, 0, 'training_completion', 4, 1), tile(4, 0, 'phishing_click_rate', 4, 1), tile(8, 0, 'access_reviews_on_time', 4, 1),
+        b('records', 0, 1, 12, 5, { module: 'trainings', scope: 'open', columns: ['ref', 'title', 'kind', 'mandatory', 'frequency', 'assigned_count', 'completed_count', 'overdue_count', 'completion_rate', 'last_completed'], sort: 'ref', overflow: 'continue' }, L('Training status', 'Stand der Schulungen')),
+        b('field', 0, 6, 12, 2, { field: 'comment', showLabel: true, overflow: 'clip' })]),
+      page(L('Access reviews', 'Zugriffsüberprüfungen'), [
+        b('records', 0, 0, 12, 6, { module: 'assets', scope: 'open', filter: { field: 'access_review', op: 'in', value: ['quarterly', 'half_yearly', 'yearly'] }, columns: ['ref', 'title', 'owner', 'access_review', 'last_access_review', 'next_access_review', 'access_removals_open'], sort: 'next_access_review', overflow: 'continue' }, L('Access review status', 'Stand der Zugriffsüberprüfungen'))]),
+    ],
+  },
+};
+
+export const BUILTIN_TYPES: { key: string; name: string; description: string; definition: any }[] = [board, brief, review, soa, treatment, processing, protection, continuity, awareness, vulnerabilities];

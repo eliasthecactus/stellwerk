@@ -52,7 +52,7 @@ export function decideException(recordId: string, input: { outcome?: unknown; re
   const { exempts, risks } = targetsOf(rec);
   const d = rec.data;
   if (outcome === 'approved') {
-    if (!exempts.length) throw badRequest('Link the policies or controls the exception deviates from (relation "exempts") before approving it');
+    if (!exempts.length) throw badRequest('Link the policies, controls or vulnerabilities the exception deviates from (relation "exempts") before approving it');
     if (!d.valid_until || d.valid_until < today()) throw badRequest('The exception must end on a date that has not passed');
   }
   const statement = {
@@ -75,7 +75,7 @@ export function decideException(recordId: string, input: { outcome?: unknown; re
 /** The version of a policy as approved last, so the statement says which text the exception deviates from. */
 function versionOf(r: { id: string; module: string }): Record<string, unknown> {
   if (r.module !== 'policies') return {};
-  const v = one<{ version: string; id: string }>('SELECT id, version FROM policy_versions WHERE record_id = ? ORDER BY created_at DESC LIMIT 1', r.id);
+  const v = one<{ version: string; id: string }>("SELECT id, version FROM document_versions WHERE record_id = ? AND state = 'current'", r.id);
   return v ? { policy_version: v.version, policy_version_id: v.id } : {};
 }
 function scoreOf(id: string): Record<string, unknown> {

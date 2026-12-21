@@ -1,4 +1,5 @@
 import { applyProposal, chat, discardProposal } from '../services/assistant.js';
+import { currentVersion } from '../services/documents.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -117,7 +118,7 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
     const user = authed(req);
     const policy = readable(req, (req.params as any).id, 'policies');
     const sees = can(user, 'acknowledgements.read') || can(user, 'acknowledgements.manage');
-    return { versions: versionsOf(policy.id), campaigns: sees ? listCampaigns(policy.id) : [], can: { request: can(user, 'acknowledgements.manage') && policy.status === 'approved' } };
+    return { versions: versionsOf(policy.id), campaigns: sees ? listCampaigns(policy.id) : [], can: { request: can(user, 'acknowledgements.manage') && policy.status !== 'retired' && !!currentVersion(policy.id) } };
   });
   app.get('/api/policies/:id/versions/:vid', async (req) => {
     const policy = readable(req, (req.params as any).id, 'policies');

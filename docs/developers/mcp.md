@@ -54,14 +54,19 @@ Changes made through MCP are marked as such in the [audit log](../admin/audit-lo
 | `create_record`, `update_record` | Create or change a record |
 | `link_records` | Link two records with a relation |
 | `add_comment` | Comment on a record |
-| `isms_overview` | Figures across the ISMS |
+| `isms_overview` | Figures across the ISMS, with the risk method and, for people who may read processing activities, how many need a DPIA and how many of those have none signed off, for people who may read BIAs, the critical processes by whether their recovery is proven, for people who may read campaigns, training completion, the last phishing simulation and whether access reviews are on time, and for people who may read vulnerabilities, the open ones by severity, past their deadline and known exploited |
 | `my_work` | Tasks, owned records and approvals of the token user |
 | `find_gaps` | What the gap check finds |
 | `record_evidence`, `control_assurance` | Record a control test, and see which controls are proven |
-| `request_exception` | Request an exception to policies or controls, linked with *exempts*. Approval happens only in Stellwerk |
+| `search_vulnerabilities`, `cve_lookup`, `vulnerability_summary` | Vulnerabilities by severity, known exploitation, deadline or asset; what the public databases know about a CVE (only when an administrator switched them on); and the figures of the register |
+| `request_exception` | Request an exception to policies, controls or vulnerabilities, linked with *exempts*. Approval happens only in Stellwerk |
+| `list_document_versions`, `submit_for_review` | The published versions of a policy, and submitting a draft for review. Approval happens only in Stellwerk. `get_record` returns the version in force of a policy as `document` |
+| `suggest_controls` | For a risk: the linked threats and weaknesses from the catalogue and the Annex A controls they usually call for; with `link`, links the chosen controls with `mitigates`. `isms_overview` includes the risk method (scales with their meaning, bands, appetite) |
 | `list_frameworks`, `get_framework`, `assess_requirement` | Frameworks, their requirements, and rating a requirement |
 | `list_kpis`, `record_kpi_value` | KPIs and recording a value |
 | `list_acknowledgements` | Policy acknowledgement campaigns |
+| `list_campaigns`, `campaign_status` | Training campaigns, phishing simulations and access reviews with their figures, and one in detail. Per-person phishing results only for `campaigns.manage` |
+| `record_completions` | Record training completions from a learning platform. `dryRun` (the default) only says what would change |
 | `list_report_types`, `list_reports`, `get_report`, `create_report`, `update_report`, `publish_report` | Reports from draft to published |
 | `list_workflows`, `run_workflow` | Workflows, and starting one by hand |
 | `list_forms`, `send_form` | Forms, and sending one to a person |

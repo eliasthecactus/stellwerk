@@ -16,7 +16,7 @@ Sometimes a policy or a control cannot be followed for a while: a legacy system 
 | *Risk level* | Your estimate. An exception with *High* or *Critical* should be linked to a risk. |
 | *Valid from* and *Valid until* | Every exception ends. *Valid until* is required and may not be before *Valid from*. |
 
-3. In the *Links* card, link the policies and controls it deviates from with the relation *exempts*. Without such a link it cannot be approved.
+3. In the *Links* card, link the policies, controls or vulnerabilities it deviates from with the relation *exempts*. Without such a link it cannot be approved.
 4. Optionally link the risk it leaves open with *related*.
 
 An exception can also be requested through the MCP tool `request_exception`, which creates it and its links in one step. It cannot be approved there.
@@ -41,5 +41,6 @@ The status *Revoked* ends an exception early; *Closed* ends it when it is no lon
 
 ## Where exceptions show up
 
-- On a policy or control, the card *Exceptions* lists the exceptions that exempt it, those in force first.
+- On a policy, control or vulnerability, the card *Exceptions* lists the exceptions that exempt it, those in force first.
+- An approved exception sets the vulnerabilities it exempts to *Risk accepted*, and they go back to *Open* when it is no longer in force. This is the only way to accept the risk of a vulnerability, see [Vulnerabilities](./vulnerabilities.md#accepting-the-risk).
 - The gap check (see [Gap check and AI](gap-check-and-ai.md)) reports exceptions without a target, high-risk exceptions without a risk, exceptions without compensating measures, exceptions that run longer than the settings allow and approved exceptions that have ended.

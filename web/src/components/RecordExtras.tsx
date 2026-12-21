@@ -132,39 +132,21 @@ export function ControlAssuranceCard({ rec }: { rec: Rec }) {
   );
 }
 
-/** Approved versions of a policy and who has confirmed them. */
+/** Who has been asked to confirm a policy, and how far they are. The versions are on the document control card. */
 export function PolicyAcknowledgementCard({ rec }: { rec: Rec }) {
   const { me } = useApp();
   const [starting, setStarting] = useState(false);
-  const [showing, setShowing] = useState<any>(null);
   const sees = can(me, 'acknowledgements.read') || can(me, 'acknowledgements.manage');
   const { data } = useQuery({ queryKey: ['policy-versions', rec.id, rec.updated_at], queryFn: () => api<{ versions: any[]; campaigns: Campaign[]; can: { request: boolean } }>(`/api/policies/${rec.id}/versions`) });
-  const version = useQuery({ queryKey: ['policy-version', showing?.id], queryFn: () => api<any>(`/api/policies/${rec.id}/versions/${showing.id}`), enabled: !!showing });
   if (!data) return null;
   return (
     <>
       {(sees || data.can.request) && (
         <Card title={t('Acknowledgements')} pad={false} actions={data.can.request && <Button size="sm" variant="ghost" icon={<Send className="size-3.5" />} onClick={() => setStarting(true)}>{t('Request acknowledgement')}</Button>}>
-          {data.campaigns.length === 0 ? <p className="p-5 text-sm text-zinc-500">{rec.status === 'approved' ? t('Nobody has been asked to confirm this policy yet.') : t('A policy can be sent for acknowledgement once it is approved.')}</p> : <CampaignList items={data.campaigns} />}
-        </Card>
-      )}
-      {data.versions.length > 0 && (
-        <Card title={t('Approved versions')} pad={false}>
-          <ul className="divide-y">
-            {data.versions.map((v) => (
-              <li key={v.id}><button className="flex w-full items-center gap-2 px-5 py-2.5 text-left text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50" onClick={() => setShowing(v)}>
-                <span className="font-medium">v{v.version || '—'}</span><span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{fmtDate(v.created_at)}{v.approved_by ? ` · ${v.approved_by}` : ''}</span>
-              </button></li>
-            ))}
-          </ul>
+          {data.campaigns.length === 0 ? <p className="p-5 text-sm text-zinc-500">{data.versions.some((v: any) => v.state === 'current') ? t('Nobody has been asked to confirm this policy yet.') : t('A policy can be sent for acknowledgement once a version is in force.')}</p> : <CampaignList items={data.campaigns} />}
         </Card>
       )}
       {starting && <StartCampaignModal policy={rec} onClose={() => setStarting(false)} />}
-      {showing && (
-        <Modal wide title={`${rec.ref} v${showing.version || '—'} · ${fmtDate(showing.created_at)}`} onClose={() => setShowing(null)}>
-          {version.data ? <><h3 className="mb-2 font-semibold">{version.data.title}</h3>{version.data.summary && <p className="mb-4 text-sm font-medium">{version.data.summary}</p>}<Markdown text={version.data.content || ''} /></> : null}
-        </Modal>
-      )}
     </>
   );
 }

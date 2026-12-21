@@ -10,6 +10,12 @@ import { Badge, Button, Card, Empty, Modal, Spinner, ask, cx, useToast } from '.
 import { FieldValue, OwnerSelect, RecordForm, StatusBadge, type RecordDraft } from '../components/fields';
 import { SendFormModal } from './Forms';
 import { ReferencesCard, type ExternalRef } from '../components/References';
+import { DocumentControlCard } from '../components/DocumentPanels';
+import { ThreatsCard } from '../components/ThreatPanels';
+import { DpiaSignOffCard, ProcessingDpiaCard, ProtectionNeedsCard } from '../components/PrivacyPanels';
+import { PlanExercisesCard, RecoveryReadinessCard } from '../components/ContinuityPanels';
+import { RecordCampaignsCard } from './Campaigns';
+import { AffectedHostsCard, AssetVulnerabilitiesCard, CveDetailsCard } from '../components/VulnerabilityPanels';
 import { ExceptionApprovalCard, ExceptionsForCard, ObligationCoverageCard } from '../components/ContextPanels';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
 import { VersionModal, fieldLabel, showValue } from '../components/RecordVersions';
@@ -173,6 +179,10 @@ export function RecordDetail() {
             </div>
           </Card>
 
+          {mod.key === 'assets' && <ProtectionNeedsCard rec={rec} editable={editable} />}
+          {mod.key === 'vulnerabilities' && <AffectedHostsCard rec={rec} editable={editable} />}
+          {mod.key === 'bc_plans' && <PlanExercisesCard rec={rec} />}
+          {mod.key === 'risks' && <ThreatsCard rec={rec} editable={editable} />}
           {mod.key === 'risks' && <RiskHistoryCard rec={rec} />}
           {mod.key === 'audits' && rec.data.type === 'management_review' && <ReviewDecisionsCard rec={rec} />}
           <Card pad={false} title={
@@ -238,9 +248,16 @@ export function RecordDetail() {
           </Card>
 
           {mod.key === 'incidents' && <DeadlinesCard rec={rec} deadlines={rec.deadlines ?? []} editable={editable} />}
+          {mod.controlled && <DocumentControlCard rec={rec} />}
           {mod.key === 'risks' && <RiskAcceptanceCard rec={rec} />}
           {mod.key === 'exceptions' && <ExceptionApprovalCard rec={rec} />}
-          {(mod.key === 'policies' || mod.key === 'controls') && <ExceptionsForCard rec={rec} />}
+          {mod.key === 'dpias' && <DpiaSignOffCard rec={rec} />}
+          {mod.key === 'bia' && <RecoveryReadinessCard rec={rec} />}
+          {(mod.key === 'trainings' || mod.key === 'assets') && <RecordCampaignsCard rec={rec} />}
+          {mod.key === 'processing_activities' && <ProcessingDpiaCard rec={rec} editable={editable} />}
+          {mod.key === 'vulnerabilities' && <CveDetailsCard rec={rec} />}
+          {mod.key === 'assets' && <AssetVulnerabilitiesCard rec={rec} />}
+          {(mod.key === 'policies' || mod.key === 'controls' || mod.key === 'vulnerabilities') && <ExceptionsForCard rec={rec} />}
           {mod.key === 'obligations' && <ObligationCoverageCard rec={rec} />}
           <GapsCard rec={rec} />
           {mod.key === 'controls' && <ControlAssuranceCard rec={rec} />}

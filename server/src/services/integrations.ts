@@ -3,13 +3,14 @@ import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { getSettings } from './settings.js';
+import { lookupTenableAsset, searchTenableAssets } from './tenable.js';
 
 /**
  * References from records to objects in other systems: documents in d.velop documents (d.3, cloud tenant or
  * on-premises d.3one), and assets and incidents in TOPdesk. Only the reference is stored (id, title, link);
  * the object itself stays in its system.
  */
-export type Source = 'd3' | 'topdesk';
+export type Source = 'd3' | 'topdesk' | 'tenable';
 export type ExternalItem = { source: Source; kind: string; external_id: string; title: string; url: string; meta: Record<string, string> };
 /** `seen_at`: when the object was last found in the other system. `gone_at`: since when it is missing there; title and details are then the copy kept here. */
 /** `role`: 'source' marks the d.3 document a policy is kept in. */
@@ -18,11 +19,14 @@ export type ExternalRef = ExternalItem & { id: string; record_id: string; role: 
 export const SOURCES: Record<Source, { label: string; kinds: { key: string; label: { en: string; de: string } }[] }> = {
   d3: { label: 'd.3', kinds: [{ key: 'document', label: { en: 'Document', de: 'Dokument' } }] },
   topdesk: { label: 'TOPdesk', kinds: [{ key: 'asset', label: { en: 'Asset', de: 'Asset' } }, { key: 'incident', label: { en: 'Ticket', de: 'Ticket' } }] },
+  /** Tenable assets as the imports saw them. Referenced on an asset record, they map their findings to it. */
+  tenable: { label: 'Tenable', kinds: [{ key: 'asset', label: { en: 'Asset', de: 'Asset' } }] },
 };
 
 export function integrationStatus() {
-  const { d3, topdesk } = getSettings().integrations;
+  const { d3, topdesk, tenable } = getSettings().integrations;
   return {
+    tenable: { enabled: tenable.enabled && !!tenable.baseUrl, label: SOURCES.tenable.label, kinds: SOURCES.tenable.kinds },
     d3: { enabled: d3.enabled && !!d3.baseUrl, label: SOURCES.d3.label, kinds: SOURCES.d3.kinds },
     topdesk: { enabled: topdesk.enabled && !!topdesk.baseUrl, label: SOURCES.topdesk.label, kinds: SOURCES.topdesk.kinds },
   };
@@ -107,10 +111,14 @@ async function d3Search(q: string): Promise<ExternalItem[]> {
  * The state of a d.3 document as one word. d.3 gives a short code (Be, Pr, Fr, AR) or, depending on the version, the
  * spelled-out name in the language of the system. Anything else is unknown.
  */
+/**
+ * What a d.3 state means here. Which states count as released is set under Settings, Documents (by default Freigabe,
+ * Freigegeben, FR and Released), compared without regard to case; the others are recognised by their usual names.
+ */
 export function d3State(state: unknown): 'editing' | 'verification' | 'released' | 'archived' | null {
   const s = String(state ?? '').trim().toLowerCase();
   if (!s) return null;
-  if (s === 'fr' || s.startsWith('freigabe') || s.startsWith('freigegeben') || s.startsWith('release')) return 'released';
+  if (getSettings().documents.releasedStates.some((x) => x.trim().toLowerCase() === s)) return 'released';
   if (s === 'be' || s.startsWith('bearbeitung') || s.startsWith('processing') || s.startsWith('editing')) return 'editing';
   if (s === 'pr' || s.startsWith('prüfung') || s.startsWith('pruefung') || s.startsWith('verification')) return 'verification';
   if (s === 'ar' || s.startsWith('archiv')) return 'archived';
@@ -130,6 +138,41 @@ async function d3Lookup(idOrUrl: string): Promise<ExternalItem | null> {
   const params = new URLSearchParams({ sourceid: `/dms/r/${repo}/source` });
   const body = await getJson('d.3', `${c.baseUrl}/dms/r/${encodeURIComponent(repo)}/o2m/${encodeURIComponent(id)}?${params}`, d3Headers(c.apiKey), { allow: [404] });
   return body?.id ? d3Item(repo, body) : null;
+}
+
+/**
+ * Downloads the file of a d.3 document once, read-only, for a frozen copy of a published version. Follows the link the
+ * document itself names for its main file; without one, the usual path of the DMS API. At most 50 MB.
+ */
+export async function downloadD3(idOrUrl: string): Promise<{ buf: Buffer; filename: string; mime: string }> {
+  const c = d3Config();
+  const m = d3Link(idOrUrl);
+  const repo = m ? decodeURIComponent(m[1]) : await d3Repository();
+  const id = m ? decodeURIComponent(m[2]) : idOrUrl.trim();
+  if (!/^[\w.-]{1,100}$/.test(id) || !/^[\w.-]{1,100}$/.test(repo)) throw badRequest('That does not look like a d.3 document');
+  const doc = await getJson('d.3', `${c.baseUrl}/dms/r/${encodeURIComponent(repo)}/o2m/${encodeURIComponent(id)}?${new URLSearchParams({ sourceid: `/dms/r/${repo}/source` })}`, d3Headers(c.apiKey));
+  const href = typeof doc?._links?.mainblobcontent?.href === 'string' ? doc._links.mainblobcontent.href : `/dms/r/${encodeURIComponent(repo)}/o2m/${encodeURIComponent(id)}/v/current/b/main/c`;
+  const url = new URL(href, c.baseUrl);
+  // The link must stay on the d.3 server: the API key is sent with it.
+  if (url.origin !== new URL(c.baseUrl).origin) throw new HttpError(502, 'd.3 named a file on another server');
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { ...(c.apiKey ? { authorization: `Bearer ${c.apiKey}` } : {}) }, redirect: 'error', signal: AbortSignal.timeout(60_000) });
+  } catch (err: any) {
+    throw new HttpError(502, err?.name === 'TimeoutError' ? 'd.3 did not send the file in time' : 'd.3 could not be reached');
+  }
+  if (!res.ok) throw new HttpError(502, `d.3 did not send the file (${res.status})`);
+  const size = Number(res.headers.get('content-length') ?? 0);
+  if (size > 50 * 1024 * 1024) throw new HttpError(502, 'The file in d.3 is larger than 50 MB');
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > 50 * 1024 * 1024) throw new HttpError(502, 'The file in d.3 is larger than 50 MB');
+  const props: Record<string, string> = {};
+  for (const p of Array.isArray(doc?.sourceProperties) ? doc.sourceProperties : []) if (p?.key) props[String(p.key)] = String(p.value ?? '');
+  const disposition = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')?.[1];
+  const mime = (res.headers.get('content-type') ?? 'application/octet-stream').split(';')[0].trim();
+  const ext = ({ 'application/pdf': '.pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx', 'application/msword': '.doc', 'text/plain': '.txt', 'text/markdown': '.md', 'text/html': '.html' } as Record<string, string>)[mime] ?? '';
+  const filename = (props.property_filename || (disposition ? decodeURIComponent(disposition) : '') || `${props.property_caption || id}${ext}`).replace(/[^\w.\- ()äöüÄÖÜéèàç]/g, '_').slice(0, 200);
+  return { buf, filename, mime };
 }
 
 // ----- TOPdesk -----
@@ -223,11 +266,13 @@ export async function searchExternal(source: string, kind: string, q: string): P
   const query = q.trim();
   if (query.length < 2) return [];
   if (query.length > 200) throw badRequest('The search text is too long');
+  if (source === 'tenable') return searchTenableAssets(query);
   return source === 'd3' ? d3Search(query) : topdeskSearch(kind, query);
 }
 
 export async function lookupExternal(source: string, kind: string, idOrUrl: string): Promise<ExternalItem | null> {
   checkSource(source, kind);
+  if (source === 'tenable') return lookupTenableAsset(idOrUrl);
   return source === 'd3' ? d3Lookup(idOrUrl) : topdeskLookup(kind, idOrUrl);
 }
 
@@ -269,6 +314,7 @@ async function recheck(r: DueRef): Promise<void> {
   let item: ExternalItem | null;
   try {
     if (r.source === 'd3') item = await d3Lookup(d3Link(r.url) ? r.url : r.external_id);
+    else if (r.source === 'tenable') item = lookupTenableAsset(r.external_id);
     else if (isUuid(r.external_id)) item = await topdeskLookup(r.kind, r.external_id);
     else return;
   } catch { return; }
@@ -280,6 +326,16 @@ async function recheck(r: DueRef): Promise<void> {
   if (r.kind === 'incident' && !item.meta.closed) delete meta.closed;
   const title = item.title && item.title !== item.external_id ? item.title : r.title;
   run('UPDATE external_refs SET title = ?, url = ?, meta = ?, checked_at = ?, seen_at = ?, gone_at = NULL WHERE id = ?', title, item.url || r.url, JSON.stringify(meta), at, at, r.id);
+}
+
+/** Reads one reference again now and returns it as stored afterwards. Errors of the other system are passed on. */
+export async function recheckNow(refId: string): Promise<ExternalRef> {
+  const r = one<DueRef>('SELECT id, source, kind, external_id, title, url, meta FROM external_refs WHERE id = ?', refId);
+  if (!r) throw notFound('Reference not found');
+  const item = r.source === 'd3' ? await d3Lookup(d3Link(r.url) ? r.url : r.external_id) : null;
+  if (r.source === 'd3' && !item) { const at = now(); run('UPDATE external_refs SET checked_at = ?, gone_at = COALESCE(gone_at, ?) WHERE id = ?', at, at, r.id); }
+  else await recheck(r);
+  return getRef(r.id);
 }
 
 /** A few at a time, so the other system is not flooded. */

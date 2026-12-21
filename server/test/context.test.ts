@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { setup, userWithRole, type Client } from './helpers.js';
+import { publish, setup, userWithRole, type Client } from './helpers.js';
 import { run } from '../src/db.js';
 import { expireExceptions } from '../src/services/exceptions.js';
 
@@ -132,10 +132,13 @@ describe('context of the organisation', () => {
     expect((await auditor.get('/api/records/obligations')).status).toBe(200);
     expect((await auditor.post('/api/records/obligations', { title: 'x' })).status).toBe(403);
 
-    await admin.post('/api/records/policies', { title: 'Scope of the ISMS', status: 'approved', data: { doc_type: 'scope', version: '1.0' } });
+    const scope = (await admin.post('/api/records/policies', { title: 'Scope of the ISMS', data: { doc_type: 'scope', version: '1.0' } })).body;
+    expect((await admin.get('/api/checks')).body.system.map((f: any) => f.code)).toContain('isms.no_scope');
+    await publish(admin, 'policies', scope.id);
     await admin.post('/api/records/context_issues', { title: 'Skills shortage', data: { kind: 'external' } });
     await admin.post('/api/records/interested_parties', { title: 'Customers', data: { kind: 'customer', needs: 'Confidentiality.' } });
-    const left = (await admin.get('/api/checks')).body.system.map((f: any) => f.code);
+    // Training has its own system check (0.32), tested in campaigns.test.ts.
+    const left = (await admin.get('/api/checks')).body.system.map((f: any) => f.code).filter((c: string) => c !== 'isms.no_awareness');
     expect(left).toEqual(['isms.no_obligations']);
   });
 
@@ -145,7 +148,7 @@ describe('context of the organisation', () => {
     const first = await admin.post('/api/obligations/starter', {});
     expect(first.body.added).toBe(list.items.length);
     expect((await admin.post('/api/obligations/starter', {})).body.added).toBe(0);
-    expect((await admin.get('/api/checks')).body.system).toHaveLength(0);
+    expect((await admin.get('/api/checks')).body.system.filter((f: any) => f.code !== 'isms.no_awareness')).toHaveLength(0);
     expect((await admin.post('/api/records/obligations', { title: 'Bad key', data: { framework_key: 'no-such-thing' } })).status).toBe(400);
     const dsg = ((await admin.get('/api/records/obligations?q=DSG')).body.items as any[]).find((o) => o.data.framework_key === 'revdsg');
     expect(dsg).toBeTruthy();

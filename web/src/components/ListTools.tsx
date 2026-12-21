@@ -165,10 +165,10 @@ export function BulkBar({ mod, ids, clear }: { mod: ModuleDef; ids: string[]; cl
       <span className="font-medium tabular-nums">{ids.length} {t('selected')}</span>
       {can(me, `${mod.key}.update`) && (
         <>
-          <select className="input w-auto" value="" aria-label={t('Set status')} disabled={bulk.isPending} onChange={(e) => e.target.value && bulk.mutate({ set: { status: e.target.value } })}>
+          {!mod.controlled && <select className="input w-auto" value="" aria-label={t('Set status')} disabled={bulk.isPending} onChange={(e) => e.target.value && bulk.mutate({ set: { status: e.target.value } })}>
             <option value="">{t('Set status')}…</option>
             {pickableStatuses(mod).map((s) => <option key={s.value} value={s.value}>{L(s.label)}</option>)}
-          </select>
+          </select>}
           <select className="input w-auto" value="" aria-label={t('Set owner')} disabled={bulk.isPending} onChange={(e) => e.target.value && bulk.mutate({ set: { owner_id: e.target.value === '-' ? null : e.target.value } })}>
             <option value="">{t('Set owner')}…</option>
             <option value="-">{t('Nobody')}</option>

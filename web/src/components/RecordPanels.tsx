@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useRiskMethod } from '../scales';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clock, Lock, Plus, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, type Rec } from '../api';
@@ -127,12 +128,14 @@ export function DeadlinesCard({ rec, deadlines, editable }: { rec: Rec; deadline
  */
 export function RiskHistoryCard({ rec }: { rec: Rec }) {
   const { data } = useQuery({ queryKey: ['record', 'score-history', rec.id, rec.updated_at], queryFn: () => api<RiskHistory>(`/api/risks/${rec.id}/score-history`) });
+  const max = useRiskMethod().max;
   if (!data || data.points.length < 2) return null;
   const pts = data.points;
   const W = 720, H = 200, P = { l: 32, r: 16, t: 12, b: 26 };
   const t0 = Date.parse(pts[0].ts), t1 = Math.max(Date.now(), Date.parse(pts.at(-1)!.ts));
   const x = (ms: number) => P.l + ((ms - t0) / Math.max(1, t1 - t0)) * (W - P.l - P.r);
-  const y = (v: number) => P.t + (1 - v / 25) * (H - P.t - P.b);
+  const y = (v: number) => P.t + (1 - v / max) * (H - P.t - P.b);
+  const ticks = Array.from({ length: 6 }, (_x, i) => Math.round((max * i) / 5));
   const steps = (key: 'score' | 'residual') => {
     const out: string[] = [];
     let last: number | null = null;
@@ -154,7 +157,7 @@ export function RiskHistoryCard({ rec }: { rec: Rec }) {
         {data.appetite > 0 && <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t border-dashed border-zinc-500" />{t('Risk appetite')} {data.appetite}</span>}
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${t('Score over time')}: ${pts.length} ${t('values')}`}>
-        {[0, 5, 10, 15, 20, 25].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} className="stroke-zinc-200 dark:stroke-zinc-800" /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" className="fill-zinc-500 text-[11px] tabular-nums">{v}</text></g>)}
+        {ticks.map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} className="stroke-zinc-200 dark:stroke-zinc-800" /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" className="fill-zinc-500 text-[11px] tabular-nums">{v}</text></g>)}
         <text x={P.l} y={H - 6} className="fill-zinc-500 text-[11px]">{fmtDate(pts[0].ts)}</text>
         <text x={W - P.r} y={H - 6} textAnchor="end" className="fill-zinc-500 text-[11px]">{t('Today')}</text>
         {data.appetite > 0 && <line x1={P.l} x2={W - P.r} y1={y(data.appetite)} y2={y(data.appetite)} strokeDasharray="5 4" className="stroke-zinc-500" strokeWidth="1.5" />}

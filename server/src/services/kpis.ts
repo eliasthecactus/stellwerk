@@ -278,7 +278,8 @@ export const setGraphEndpoints = (base: string | null, login: string | null) => 
   graphBase = base ?? 'https://graph.microsoft.com'; graphLogin = login ?? 'https://login.microsoftonline.com'; graphToken = null;
 };
 
-async function graphItems(path: string): Promise<any[]> {
+/** All items of a Graph list, page after page. Also used by training (attack simulations) and access reviews. */
+export async function graphItems(path: string, purpose = 'a KPI'): Promise<any[]> {
   const token = await graphAccessToken();
   const headers = { accept: 'application/json', authorization: `Bearer ${token}`, ConsistencyLevel: 'eventual' };
   const items: any[] = [];
@@ -289,7 +290,7 @@ async function graphItems(path: string): Promise<any[]> {
     const next: unknown = body?.['@odata.nextLink'];
     // Only links back to Graph are followed, so the token never travels to another host.
     url = typeof next === 'string' && next.startsWith(graphBase + '/') ? next : null;
-    if (pages > 500 || items.length > MAX_ITEMS) throw new HttpError(502, 'Microsoft Graph returned too many items for a KPI. Narrow the request with $filter.');
+    if (pages > 500 || items.length > MAX_ITEMS) throw new HttpError(502, `Microsoft Graph returned too many items for ${purpose}. Narrow the request with $filter.`);
   }
   return items;
 }

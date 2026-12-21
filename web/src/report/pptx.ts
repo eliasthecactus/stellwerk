@@ -2,7 +2,8 @@
  * Writes a report as a PowerPoint file in the browser. Text stays text, tables stay tables and charts are real
  * PowerPoint charts, so the file can be edited afterwards. Positions come from the same layout as the screen view.
  */
-import { FORMATS, FOOTER, INK, TYPE, fmtNumber, scoreFill, scoreInk, seriesColors, type Branding, type Definition, type Rect, type Resolved } from './model';
+import { TONES } from '../scales';
+import { FORMATS, FOOTER, INK, TYPE, fmtNumber, scaleOf, scoreFill, scoreInk, seriesColors, type Branding, type Definition, type Rect, type Resolved } from './model';
 import { toPngDataUrl } from '../branding';
 import { KPI_TILE, TITLE_H, columnWidths, layout, padOf, paragraphsOf, tableOf, tilesPerRow, type Placed } from './layout';
 import { asOfNote, blockTitle } from './render';
@@ -26,7 +27,7 @@ const contain = (img: { w: number; h: number }, r: Rect, align: 'left' | 'right'
 export async function exportPptx(def: Definition, data: Resolved, branding: Branding, name: string): Promise<void> {
   const Pptx = (await import('pptxgenjs')).default;
   const pptx = new Pptx();
-  const f = FORMATS[def.format], lang = data.language, accent = branding.accent || '#4f46e5';
+  const f = FORMATS[def.format], lang = data.language, accent = branding.accent || '#4f46e5', scale = scaleOf(data);
   pptx.defineLayout({ name: 'REPORT', width: f.inches[0], height: f.inches[1] });
   pptx.layout = 'REPORT';
   pptx.title = data.title; pptx.company = data.org;
@@ -75,7 +76,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
         const body = table.rows.slice(placed.from, placed.to < 0 ? undefined : placed.to).map((cells) => cells.map((v, j) => {
           const c = table.columns[j];
           const base: Record<string, any> = { fontSize: PT(TYPE.small), color: hex(INK.text), align: c.align ?? 'left', valign: 'top', border: border(INK.wash) };
-          if (c.kind === 'score' && v !== '–') return { text: v, options: { ...base, bold: true, fill: { color: hex(scoreFill(Number(v))) }, color: hex(scoreInk(Number(v))) } };
+          if (c.kind === 'score' && v !== '–') return { text: v, options: { ...base, bold: true, fill: { color: hex(scoreFill(Number(v), scale)) }, color: hex(scoreInk(Number(v), scale)) } };
           if (c.kind === 'move') return { text: v === 'new' ? tr(lang, 'New', 'Neu') : v === 'worse' ? tr(lang, '▲ Higher', '▲ Höher') : v === 'better' ? tr(lang, '▼ Lower', '▼ Tiefer') : '=', options: { ...base, bold: v !== 'same', color: hex(v === 'worse' ? INK.bad : v === 'better' ? INK.good : v === 'new' ? '#1d4ed8' : INK.faint) } };
           if (c.kind === 'progress' && v !== '') return { text: `${v.replace(/[^\d.]/g, '') || 0}%`, options: base };
           const [first, ...rest] = v.split('\n');
@@ -125,13 +126,13 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
           break;
         }
         case 'riskMatrix': {
-          const axis = 18, side = Math.max(60, Math.min(r.w - axis, r.h - axis)), cell = side / 5, x0 = r.x + (r.w - side - axis) / 2 + axis, y0 = r.y;
+          const axis = 18, side = Math.max(60, Math.min(r.w - axis, r.h - axis)), cell = side / Math.max(scale.likelihood.length, scale.impact.length), x0 = r.x + (r.w - side - axis) / 2 + axis, y0 = r.y;
           const at = new Map<string, any[]>();
           for (const row of d.rows ?? []) if (row.likelihood && row.impact) { const k = `${row.likelihood}-${row.impact}`; at.set(k, [...(at.get(k) ?? []), row]); }
           const dot = Math.max(15, Math.min(22, cell / 2.6));
-          [5, 4, 3, 2, 1].forEach((l, row) => [1, 2, 3, 4, 5].forEach((imp, col) => {
+          scale.likelihood.map((x) => x.value).reverse().forEach((l, row) => scale.impact.map((x) => x.value).forEach((imp, col) => {
             const cr = { x: x0 + col * cell + 1.5, y: y0 + row * cell + 1.5, w: cell - 3, h: cell - 3 };
-            rect(cr, scoreFill(l * imp));
+            rect(cr, scoreFill(l * imp, scale));
             const items = (at.get(`${l}-${imp}`) ?? []).slice(0, 6), per = Math.max(1, Math.min(items.length, Math.floor(cr.w / (dot + 3)))), lines = Math.ceil(items.length / per);
             items.forEach((it, i) => {
               const cx = cr.x + (cr.w - per * (dot + 3) + 3) / 2 + (i % per) * (dot + 3), cy = cr.y + (cr.h - lines * (dot + 3) + 3) / 2 + Math.floor(i / per) * (dot + 3);
@@ -140,6 +141,22 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
           }));
           text(`${tr(lang, 'Impact', 'Auswirkung')} →`, { x: x0, y: y0 + side, w: side, h: axis }, { fontSize: PT(10.5), color: hex(INK.soft), align: 'center', valign: 'middle' });
           text(`${tr(lang, 'Likelihood', 'Wahrscheinlichkeit')} →`, { x: x0 - axis - 2, y: y0, w: axis, h: side }, { fontSize: PT(10.5), color: hex(INK.soft), align: 'center', valign: 'middle', vert: 'vert270' });
+          break;
+        }
+        case 'riskMethod': {
+          // The risk criteria as the report was made: levels of both scales, then the score bands.
+          const T = (v: { en: string; de: string }) => (lang === 'de' ? v.de : v.en) || v.en;
+          const max = scale.likelihood.length * scale.impact.length;
+          const cellOpt = { fontSize: PT(TYPE.small), color: hex(INK.text), valign: 'top' as const, border: [{ type: 'none' }, { type: 'none' }, { type: 'solid', color: hex(INK.wash), pt: 0.5 }, { type: 'none' }] };
+          const head = (s: string) => ({ text: s.toUpperCase(), options: { ...cellOpt, bold: true, fontSize: 7.5, color: hex(INK.soft) } });
+          const rows: any[] = [];
+          for (const [title, levels] of [[tr(lang, 'Likelihood', 'Wahrscheinlichkeit'), scale.likelihood], [tr(lang, 'Impact', 'Auswirkung'), scale.impact]] as const) {
+            rows.push([head('#'), head(title), head(tr(lang, 'Meaning', 'Bedeutung'))]);
+            for (const l of levels) rows.push([{ text: String(l.value), options: { ...cellOpt, bold: true } }, { text: T(l.label), options: { ...cellOpt, bold: true } }, { text: T(l.description), options: cellOpt }]);
+          }
+          rows.push([head(''), head(tr(lang, 'Band', 'Stufe')), head(tr(lang, 'Score', 'Risikowert'))]);
+          scale.bands.forEach((b, i) => rows.push([{ text: '', options: { ...cellOpt, fill: { color: hex(TONES[b.color].fill) } } }, { text: T(b.label), options: { ...cellOpt, bold: true, color: hex(TONES[b.color].ink) } }, { text: `${b.min}${tr(lang, ' to ', ' bis ')}${i < scale.bands.length - 1 ? scale.bands[i + 1].min - 1 : max}`, options: cellOpt }]));
+          slide.addTable(rows, { ...box(r), colW: [0.3, I(r.w) * 0.3, I(r.w) * 0.7 - 0.3], autoPage: false } as any);
           break;
         }
         case 'riskMovement': {

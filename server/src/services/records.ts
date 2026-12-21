@@ -181,9 +181,17 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
   if (!Object.keys(changes).length) return before;
   // What was approved is no longer what the record says: it goes back for a new decision.
   const g = mod.guard;
-  if (g && !opts.decided && g.resetFrom.includes(before.status) && status === before.status && g.resetFields.some((k) => k in changes)) {
+  if (g?.resetTo && !opts.decided && g.resetFrom?.includes(before.status) && status === before.status && g.resetFields?.some((k) => k in changes)) {
     status = g.resetTo;
     changes.status = [before.status, status];
+  }
+  // A controlled document changes its content only as a draft. What was approved stays as it was until a revision.
+  const c = mod.controlled;
+  // Its status moves only through the document actions, which cancel open reviews, seal decisions and keep versions.
+  if (c && !opts.decided && status !== before.status) throw new HttpError(409, 'The status of a controlled document changes through its document actions: submit, withdraw, approve, revise or retire.');
+  if (c && !opts.decided && status !== 'draft') {
+    const touched = c.contentFields.filter((k) => k in changes);
+    if (touched.length) throw new HttpError(409, `${touched.join(', ')} can only be changed in a draft. Start a revision first.`);
   }
   if (opts.baseVersion !== undefined) checkConflict(before.id, changes, opts.baseVersion);
   tx(() => {

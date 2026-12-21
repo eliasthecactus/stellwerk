@@ -44,6 +44,7 @@ export function tableOf(block: Block, d: any, lang: string): TableModel | null {
     const columns: TableColumn[] = [{ key: 'n', label: '#', weight: 0.35, kind: 'n', align: 'center' }, { key: 'title', label: tr(lang, 'Risk', 'Risiko'), weight: 3 }];
     if (show.rating) columns.push({ key: 'score', label: tr(lang, 'Rating', 'Wert'), weight: 0.8, kind: 'score', align: 'center' });
     if (show.movement) columns.push({ key: 'movement', label: tr(lang, 'Change', 'Änderung'), weight: 1, kind: 'move', align: 'center' });
+    if (show.threats) columns.push({ key: 'threats', label: tr(lang, 'Threats and weaknesses', 'Bedrohungen und Schwachstellen'), weight: 1.3 });
     if (show.treatment) columns.push({ key: 'treatment', label: tr(lang, 'Treatment', 'Behandlung'), weight: 1 });
     if (show.plan) columns.push({ key: 'plan', label: tr(lang, 'What we do about it', 'Was wir dagegen tun'), weight: 3 });
     if (show.owner) columns.push({ key: 'owner', label: tr(lang, 'Owner', 'Verantwortlich'), weight: 1.2 });

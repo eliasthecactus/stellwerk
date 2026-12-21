@@ -21,7 +21,7 @@ export function areaOf(url: string, authorization?: string): Target {
   if (path === '/mcp' || path.startsWith('/mcp/')) return 'mcp';
   if (path === '/scim' || path.startsWith('/scim/')) return 'scim';
   if (path === '/api/openapi.json' || path === '/api/docs' || path.startsWith('/api/docs/')) return 'docs';
-  if (path.startsWith('/api/public/') || path.startsWith('/f/') || path.startsWith('/a/')) return 'public';
+  if (path.startsWith('/api/public/') || path.startsWith('/f/') || path.startsWith('/a/') || path.startsWith('/c/')) return 'public';
   if (path === '/api/auth/config' || path.startsWith('/assets/') || /^\/[^/]+\.[a-z0-9]+$/i.test(path)) return 'shared';
   // Signing in belongs to the web app, whatever headers come along. A bearer header that names no token ends as
   // "not signed in" (see authenticate), so adding one never carries a browser session past the portal rules.
@@ -52,7 +52,7 @@ const proxyName = (access: Access, via: string): string | null => (via === DIREC
 type Blocked = { at: string; ip: string; via: string | null; area: Target; method: string; path: string; rule: string | null };
 const blocked: Blocked[] = [];
 const BLOCKED_MAX = 50;
-const shortPath = (url: string) => url.split('?')[0].replace(/^(\/(?:api\/public\/[^/]+|f|a)\/).*/, '$1…').slice(0, 120);
+const shortPath = (url: string) => url.split('?')[0].replace(/^(\/(?:api\/public\/[^/]+|f|a|c)\/).*/, '$1…').slice(0, 120);
 
 function refusalPage(): string {
   const n = escapeHtml(productName());

@@ -14,11 +14,16 @@ See [Permissions](../admin/permissions.md). The page *Reports* has two tabs: *Re
 
 | Report type | Content |
 | --- | --- |
-| Board report | Slides for the board of directors: summary, top risks, KPIs, incidents, maturity, initiatives and decisions |
+| Board report | Slides for the board of directors: summary, top risks, KPIs, incidents, vulnerabilities, maturity, initiatives and decisions |
 | Board brief | Two pages for reading: headline, key figures, the risk picture and the decisions needed |
 | Management review | The inputs and results of a management review of the ISMS (ISO/IEC 27001, clause 9.3) |
-| Statement of applicability | All controls with applicability, justification, implementation status and evidence state |
+| Statement of applicability | All controls with applicability, justification, implementation status, evidence state and their policies with the version in force |
 | Risk treatment plan | Open risks with rating, treatment decision, plan, residual risk and owner |
+| Register of processing activities | All processing activities as DSG Art. 12 and GDPR Art. 30 ask for, with security measures and DPIAs, see [Data protection](./data-protection.md) |
+| Protection needs | Assets with the protection needs set and derived |
+| Business continuity status | Per process the recovery objectives and whether an exercise proved them, the plans and the exercises of the period, see [Business continuity](./business-continuity.md) |
+| Training and access reviews | Every training with assigned, completed and overdue people, the phishing click rate, and the systems with an access review cycle with their last and next review, see [Awareness and training](./training.md) and [Access reviews](./access-reviews.md) |
+| Vulnerability status | Open vulnerabilities by severity and deadline, how they developed month by month, and what was fixed in the period and how fast, see [Vulnerabilities](./vulnerabilities.md) |
 
 ## Creating a report
 
@@ -171,16 +176,17 @@ A page consists of blocks on a grid of twelve columns. The grid has eight rows o
 | Text | *Contents* | Page titles with page numbers |
 | Filled in per report | *Report field* | A field of the type, with or without its name as title |
 | Figures | *Figure* | One number with its change: a ready-made figure, your own calculation, or a number or calculation field |
-| Figures | *Chart* | Bars, stacked bars, a line or a donut. Data: records by a field, records over time, key figures over time, a list of the report, or framework maturity. |
+| Figures | *Chart* | Bars, stacked bars, a line or a donut. Data: records by a field, records over time, open records at the end of each month (optionally by a field), key figures over time, a list of the report, or framework maturity. |
 | Figures | *Key figures* | Your KPIs as tiles with trend or as a table |
 | Risks | *Risk heat map* | Risks by likelihood and impact, before or after treatment |
-| Risks | *Risk table* | Risks numbered as on the heat map, with optional columns for rating, change, treatment, plan, owner and description |
+| Risks | *Risk table* | Risks numbered as on the heat map, with optional columns for rating, change, the codes of their threats and weaknesses (for example G 0.18, W 3), treatment, plan, owner and description |
+| Risks | *Risk method* | The scales with their meaning and the score bands, as the report was made |
 | Risks | *Risk movement* | New, higher, lower and closed risks against the comparison period |
-| Data | *Record list* | Rows from any register with chosen columns, filter, sorting and a maximum number |
+| Data | *Record list* | Rows from any register with chosen columns, filter, sorting and a maximum number. For policies the column *Version* is the version in force at the end of the period; for controls the column *Policies* lists the linked policies with their version in force |
 | Data | *Framework maturity* | Rating per function or per category of a framework |
 | Data | *Assurance* | Controls proven by evidence, acknowledgement of policies, or open gaps |
 
-The ready-made figures for the *Figure* block are: Open risks, High risks, New risks in the period, Incidents in the period, Serious incidents in the period, Controls proven by evidence, Controls implemented, Open audit findings, Overdue tasks, Critical suppliers, KPIs off target, and Maturity (IKT-Minimalstandard).
+The ready-made figures for the *Figure* block are: Open risks, High risks, New risks in the period, Incidents in the period, Serious incidents in the period, Controls proven by evidence, Controls implemented, Open audit findings, Overdue tasks, Critical suppliers, KPIs off target, Maturity (IKT-Minimalstandard), Open critical vulnerabilities, Vulnerabilities past their deadline, Vulnerabilities fixed in time (of those fixed in the period) and Median days to fix a vulnerability.
 
 Working with blocks:
 

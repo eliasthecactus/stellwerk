@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlignLeft, ArrowDown, ArrowLeft, ArrowUp, BarChart3, Copy, Download, FileText, Gauge, Grid3x3, Hash, Heading, Image as ImageIcon, LayoutList, List, ListOrdered, Megaphone, Minus, Plus, Redo2, ShieldCheck,
+  AlignLeft, ArrowDown, ArrowLeft, ArrowUp, BarChart3, Copy, Download, FileText, Gauge, Grid3x3, Scale, Hash, Heading, Image as ImageIcon, LayoutList, List, ListOrdered, Megaphone, Minus, Plus, Redo2, ShieldCheck,
   Table2, Target, Trash2, TrendingUp, Undo2,
 } from 'lucide-react';
 import { api, errorText } from '../api';
@@ -21,7 +21,7 @@ import { CondEditor, MeasureEditor, type Cond, type Measure, type Sources as Kpi
 import { PRESETS, fileName, presetPeriod, saveFile } from './Reports';
 
 type Sources = {
-  modules: { key: string; label: string; fields: { key: string; label: string; type: string }[] }[];
+  modules: { key: string; label: string; fields: { key: string; label: string; type: string }[]; columns?: { key: string; label: string }[] }[];
   kpis: { id: string; name: string; unit: string }[]; frameworks: { key: string; name: string }[];
   metrics: { key: string; label: string; unit: string; good: string }[]; calc: KpiSources;
 };
@@ -41,6 +41,7 @@ const MODULES: { type: BlockType; label: string; hint: string; icon: typeof Head
   { type: 'riskMatrix', label: 'Risk heat map', hint: 'Risks by likelihood and impact', icon: Grid3x3, group: 'Risks', w: 5, h: 8, options: { basis: 'residual', source: 'filter' } },
   { type: 'riskTable', label: 'Risk table', hint: 'Numbered like on the heat map', icon: Table2, group: 'Risks', w: 7, h: 8, options: { basis: 'residual', source: 'filter', show: { rating: true, movement: true, owner: true }, overflow: 'continue' } },
   { type: 'riskMovement', label: 'Risk movement', hint: 'New, higher, lower, closed', icon: TrendingUp, group: 'Risks', w: 12, h: 4, options: { basis: 'residual' } },
+  { type: 'riskMethod', label: 'Risk method', hint: 'Scales and score bands, for auditors', icon: Scale, group: 'Risks', w: 12, h: 8, options: {} },
   { type: 'records', label: 'Record list', hint: 'Rows from any register', icon: LayoutList, group: 'Data', w: 12, h: 5, options: { module: 'incidents', scope: 'period', columns: ['ref', 'title', 'status'], overflow: 'continue' } },
   { type: 'maturity', label: 'Framework maturity', hint: 'Rating per function', icon: Target, group: 'Data', w: 6, h: 6, options: { framework: 'ikt-minimalstandard', level: 'functions' } },
   { type: 'assurance', label: 'Assurance', hint: 'Evidence, acknowledgements, gaps', icon: ShieldCheck, group: 'Data', w: 4, h: 4, options: { kind: 'controls' } },
@@ -204,9 +205,9 @@ function BlockOptions({ block, def, sources, set }: { block: Block; def: Definit
       return <>
         <div className="grid grid-cols-2 gap-3">
           <Sel label={t('Chart')} value={o.kind ?? 'bar'} onChange={(v) => set({ kind: v })} options={[['bar', t('Bars')], ['stacked', t('Stacked bars')], ['line', t('Line')], ['donut', t('Donut')]]} />
-          <Sel label={t('Data')} value={src} onChange={(v) => set({ source: v })} options={[['records_group', t('Records by a field')], ['records_time', t('Records over time')], ['kpis', t('Key figures over time')], ['list', t('A list of this report')], ['maturity', t('Framework maturity')]]} />
+          <Sel label={t('Data')} value={src} onChange={(v) => set({ source: v })} options={[['records_group', t('Records by a field')], ['records_time', t('Records over time')], ['records_open', t('Open records at the end of each month')], ['kpis', t('Key figures over time')], ['list', t('A list of this report')], ['maturity', t('Framework maturity')]]} />
         </div>
-        {(src === 'records_group' || src === 'records_time') && <Sel label={t('Register')} value={o.module ?? ''} onChange={(v) => set({ module: v, groupBy: src === 'records_group' ? 'status' : undefined, filter: undefined })} options={mods} />}
+        {(src === 'records_group' || src === 'records_time' || src === 'records_open') && <Sel label={t('Register')} value={o.module ?? ''} onChange={(v) => set({ module: v, groupBy: src === 'records_group' ? 'status' : undefined, filter: undefined })} options={mods} />}
         {src === 'records_group' && <>
           <Sel label={t('Grouped by')} value={o.groupBy ?? 'status'} onChange={(v) => set({ groupBy: v })} options={groupable(o.module)} />
           <Sel label={t('Which records')} value={o.scope ?? 'all'} onChange={(v) => set({ scope: v })} options={scope} />
@@ -216,8 +217,12 @@ function BlockOptions({ block, def, sources, set }: { block: Block; def: Definit
           <Num label={t('Look back before the period (days)')} min={0} max={1500} value={o.lookback} onChange={(v) => set({ lookback: v })} hint={t('So that a short period still shows a trend. Empty shows the period only.')} />
           <Sel label={t('One series per')} value={o.groupBy ?? ''} onChange={(v) => set({ groupBy: v || undefined })} options={[['', t('No split')], ...groupable(o.module)]} />
         </>}
+        {src === 'records_open' && <>
+          <div className="grid grid-cols-2 gap-3"><Sel label={t('Per')} value={o.interval ?? 'month'} onChange={(v) => set({ interval: v })} options={[['month', t('Month')], ['quarter', t('Quarter')], ['year', t('Year')]]} /><Sel label={t('One series per')} value={o.groupBy ?? ''} onChange={(v) => set({ groupBy: v || undefined })} options={[['', t('No split')], ...groupable(o.module)]} /></div>
+          <Num label={t('Look back before the period (days)')} min={0} max={1500} value={o.lookback} onChange={(v) => set({ lookback: v })} hint={t('So that a short period still shows a trend. Empty shows the period only.')} />
+        </>}
         {(src === 'records_group' && o.scope === 'period') && <Sel label={t('Date field')} value={o.dateField ?? 'created_at'} onChange={(v) => set({ dateField: v })} options={dates(o.module)} />}
-        {(src === 'records_group' || src === 'records_time') && <FilterButton value={o.filter} onChange={(c) => set({ filter: c })} fields={fieldsOf(o.module).map((f) => f.key)} ops={ops} />}
+        {(src === 'records_group' || src === 'records_time' || src === 'records_open') && <FilterButton value={o.filter} onChange={(c) => set({ filter: c })} fields={fieldsOf(o.module).map((f) => f.key)} ops={ops} />}
         {src === 'kpis' && <Row label={t('Key figures')}><OrderedPick options={sources.kpis.map((k) => [k.id, k.name])} value={o.kpis ?? []} onChange={(v) => set({ kpis: v })} /></Row>}
         {src === 'list' && <>
           <Sel label={t('List')} value={o.field ?? ''} onChange={(v) => set({ field: v, labelColumn: undefined, valueColumns: [] })} options={[['', t('Choose…')], ...ofType('list')]} />
@@ -234,7 +239,7 @@ function BlockOptions({ block, def, sources, set }: { block: Block; def: Definit
       <Sel label={t('Rating')} value={o.basis ?? 'residual'} onChange={(v) => set({ basis: v })} options={basis} />
       {block.type === 'riskTable' && <>
         <div><span className="mb-1 block text-[11px] font-medium text-zinc-500">{t('Columns')}</span><div className="space-y-1.5">
-          {([['rating', 'Rating'], ['movement', 'Change since the comparison period'], ['treatment', 'Treatment'], ['plan', 'What we do about it'], ['owner', 'Owner'], ['description', 'Description under the title']] as const).map(([k, l]) => <Check key={k} label={t(l)} checked={!!({ rating: true, movement: true, ...(o.show ?? {}) } as any)[k]} onChange={(v) => set({ show: { rating: true, movement: true, ...(o.show ?? {}), [k]: v } })} />)}
+          {([['rating', 'Rating'], ['movement', 'Change since the comparison period'], ['threats', 'Threat and weakness codes'], ['treatment', 'Treatment'], ['plan', 'What we do about it'], ['owner', 'Owner'], ['description', 'Description under the title']] as const).map(([k, l]) => <Check key={k} label={t(l)} checked={!!({ rating: true, movement: true, ...(o.show ?? {}) } as any)[k]} onChange={(v) => set({ show: { rating: true, movement: true, ...(o.show ?? {}), [k]: v } })} />)}
         </div></div>
         <Sel label={t('If it does not fit')} value={o.overflow ?? 'clip'} onChange={(v) => set({ overflow: v })} options={OVERFLOW()} />
       </>}
@@ -250,7 +255,7 @@ function BlockOptions({ block, def, sources, set }: { block: Block; def: Definit
       <Sel label={t('Which records')} value={o.scope ?? 'all'} onChange={(v) => set({ scope: v })} options={scope} />
       {o.scope === 'period' && <Sel label={t('Date field')} value={o.dateField ?? 'created_at'} onChange={(v) => set({ dateField: v })} options={dates(o.module)} />}
       <FilterButton value={o.filter} onChange={(c) => set({ filter: c })} fields={fieldsOf(o.module).map((f) => f.key)} ops={ops} />
-      <Row label={t('Columns')}><OrderedPick options={all(o.module)} value={o.columns ?? []} onChange={(v) => set({ columns: v })} /></Row>
+      <Row label={t('Columns')}><OrderedPick options={[...all(o.module), ...(sources.modules.find((m) => m.key === o.module)?.columns ?? []).map((c) => [c.key, c.label] as [string, string])]} value={o.columns ?? []} onChange={(v) => set({ columns: v })} /></Row>
       <div className="grid grid-cols-2 gap-3"><Sel label={t('Sorted by')} value={o.sort ?? ''} onChange={(v) => set({ sort: v || undefined })} options={[['', t('Reference')], ...all(o.module)]} /><Sel label={t('Order')} value={o.dir ?? 'asc'} onChange={(v) => set({ dir: v })} options={[['asc', t('Ascending')], ['desc', t('Descending')]]} /></div>
       <div className="grid grid-cols-2 gap-3"><Num label={t('At most')} min={1} max={500} value={o.limit} onChange={(v) => set({ limit: v })} /><Sel label={t('If it does not fit')} value={o.overflow ?? 'clip'} onChange={(v) => set({ overflow: v })} options={OVERFLOW()} /></div>
     </>;

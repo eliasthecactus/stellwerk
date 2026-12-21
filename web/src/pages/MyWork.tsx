@@ -27,7 +27,9 @@ export function MyWork() {
   const today = new Date().toISOString().slice(0, 10);
   const toConfirm = (data.acknowledgements ?? []).filter((a) => a.status === 'pending');
   const due: DueItem[] = data.due ?? [];
-  const nothing = !data.approvals.length && !data.tasks.length && !data.owned.length && !toConfirm.length;
+  const trainings = (data.trainings ?? []).filter((x) => x.status === 'assigned' || x.status === 'overdue');
+  const reviews = (data.reviews ?? []).filter((r) => r.pending > 0);
+  const nothing = !data.approvals.length && !data.tasks.length && !data.owned.length && !toConfirm.length && !trainings.length && !reviews.length;
   // Never a silently shortened list: when there is more than the page shows, it says so.
   const more = (shown: number, total: number | undefined, to?: string) => (total ?? shown) > shown && (
     <p className="border-t px-5 py-2 text-xs text-amber-700 dark:text-amber-400">
@@ -58,6 +60,38 @@ export function MyWork() {
                     <span className="flex-1 truncate font-medium">{a.title} <span className="font-normal text-zinc-500">v{a.version}</span></span>
                     {a.due_date && <span className={cx('text-xs tabular-nums', a.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500')}>{t('Due')} {fmtDate(a.due_date)}</span>}
                     <Button size="sm" variant="primary">{t('Read and confirm')}</Button>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {trainings.length > 0 && (
+          <Card title={`${t('My trainings')} (${trainings.length})`} pad={false}>
+            <ul className="divide-y">
+              {trainings.map((x) => (
+                <li key={x.id}>
+                  <Link to={`/campaigns/mine/${x.id}`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                    {x.ref && <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{x.ref}</span>}
+                    <span className="flex-1 truncate font-medium">{x.title}</span>
+                    {x.due && <span className={cx('text-xs tabular-nums', x.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500')}>{t('Due')} {fmtDate(x.due)}</span>}
+                    <Button size="sm" variant="primary">{t('Open')}</Button>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {reviews.length > 0 && (
+          <Card title={`${t('Access reviews')} (${reviews.length})`} pad={false}>
+            <ul className="divide-y">
+              {reviews.map((r) => (
+                <li key={r.id}>
+                  <Link to={`/campaigns/${r.id}/review`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                    <span className="flex-1 truncate font-medium">{r.title}</span>
+                    <span className="text-xs text-zinc-500 tabular-nums">{r.pending} / {r.total} {t('open')}</span>
+                    {r.due_date && <span className={cx('text-xs tabular-nums', r.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500')}>{t('Due')} {fmtDate(r.due_date)}</span>}
+                    <Button size="sm" variant="primary">{t('Review')}</Button>
                   </Link>
                 </li>
               ))}

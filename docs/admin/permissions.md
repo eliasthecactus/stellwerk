@@ -38,6 +38,13 @@ Details that follow from these rights:
 | --- | --- | --- |
 | Assets | `assets` | AST |
 | Risks | `risks` | RSK |
+| Threats and weaknesses | `threats` | THR |
+| Trainings | `trainings` | TRN |
+| Continuity plans | `bc_plans` | BCP |
+| Continuity exercises | `bc_exercises` | BCX |
+| Vulnerabilities | `vulnerabilities` | VUL |
+| Processing activities | `processing_activities` | PRA |
+| DPIAs | `dpias` | DPI |
 | Controls | `controls` | CTL |
 | Evidence | `evidence` | EVD |
 | Policies | `policies` | POL |
@@ -61,7 +68,10 @@ These rights do not belong to one register. In the role editor they are listed u
 | Key | Label | Allows |
 | --- | --- | --- |
 | `risks.accept` | Risks: accept formally | Accept a risk in one's own name and revoke an acceptance, see [Registers](../guide/registers.md). Part of `risks.*`, so the role *ISMS Manager* has it. |
+| `dpias.sign_off` | DPIAs: sign off | Sign off a DPIA with a sealed decision, see [Data protection](../guide/data-protection.md). Part of `dpias.*`, so the role *ISMS Manager* has it. |
 | `exceptions.approve` | Exceptions: approve or reject | Decide on an exception requested by somebody else, see [Exceptions](../guide/exceptions.md). Part of `exceptions.*`, so the role *ISMS Manager* has it. |
+| `bc_plans.approve` | Continuity plans: approve, retire and confirm | The same for continuity plans, see [Business continuity](../guide/business-continuity.md). Part of `bc_plans.*`. |
+| `policies.approve` | Policies: approve, retire and confirm | Approve a policy in review and publish it as the version in force, retire it, or confirm it without change, see [Document control](../guide/document-control.md). Part of `policies.*`, so the role *ISMS Manager* has it. |
 | `forms.read` | Forms: read | See forms, what was sent and the answers. |
 | `forms.manage` | Forms: build and send | Build and change forms, send them, revoke and delete them. Includes reading. |
 | `workflows.read` | Workflows: read | See workflows, their runs and all approval requests. |
@@ -72,6 +82,8 @@ These rights do not belong to one register. In the role editor they are listed u
 | `kpis.manage` | KPIs: define and record | Create, change and delete KPIs, record values, run computed KPIs, use HTTP connections and send test requests. Includes reading. |
 | `acknowledgements.read` | Acknowledgements: read | See acknowledgement campaigns and who has confirmed. |
 | `acknowledgements.manage` | Acknowledgements: start and close campaigns | Send a policy for acknowledgement, add recipients, remind, close. Includes reading. |
+| `campaigns.read` | Campaigns: read | See training campaigns and access reviews with who completed and how each account was decided. Per-person phishing results are not shown. See [Awareness and training](../guide/training.md) and [Access reviews](../guide/access-reviews.md). |
+| `campaigns.manage` | Campaigns: start, import and close | Assign trainings, import completions and phishing results, start access reviews and load their accounts, remind and close. Sees per-person phishing results when they are kept. Includes reading. |
 | `reports.read` | Reports: read | See reports and report types. A published report is shown in full, whatever registers the reader may read. |
 | `reports.write` | Reports: create, fill in and publish | Create, fill in, publish, reopen and delete reports. Includes reading. |
 | `reports.design` | Reports: design report types | Create, change, copy and delete report types. Includes reading. |
@@ -82,7 +94,7 @@ These rights do not belong to one register. In the role editor they are listed u
 > [!WARNING]
 > `admin.users` lets a person give any role to anybody, including Administrator to themselves. `workflows.manage` and `kpis.manage` let a person make the server call addresses they enter, also inside your network. `admin.settings` lets a person change where the server sends data (mail, AI, integrations). Give these four only to people you trust with that.
 
-Everybody who is signed in can do the following without a special permission: see their own work and approvals addressed to them or their groups, confirm policies sent to them, change their profile and create personal API tokens. An API token acts with the permissions of its owner, see [API](../developers/api.md).
+Everybody who is signed in can do the following without a special permission: see their own work and approvals addressed to them or their groups, confirm policies sent to them, complete the trainings assigned to them, decide the accounts of access reviews sent to them, change their profile and create personal API tokens. An API token acts with the permissions of its owner, see [API](../developers/api.md).
 
 ## Built-in roles
 
@@ -91,9 +103,9 @@ The built-in roles are created at the first start with these permissions. "All b
 | Role | Permissions |
 | --- | --- |
 | Administrator | `*` |
-| ISMS Manager | `<register>.*` for all built-in registers, `forms.read`, `forms.manage`, `workflows.read`, `workflows.manage`, `frameworks.*`, `kpis.*`, `acknowledgements.*`, `reports.*`, `audit.read` |
-| Contributor | `<register>.read`, `<register>.create` and `<register>.update` for all built-in registers, `forms.read`, `workflows.read`, `frameworks.read`, `kpis.read`, `acknowledgements.read`, `reports.read` |
-| Auditor | `<register>.read` for all built-in registers, `forms.read`, `workflows.read`, `frameworks.read`, `kpis.read`, `acknowledgements.read`, `reports.read`, `audit.read` |
+| ISMS Manager | `<register>.*` for all built-in registers, `forms.read`, `forms.manage`, `workflows.read`, `workflows.manage`, `frameworks.*`, `kpis.*`, `acknowledgements.*`, `campaigns.read`, `campaigns.manage`, `reports.*`, `audit.read` |
+| Contributor | `<register>.read`, `<register>.create` and `<register>.update` for all built-in registers, `forms.read`, `workflows.read`, `frameworks.read`, `kpis.read`, `acknowledgements.read`, `campaigns.read`, `reports.read` |
+| Auditor | `<register>.read` for all built-in registers, `forms.read`, `workflows.read`, `frameworks.read`, `kpis.read`, `acknowledgements.read`, `campaigns.read`, `reports.read`, `audit.read` |
 | Employee | `incidents.create`, `policies.read`, `tasks.read`, `tasks.update` |
 
 The same as a matrix:
@@ -109,6 +121,7 @@ The same as a matrix:
 | Frameworks | manage | manage | read | read | no |
 | KPIs | manage | manage | read | read | no |
 | Acknowledgements | manage | manage | read | read | no |
+| Campaigns (training, access reviews) | manage | manage | read | read | no |
 | Reports | read, write, design | read, write, design | read | read | no |
 | Audit log | read | read | no | read | no |
 | Users, groups, roles | yes | no | no | no | no |

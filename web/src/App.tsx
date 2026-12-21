@@ -28,6 +28,7 @@ import { ReportTypeEditor } from './pages/ReportTypeEditor';
 import { EvidenceReuse } from './pages/EvidenceReuse';
 import { FrameworkCompare } from './pages/FrameworkCompare';
 import { RecycleBin } from './pages/RecycleBin';
+import { CampaignPage, Campaigns, MyTraining, PublicCampaign, ReviewPage } from './pages/Campaigns';
 
 // The documentation and its Markdown renderer are loaded when someone opens it.
 const Docs = lazy(() => import('./pages/Docs'));
@@ -83,6 +84,10 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/acknowledgements" element={<Acknowledgements />} />
           <Route path="/acknowledgements/mine/:id" element={<MyAcknowledgement />} />
           <Route path="/acknowledgements/:id" element={<CampaignDetail />} />
+          <Route path="/campaigns" element={<Campaigns />} />
+          <Route path="/campaigns/mine/:iid" element={<MyTraining />} />
+          <Route path="/campaigns/:id/review" element={<ReviewPage />} />
+          <Route path="/campaigns/:id" element={<CampaignPage />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/reports/types/:id" element={<ReportTypeEditor />} />
           <Route path="/reports/:id" element={<ReportView />} />
@@ -108,10 +113,10 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
 
 export function App() {
   const loc = useLocation();
-  const isPublicForm = loc.pathname.startsWith('/f/') || loc.pathname.startsWith('/a/');
+  const isPublicForm = loc.pathname.startsWith('/f/') || loc.pathname.startsWith('/a/') || loc.pathname.startsWith('/c/');
   const cfg = useQuery({ queryKey: ['auth-config'], queryFn: () => api<AuthConfig>('/api/auth/config') });
   useEffect(() => { applyBranding(cfg.data?.branding); }, [cfg.data?.branding?.accent, cfg.data?.branding?.name]);
-  if (isPublicForm) return <Routes><Route path="/f/:token" element={<PublicForm />} /><Route path="/a/:token" element={<PublicAcknowledgement />} /></Routes>;
+  if (isPublicForm) return <Routes><Route path="/f/:token" element={<PublicForm />} /><Route path="/a/:token" element={<PublicAcknowledgement />} /><Route path="/c/:token" element={<PublicCampaign />} /></Routes>;
   if (!cfg.data) return <Spinner />;
   if (loc.pathname === '/login') { setLocale(cfg.data.locale); return <Login cfg={cfg.data} />; }
   return <Shell cfg={cfg.data} />;

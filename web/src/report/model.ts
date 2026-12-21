@@ -3,6 +3,8 @@
  * the print view, the editor and the PowerPoint export. Pages are laid out in fixed pixels and scaled as a whole,
  * so a report looks the same everywhere.
  */
+import { LEGACY_REPORT_SCALE, TONES, bandOf } from '../scales';
+import type { RiskMethod } from '../../../server/src/shared';
 import type { Label } from '../api';
 import { getLocale } from '../i18n';
 
@@ -24,7 +26,7 @@ export type FieldDef = {
   key: string; label: Txt; type: FieldType; help?: Txt; options?: string[]; columns?: Column[];
   module?: string; filter?: any; limit?: number; measures?: any[]; formula?: string; unit?: string; decimals?: number;
 };
-export type BlockType = 'heading' | 'text' | 'callout' | 'image' | 'divider' | 'toc' | 'field' | 'stat' | 'chart' | 'riskMatrix' | 'riskTable' | 'riskMovement' | 'kpis' | 'records' | 'maturity' | 'assurance';
+export type BlockType = 'heading' | 'text' | 'callout' | 'image' | 'divider' | 'toc' | 'field' | 'stat' | 'chart' | 'riskMatrix' | 'riskTable' | 'riskMovement' | 'riskMethod' | 'kpis' | 'records' | 'maturity' | 'assurance';
 export type Block = { id: string; type: BlockType; x: number; y: number; w: number; h: number; title?: Txt; options: Record<string, any> };
 export type Page = { id: string; title: Txt; hideIfEmpty?: boolean; blocks: Block[] };
 export type Definition = {
@@ -35,6 +37,7 @@ export type Period = { start: string; end: string; compareStart: string | null; 
 export type Resolved = {
   period: Period; periodLabel: string; language: 'en' | 'de'; title: string; org: string;
   fields: Record<string, any>; blocks: Record<string, any>; texts: { pages: Record<string, string>; blocks: Record<string, string>; footer: string }; denied: string[];
+  scale?: RiskMethod;
 };
 export type Branding = { accent: string; logo: string };
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -68,8 +71,10 @@ export function seriesColors(accent: string, n: number): string[] {
   return Array.from({ length: n }, (_x, i) => base[i % base.length]);
 }
 
-export const scoreFill = (score: number | null | undefined): string => (!score ? '#f4f4f5' : score >= 15 ? '#fecaca' : score >= 8 ? '#fed7aa' : score >= 4 ? '#fef08a' : '#bbf7d0');
-export const scoreInk = (score: number | null | undefined): string => (!score ? INK.soft : score >= 15 ? '#991b1b' : score >= 8 ? '#9a3412' : score >= 4 ? '#854d0e' : '#166534');
+/** The risk method a report was made with. Reports published before 0.29 carry none and keep their colours. */
+export const scaleOf = (data: Pick<Resolved, 'scale'>): RiskMethod => data.scale ?? LEGACY_REPORT_SCALE;
+export const scoreFill = (score: number | null | undefined, m: RiskMethod): string => { const b = bandOf(score, m.bands); return b ? TONES[b.color].fill : '#f4f4f5'; };
+export const scoreInk = (score: number | null | undefined, m: RiskMethod): string => { const b = bandOf(score, m.bands); return b ? TONES[b.color].ink : INK.soft; };
 
 export function fmtNumber(v: number | null | undefined, decimals = 0, unit = ''): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '–';

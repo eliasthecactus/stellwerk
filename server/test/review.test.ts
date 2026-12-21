@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { config } from '../src/config.js';
 import { sha256 } from '../src/crypto.js';
-import { setup, userWithRole, type Client } from './helpers.js';
+import { publish, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { all, one, run } from '../src/db.js';
 import { safeNext } from '../src/auth.js';
@@ -734,10 +734,7 @@ describe('review findings', () => {
 
       const me = (await admin.get('/api/me')).body;
       const policy = (await admin.post('/api/records/policies', { title: 'Clean desk', owner_id: me.id, data: { version: '1.0', content: 'Tidy up.' } })).body;
-      // The built-in approval workflow asks the owner first.
-      await admin.patch(`/api/records/policies/${policy.id}`, { status: 'review' });
-      const approval = (await admin.get('/api/my-work')).body.approvals.find((a: any) => a.record_id === policy.id);
-      await admin.post(`/api/approvals/${approval.id}/decide`, { decision: 'approved' });
+      await publish(admin, 'policies', policy.id);
       const campaign = await admin.post('/api/acknowledgements', { policyId: policy.id, users: [me.id] });
       expect(campaign.status).toBe(201);
       run('UPDATE ack_campaigns SET created_at = ? WHERE id = ?', ago(50), campaign.body.id);

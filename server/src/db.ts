@@ -322,6 +322,93 @@ const migrations: string[] = [
   );
   CREATE INDEX decisions_record ON decisions(record_id, kind, decided_at);
   `,
+  // Document control: a published version is immutable and at most one per record is current. The table keeps its old
+  // name, so acknowledgement campaigns go on pointing at the same rows. Reviews are approvals of their own kind.
+  `
+  ALTER TABLE policy_versions ADD COLUMN module TEXT NOT NULL DEFAULT 'policies';
+  ALTER TABLE policy_versions ADD COLUMN state TEXT NOT NULL DEFAULT 'superseded';
+  ALTER TABLE policy_versions ADD COLUMN data TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE policy_versions ADD COLUMN change_note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE policy_versions ADD COLUMN major INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE policy_versions ADD COLUMN effective_from TEXT;
+  ALTER TABLE policy_versions ADD COLUMN decision_id TEXT REFERENCES decisions(id);
+  ALTER TABLE policy_versions ADD COLUMN source TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE policy_versions ADD COLUMN attachment_id TEXT;
+  ALTER TABLE policy_versions ADD COLUMN approved_by_id TEXT;
+  CREATE INDEX policy_versions_current ON policy_versions(record_id, state);
+  ALTER TABLE approvals ADD COLUMN kind TEXT NOT NULL DEFAULT 'workflow';
+  `,
+  // The campaign engine (training, access reviews). An item is one person to train or one account to review. Reviewers
+  // of an access review have their own rows, so one personal link covers all the accounts they review. Items are frozen
+  // when a review is sent: the decision refers to what was there. The manager of a user decides reviews by manager.
+  `
+  CREATE TABLE campaigns (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, record_id TEXT REFERENCES records(id) ON DELETE CASCADE,
+    title TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', due_date TEXT, reminder_days INTEGER NOT NULL DEFAULT 7,
+    audience TEXT NOT NULL DEFAULT '{}', follow_groups INTEGER NOT NULL DEFAULT 1, options TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'draft', created_by TEXT REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL,
+    sent_at TEXT, closed_at TEXT, results TEXT NOT NULL DEFAULT '{}'
+  );
+  CREATE INDEX campaigns_kind ON campaigns(kind, status);
+  CREATE INDEX campaigns_record ON campaigns(record_id);
+  CREATE TABLE campaign_reviewers (
+    id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL, name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL COLLATE NOCASE,
+    token_hash TEXT UNIQUE, sent_at TEXT, reminded_at TEXT, reminders INTEGER NOT NULL DEFAULT 0, opened_at TEXT
+  );
+  CREATE INDEX campaign_reviewers_campaign ON campaign_reviewers(campaign_id);
+  CREATE TABLE campaign_items (
+    id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL, name TEXT NOT NULL DEFAULT '', email TEXT COLLATE NOCASE,
+    subject TEXT NOT NULL DEFAULT '{}', reviewer_id TEXT REFERENCES campaign_reviewers(id) ON DELETE SET NULL,
+    token_hash TEXT UNIQUE, status TEXT NOT NULL DEFAULT 'pending', due_date TEXT,
+    result TEXT NOT NULL DEFAULT '{}', decision_id TEXT REFERENCES decisions(id), task_id TEXT REFERENCES records(id) ON DELETE SET NULL,
+    sent_at TEXT, reminded_at TEXT, reminders INTEGER NOT NULL DEFAULT 0, done_at TEXT
+  );
+  CREATE INDEX campaign_items_campaign ON campaign_items(campaign_id, status);
+  CREATE INDEX campaign_items_user ON campaign_items(user_id, status);
+  CREATE INDEX campaign_items_reviewer ON campaign_items(reviewer_id, status);
+  CREATE TABLE campaign_excluded (
+    campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, email TEXT NOT NULL COLLATE NOCASE, PRIMARY KEY (campaign_id, email)
+  );
+  ALTER TABLE users ADD COLUMN manager_id TEXT REFERENCES users(id) ON DELETE SET NULL;
+  `,
+  // Vulnerability management. A finding is one host and one vulnerability as a scanner or a test saw it: many rows that
+  // change with every import, so they are not records and have no history of their own. The vulnerability record is
+  // what people work on. The catalogue keeps what public sources say about a CVE; only CVE IDs are ever sent there.
+  `
+  CREATE TABLE vuln_findings (
+    id TEXT PRIMARY KEY, source TEXT NOT NULL, source_key TEXT NOT NULL,
+    record_id TEXT REFERENCES records(id) ON DELETE SET NULL, asset_record_id TEXT REFERENCES records(id) ON DELETE SET NULL,
+    host TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '', port TEXT NOT NULL DEFAULT '', protocol TEXT NOT NULL DEFAULT '',
+    external_asset TEXT NOT NULL DEFAULT '', plugin_id TEXT NOT NULL DEFAULT '', cves TEXT NOT NULL DEFAULT '[]', severity TEXT NOT NULL, cvss REAL,
+    state TEXT NOT NULL DEFAULT 'open', first_seen TEXT, last_seen TEXT, fixed_at TEXT, output TEXT NOT NULL DEFAULT '',
+    import_id TEXT, created_at TEXT NOT NULL, UNIQUE (source, source_key)
+  );
+  CREATE INDEX vuln_findings_record ON vuln_findings(record_id, state);
+  CREATE INDEX vuln_findings_asset ON vuln_findings(asset_record_id, state);
+  CREATE TABLE vuln_imports (
+    id TEXT PRIMARY KEY, source TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL,
+    counts TEXT NOT NULL DEFAULT '{}', error TEXT, cursor TEXT, actor TEXT
+  );
+  CREATE INDEX vuln_imports_source ON vuln_imports(source, started_at);
+  CREATE TABLE cve_catalog (
+    cve TEXT PRIMARY KEY, published TEXT, modified TEXT, description TEXT NOT NULL DEFAULT '',
+    cvss_score REAL, cvss_vector TEXT, cvss_version TEXT, cwe TEXT NOT NULL DEFAULT '[]', refs TEXT NOT NULL DEFAULT '[]', nvd_fetched_at TEXT,
+    kev INTEGER NOT NULL DEFAULT 0, kev_name TEXT, kev_added TEXT, kev_due TEXT, kev_ransomware TEXT,
+    epss REAL, epss_percentile REAL, epss_date TEXT
+  );
+  CREATE TABLE vuln_feeds (name TEXT PRIMARY KEY, fetched_at TEXT, ok INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', count INTEGER NOT NULL DEFAULT 0);
+  `,
+  // Published versions are kept for every controlled register, not only policies: the table gets the name it stands for.
+  // SQLite moves the references of ack_campaigns and the indexes with it.
+  `
+  ALTER TABLE policy_versions RENAME TO document_versions;
+  DROP INDEX policy_versions_record;
+  DROP INDEX policy_versions_current;
+  CREATE INDEX document_versions_record ON document_versions(record_id, created_at);
+  CREATE INDEX document_versions_current ON document_versions(record_id, state);
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

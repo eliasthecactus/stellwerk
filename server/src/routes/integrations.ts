@@ -6,6 +6,7 @@ import { AI_ACTIONS, aiStatus, assist, testAi, type AiAction } from '../services
 import { addRef, getRef, integrationStatus, refreshRefs, refsOf, removeRef, searchExternal, setRefRole, testIntegration } from '../services/integrations.js';
 import { getModule, getRecord, linksOf, type Rec } from '../services/records.js';
 import { getSettings } from '../services/settings.js';
+import { testTenable } from '../services/tenable.js';
 import { readable } from './records.js';
 
 const clip = (v: unknown, max = 1500): string => {
@@ -124,7 +125,7 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
   app.post('/api/admin/settings/test-integration', async (req) => {
     need(req, 'admin.settings');
     const source = String((req.body as any)?.source ?? '');
-    const res = source === 'm365' ? await testM365() : await testIntegration(source);
+    const res = source === 'm365' ? await testM365() : source === 'tenable' ? await testTenable() : await testIntegration(source);
     audit({ actor: actorOf(req), action: 'integration.tested', entityType: 'settings', summary: String((req.body as any)?.source) });
     return res;
   });
