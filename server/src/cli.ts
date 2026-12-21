@@ -7,7 +7,7 @@
  *   docker exec -it stellwerk node server/dist/cli.js restore <file> [--password <backup password>]
  *   docker exec -it stellwerk node server/dist/cli.js access-off
  */
-import { applyPendingRestore } from './restore-boot.js';
+import { restorePending } from './restore-boot.js';
 
 const [command, ...args] = process.argv.slice(2);
 const option = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
@@ -35,8 +35,13 @@ const USAGE = `Usage: node server/dist/cli.js <command>
 
 async function main(): Promise<number> {
   if (!command || command === 'help' || command === '--help') { out(USAGE); return command ? 0 : 1; }
-  // A restore staged earlier is applied first, exactly as at a normal start.
-  applyPendingRestore(out);
+  // A staged restore is applied by the server when it starts, never here: this tool usually runs next to a running
+  // server, and swapping the database under it would lose data. What these two commands change would be replaced
+  // by the restore at the next start, so they wait for it.
+  if (restorePending() && (command === 'reset-admin' || command === 'access-off')) {
+    out('A restore is staged and is applied at the next start. Restart the container first (docker restart stellwerk), then run this command again.');
+    return 1;
+  }
   const { config } = await import('./config.js');
   const { migrate, one, run } = await import('./db.js');
   migrate();

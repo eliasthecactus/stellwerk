@@ -1,4 +1,4 @@
-import { cleanRequest, pick, send } from './requests.js';
+import { checkHost, cleanRequest, pick, send } from './requests.js';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { config } from '../config.js';
@@ -204,7 +204,11 @@ async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): 
       return { note: `Sent form request ${r.id}` };
     }
     case 'webhook': {
-      const res = await fetch(step.url, {
+      let target: URL;
+      try { target = new URL(step.url); } catch { throw new Error('The webhook address is not a valid URL'); }
+      if (!/^https?:$/.test(target.protocol)) throw new Error('Only http and https addresses can be called');
+      await checkHost(target);
+      const res = await fetch(target, {
         method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'Stellwerk' },
         body: JSON.stringify({ event: ctx.trigger, record, answers: scope.answers, form: scope.form, url: scope.url }),
         signal: AbortSignal.timeout(10_000), redirect: 'error',
@@ -375,9 +379,11 @@ export async function runDateTriggers(): Promise<void> {
       if (!row.d || row.d > limit) continue;
       const key = `${t.field}:${row.d}`;
       if (one('SELECT 1 FROM workflow_fired WHERE workflow_id = ? AND record_id = ? AND key = ?', id, row.id, key)) continue;
-      run('INSERT INTO workflow_fired (workflow_id, record_id, key) VALUES (?,?,?)', id, row.id, key);
       const ctx: Ctx = { recordId: row.id, depth: 0, trigger: 'date_reached' };
-      if (matches(def.conditions, scopeOf(ctx))) await startRun(id, ctx);
+      // Marked as fired only when it fires: a record that meets the conditions later, with the date still reached, starts then.
+      if (!matches(def.conditions, scopeOf(ctx))) continue;
+      run('INSERT INTO workflow_fired (workflow_id, record_id, key) VALUES (?,?,?)', id, row.id, key);
+      await startRun(id, ctx);
     }
     void today;
   }

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { all, one, parse, run } from '../db.js';
 import { now, uuid, verifyPassword } from '../crypto.js';
+import { config } from '../config.js';
 import { HttpError, actorOf, authed, badRequest, can, forbidden, need, notFound, str } from '../http.js';
 import { audit } from '../services/audit.js';
 import { deadlinesOf, markDeadline } from '../services/deadlines.js';
@@ -194,6 +195,7 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     need(req, 'admin.users');
     const target = one<any>('SELECT id, email FROM users WHERE id = ?', (req.params as any).id);
     if (!target) throw notFound('User not found');
+    if (target.email === config.adminEmail) throw forbidden('The second factor of the emergency administrator is reset on the command line (reset-admin)');
     clearTotp(target.id);
     run('DELETE FROM sessions WHERE user_id = ?', target.id);
     audit({ actor: actorOf(req), action: 'auth.totp_reset', entityType: 'user', entityId: target.id, summary: target.email });

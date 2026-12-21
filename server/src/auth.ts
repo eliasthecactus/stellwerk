@@ -58,6 +58,9 @@ function authenticate(req: FastifyRequest): void {
     if (token.kind === 'personal' && token.user_id) req.user = loadUser(token.user_id, 'token');
     return;
   }
+  // A request that presents a bearer token is judged by the access rules for the API. It must not fall back to the
+  // browser session, or a made-up token would carry a session past the rules for the web app.
+  if (/^bearer\s/i.test(req.headers.authorization ?? '') && !req.url.startsWith('/api/auth/')) return;
   const cookie = req.cookies[SESSION_COOKIE];
   if (!cookie) return;
   const s = one<any>('SELECT * FROM sessions WHERE id = ?', sha256(cookie));
@@ -91,7 +94,18 @@ export function provisionSsoUser(claims: Record<string, any>): string {
   const email = String(claims.email || claims.preferred_username || claims.upn || '').toLowerCase();
   const name = String(claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(' ') || email);
   if (!externalId) throw new Error('The identity provider did not send a subject');
-  let user = one<any>('SELECT * FROM users WHERE external_id = ?', externalId) || (isEmail(email) ? one<any>('SELECT * FROM users WHERE email = ?', email) : undefined);
+  let user = one<any>('SELECT * FROM users WHERE external_id = ?', externalId);
+  if (!user && isEmail(email)) {
+    // Matching by address links an account on its first sign-in. An account that is already linked to another
+    // identity is not handed to whoever arrives with the same address, and an unverified address links nothing.
+    // Provisioned accounts carry the identifier of the provisioning, which need not be the subject of the token.
+    const byEmail = one<any>('SELECT * FROM users WHERE email = ?', email);
+    if (byEmail) {
+      if (claims.email_verified === false || claims.email_verified === 'false') throw new Error('The identity provider has not verified your email address');
+      if (byEmail.external_id && byEmail.source !== 'scim') throw new Error('This email address belongs to an account that is linked to another identity. Ask an administrator.');
+      user = byEmail;
+    }
+  }
   // The emergency administrator never signs in through the identity provider, so it works when single sign-on does not.
   if (email === config.adminEmail || user?.email === config.adminEmail) throw new Error(`${config.adminEmail} is the emergency administrator and signs in with its password.`);
   const sysActor = { id: null, label: 'Single sign-on' };
@@ -194,6 +208,8 @@ export function registerAuth(app: FastifyInstance): void {
     const email = str(body.email, 'email').toLowerCase();
     // The emergency administrator may always use its password, also when password sign-in is switched off.
     if (!getSettings().auth.localEnabled && email !== config.adminEmail) throw new HttpError(403, 'Password sign-in is disabled. Use single sign-on.');
+    // Addresses of a single sign-on domain go through the identity provider, also when passwords are allowed for others.
+    if (signInMethod(email) === 'sso') throw new HttpError(403, 'This address signs in with single sign-on.');
     const password = str(body.password, 'password', { max: 1000 });
     const u = one<any>('SELECT * FROM users WHERE email = ?', email);
     const ok = verifyPassword(password, u?.password_hash ?? 'scrypt$32768$AAAAAAAAAAAAAAAAAAAAAA==$' + 'A'.repeat(86) + '==');
@@ -300,6 +316,7 @@ export function registerAuth(app: FastifyInstance): void {
   app.post('/api/me/password', async (req) => {
     const u = authed(req);
     if (u.via !== 'session') throw new HttpError(403, 'Passwords can only be changed in the browser');
+    if (signInMethod(u.email) === 'sso') throw new HttpError(403, 'Your account signs in with single sign-on and has no password here.');
     const body = (req.body || {}) as any;
     const next = str(body.newPassword, 'newPassword', { max: 1000 });
     if (next.length < 10) throw badRequest('The new password needs at least 10 characters');

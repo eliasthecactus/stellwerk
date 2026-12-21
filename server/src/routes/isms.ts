@@ -204,7 +204,7 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
   app.get('/api/overview', async (req) => {
     const user = authed(req);
     const sees = (...p: string[]) => p.some((x) => can(user, x));
-    const gaps = checkAll((m) => can(user, `${m.key}.read`));
+    const gaps = checkAll((m) => can(user, `${m.key}.read`), user);
     return {
       assurance: sees('controls.read') ? assuranceSummary() : null,
       frameworks: sees('frameworks.read', 'frameworks.manage') ? listFrameworks() : [],

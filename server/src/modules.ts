@@ -359,6 +359,12 @@ export class ValidationError extends Error {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A day that exists: 2026-02-30 and 2026-99-99 have the right shape and are not dates. */
+export const isDate = (v: unknown): v is string => {
+  if (typeof v !== 'string' || !DATE.test(v)) return false;
+  const d = new Date(v + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
 const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 /** Validates and normalises the custom data of a record. Unknown keys are dropped. */
@@ -387,10 +393,10 @@ export function validateData(mod: ModuleDef, input: Record<string, unknown>, exi
         else out[f.key] = v;
         break;
       case 'date':
-        if (typeof v !== 'string' || !DATE.test(v)) issues.push(`${f.key}: must be a date (YYYY-MM-DD)`); else out[f.key] = v;
+        if (!isDate(v)) issues.push(`${f.key}: must be a date (YYYY-MM-DD)`); else out[f.key] = v;
         break;
       case 'datetime':
-        if (typeof v !== 'string' || !DATETIME.test(v)) issues.push(`${f.key}: must be an ISO date-time`); else out[f.key] = v;
+        if (typeof v !== 'string' || !DATETIME.test(v) || Number.isNaN(Date.parse(v))) issues.push(`${f.key}: must be an ISO date-time`); else out[f.key] = v;
         break;
       case 'email':
         if (typeof v !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) issues.push(`${f.key}: must be an email address`); else out[f.key] = v.trim();

@@ -71,7 +71,7 @@ export function ismsDigest(user: AuthUser, question: string): string {
     const cs = listCampaigns();
     if (cs.length) parts.push('## Policy acknowledgements\n' + cs.slice(0, 60).map((c) => `${c.policy_ref} ${c.policy_title} v${c.version}: ${c.acknowledged} of ${c.total} confirmed (${c.rate}%), ${c.status}${c.due_date ? `, due ${c.due_date}` : ''}`).join('\n'));
   }
-  const gaps = checkAll((m) => can(user, `${m.key}.read`));
+  const gaps = checkAll((m) => can(user, `${m.key}.read`), user);
   parts.push(`## Open gaps found by the built-in checks\n${gaps.counts.high} serious, ${gaps.counts.medium} medium, ${gaps.counts.low} minor.\n`
     + gaps.items.filter((i) => i.findings[0].severity !== 'low').slice(0, 60).map((i) => `${i.record.ref} ${clip(i.record.title, 80)}: ${i.findings.filter((f) => f.severity !== 'low').map((f) => f.message.en).join(' ')}`).join('\n'));
   scored.sort((a, b) => b.score - a.score);

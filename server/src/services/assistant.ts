@@ -7,9 +7,9 @@
 import crypto from 'node:crypto';
 
 import { config } from '../config.js';
-import { HttpError, badRequest, notFound, type AuthUser } from '../http.js';
+import { HttpError, badRequest, can, notFound, type AuthUser } from '../http.js';
 import { tools } from '../mcp.js';
-import { getRecord } from './records.js';
+import { canSee, getRecord } from './records.js';
 import { aiStatus, chatWithTools, type ChatTurn, type ToolResult } from './ai.js';
 import { ask, ismsDigest, requireAi } from './knowledge.js';
 import { getSettings } from './settings.js';
@@ -55,17 +55,24 @@ const show = (v: unknown): string => {
   return s.length > 600 ? `${s.slice(0, 600)}…` : s;
 };
 
-function describe(name: string, args: Record<string, unknown>): Omit<Proposal, 'id'> {
+/** A record named in a proposal, for the person who gets it. Throws when they may not see it, so it shows as typed. */
+function seen(user: AuthUser, idOrRef: string) {
+  const r = getRecord(idOrRef);
+  if (!can(user, `${r.module}.read`) || !canSee(user, r)) throw notFound('Record not found');
+  return r;
+}
+
+function describe(user: AuthUser, name: string, args: Record<string, unknown>): Omit<Proposal, 'id'> {
   let target: Proposal['target'] = null;
   let module: string | null = typeof args.module === 'string' ? args.module : null;
   const fields: Proposal['fields'] = [];
   const recordKey = ['record', 'from'].find((k) => typeof args[k] === 'string');
   for (const [k, v] of Object.entries(args)) {
     if (k === recordKey) {
-      try { const r = getRecord(String(v)); target = { ref: r.ref, title: r.title, url: `/m/${r.module}/${r.id}` }; module ??= r.module; continue; } catch { /* shown as a field */ }
+      try { const r = seen(user, String(v)); target = { ref: r.ref, title: r.title, url: `/m/${r.module}/${r.id}` }; module ??= r.module; continue; } catch { /* shown as a field */ }
     }
     if (k === 'to' && typeof v === 'string') {
-      try { const r = getRecord(v); fields.push({ label: 'to', value: `${r.ref} ${r.title}` }); continue; } catch { /* shown as given */ }
+      try { const r = seen(user, v); fields.push({ label: 'to', value: `${r.ref} ${r.title}` }); continue; } catch { /* shown as given */ }
     }
     if (k === 'data' && v && typeof v === 'object' && !Array.isArray(v)) {
       for (const [dk, dv] of Object.entries(v)) fields.push({ label: dk, value: show(dv) });
@@ -95,7 +102,7 @@ async function handleCalls(user: AuthUser, calls: { id: string; name: string; ar
       continue;
     }
     if (out.length >= 20) { results.push({ id: c.id, name: c.name, content: 'Too many changes at once. Stop and let the person apply these first.', isError: true }); continue; }
-    const p: Proposal = { id: crypto.randomUUID(), ...describe(c.name, c.args ?? {}) };
+    const p: Proposal = { id: crypto.randomUUID(), ...describe(user, c.name, c.args ?? {}) };
     proposals.set(p.id, { ...p, userId: user.id, expires: Date.now() + TTL });
     out.push(p);
     results.push({ id: c.id, name: c.name, content: `Proposed to the person as change ${out.length}. It is not applied yet: they apply or discard it.` });

@@ -347,7 +347,7 @@ export async function evaluate(def: Definition): Promise<{ value: number; measur
         : !nums.length ? 0
         : m.aggregate === 'sum' ? nums.reduce((a, b) => a + b, 0)
         : m.aggregate === 'avg' ? nums.reduce((a, b) => a + b, 0) / nums.length
-        : m.aggregate === 'min' ? Math.min(...nums) : Math.max(...nums);
+        : nums.reduce((a, b) => (m.aggregate === 'min' ? (b < a ? b : a) : b > a ? b : a));
     }
     measures[m.name] = { value, matched: hit.length, total: items.length, sample: hit.slice(0, 5).map(trim), fields: fieldNames(items) };
   }

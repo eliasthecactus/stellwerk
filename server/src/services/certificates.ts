@@ -108,14 +108,18 @@ function startTls(host: string, port: number): Promise<net.Socket> {
     const fail = (msg: string) => { sock.destroy(); reject(new Error(msg)); };
     sock.setTimeout(10_000, () => fail('The server did not answer in time'));
     sock.on('error', (e) => reject(e));
+    // A server that hangs up before STARTTLS was agreed would otherwise leave the check waiting for ever.
+    sock.on('close', () => { if (step < 3) reject(new Error('The server closed the connection')); });
     sock.on('data', (d) => {
       buf += d.toString('latin1');
       if (!/(^|\r\n)\d{3} [^\r\n]*\r\n$/.test(buf)) return;
-      const code = Number(buf.slice(buf.lastIndexOf('\r\n', buf.length - 3) + 2 || 0).slice(0, 3));
+      // The code of the last line: a reply has one line ("220 ready") or several, of which only the last has a space after the code.
+      const before = buf.lastIndexOf('\r\n', buf.length - 3);
+      const code = Number(buf.slice(before < 0 ? 0 : before + 2).slice(0, 3));
       buf = '';
       if (step === 0) { if (code !== 220) return fail(`The SMTP server answered ${code}`); step = 1; sock.write('EHLO stellwerk.local\r\n'); }
       else if (step === 1) { if (code !== 250) return fail(`EHLO was answered with ${code}`); step = 2; sock.write('STARTTLS\r\n'); }
-      else if (step === 2) { if (code !== 220) return fail('The server does not offer STARTTLS'); sock.removeAllListeners('data'); sock.setTimeout(0); resolve(sock); }
+      else if (step === 2) { if (code !== 220) return fail('The server does not offer STARTTLS'); step = 3; sock.removeAllListeners('data'); sock.setTimeout(0); resolve(sock); }
     });
   });
 }

@@ -368,7 +368,7 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     if (q.entity) { where.push('entity_type = ?'); params.push(q.entity); }
     if (q.search) { where.push('(summary LIKE ? OR actor LIKE ?)'); params.push(`%${q.search}%`, `%${q.search}%`); }
     const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
-    const limit = Math.min(Number(q.limit) || 100, 500), offset = Math.max(Number(q.offset) || 0, 0);
+    const limit = Math.min(Math.max(Math.trunc(Number(q.limit)) || 100, 1), 500), offset = Math.max(Math.trunc(Number(q.offset)) || 0, 0);
     return {
       total: one<{ n: number }>(`SELECT COUNT(*) AS n FROM audit_log ${w}`, ...params)!.n,
       items: all<any>(`SELECT seq, ts, actor, action, entity_type, entity_id, summary, details, ip, hash FROM audit_log ${w} ORDER BY seq DESC LIMIT ? OFFSET ?`, ...params, limit, offset).map((a) => ({ ...a, details: parse(a.details, {}) })),

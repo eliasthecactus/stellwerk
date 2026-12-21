@@ -12,6 +12,8 @@ export const all = <T = any>(sql: string, ...p: P): T[] => db.prepare(sql).all(.
 export const one = <T = any>(sql: string, ...p: P): T | undefined => db.prepare(sql).get(...p) as T | undefined;
 export const run = (sql: string, ...p: P) => db.prepare(sql).run(...p);
 export const tx = <T>(fn: () => T): T => db.transaction(fn)();
+/** Takes the write lock before reading, so what is read still holds when it is written. Inside a transaction it is a savepoint. */
+export const txImmediate = <T>(fn: () => T): T => db.transaction(fn).immediate();
 export const parse = <T = any>(s: string | null | undefined, fallback: T): T => {
   if (!s) return fallback;
   try { return JSON.parse(s) as T; } catch { return fallback; }
@@ -297,6 +299,12 @@ const migrations: string[] = [
     last_period_end TEXT, created_by TEXT REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL
   );
   ALTER TABLE reports ADD COLUMN schedule_id TEXT REFERENCES report_schedules(id) ON DELETE SET NULL;
+  `,
+  // People taken off a campaign by hand. Following the groups of the campaign does not bring them back.
+  `
+  CREATE TABLE ack_excluded (
+    campaign_id TEXT NOT NULL REFERENCES ack_campaigns(id) ON DELETE CASCADE, email TEXT NOT NULL COLLATE NOCASE, PRIMARY KEY (campaign_id, email)
+  );
   `,
 ];
 

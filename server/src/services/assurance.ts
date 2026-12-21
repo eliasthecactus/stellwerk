@@ -4,7 +4,7 @@
  * answer on the control itself so lists, filters, exports and the dashboard can use it.
  */
 import { all, one, parse, run } from '../db.js';
-import { TEST_FREQUENCIES } from '../modules.js';
+import { TEST_FREQUENCIES, isDate } from '../modules.js';
 import { badRequest, systemActor, type Actor } from '../http.js';
 import { subscribe, type AppEvent } from './events.js';
 import { createRecord, getRecord, linkRecords, updateRecord, type Rec } from './records.js';
@@ -56,7 +56,8 @@ export function refreshControl(controlId: string): void {
   // After a failed test the control is tested again within 30 days, whatever the interval.
   // The same holds when the result changes without a new date: a second test on the same day, or a corrected result.
   const failedChanged = (assurance === 'failed') !== (data.assurance === 'failed');
-  if (last_tested && (last_tested !== data.last_tested || failedChanged)) {
+  // A date that is none (saved before dates were checked) must not stop the start of the server.
+  if (isDate(last_tested) && (last_tested !== data.last_tested || failedChanged)) {
     if (assurance === 'failed') next.next_test = addDays(last_tested, 30);
     else if (months) next.next_test = addMonths(last_tested, months);
   }

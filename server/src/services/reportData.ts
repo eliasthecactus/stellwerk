@@ -186,7 +186,7 @@ function aggregate(items: any[], m: Pick<Measure, 'aggregate' | 'field'>): numbe
   if (!nums.length) return 0;
   if (m.aggregate === 'sum') return nums.reduce((a, b) => a + b, 0);
   if (m.aggregate === 'avg') return nums.reduce((a, b) => a + b, 0) / nums.length;
-  return m.aggregate === 'min' ? Math.min(...nums) : Math.max(...nums);
+  return nums.reduce((a, b) => (m.aggregate === 'min' ? (b < a ? b : a) : b > a ? b : a));
 }
 
 /** Items of a register narrowed to what a block or measure asks for. `shift` evaluates the same question for the comparison period. */
@@ -426,7 +426,7 @@ export function assuranceData(ctx: Ctx, kind: string) {
     return { kind, rows };
   }
   if (kind === 'gaps') {
-    const res = checkAll((m) => can(ctx.user, `${m.key}.read`));
+    const res = checkAll((m) => can(ctx.user, `${m.key}.read`), ctx.user);
     // The checks read today's records and cannot be put back in time. A report on a past period says which day it shows.
     return { kind, asOf: ctx.period.end < todayStr() ? todayStr() : null, counts: res.counts, rows: res.items.filter((i: any) => i.findings.some((f: any) => f.severity === 'high')).slice(0, 12).map((i: any) => ({ ref: i.record.ref, title: i.record.title, text: i.findings.filter((f: any) => f.severity === 'high').map((f: any) => L(f.message, ctx.lang)).join(' ') })) };
   }
