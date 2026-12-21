@@ -186,7 +186,11 @@ export function registerScimRoutes(app: FastifyInstance): void {
           else if (p === 'name.formatted') patch.displayName = patch.displayName ?? value;
           else if (p === 'name.givenname') patch.name = { ...(patch.name || {}), givenName: value };
           else if (p === 'name.familyname') patch.name = { ...(patch.name || {}), familyName: value };
-          else if (p.startsWith('emails') && typeof value === 'string' && !patch.userName) patch.email = value;
+          else if (p.startsWith('emails')) {
+            // userFields reads the list form, whether the patch names one value (emails[type eq "work"].value) or the list.
+            if (typeof value === 'string') patch.emails = [{ value, primary: true }];
+            else if (Array.isArray(value)) patch.emails = value;
+          }
         };
         if (op.path) assign(String(op.path), op.value);
         else if (op.value && typeof op.value === 'object') for (const [k, v] of Object.entries(op.value)) {
@@ -273,7 +277,7 @@ export function registerScimRoutes(app: FastifyInstance): void {
             const selected = /members\[\s*value\s+eq\s+"([^"]+)"\s*\]/i.exec(path)?.[1];
             if (kind === 'remove') {
               const ids = selected ? [selected] : Array.isArray(op.value) ? op.value.map((m: any) => m?.value ?? m) : null;
-              if (ids) for (const id of ids) run('DELETE FROM group_members WHERE group_id = ? AND user_id = ?', g.id, id);
+              if (ids) for (const id of ids) run("DELETE FROM group_members WHERE group_id = ? AND user_id = ? AND source = 'scim'", g.id, id);
               else run("DELETE FROM group_members WHERE group_id = ? AND source = 'scim'", g.id);
             } else {
               setMembers(g.id, Array.isArray(op.value) ? op.value : [op.value], kind === 'replace' ? 'replace' : 'add');

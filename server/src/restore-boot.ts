@@ -9,6 +9,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** Whether a restore is staged and waits for the next start of the server. */
+export function restorePending(): boolean {
+  return fs.existsSync(path.join(path.resolve(process.env.DATA_DIR || './data'), '_restore.json'));
+}
+
 export function applyPendingRestore(log: (msg: string) => void = (m) => console.log(m)): boolean {
   const dataDir = path.resolve(process.env.DATA_DIR || './data');
   const dbFile = path.resolve(process.env.DB_FILE || path.join(dataDir, 'stellwerk.db'));

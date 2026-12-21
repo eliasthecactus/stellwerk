@@ -235,7 +235,10 @@ export function extendCampaign(id: string, input: CampaignInput, actor: Actor) {
   const version = one<Version>('SELECT * FROM policy_versions WHERE id = ?', c.version_id)!;
   const n = tx(() => {
     run('UPDATE ack_campaigns SET audience = ? WHERE id = ?', JSON.stringify(merged), id);
-    return addRecipients(c, version, resolve(extra));
+    const people = resolve(extra);
+    // Adding somebody by hand takes back an earlier removal.
+    for (const p of people) run('DELETE FROM ack_excluded WHERE campaign_id = ? AND email = ?', id, p.email);
+    return addRecipients(c, version, people);
   });
   audit({ actor, action: 'acknowledgement.extended', entityType: 'policies', entityId: c.policy_id, summary: `${n} recipient(s) added`, details: { campaign: id } });
   return campaignDetail(id);
@@ -246,7 +249,11 @@ export function removeRecipient(campaignId: string, recipientId: string, actor: 
   if (!r) throw notFound('Recipient not found');
   if (r.status === 'acknowledged') throw new HttpError(409, 'A confirmation that was given cannot be removed');
   const c = getCampaign(campaignId);
-  run('DELETE FROM ack_recipients WHERE id = ?', r.id);
+  tx(() => {
+    run('DELETE FROM ack_recipients WHERE id = ?', r.id);
+    // Remembered, so the background job that follows the groups does not add and write to the person again.
+    run('INSERT OR IGNORE INTO ack_excluded (campaign_id, email) VALUES (?,?)', campaignId, r.email);
+  });
   audit({ actor, action: 'acknowledgement.recipient_removed', entityType: 'policies', entityId: c.policy_id, summary: r.email, details: { campaign: campaignId } });
   return campaignDetail(campaignId);
 }
@@ -273,7 +280,8 @@ export function acknowledgementHousekeeping(): void {
     const audience = parse<Audience>(c.audience, { groups: [], users: [], externals: [] });
     const version = one<Version>('SELECT * FROM policy_versions WHERE id = ?', c.version_id)!;
     if (c.follow_groups && audience.groups.length) {
-      const n = addRecipients(c, version, resolve({ groups: audience.groups, users: [], externals: [] }));
+      const removed = new Set(all<{ email: string }>('SELECT email FROM ack_excluded WHERE campaign_id = ?', c.id).map((x) => x.email.toLowerCase()));
+      const n = addRecipients(c, version, resolve({ groups: audience.groups, users: [], externals: [] }).filter((p) => !removed.has(p.email.toLowerCase())));
       if (n) audit({ actor: systemActor, action: 'acknowledgement.extended', entityType: 'policies', entityId: c.policy_id, summary: `${n} new group member(s) added`, details: { campaign: c.id } });
     }
     if (c.reminder_days > 0) {

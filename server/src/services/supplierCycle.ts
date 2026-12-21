@@ -3,7 +3,7 @@
  * its owner, and the questionnaire last used for it can be sent again. When the task is done, the assessment is
  * dated and the review date moves on by the cycle. A person judges the answers; the dates follow the task.
  */
-import { all, one, parse } from '../db.js';
+import { all, one, parse, tx } from '../db.js';
 import type { Actor } from '../http.js';
 import { audit } from './audit.js';
 import { addDays, addMonths, today } from './assurance.js';
@@ -61,19 +61,29 @@ export function startReassessments(asOf = today()): number {
     if (lastStart(id).for === reviewDate) continue;
     // An answer needs time: a review date that is close or past still leaves two weeks.
     const answerBy = reviewDate > addDays(asOf, 14) ? reviewDate : addDays(asOf, 14);
-    const sent = sendQuestionnaire(supplier, answerBy);
-    const task = createRecord('tasks', {
-      title: `Reassess supplier: ${supplier.title}`.slice(0, 300), owner_id: supplier.owner_id, restricted_to: supplier.restricted_to,
-      data: {
-        description: `The review of ${supplier.ref} is due on ${reviewDate}.\n\n${sent.note}\n\nUpdate criticality, data access and certifications on the supplier. When this task is done, the supplier's last assessment is dated today and its next review moves on by its cycle.`,
-        due_date: reviewDate, priority: supplier.data.criticality === 'critical' || supplier.data.criticality === 'high' ? 'high' : 'medium',
-      },
-    }, SYSTEM);
-    linkRecords(task.id, supplier.id, 'related', SYSTEM);
-    audit({ actor: SYSTEM, action: 'supplier.reassessment_started', entityType: 'suppliers', entityId: supplier.id, summary: `${supplier.ref}: review due ${reviewDate}, ${task.ref}`, details: { for: reviewDate, task: task.id, request: sent.request } });
-    started++;
+    // All or nothing: when the task cannot be created, the questionnaire and its email are taken back too, so the
+    // next run does not send them again. One supplier that fails does not hold up the others.
+    try {
+      tx(() => start(supplier, reviewDate, answerBy));
+      started++;
+    } catch (err) {
+      console.error(`Supplier reassessment of ${supplier.ref} could not be started: ${(err as Error).message}`);
+    }
   }
   return started;
+}
+
+function start(supplier: ReturnType<typeof getRecord>, reviewDate: string, answerBy: string): void {
+  const sent = sendQuestionnaire(supplier, answerBy);
+  const task = createRecord('tasks', {
+    title: `Reassess supplier: ${supplier.title}`.slice(0, 300), owner_id: supplier.owner_id, restricted_to: supplier.restricted_to,
+    data: {
+      description: `The review of ${supplier.ref} is due on ${reviewDate}.\n\n${sent.note}\n\nUpdate criticality, data access and certifications on the supplier. When this task is done, the supplier's last assessment is dated today and its next review moves on by its cycle.`,
+      due_date: reviewDate, priority: supplier.data.criticality === 'critical' || supplier.data.criticality === 'high' ? 'high' : 'medium',
+    },
+  }, SYSTEM);
+  linkRecords(task.id, supplier.id, 'related', SYSTEM);
+  audit({ actor: SYSTEM, action: 'supplier.reassessment_started', entityType: 'suppliers', entityId: supplier.id, summary: `${supplier.ref}: review due ${reviewDate}, ${task.ref}`, details: { for: reviewDate, task: task.id, request: sent.request } });
 }
 
 /** The reassessment task is done: the assessment is dated and the next review is set. Once per task. */

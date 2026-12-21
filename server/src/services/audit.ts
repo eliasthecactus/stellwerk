@@ -1,4 +1,4 @@
-import { all, one, run } from '../db.js';
+import { all, one, run, txImmediate } from '../db.js';
 import { canonical, now, sha256 } from '../crypto.js';
 import type { Actor } from '../http.js';
 
@@ -8,6 +8,12 @@ const GENESIS = '0'.repeat(64);
 
 /** Appends an entry to the tamper-evident audit log. Each entry carries the hash of the one before it. */
 export function audit(e: AuditInput): void {
+  // The server and the command line tool both append. Reading the last hash and writing the next entry under one
+  // write lock keeps the chain in one line.
+  txImmediate(() => append(e));
+}
+
+function append(e: AuditInput): void {
   const prev = one<{ hash: string }>('SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1')?.hash ?? GENESIS;
   const entry = {
     ts: now(), actor_id: e.actor.id, actor: e.actor.label, action: e.action, entity_type: e.entityType,

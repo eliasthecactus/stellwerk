@@ -30,11 +30,13 @@ export function dueItems(userId: string, days: number, at = new Date()): DueItem
   for (const m of modules) {
     const fields = m.fields.filter((f) => f.type === 'date' && DUE_FIELDS.includes(f.key));
     if (!fields.length) continue;
-    const closed = m.closedStatuses.length ? `AND status NOT IN (${m.closedStatuses.map(() => '?').join(',')})` : '';
     for (const f of fields) {
+      // A review is due on a control because it is implemented, so "implemented" does not end the reminder for it.
+      const done = m.key === 'controls' && f.key === 'review_date' ? m.closedStatuses.filter((s) => s !== 'implemented') : m.closedStatuses;
+      const closed = done.length ? `AND status NOT IN (${done.map(() => '?').join(',')})` : '';
       for (const r of all<any>(
         `SELECT id, module, ref, title, json_extract(data, '$.${f.key}') AS date FROM records
-         WHERE module = ? AND deleted_at IS NULL AND owner_id = ? ${closed} AND json_extract(data, '$.${f.key}') <= ? ORDER BY json_extract(data, '$.${f.key}') LIMIT 200`, m.key, userId, ...m.closedStatuses, limit)) {
+         WHERE module = ? AND deleted_at IS NULL AND owner_id = ? ${closed} AND json_extract(data, '$.${f.key}') <= ? ORDER BY json_extract(data, '$.${f.key}') LIMIT 200`, m.key, userId, ...done, limit)) {
         if (typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(r.date)) out.push({ ...r, date: r.date.slice(0, 10), field: f.key, overdue: r.date.slice(0, 10) < today });
       }
     }

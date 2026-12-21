@@ -134,11 +134,24 @@ export function cleanRequest(input: any, where = 'Request'): RequestSpec {
   return { ...(connectionId ? { connection: connectionId } : {}), method: method as RequestSpec['method'], url, headers: cleanHeaders(input.headers, where), bodyType, ...(body !== undefined ? { body } : {}) };
 }
 
+/**
+ * An IPv4 address written as IPv6 (::ffff:169.254.169.254, which a URL turns into ::ffff:a9fe:a9fe, or the NAT64
+ * form 64:ff9b::a9fe:a9fe) is the IPv4 address, so it is checked as one.
+ */
+export function unmapped(address: string): string {
+  const a = address.toLowerCase();
+  const m = /^(?:::ffff:|0:0:0:0:0:ffff:|64:ff9b::)(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(a);
+  if (!m) return address;
+  if (m[1]) return m[1];
+  const hi = parseInt(m[2], 16), lo = parseInt(m[3], 16);
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
 /** Link-local and cloud metadata addresses are never called, whatever a definition says. */
-async function checkHost(u: URL): Promise<void> {
+export async function checkHost(u: URL): Promise<void> {
   const host = u.hostname.replace(/^\[|\]$/g, '');
   const addrs = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => { throw new HttpError(502, `${host} cannot be resolved`); })).map((a) => a.address);
-  for (const a of addrs) {
+  for (const a of addrs.map(unmapped)) {
     if (/^169\.254\./.test(a) || /^fe[89ab][0-9a-f]:/i.test(a) || a === '100.100.100.200' || /^fd00:ec2::/i.test(a)) throw new HttpError(400, `${host} is a link-local or metadata address and cannot be called`);
   }
 }

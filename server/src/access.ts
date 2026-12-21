@@ -23,6 +23,9 @@ export function areaOf(url: string, authorization?: string): Target {
   if (path === '/api/openapi.json' || path === '/api/docs' || path.startsWith('/api/docs/')) return 'docs';
   if (path.startsWith('/api/public/') || path.startsWith('/f/') || path.startsWith('/a/')) return 'public';
   if (path === '/api/auth/config' || path.startsWith('/assets/') || /^\/[^/]+\.[a-z0-9]+$/i.test(path)) return 'shared';
+  // Signing in belongs to the web app, whatever headers come along. A bearer header that names no token ends as
+  // "not signed in" (see authenticate), so adding one never carries a browser session past the portal rules.
+  if (path.startsWith('/api/auth/')) return 'portal';
   if (path.startsWith('/api/')) return authorization && BEARER.test(authorization) ? 'api' : 'portal';
   return 'portal';
 }
