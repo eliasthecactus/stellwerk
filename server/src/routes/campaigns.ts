@@ -69,7 +69,12 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
     const rows = d.items.map((i: any) => [...(d.kind === 'access_review' ? [i.asset?.ref, i.reviewer?.email, i.task?.ref, i.task?.status] : []), ...keys.map((k) => i[k])]);
     return csv(reply, 'campaign', csvOf([...(d.kind === 'access_review' ? ['system', 'reviewer', 'task', 'task_status'] : []), ...keys], rows));
   });
-  app.patch('/api/campaigns/:id', async (req) => { manage(req); return updateCampaign(id(req), (req.body || {}) as any, actorOf(req)); });
+  app.patch('/api/campaigns/:id', async (req) => {
+    manage(req);
+    const b = (req.body || {}) as any;
+    for (const a of Array.isArray(b.options?.assets) ? b.options.assets : []) readable(req, String(a), 'assets');
+    return updateCampaign(id(req), b, actorOf(req));
+  });
   app.delete('/api/campaigns/:id', async (req) => { manage(req); deleteCampaign(id(req), actorOf(req)); return { ok: true }; });
   app.post('/api/campaigns/:id/send', async (req) => { manage(req); return sendCampaign(id(req), actorOf(req)); });
   app.post('/api/campaigns/:id/remind', async (req) => {

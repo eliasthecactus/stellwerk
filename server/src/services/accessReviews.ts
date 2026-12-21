@@ -15,7 +15,7 @@ import { HttpError, badRequest, forbidden, isEmail, notFound, systemActor, type 
 import { addDays, addMonths, recordEvidence } from './assurance.js';
 import { audit } from './audit.js';
 import {
-  MONTHS, attachFile, handlerOf, createCampaign, csvOf, getCampaign, itemsOf, linkOf, linkedControls, localeOf, optionsOf, registerKind, reviewerToken, sendCampaign, swissDate, today,
+  MONTHS, attachFile, handlerOf, createCampaign, csvOf, getCampaign, itemsOf, linkOf, linkedControls, localeOf, notifyTargets, optionsOf, registerKind, reviewerToken, sendCampaign, swissDate, today,
   type CampaignRow, type ItemRow, type ReviewerRow, type Target,
 } from './campaigns.js';
 import { recordDecision } from './decisions.js';
@@ -33,10 +33,17 @@ export type Subject = {
 type Result = { decision?: string; note?: string; decided_by?: string; decided_at?: string; method?: string; escalated?: { by: string; note: string; at: string }[] };
 const subjectOf = (i: Pick<ItemRow, 'subject'>) => parse<Subject>(i.subject, { asset: { id: '', ref: '', title: '' }, account: '' });
 const resultOf = (i: Pick<ItemRow, 'result'>) => parse<Result>(i.result, {});
+const isDay = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
 const DECISIONS = ['keep', 'remove', 'change', 'not_sure'] as const;
 type DecisionKey = (typeof DECISIONS)[number];
 
-export const assetsOf = (c: CampaignRow): string[] => (c.record_id ? [c.record_id] : (optionsOf(c).assets as string[] | undefined) ?? []);
+/** The systems a review covers. A review by manager names them in its options, with the record it was started from among them. */
+export const assetsOf = (c: CampaignRow): string[] => {
+  const o = optionsOf(c);
+  const listed = Array.isArray(o.assets) ? (o.assets as string[]) : [];
+  if (o.byManager && listed.length) return c.record_id ? [...new Set([c.record_id, ...listed])] : listed;
+  return c.record_id ? [c.record_id] : listed;
+};
 
 // ----- the kind -----
 
@@ -372,6 +379,7 @@ export function decide(campaignId: string, reviewerIds: string[], decisions: Dec
   if (decisions.length > 5000) throw badRequest('At most 5000 decisions at a time');
   const mine = new Set(reviewerIds);
   const done: string[] = [];
+  const handedOn = new Set<string>();
   tx(() => {
     for (const d of decisions) {
       const i = one<ItemRow>('SELECT * FROM campaign_items WHERE id = ? AND campaign_id = ?', String(d.id ?? ''), c.id);
@@ -382,15 +390,19 @@ export function decide(campaignId: string, reviewerIds: string[], decisions: Dec
       if (!DECISIONS.includes(decision)) throw badRequest('The decision must be keep, remove, change or not_sure');
       const note = typeof d.note === 'string' ? d.note.trim().slice(0, 1000) : '';
       if ((decision === 'change' || decision === 'not_sure') && !note) throw badRequest(decision === 'change' ? 'Say what is to change' : 'Say what is unclear');
-      decideOne(c, i, decision, note, by);
+      const next = decideOne(c, i, decision, note, by);
+      if (next) handedOn.add(next);
       done.push(i.id);
     }
   });
+  // Whoever an unclear access was handed on to hears of it now, not with the first reminder.
+  if (handedOn.size) notifyTargets(c, [...handedOn]);
   audit({ actor: { id: by.user_id, label: by.method === 'link' ? `${by.name} (personal link)` : by.name, ip: by.ip }, action: 'access_review.decided', entityType: 'campaigns', entityId: c.id, summary: `${done.length} decision(s)` });
   return { decided: done.length };
 }
 
-function decideOne(c: CampaignRow, i: ItemRow, decision: DecisionKey, note: string, by: By): void {
+/** Returns the reviewer row an unclear access was handed on to, if it was. */
+function decideOne(c: CampaignRow, i: ItemRow, decision: DecisionKey, note: string, by: By): string | null {
   const s = subjectOf(i);
   // The system may have been deleted since the review was sent. Its accounts are still decided.
   const stored = one<{ id: string; ref: string; title: string; owner_id: string | null; deleted_at: string | null }>('SELECT id, ref, title, owner_id, deleted_at FROM records WHERE id = ?', s.asset.id);
@@ -409,7 +421,7 @@ function decideOne(c: CampaignRow, i: ItemRow, decision: DecisionKey, note: stri
     let row = one<{ id: string }>('SELECT id FROM campaign_reviewers WHERE campaign_id = ? AND email = ?', c.id, owner.email.toLowerCase());
     if (!row) { const id = uuid(); run('INSERT INTO campaign_reviewers (id, campaign_id, user_id, name, email, sent_at) VALUES (?,?,?,?,?,?)', id, c.id, owner.user_id, owner.name, owner.email.toLowerCase(), now()); row = { id }; }
     run('UPDATE campaign_items SET reviewer_id = ?, result = ? WHERE id = ?', row.id, JSON.stringify({ ...r, escalated: [...(r.escalated ?? []), { by: by.name, note, at: now() }] }), i.id);
-    return;
+    return row.id;
   }
   let taskId: string | null = null;
   if (decision === 'remove' || decision === 'change') {
@@ -424,6 +436,7 @@ function decideOne(c: CampaignRow, i: ItemRow, decision: DecisionKey, note: stri
   }
   run("UPDATE campaign_items SET status = 'decided', result = ?, decision_id = ?, task_id = COALESCE(?, task_id), done_at = ? WHERE id = ?",
     JSON.stringify({ ...r, decision, note: note || undefined, decided_by: by.name, decided_at: now(), method: by.method }), sealed.id, taskId, now(), i.id);
+  return null;
 }
 
 export function decideSession(campaignId: string, user: AuthUser, decisions: DecisionInput[], meta: { ip: string; userAgent: string }) {
@@ -453,7 +466,8 @@ export function refreshAccessFields(assetId: string): void {
   const open = one<{ n: number }>(`SELECT COUNT(*) AS n FROM campaign_items i JOIN campaigns c ON c.id = i.campaign_id JOIN records t ON t.id = i.task_id
     WHERE c.kind = 'access_review' AND json_extract(i.subject, '$.asset.id') = ? AND t.deleted_at IS NULL AND t.status NOT IN ('done', 'cancelled')`, assetId)!.n;
   const patch = {
-    last_access_review: last, next_access_review: months ? (last ? addMonths(last, months) : rec.created_at.slice(0, 10)) : null,
+    last_access_review: last, // Never reviewed: due from the day the cycle was set, not from the day the asset was created.
+    next_access_review: months ? (last ? addMonths(last, months) : (isDay(data.next_access_review) ? data.next_access_review : today())) : null,
     access_removals_open: open || (months || last ? 0 : null),
   };
   if (Object.entries(patch).every(([k, v]) => (data[k] ?? null) === v)) return;

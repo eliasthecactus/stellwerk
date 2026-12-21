@@ -82,7 +82,7 @@ export function refreshTraining(trainingId: string): void {
     const months = FREQ[String(data.frequency)];
     const people = [...latest.values()].filter((r) => r.status !== 'exempt');
     const done = people.filter((r) => r.status === 'completed' && (!months || addMonths(resultOf(r).completed_on ?? r.done_at!.slice(0, 10), months) >= today()));
-    const dates = rows.map((r) => resultOf(r).completed_on).filter((x): x is string => !!x).sort();
+    const dates = rows.filter((r) => r.status === 'completed').map((r) => resultOf(r).completed_on).filter((x): x is string => !!x).sort();
     patch = {
       assigned_count: people.length || null, completed_count: people.length ? done.length : null, overdue_count: people.length ? people.filter((r) => r.status === 'overdue').length : null,
       completion_rate: people.length ? pct(done.length, people.length) : null, last_completed: dates.at(-1) ?? null,
@@ -222,7 +222,8 @@ export function assignContinuously(): number {
     const due: { person: Person; date: string }[] = [];
     for (const [, items] of people) {
       if (items.some((i) => OPEN.includes(i.status) && one("SELECT 1 FROM campaigns WHERE id = ? AND status = 'active'", i.campaign_id))) continue;
-      const last = items.map((i) => resultOf(i).completed_on).filter((x): x is string => !!x).sort().at(-1);
+      // A failed attempt carries a date too, and is no completion.
+      const last = items.filter((i) => i.status === 'completed').map((i) => resultOf(i).completed_on).filter((x): x is string => !!x).sort().at(-1);
       if (!last) continue;
       const runsOut = addMonths(last, months);
       if (addDays(runsOut, -30) > today()) continue;

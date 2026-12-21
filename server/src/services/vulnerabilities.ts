@@ -317,11 +317,14 @@ export function assetVulnerabilities(assetId: string, viewer: Viewer) {
 }
 
 /** Hosts with open findings that match no asset: what the asset inventory misses (A.5.9). */
-export function unmappedHosts() {
+export function unmappedHosts(viewer: Viewer) {
+  const vis = visibleSql(viewer, 'r');
   return all<{ host: string; ip: string; findings: number; records: number; severity: string }>(
-    `SELECT host, ip, COUNT(*) AS findings, COUNT(DISTINCT record_id) AS records,
-       CASE MAX(CASE severity WHEN 'critical' THEN 3 WHEN 'high' THEN 2 WHEN 'medium' THEN 1 ELSE 0 END) WHEN 3 THEN 'critical' WHEN 2 THEN 'high' WHEN 1 THEN 'medium' ELSE 'low' END AS severity
-     FROM vuln_findings WHERE asset_record_id IS NULL AND state != 'fixed' GROUP BY lower(host), ip ORDER BY MAX(CASE severity WHEN 'critical' THEN 3 WHEN 'high' THEN 2 WHEN 'medium' THEN 1 ELSE 0 END) DESC, host, ip`);
+    `SELECT f.host AS host, f.ip AS ip, COUNT(*) AS findings, COUNT(DISTINCT f.record_id) AS records,
+       CASE MAX(CASE f.severity WHEN 'critical' THEN 3 WHEN 'high' THEN 2 WHEN 'medium' THEN 1 ELSE 0 END) WHEN 3 THEN 'critical' WHEN 2 THEN 'high' WHEN 1 THEN 'medium' ELSE 'low' END AS severity
+     FROM vuln_findings f JOIN records r ON r.id = f.record_id
+     WHERE f.asset_record_id IS NULL AND f.state != 'fixed' AND r.deleted_at IS NULL AND ${vis.sql}
+     GROUP BY lower(f.host), f.ip ORDER BY MAX(CASE f.severity WHEN 'critical' THEN 3 WHEN 'high' THEN 2 WHEN 'medium' THEN 1 ELSE 0 END) DESC, f.host, f.ip`, ...vis.params);
 }
 
 const ASSET_TYPES = ['hardware', 'infrastructure', 'application', 'service'];
@@ -357,7 +360,7 @@ export function vulnerabilitySummary(viewer: Viewer) {
     fixedLast90: fixed.length,
     withinSlaLast90: fixed.length ? Math.round((1000 * fixed.filter((r) => isDay(r.d.due_date) && r.d.fixed_on <= r.d.due_date).length) / fixed.length) / 10 : null,
     medianDaysToFix: days.length ? Math.round(days.length % 2 ? days[(days.length - 1) / 2] : (days[days.length / 2 - 1] + days[days.length / 2]) / 2) : null,
-    unmappedHosts: unmappedHosts().length,
+    unmappedHosts: unmappedHosts(viewer).length,
     feeds: feedsOn(),
   };
 }
@@ -487,7 +490,7 @@ export function importFindings(input: { csv?: unknown; source?: unknown; dryRun?
         const rec = createRecord('vulnerabilities', {
           title: g.title, owner_id: owner,
           data: { cves: g.cves.join(', ') || null, severity: g.severity, source, description: g.description || null, solution: g.solution || null, cvss_score: g.cvss, first_seen: g.first },
-        }, actor);
+        }, actor, { bulk: true });
         recordId = rec.id;
         for (const l of lines) if (g.lines.includes(l.line)) l.ref = rec.ref;
       }

@@ -40,7 +40,7 @@ export function registerVulnerabilityRoutes(app: FastifyInstance): void {
     const user = need(req, 'vulnerabilities.create');
     return importFindings((req.body || {}) as any, user, actorOf(req));
   });
-  app.get('/api/vulnerabilities/hosts', async (req) => { need(req, 'vulnerabilities.read'); return unmappedHosts(); });
+  app.get('/api/vulnerabilities/hosts', async (req) => { return unmappedHosts(need(req, 'vulnerabilities.read')); });
   app.post('/api/vulnerabilities/hosts/asset', async (req, reply) => {
     need(req, 'vulnerabilities.read');
     need(req, 'assets.create');

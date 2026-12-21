@@ -28,7 +28,8 @@ export type VersionRow = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
-const plusYear = (d: string) => `${Number(d.slice(0, 4)) + 1}${d.slice(4)}`;
+/** The same day a year later; 29 February becomes 28 February. */
+export const plusYear = (d: string) => `${Number(d.slice(0, 4)) + 1}${d.slice(4) === '-02-29' ? '-02-28' : d.slice(4)}`;
 
 /** Version numbers count as the same when they differ only in a leading "v" or "version" or in trailing ".0". */
 export const sameVersion = (a: unknown, b: unknown) => {

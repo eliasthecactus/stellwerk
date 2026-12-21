@@ -429,7 +429,7 @@ export function systemChecks(readable: (m: ModuleDef) => boolean = () => true): 
   const add = (code: string, severity: Severity, en: string, de: string) => { out.push({ code, severity, message: L(en, de) }); };
   const may = (key: string) => { const m = moduleMap.get(key); return !!m && readable(m); };
   const count = (key: string, extra = '') => all<{ n: number }>(`SELECT COUNT(*) AS n FROM records WHERE module = ? AND deleted_at IS NULL ${extra}`, key)[0].n;
-  if (may('policies') && !count('policies', "AND status = 'approved' AND json_extract(data, '$.doc_type') = 'scope'")) {
+  if (may('policies') && !count('policies', "AND json_extract(data, '$.doc_type') = 'scope' AND (status = 'approved' OR (status != 'retired' AND EXISTS (SELECT 1 FROM document_versions v WHERE v.record_id = records.id AND v.state = 'current')))")) {
     add('isms.no_scope', 'high', 'There is no approved scope of the ISMS (a policy of the type "ISMS scope").', 'Es gibt keinen freigegebenen Geltungsbereich des ISMS (eine Richtlinie vom Typ "Geltungsbereich des ISMS").');
   }
   if (may('context_issues') && !count('context_issues')) add('isms.no_issues', 'medium', 'No internal and external issues are recorded (ISO/IEC 27001, 4.1).', 'Es sind keine internen und externen Themen erfasst (ISO/IEC 27001, 4.1).');

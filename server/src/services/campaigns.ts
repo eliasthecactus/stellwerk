@@ -292,6 +292,12 @@ const touch = (c: CampaignRow, id: string, reminder: boolean) => {
   run(`UPDATE ${table} SET ${reminder ? 'reminded_at = ?, reminders = reminders + 1' : 'sent_at = ?'} WHERE id = ?`, now(), id);
 };
 
+/** The first mail to targets that got work after the campaign was sent, such as an access handed on to somebody else. */
+export function notifyTargets(c: CampaignRow, targetIds: string[]): void {
+  const ids = new Set(targetIds);
+  for (const t of handlerOf(c.kind).targets(c, true).filter((x) => ids.has(x.id))) { deliver(c, t, false); touch(c, t.id, false); }
+}
+
 export function sendCampaign(id: string, actor: Actor) {
   const c = getCampaign(id);
   if (c.status !== 'draft') throw new HttpError(409, 'This campaign was already sent');

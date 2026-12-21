@@ -9,7 +9,7 @@ import { badRequest, forbidden, type Actor, type AuthUser } from '../http.js';
 import { dpiaRule, type Label } from '../modules.js';
 import { audit } from './audit.js';
 import { decisionsOf, recordDecision, revokeDecisions, type Decision } from './decisions.js';
-import { getRecord, linksOf, updateRecord, type Rec, type Viewer } from './records.js';
+import { getRecord, linksOf, mayRead, updateRecord, type Rec, type Viewer } from './records.js';
 import { getSettings } from './settings.js';
 
 /** The fields of a DPIA that a sign-off stands for. */
@@ -54,7 +54,10 @@ export function dpiaState(recordId: string, user: AuthUser) {
     status: rec.status,
     activities: linked(rec, 'processing_activities', user),
     risks: linked(rec, 'risks', user).map((r) => ({ ...r, ...scoreOf(r.id) })),
-    decisions: decisionsOf(rec.id, 'dpia.'),
+    // A statement names every risk and activity that was linked when it was sealed: only those this person may read.
+    decisions: decisionsOf(rec.id, 'dpia.').map((d) => ({
+      ...d, statement: { ...d.statement, ...Object.fromEntries((['activities', 'risks'] as const).filter((k) => Array.isArray(d.statement[k])).map((k) => [k, (d.statement[k] as { ref?: unknown }[]).filter((x) => mayRead(user, String(x.ref ?? '')))])) },
+    })),
     changed: changedSinceSignOff(rec, signed),
     missing,
     advisor: s.advisorName || s.advisorEmail ? { name: s.advisorName, email: s.advisorEmail } : null,
