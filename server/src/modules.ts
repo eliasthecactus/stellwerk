@@ -1,3 +1,5 @@
+import { one } from './db.js';
+
 /**
  * Module registry. Every ISMS register (risks, incidents, suppliers, ...) is described here once.
  * The API, validation, OpenAPI document, MCP tools and the frontend are all derived from it.
@@ -15,6 +17,13 @@ export type ModuleDef = {
   key: string; prefix: string; label: Label; labelPlural: Label; icon: string; group: 'register' | 'assurance' | 'work';
   description: Label; statuses: Option[]; closedStatuses: string[]; fields: Field[];
   compute?: (data: Record<string, any>) => void;
+  /** Further checks of the data, after the field types. Returns what is wrong. */
+  validate?: (data: Record<string, any>) => string[];
+  /**
+   * Statuses only an action may set (an approval with a sealed decision), never an edit. While a record is in one of
+   * `resetFrom`, a change to one of `resetFields` sends it back to `resetTo`: what was approved is no longer what it says.
+   */
+  guard?: { statuses: string[]; resetFrom: string[]; resetFields: string[]; resetTo: string };
   /** A register created by an administrator in the interface. */
   custom?: boolean;
 };
@@ -135,13 +144,34 @@ const builtin: ModuleDef[] = [
     closedStatuses: ['retired'],
     fields: [
       { key: 'doc_type', label: L('Type', 'Typ'), type: 'select', list: true, options: [
-        o('policy', 'Policy', 'Richtlinie'), o('standard', 'Standard', 'Standard'), o('procedure', 'Procedure', 'Verfahren'), o('guideline', 'Guideline', 'Leitfaden'), o('record', 'Record', 'Aufzeichnung')] },
+        o('policy', 'Policy', 'Richtlinie'), o('standard', 'Standard', 'Standard'), o('procedure', 'Procedure', 'Verfahren'), o('guideline', 'Guideline', 'Leitfaden'), o('record', 'Record', 'Aufzeichnung'),
+        o('scope', 'ISMS scope', 'Geltungsbereich des ISMS')] },
       { key: 'version', label: L('Version', 'Version'), type: 'text', list: true },
       { key: 'summary', label: L('Summary', 'Zusammenfassung'), type: 'textarea' },
       { key: 'content', label: L('Content', 'Inhalt'), type: 'markdown' },
       { key: 'approved_on', label: L('Approved on', 'Freigegeben am'), type: 'date' },
       { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date', list: true },
     ],
+  },
+  {
+    key: 'exceptions', prefix: 'EXC', icon: 'key-round', group: 'register',
+    label: L('Exception', 'Ausnahme'), labelPlural: L('Exceptions', 'Ausnahmen'),
+    description: L('Approved deviations from a policy or control, with a reason, compensating measures and an end date.', 'Genehmigte Abweichungen von einer Richtlinie oder Massnahme, mit Begründung, kompensierenden Massnahmen und Enddatum.'),
+    statuses: [o('requested', 'Requested', 'Beantragt', 'amber'), o('approved', 'Approved', 'Genehmigt', 'green'), o('rejected', 'Rejected', 'Abgelehnt', 'red'),
+      o('expired', 'Expired', 'Abgelaufen', 'gray'), o('revoked', 'Revoked', 'Widerrufen', 'slate'), o('closed', 'Closed', 'Abgeschlossen', 'gray')],
+    closedStatuses: ['rejected', 'expired', 'revoked', 'closed'],
+    guard: { statuses: ['approved', 'rejected'], resetFrom: ['approved'], resetFields: ['description', 'reason', 'scope', 'compensating', 'valid_from', 'valid_until', 'risk_level'], resetTo: 'requested' },
+    fields: [
+      { key: 'description', label: L('What deviates from what', 'Was wovon abweicht'), type: 'textarea', required: true, help: L('Link the policies and controls it deviates from with the relation "exempts".', 'Verknüpfen Sie die Richtlinien und Massnahmen, von denen abgewichen wird, mit der Beziehung "nimmt aus".') },
+      { key: 'reason', label: L('Why it is needed', 'Weshalb sie nötig ist'), type: 'textarea', required: true },
+      { key: 'scope', label: L('Systems, people or sites concerned', 'Betroffene Systeme, Personen oder Standorte'), type: 'text' },
+      { key: 'compensating', label: L('Compensating measures', 'Kompensierende Massnahmen'), type: 'textarea' },
+      { key: 'requested_by', label: L('Requested by', 'Beantragt von'), type: 'text', list: true },
+      { key: 'risk_level', label: L('Risk', 'Risiko'), type: 'select', list: true, options: levels, help: L('With high or critical, link the risk the exception leaves open.', 'Bei hoch oder kritisch verknüpfen Sie das Risiko, das die Ausnahme offen lässt.') },
+      { key: 'valid_from', label: L('Valid from', 'Gültig ab'), type: 'date', section: L('Validity', 'Gültigkeit') },
+      { key: 'valid_until', label: L('Valid until', 'Gültig bis'), type: 'date', required: true, list: true, help: L('Every exception ends. Renew it when it is still needed.', 'Jede Ausnahme endet. Erneuern Sie sie, wenn sie weiter nötig ist.') },
+    ],
+    validate: (d) => (isDate(d.valid_from) && isDate(d.valid_until) && d.valid_until < d.valid_from ? ['valid_until: must not be before valid_from'] : []),
   },
   {
     key: 'incidents', prefix: 'INC', icon: 'siren', group: 'register',
@@ -244,6 +274,73 @@ const builtin: ModuleDef[] = [
     ],
   },
   {
+    key: 'context_issues', prefix: 'ISS', icon: 'landmark', group: 'register',
+    label: L('Issue', 'Thema'), labelPlural: L('Internal and external issues', 'Interne und externe Themen'),
+    description: L('What inside and outside the organisation affects what the ISMS can achieve (ISO/IEC 27001, 4.1).', 'Was innerhalb und ausserhalb der Organisation beeinflusst, was das ISMS erreichen kann (ISO/IEC 27001, 4.1).'),
+    statuses: [o('active', 'Active', 'Aktiv', 'blue'), o('monitoring', 'Monitoring', 'Beobachten', 'amber'), o('closed', 'Closed', 'Erledigt', 'gray')],
+    closedStatuses: ['closed'],
+    fields: [
+      { key: 'kind', label: L('Internal or external', 'Intern oder extern'), type: 'select', required: true, list: true, options: [o('internal', 'Internal', 'Intern'), o('external', 'External', 'Extern')] },
+      { key: 'category', label: L('Category', 'Kategorie'), type: 'select', list: true, options: [
+        o('political', 'Political', 'Politisch'), o('economic', 'Economic', 'Wirtschaftlich'), o('social', 'Social', 'Gesellschaftlich'), o('technological', 'Technological', 'Technologisch'),
+        o('legal', 'Legal', 'Rechtlich'), o('environmental', 'Environmental', 'Umwelt'), o('organisational', 'Organisational', 'Organisatorisch'), o('people', 'People', 'Personal')] },
+      { key: 'description', label: L('Description', 'Beschreibung'), type: 'textarea' },
+      { key: 'effect', label: L('Effect on the ISMS', 'Wirkung auf das ISMS'), type: 'textarea', help: L('How it helps or hinders the intended outcomes.', 'Wie es die beabsichtigten Ergebnisse fördert oder behindert.') },
+      { key: 'response', label: L('What the ISMS does about it', 'Was das ISMS dagegen tut'), type: 'textarea', help: L('Link the risks it raises with the relation "affects".', 'Verknüpfen Sie die Risiken, die daraus entstehen, mit der Beziehung "betrifft".') },
+      { key: 'relevance', label: L('Relevance', 'Bedeutung'), type: 'select', list: true, options: levels },
+      { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date', list: true },
+    ],
+  },
+  {
+    key: 'interested_parties', prefix: 'IPT', icon: 'users', group: 'register',
+    label: L('Interested party', 'Interessierte Partei'), labelPlural: L('Interested parties', 'Interessierte Parteien'),
+    description: L('Who has a stake in information security, what they need and which of it the ISMS addresses (ISO/IEC 27001, 4.2).', 'Wer ein Interesse an der Informationssicherheit hat, was sie brauchen und was davon das ISMS abdeckt (ISO/IEC 27001, 4.2).'),
+    statuses: [o('active', 'Active', 'Aktiv', 'blue'), o('inactive', 'Inactive', 'Inaktiv', 'gray')],
+    closedStatuses: ['inactive'],
+    fields: [
+      { key: 'kind', label: L('Kind', 'Art'), type: 'select', list: true, options: [
+        o('customer', 'Customer', 'Kunde'), o('employee', 'Employees', 'Mitarbeitende'), o('management', 'Management', 'Geschäftsleitung'), o('owner', 'Owners and shareholders', 'Eigentümer und Aktionäre'),
+        o('authority', 'Authority', 'Behörde'), o('regulator', 'Regulator or supervisor', 'Aufsicht'), o('supplier', 'Supplier', 'Lieferant'), o('partner', 'Partner', 'Partner'),
+        o('insurer', 'Insurer', 'Versicherung'), o('public', 'Public', 'Öffentlichkeit'), o('other', 'Other', 'Andere')] },
+      { key: 'needs', label: L('Needs and expectations', 'Bedürfnisse und Erwartungen'), type: 'textarea' },
+      { key: 'addressed', label: L('Addressed by the ISMS', 'Durch das ISMS abgedeckt'), type: 'select', list: true, options: [
+        o('fully', 'Fully', 'Vollständig', 'green'), o('partly', 'Partly', 'Teilweise', 'amber'), o('not', 'Not addressed', 'Nicht abgedeckt', 'gray')] },
+      { key: 'how_addressed', label: L('How, or why not', 'Wie, oder weshalb nicht'), type: 'textarea', help: L('Through which controls, policies or contracts. Link them as well.', 'Durch welche Massnahmen, Richtlinien oder Verträge. Verknüpfen Sie diese zusätzlich.') },
+      { key: 'influence', label: L('Influence', 'Einfluss'), type: 'rating' },
+      { key: 'interest', label: L('Interest', 'Interesse'), type: 'rating' },
+      { key: 'contact', label: L('Contact', 'Kontakt'), type: 'text' },
+      { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date' },
+    ],
+  },
+  {
+    key: 'obligations', prefix: 'OBL', icon: 'gavel', group: 'register',
+    label: L('Obligation', 'Verpflichtung'), labelPlural: L('Legal and contractual obligations', 'Rechtliche und vertragliche Verpflichtungen'),
+    description: L('Laws, regulations and contracts the organisation must meet, whether they apply and how well (ISO/IEC 27001, A.5.31).', 'Gesetze, Vorschriften und Verträge, welche die Organisation einhalten muss, ob sie gelten und wie gut (ISO/IEC 27001, A.5.31).'),
+    statuses: [o('identified', 'Identified', 'Erfasst', 'gray'), o('applicable', 'Applicable', 'Anwendbar', 'blue'), o('not_applicable', 'Not applicable', 'Nicht anwendbar', 'slate'), o('retired', 'Retired', 'Ausser Kraft', 'gray')],
+    closedStatuses: ['not_applicable', 'retired'],
+    fields: [
+      { key: 'kind', label: L('Kind', 'Art'), type: 'select', required: true, list: true, options: [
+        o('law', 'Law', 'Gesetz'), o('ordinance', 'Ordinance', 'Verordnung'), o('regulation', 'Regulation or supervisory rule', 'Aufsichtsrecht'), o('contract', 'Contract', 'Vertrag'),
+        o('licence', 'Licence', 'Lizenz'), o('standard', 'Standard', 'Standard'), o('internal', 'Internal requirement', 'Interne Vorgabe')] },
+      { key: 'jurisdiction', label: L('Jurisdiction', 'Geltungsgebiet'), type: 'text', help: L('For example CH, EU or a canton.', 'Zum Beispiel CH, EU oder ein Kanton.') },
+      { key: 'reference', label: L('Reference', 'Fundstelle'), type: 'text', list: true, help: L('SR number, article or contract number.', 'SR-Nummer, Artikel oder Vertragsnummer.') },
+      { key: 'url', label: L('Source', 'Quelle'), type: 'url' },
+      { key: 'summary', label: L('What it requires', 'Was sie verlangt'), type: 'textarea' },
+      { key: 'applicability_reason', label: L('Why it applies or not', 'Weshalb sie gilt oder nicht'), type: 'textarea', section: L('Applicability and compliance', 'Anwendbarkeit und Einhaltung') },
+      { key: 'framework_key', label: L('Framework in Stellwerk', 'Rahmenwerk in Stellwerk'), type: 'text', help: L('The key of a framework that holds its requirements, for example revdsg or nis2. Its coverage is then shown here.', 'Der Schlüssel eines Rahmenwerks mit ihren Anforderungen, zum Beispiel revdsg oder nis2. Dessen Abdeckung wird dann hier gezeigt.') },
+      { key: 'compliance', label: L('Compliance', 'Einhaltung'), type: 'select', list: true, options: [
+        o('compliant', 'Compliant', 'Eingehalten', 'green'), o('partly', 'Partly compliant', 'Teilweise eingehalten', 'amber'), o('not_compliant', 'Not compliant', 'Nicht eingehalten', 'red'), o('not_assessed', 'Not assessed', 'Nicht beurteilt', 'gray')] },
+      { key: 'last_assessed', label: L('Last assessed', 'Zuletzt beurteilt'), type: 'date' },
+      { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date', list: true },
+    ],
+    validate: (d) => {
+      const key = typeof d.framework_key === 'string' ? d.framework_key.trim() : '';
+      if (!key) return [];
+      d.framework_key = key;
+      return one('SELECT 1 FROM frameworks WHERE key = ?', key) ? [] : [`framework_key: there is no framework with the key ${key}`];
+    },
+  },
+  {
     key: 'bia', prefix: 'BIA', icon: 'life-buoy', group: 'register',
     label: L('Business impact analysis', 'Business-Impact-Analyse'), labelPlural: L('Business impact analyses', 'Business-Impact-Analysen'),
     description: L('Per process: what an outage costs and how fast it must be back.', 'Pro Prozess: was ein Ausfall kostet und wie schnell er wieder laufen muss.'),
@@ -336,10 +433,19 @@ export const moduleMap = new Map<string, ModuleDef>();
 export const builtinKeys = new Set(builtin.map((m) => m.key));
 export const builtinPrefixes = new Set(builtin.map((m) => m.prefix));
 
+/**
+ * Built-in registers that a register created in the interface already stands in for: it has the same key or the
+ * same prefix, because it was made before the built-in one came with an update. The own register stays and keeps
+ * its records; the built-in one is left out on that installation.
+ */
+export const shadowedBuiltins: string[] = [];
+
 export function applyCustom(customModules: ModuleDef[] = [], customFields: Record<string, Field[]> = {}): void {
   modules.length = 0;
   moduleMap.clear();
+  shadowedBuiltins.length = 0;
   for (const b of builtin) {
+    if (customModules.some((c) => c.key === b.key || c.prefix === b.prefix)) { shadowedBuiltins.push(b.key); continue; }
     const extra = (customFields[b.key] ?? []).map((f, i) => ({ ...f, custom: true, ...(i === 0 && !f.section ? { section: L('Additional fields', 'Weitere Angaben') } : {}) }));
     modules.push({ ...b, fields: [...b.fields, ...extra] });
   }
@@ -415,6 +521,7 @@ export function validateData(mod: ModuleDef, input: Record<string, unknown>, exi
   } else {
     for (const f of mod.fields) if (f.required && f.key in input && out[f.key] === null) issues.push(`${f.key}: is required`);
   }
+  if (!issues.length && mod.validate) issues.push(...mod.validate(out));
   if (issues.length) throw new ValidationError(issues);
   mod.compute?.(out);
   return out;
@@ -423,6 +530,7 @@ export function validateData(mod: ModuleDef, input: Record<string, unknown>, exi
 /** Rights that do not belong to one register. */
 const FIXED_PERMISSIONS: { key: string; label: Label }[] = [
   { key: 'risks.accept', label: L('Risks: accept formally', 'Risiken: formell akzeptieren') },
+  { key: 'exceptions.approve', label: L('Exceptions: approve or reject', 'Ausnahmen: genehmigen oder ablehnen') },
   { key: 'forms.read', label: L('Forms: read', 'Formulare: lesen') },
   { key: 'forms.manage', label: L('Forms: build and send', 'Formulare: erstellen und versenden') },
   { key: 'workflows.read', label: L('Workflows: read', 'Workflows: lesen') },

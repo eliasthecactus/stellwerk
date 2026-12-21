@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, CircleAlert, Info, Plus, Send, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleAlert, FileText, Info, Plus, Send, Sparkles } from 'lucide-react';
 import { api, type Label, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Markdown, Modal, cx, useToast } from './ui';
 import { CampaignList, StartCampaignModal, type Campaign } from '../pages/Acknowledgements';
+import { useIntegrations } from './AiAssist';
 
 export type Finding = { code: string; severity: 'high' | 'medium' | 'low'; message: Label };
 export const SEVERITY: Record<string, { label: string; color: string; icon: typeof Info; tone: string }> = {
@@ -36,27 +37,52 @@ export function GapsCard({ rec }: { rec: Rec }) {
   );
 }
 
-function EvidenceModal({ control, onClose }: { control: Rec; onClose: () => void }) {
+/** A document that proves the test: one already referenced on the control, or a d.3 id or link typed in the dialog. */
+export type EvidenceDocument = { source: string; kind: string; external_id: string; title: string; url: string; meta: Record<string, string> };
+
+/** The day a document was last changed, if it is a day that has passed. The evidence then counts from that day. */
+const changedOn = (doc?: EvidenceDocument) => {
+  const day = doc?.meta.modified?.slice(0, 10);
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= new Date().toISOString().slice(0, 10) ? day : '';
+};
+
+export function EvidenceModal({ control, doc, onClose }: { control: Rec; doc?: EvidenceDocument; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [d, setD] = useState({ result: 'pass', method: 'test', collected_on: new Date().toISOString().slice(0, 10), valid_until: '', description: '' });
+  const integrations = useIntegrations();
+  const [d, setD] = useState({ result: 'pass', method: doc ? 'report' : 'test', collected_on: changedOn(doc) || new Date().toISOString().slice(0, 10), valid_until: '', description: '' });
+  const [lookup, setLookup] = useState('');
+  const reference = doc ? { source: doc.source, kind: doc.kind, lookup: doc.url || doc.external_id }
+    : lookup.trim() ? { source: 'd3', kind: 'document', lookup: lookup.trim() } : undefined;
   const save = useMutation({
-    mutationFn: () => api(`/api/controls/${control.id}/evidence`, { body: { ...d, valid_until: d.valid_until || undefined } }),
+    mutationFn: () => api(`/api/controls/${control.id}/evidence`, { body: { ...d, valid_until: d.valid_until || undefined, reference } }),
     onSuccess: () => { qc.invalidateQueries(); toast.ok(t('Evidence recorded')); onClose(); }, onError: toast.error,
   });
   const set = (p: Partial<typeof d>) => setD({ ...d, ...p });
+  const d3 = !doc && !!integrations?.d3.enabled;
   return (
     <Modal title={`${t('Record test result')}: ${control.ref}`} onClose={onClose} footer={<><Button onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button></>}>
       <div className="space-y-4">
         {control.data.test_procedure && <p className="rounded-lg bg-zinc-50 p-3 text-sm whitespace-pre-wrap dark:bg-zinc-950/40"><span className="label">{t('Test procedure')}</span>{control.data.test_procedure}</p>}
+        {doc && (
+          <p className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+            <FileText className="size-4 shrink-0 text-zinc-400" />
+            <span className="min-w-0 flex-1"><span className="block truncate">{doc.title}</span><span className="block truncate text-xs text-zinc-500">{[doc.meta.version && `${t('Version')} ${doc.meta.version}`, changedOn(doc) && `${t('changed on')} ${fmtDate(changedOn(doc))}`].filter(Boolean).join(' · ')}</span></span>
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label={t('Result')} required><select className="input" value={d.result} onChange={(e) => set({ result: e.target.value })}><option value="pass">{t('Passed')}</option><option value="partial">{t('Passed with remarks')}</option><option value="fail">{t('Failed')}</option></select></FormRow>
           <FormRow label={t('Method')}><select className="input" value={d.method} onChange={(e) => set({ method: e.target.value })}>{[['test', 'Test'], ['inspection', 'Inspection'], ['sample', 'Sample'], ['report', 'Report'], ['interview', 'Interview'], ['automated', 'Automated check']].map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select></FormRow>
-          <FormRow label={t('Tested on')}><input type="date" className="input" value={d.collected_on} onChange={(e) => set({ collected_on: e.target.value })} /></FormRow>
+          <FormRow label={t('Tested on')} hint={doc ? t('Taken from the day the document was last changed.') : undefined}><input type="date" className="input" value={d.collected_on} onChange={(e) => set({ collected_on: e.target.value })} /></FormRow>
           <FormRow label={t('Valid until')} hint={t('Left empty, the date follows from the test frequency of the control.')}><input type="date" className="input" value={d.valid_until} onChange={(e) => set({ valid_until: e.target.value })} /></FormRow>
         </div>
         <FormRow label={t('What was checked and found')}><textarea className="input" rows={4} value={d.description} onChange={(e) => set({ description: e.target.value })} autoFocus /></FormRow>
-        <p className="text-xs text-zinc-500">{t('Files and d.3 documents can be attached to the evidence record afterwards.')}</p>
+        {d3 && (
+          <FormRow label={t('d.3 document')} hint={t('Optional: the document that proves the test. It is referenced on the evidence.')}>
+            <input className="input" placeholder={t('Document ID or link')} value={lookup} onChange={(e) => setLookup(e.target.value)} />
+          </FormRow>
+        )}
+        <p className="text-xs text-zinc-500">{t(d3 || doc ? 'Files can be attached to the evidence record afterwards.' : 'Files and d.3 documents can be attached to the evidence record afterwards.')}</p>
       </div>
     </Modal>
   );

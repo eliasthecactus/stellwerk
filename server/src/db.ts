@@ -306,6 +306,22 @@ const migrations: string[] = [
     campaign_id TEXT NOT NULL REFERENCES ack_campaigns(id) ON DELETE CASCADE, email TEXT NOT NULL COLLATE NOCASE, PRIMARY KEY (campaign_id, email)
   );
   `,
+  // What a reference stands for on its record. 'source': the d.3 document a policy is kept in. Background checks pick the oldest first.
+  `
+  ALTER TABLE external_refs ADD COLUMN role TEXT;
+  CREATE INDEX external_refs_checked ON external_refs(checked_at);
+  `,
+  // Sealed decisions: approvals of exceptions now, later document approvals, DPIA sign-off and access review decisions.
+  // The seal covers the kind and the statement, so a statement cannot be moved to another kind of decision.
+  `
+  CREATE TABLE decisions (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, record_id TEXT REFERENCES records(id) ON DELETE CASCADE, subject_id TEXT,
+    statement TEXT NOT NULL, seal TEXT NOT NULL, outcome TEXT NOT NULL,
+    decided_by TEXT REFERENCES users(id) ON DELETE SET NULL, decided_by_name TEXT NOT NULL, decided_at TEXT NOT NULL,
+    valid_until TEXT, reason TEXT NOT NULL DEFAULT '', revoked_at TEXT, revoked_by TEXT
+  );
+  CREATE INDEX decisions_record ON decisions(record_id, kind, decided_at);
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

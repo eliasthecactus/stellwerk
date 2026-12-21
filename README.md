@@ -8,7 +8,7 @@ A self-hosted information security management system (ISMS). One container holds
 
 ## What it does
 
-- **Registers**: assets, risks (with a 5×5 matrix, inherent and residual), controls with a statement of applicability, policies, incidents and accidents, suppliers, audits, findings and tasks. ISO/IEC 27001:2022 Annex A (93 controls) is preloaded.
+- **Registers**: assets, risks (with a 5×5 matrix, inherent and residual), controls with a statement of applicability, policies, exceptions, incidents and accidents, suppliers, audits, findings and tasks, and the context of the organisation. ISO/IEC 27001:2022 Annex A (93 controls) is preloaded.
 - **Evidence and control testing**: each control gets a test plan (how it is tested, how often). Every test result is a dated piece of evidence that expires. The dashboard shows which controls are proven, which evidence has expired and which tests are due.
 - **Frameworks**: the Swiss IKT-Minimalstandard 2023 with all 108 tasks in their official wording and its rating scale, ISO/IEC 27001 Annex A, NIS 2 and the Swiss Data Protection Act, side by side. Rate each requirement, set targets, map controls, and see one control count for several frameworks. Own frameworks can be added.
 - **Policy acknowledgement**: send an approved policy to groups, users or external people. They confirm through a personal link or in the app. Each confirmation is sealed and tied to the exact version.
@@ -19,6 +19,8 @@ A self-hosted information security management system (ISMS). One container holds
 - **Import and bulk edit**: fill a register from a CSV file or from cells pasted out of a spreadsheet, with a check before anything is saved. Change status, owner or a date of many records at once, and save filters as views.
 - **Reminders**: owners get a mail when a due date, review date, contract end or expiring evidence comes close or has passed, and a weekly summary of what is on their desk.
 - **Risk appetite and acceptance**: set the highest acceptable score. Risks above it stay visible until they are treated down or formally accepted, with a sealed statement of who accepted what, why and until when.
+- **Exceptions**: request a deviation from a policy or control with an end date and compensating measures. Somebody other than the requester approves or rejects it, as a sealed statement; a change sends it back for a new decision, and it expires on its end date.
+- **Context and scope**: the scope of the ISMS as an approved document, registers for internal and external issues, interested parties and legal and contractual obligations, with a starter list of Swiss and EU laws. The gap check reports what is missing for the ISMS as a whole.
 - **Reporting deadlines**: an incident shows the time left for each duty you switched on (Swiss Information Security Act, NIS2, GDPR or your own), and who reported when.
 - **Restricted records**: limit a sensitive record to its owner and chosen groups.
 - **Gap check**: fixed rules name what is missing in a record and across the ISMS (a risk without a control, a control without evidence, a critical supplier never assessed).
@@ -34,7 +36,7 @@ A self-hosted information security management system (ISMS). One container holds
 - **Access rules**: decide which networks, through which reverse proxy, may reach the web app, the REST API, MCP, SCIM, the API reference and the personal links in mails. See [Access control](docs/admin/access-control.md).
 - **API and MCP**: everything the web app does goes through the REST API (OpenAPI 3.1, complete Swagger reference at `/api/docs`, usable with a token or the browser session). AI assistants connect through the Model Context Protocol at `/mcp`.
 - **AI assistant**: long text fields get a menu that rewrites, expands, shortens, corrects, translates or drafts text, using the rest of the record as context. It also reviews a record for what is missing and answers questions across the whole ISMS. Works with Claude, OpenAI, OpenRouter, Microsoft Foundry (Azure) or your own LiteLLM proxy, with any model.
-- **d.3 and TOPdesk**: reference d.velop documents (d.3) and TOPdesk assets and tickets on any record. A referenced TOPdesk asset keeps a copy, so it stays readable after it is removed there.
+- **d.3 and TOPdesk**: reference d.velop documents (d.3) and TOPdesk assets and tickets on any record. References are checked again every day and keep a copy, so they stay readable after they are removed there. A d.3 document can be recorded as the evidence of a control test (dated by its last change), or be the source document of a policy, whose version and state are then compared with the policy.
 - **Audit log**: every change is recorded in a hash chain that can be verified.
 - English and German interface, light and dark theme.
 

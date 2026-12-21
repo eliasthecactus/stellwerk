@@ -64,6 +64,10 @@ Create an API key for a user who may read the documents that should be reference
 
 - Search: the d.3 full-text search, up to 20 results.
 - Add a document by its ID or by pasting its link from d.3.
+- Record a document as evidence of a control test, see [Controls and evidence](../guide/controls-and-evidence.md).
+- Mark a document as the source document of a policy, so its version and state are compared with the policy, see [Policy acknowledgement](../guide/policy-acknowledgement.md).
+
+Stellwerk looks referenced documents up again when a record is opened and once a day in the background, at most 60 every five minutes. Title, version, state and the date of the last change follow d.3. A document d.3 no longer returns is marked as gone and keeps its last copy. Because these checks run with the rights of the API key's user, do not take that user's read access away from documents the ISMS references.
 
 ## TOPdesk
 

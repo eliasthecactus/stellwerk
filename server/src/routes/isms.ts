@@ -10,7 +10,7 @@ import { getRecord } from '../services/records.js';
 import { readable } from './records.js';
 import { recordContext } from './integrations.js';
 import { createRegister, customView, deleteRegister, updateRegister } from '../services/customize.js';
-import { assuranceSummary, evidenceOf, recordEvidence } from '../services/assurance.js';
+import { assuranceSummary, evidenceOf, recordEvidenceWith } from '../services/assurance.js';
 import { evidenceReuse } from '../services/evidenceReuse.js';
 import {
   applySuggestions, assessRequirement, createFramework, deleteFramework, frameworkCsv, getFramework, listFrameworks, requirementIndex, requirementsOfControl,
@@ -53,7 +53,7 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
     need(req, 'evidence.create');
     const control = readable(req, (req.params as any).id, 'controls');
     reply.code(201);
-    return recordEvidence(control.id, (req.body || {}) as any, actorOf(req));
+    return recordEvidenceWith(control.id, (req.body || {}) as any, actorOf(req));
   });
 
   // What each piece of evidence proves: its controls and, through them, the requirements of every framework.

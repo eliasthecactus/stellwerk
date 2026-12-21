@@ -272,6 +272,14 @@ export function AdminSettings() {
                 <p className="text-xs text-zinc-500">{t('Who may accept a risk is decided by the permission "Risks: accept formally" (roles ISMS Manager and Administrator).')}</p>
               </div>
             </Card>
+            <Card title={t('Exceptions')}>
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Every exception to a policy or control ends on a date. The gap check points out exceptions that run longer than this; a renewal starts with this duration.')}</p>
+                <FormRow label={t('Longest duration in months')}><input className="input w-24" type="number" min={1} max={60} value={s.exceptions.maxMonths} onChange={(e) => set('exceptions.maxMonths', Number(e.target.value))} /></FormRow>
+                <Toggle checked={s.exceptions.selfApproval} onChange={(v) => set('exceptions.selfApproval', v)} label={t('The requester or owner may approve their own exception (small teams)')} />
+                <p className="text-xs text-zinc-500">{t('Who may approve exceptions is decided by the permission "Exceptions: approve or reject" (role ISMS Manager).')}</p>
+              </div>
+            </Card>
             <Card title={t('Reporting deadlines of incidents')} actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => set('incidents.deadlines', [...s.incidents.deadlines, { id: '', name: '', hours: 24, enabled: true, applies: 'severe' }])}>{t('Add')}</Button>}>
               <div className="space-y-4">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Switch on the duties that apply to your organisation, or add your own (a contract, an insurer). The clock starts when the incident was detected. Which duties apply is a legal question this list cannot answer for you.')}</p>

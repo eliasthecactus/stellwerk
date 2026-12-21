@@ -91,25 +91,25 @@ describe('registers and fields made in the interface', () => {
     const roles = (await admin.get('/api/admin/roles')).body as any[];
     const contributor = roles.find((r) => r.name === 'Contributor');
     const res = await admin.post('/api/admin/registers', {
-      label: { en: 'Exception', de: 'Ausnahme' }, labelPlural: { en: 'Exceptions', de: 'Ausnahmen' }, prefix: 'EXC',
+      label: { en: 'Waiver', de: 'Verzicht' }, labelPlural: { en: 'Waivers', de: 'Verzichte' }, prefix: 'WVR',
       statuses: [{ label: { en: 'Requested', de: 'Beantragt' }, color: 'amber' }, { label: { en: 'Granted', de: 'Bewilligt' }, color: 'green' }, { label: { en: 'Ended', de: 'Beendet' }, color: 'gray', closed: true }],
       fields: [{ label: { en: 'Reason', de: 'Begründung' }, type: 'textarea', required: true }, { label: { en: 'Valid until', de: 'Gültig bis' }, type: 'date' }],
       roles: { full: [contributor.id] },
     });
     expect(res.status).toBe(201);
-    expect(res.body.key).toBe('exceptions');
-    expect((await admin.post('/api/records/exceptions', { title: 'No reason' })).status).toBe(400);
+    expect(res.body.key).toBe('waivers');
+    expect((await admin.post('/api/records/waivers', { title: 'No reason' })).status).toBe(400);
     const reason = res.body.fields.find((f: any) => f.label.en === 'Reason').key;
     const { client: member } = await userWithRole(app, admin, 'Contributor');
-    const made = await member.post('/api/records/exceptions', { title: 'Legacy scanner without patches', data: { [reason]: 'Vendor support ended.' } });
+    const made = await member.post('/api/records/waivers', { title: 'Legacy scanner without patches', data: { [reason]: 'Vendor support ended.' } });
     expect(made.status).toBe(201);
-    expect(made.body.ref).toBe('EXC-0001');
+    expect(made.body.ref).toBe('WVR-0001');
     expect(made.body.status).toBe('requested');
     const { client: auditor } = await userWithRole(app, admin, 'Auditor');
-    expect((await auditor.get('/api/records/exceptions')).status).toBe(403);
+    expect((await auditor.get('/api/records/waivers')).status).toBe(403);
     expect((await admin.post('/api/admin/registers', { label: { en: 'X', de: 'X' }, labelPlural: { en: 'Assets', de: 'Assets' }, prefix: 'ZZ' })).status).toBe(409);
     expect((await admin.post('/api/admin/registers', { label: { en: 'Y', de: 'Y' }, labelPlural: { en: 'Ys', de: 'Ys' }, prefix: 'AST' })).status).toBe(409);
-    expect((await admin.del('/api/admin/registers/exceptions')).status).toBe(409);
+    expect((await admin.del('/api/admin/registers/waivers')).status).toBe(409);
     expect((await admin.del('/api/admin/registers/assets')).status).toBe(400);
     expect((await member.get('/api/admin/registers')).status).toBe(403);
     expect(Object.keys((await admin.get('/api/openapi.json')).body.paths).length).toBeGreaterThan(40);

@@ -6,6 +6,7 @@ import { api, type ModuleDef, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
+import { StarterObligations } from '../components/ContextPanels';
 import { FieldValue, RecordForm, StatusBadge, optionOf } from '../components/fields';
 import { BulkBar, ColumnsButton, ImportModal, ViewsMenu, useColumns } from '../components/ListTools';
 
@@ -113,7 +114,7 @@ export function ModuleList() {
         )}
         {chosen.length > 0 && <BulkBar mod={mod} ids={chosen} clear={() => setPicked([])} />}
         {!data ? <Spinner /> : data.items.length === 0 ? (
-          <Empty title={params.toString() ? t('Nothing matches these filters.') : t('No entries yet')} action={can(me, `${mod.key}.create`) && !params.toString() ? <Button variant="primary" onClick={() => setCreating(true)} icon={<Plus className="size-4" />}>{t('New')}</Button> : undefined} />
+          <Empty title={params.toString() ? t('Nothing matches these filters.') : t('No entries yet')} action={can(me, `${mod.key}.create`) && !params.toString() ? <div className="flex flex-wrap justify-center gap-2"><Button variant="primary" onClick={() => setCreating(true)} icon={<Plus className="size-4" />}>{t('New')}</Button>{mod.key === 'obligations' && <StarterObligations />}</div> : undefined} />
         ) : (
           <div className={cx('overflow-x-auto', isFetching && 'opacity-60')}>
             <table className="w-full">

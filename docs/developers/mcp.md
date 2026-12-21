@@ -58,6 +58,7 @@ Changes made through MCP are marked as such in the [audit log](../admin/audit-lo
 | `my_work` | Tasks, owned records and approvals of the token user |
 | `find_gaps` | What the gap check finds |
 | `record_evidence`, `control_assurance` | Record a control test, and see which controls are proven |
+| `request_exception` | Request an exception to policies or controls, linked with *exempts*. Approval happens only in Stellwerk |
 | `list_frameworks`, `get_framework`, `assess_requirement` | Frameworks, their requirements, and rating a requirement |
 | `list_kpis`, `record_kpi_value` | KPIs and recording a value |
 | `list_acknowledgements` | Policy acknowledgement campaigns |

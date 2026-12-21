@@ -73,6 +73,7 @@ export function ismsDigest(user: AuthUser, question: string): string {
   }
   const gaps = checkAll((m) => can(user, `${m.key}.read`), user);
   parts.push(`## Open gaps found by the built-in checks\n${gaps.counts.high} serious, ${gaps.counts.medium} medium, ${gaps.counts.low} minor.\n`
+    + gaps.system.filter((f) => f.severity !== 'low').map((f) => `ISMS as a whole: ${f.message.en}\n`).join('')
     + gaps.items.filter((i) => i.findings[0].severity !== 'low').slice(0, 60).map((i) => `${i.record.ref} ${clip(i.record.title, 80)}: ${i.findings.filter((f) => f.severity !== 'low').map((f) => f.message.en).join(' ')}`).join('\n'));
   scored.sort((a, b) => b.score - a.score);
   let detail = 40_000;

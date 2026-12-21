@@ -1,16 +1,35 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, FileText, HardDrive, Plus, Ticket, X } from 'lucide-react';
-import { api, errorText } from '../api';
+import { BadgeCheck, BookMarked, ExternalLink, FileText, HardDrive, Plus, Ticket, X } from 'lucide-react';
+import { api, errorText, type Rec } from '../api';
 import { L, fmtDate, t } from '../i18n';
-import { Button, Card, Modal, Spinner, cx, useToast } from './ui';
+import { can, useApp } from '../app-context';
+import { Badge, Button, Card, Modal, Spinner, cx, useToast } from './ui';
 import { useIntegrations, type Integrations } from './AiAssist';
+import { EvidenceModal } from './RecordExtras';
 
-export type ExternalRef = { id: string; source: 'd3' | 'topdesk'; kind: string; external_id: string; title: string; url: string; meta: Record<string, string>; seen_at?: string | null; gone_at?: string | null; created_at?: string };
+export type ExternalRef = { id: string; source: 'd3' | 'topdesk'; kind: string; external_id: string; title: string; url: string; meta: Record<string, string>; role?: 'source' | null; seen_at?: string | null; gone_at?: string | null; created_at?: string };
 type Item = Omit<ExternalRef, 'id'>;
 
 const icon = (kind: string) => (kind === 'document' ? FileText : kind === 'asset' ? HardDrive : Ticket);
-const sub = (r: Item, label: string) => [label, r.meta.category, r.meta.type, r.meta.status, r.meta.caller, r.meta.filename].filter(Boolean).join(' · ');
+
+/** The state of a d.3 document: a short code (Be, Pr, Fr, AR) or the spelled-out name. */
+function d3State(state?: string): string | undefined {
+  const s = (state ?? '').trim().toLowerCase();
+  if (!s) return undefined;
+  if (s === 'fr' || s.startsWith('freigabe') || s.startsWith('freigegeben') || s.startsWith('release')) return t('Released');
+  if (s === 'be' || s.startsWith('bearbeitung') || s.startsWith('processing') || s.startsWith('editing')) return t('Being edited');
+  if (s === 'pr' || s.startsWith('prüfung') || s.startsWith('pruefung') || s.startsWith('verification')) return t('In review');
+  if (s === 'ar' || s.startsWith('archiv')) return t('Archived');
+  return state;
+}
+const sub = (r: Item, label: string) => [label, r.meta.category, r.meta.type, r.meta.status, r.meta.caller, r.meta.filename,
+  r.meta.version && `${t('Version')} ${r.meta.version}`, r.source === 'd3' ? d3State(r.meta.state) : undefined].filter(Boolean).join(' · ');
+/** "3", "v3" and "3.0" are the same version. Kept in step with the gap check on the server. */
+const sameVersion = (a: unknown, b: unknown) => {
+  const n = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/^v(ersion)?\s*/, '').replace(/(\.0)+$/, '');
+  return n(a) === n(b);
+};
 
 function useDebounced<T>(value: T, ms = 300): T {
   const [v, setV] = useState(value);
@@ -73,18 +92,34 @@ function AddReference({ module, recordId, integrations, existing, onClose }: { m
   );
 }
 
-/** Documents in d.3 and assets and tickets in TOPdesk that belong to a record. Hidden when nothing is connected and nothing is referenced. */
-export function ReferencesCard({ module, recordId, references, editable }: { module: string; recordId: string; references: ExternalRef[]; editable: boolean }) {
+/**
+ * Documents in d.3 and assets and tickets in TOPdesk that belong to a record. Hidden when nothing is connected and
+ * nothing is referenced. On a policy a d.3 document can be marked as its source; on a control a d.3 document can be
+ * recorded as evidence.
+ */
+export function ReferencesCard({ module, recordId, references, editable, rec }: { module: string; recordId: string; references: ExternalRef[]; editable: boolean; rec?: Rec }) {
   const integrations = useIntegrations();
+  const { me } = useApp();
   const qc = useQueryClient();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
-  const remove = useMutation({ mutationFn: (id: string) => api(`/api/references/${id}`, { method: 'DELETE' }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); }, onError: toast.error });
+  const [proving, setProving] = useState<ExternalRef | null>(null);
+  const changed = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); qc.invalidateQueries({ queryKey: ['references-refresh', recordId] }); };
+  const remove = useMutation({ mutationFn: (id: string) => api(`/api/references/${id}`, { method: 'DELETE' }), onSuccess: changed, onError: toast.error });
+  const role = useMutation({ mutationFn: ({ id, source }: { id: string; source: boolean }) => api(`/api/references/${id}/role`, { method: 'PUT', body: { role: source ? 'source' : null } }), onSuccess: changed, onError: toast.error });
+  const takeVersion = useMutation({
+    mutationFn: (version: string) => api(`/api/records/${module}/${recordId}`, { method: 'PATCH', body: { data: { version } } }),
+    onSuccess: () => { changed(); toast.ok(t('Version taken over')); }, onError: toast.error,
+  });
   const connected = !!integrations && (integrations.d3.enabled || integrations.topdesk.enabled);
-  // TOPdesk is only read: what is referenced is looked up again, and what is gone there is shown from the copy kept here.
-  const stamp = references.filter((r) => r.source === 'topdesk').map((r) => r.id).join(',');
-  const fresh = useQuery({ queryKey: ['references-refresh', recordId, stamp], queryFn: () => api<ExternalRef[]>(`/api/records/${module}/${recordId}/references/refresh`, { method: 'POST' }), enabled: !!integrations?.topdesk.enabled && stamp !== '', staleTime: 5 * 60_000, retry: false });
+  // d.3 and TOPdesk are only read: what is referenced is looked up again, and what is gone there is shown from the copy kept here.
+  const checkable = references.filter((r) => integrations?.[r.source]?.enabled);
+  const stamp = checkable.map((r) => r.id).join(',');
+  const fresh = useQuery({ queryKey: ['references-refresh', recordId, stamp], queryFn: () => api<ExternalRef[]>(`/api/records/${module}/${recordId}/references/refresh`, { method: 'POST' }), enabled: stamp !== '', staleTime: 5 * 60_000, retry: false });
   if (fresh.data) references = fresh.data;
+  const isDoc = (r: ExternalRef) => r.source === 'd3' && r.kind === 'document';
+  const sourceOf = module === 'policies' && editable;
+  const proves = module === 'controls' && !!rec && can(me, 'evidence.create') && rec.data.assurance !== 'not_required';
   if (!connected && references.length === 0) return null;
   const label = (r: ExternalRef) => `${integrations?.[r.source]?.label ?? r.source}${r.meta.number ? '' : ` · ${L(integrations?.[r.source]?.kinds.find((k) => k.key === r.kind)?.label) || r.kind}`}`;
   return (
@@ -101,13 +136,35 @@ export function ReferencesCard({ module, recordId, references, editable }: { mod
                     <div className="min-w-0 flex-1">
                       <span className="block truncate text-xs text-zinc-500">{sub(r, label(r))}</span>
                       <span className="block truncate text-zinc-600 dark:text-zinc-300">{r.title}</span>
-                      <span className="block truncate text-xs text-amber-700 dark:text-amber-400">{t('No longer in TOPdesk')} · {t('copy from')} {fmtDate(r.seen_at ?? r.created_at ?? r.gone_at)}</span>
+                      <span className="block truncate text-xs text-amber-700 dark:text-amber-400">{t(r.source === 'd3' ? 'No longer in d.3' : 'No longer in TOPdesk')} · {t('copy from')} {fmtDate(r.seen_at ?? r.created_at ?? r.gone_at)}</span>
+                      {r.role === 'source' && <Badge color="blue">{t('Source document')}</Badge>}
                     </div>
                   ) : (
-                    <a href={r.url || undefined} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1">
-                      <span className="block truncate text-xs text-zinc-500">{sub(r, label(r))}{r.meta.archived === 'yes' && ` · ${t('Archived in TOPdesk')}`}</span>
-                      <span className="flex items-center gap-1 hover:text-brand-600 dark:hover:text-brand-400"><span className="truncate">{r.title}</span>{r.url && <ExternalLink className="size-3 shrink-0 text-zinc-400" />}</span>
-                    </a>
+                    <div className="min-w-0 flex-1">
+                      <a href={r.url || undefined} target="_blank" rel="noopener noreferrer" className="block">
+                        <span className="block truncate text-xs text-zinc-500">{sub(r, label(r))}{r.meta.archived === 'yes' && ` · ${t('Archived in TOPdesk')}`}</span>
+                        <span className="flex items-center gap-1 hover:text-brand-600 dark:hover:text-brand-400"><span className="truncate">{r.title}</span>{r.url && <ExternalLink className="size-3 shrink-0 text-zinc-400" />}</span>
+                      </a>
+                      {r.role === 'source' && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                          <Badge color="blue">{t('Source document')}</Badge>
+                          {rec && r.meta.version && !sameVersion(r.meta.version, rec.data.version) && (
+                            <span className="text-amber-700 dark:text-amber-400">
+                              {t('d.3 has version')} {r.meta.version}, {t('the policy')} {rec.data.version || '—'}
+                              {editable && <button type="button" className="ml-2 font-medium text-brand-600 hover:underline disabled:opacity-50 dark:text-brand-400" disabled={takeVersion.isPending} onClick={() => takeVersion.mutate(r.meta.version)}>{t('Take over')}</button>}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {proves && isDoc(r) && !r.gone_at && (
+                    <button title={t('Record as evidence')} aria-label={t('Record as evidence')} className="rounded p-1 text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-brand-600 focus:opacity-100" onClick={() => setProving(r)}><BadgeCheck className="size-3.5" /></button>
+                  )}
+                  {sourceOf && isDoc(r) && (
+                    <button title={t(r.role === 'source' ? 'Not the source document' : 'Use as source document')} aria-label={t(r.role === 'source' ? 'Not the source document' : 'Use as source document')} aria-pressed={r.role === 'source'}
+                      className={cx('rounded p-1 hover:text-brand-600 focus:opacity-100', r.role === 'source' ? 'text-brand-600 dark:text-brand-400' : 'text-zinc-400 opacity-0 group-hover:opacity-100')}
+                      onClick={() => role.mutate({ id: r.id, source: r.role !== 'source' })}><BookMarked className="size-3.5" /></button>
                   )}
                   {editable && <button aria-label={t('Delete')} className="rounded p-1 text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-red-600 focus:opacity-100" onClick={() => remove.mutate(r.id)}><X className="size-3.5" /></button>}
                 </li>
@@ -117,6 +174,7 @@ export function ReferencesCard({ module, recordId, references, editable }: { mod
         )}
       </Card>
       {adding && integrations && <AddReference module={module} recordId={recordId} integrations={integrations} existing={references} onClose={() => setAdding(false)} />}
+      {proving && rec && <EvidenceModal control={rec} doc={proving} onClose={() => setProving(null)} />}
     </>
   );
 }

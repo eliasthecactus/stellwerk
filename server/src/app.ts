@@ -18,6 +18,7 @@ import { registerWorkflowRoutes } from './routes/workflows.js';
 import { registerFormRoutes } from './routes/forms.js';
 import { registerScimRoutes } from './routes/scim.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
+import { registerContextRoutes } from './routes/context.js';
 import { registerIsmsRoutes } from './routes/isms.js';
 import { registerReportRoutes } from './routes/reports.js';
 import { registerExtraRoutes } from './routes/extras.js';
@@ -25,6 +26,9 @@ import { sendDigests, sendReminders } from './services/reminders.js';
 import { loadCustom } from './services/customize.js';
 import { productName } from './services/settings.js';
 import { expireEvidence, initAssurance, testReminders } from './services/assurance.js';
+import { refreshStaleRefs } from './services/integrations.js';
+import { expireExceptions, initExceptions } from './services/exceptions.js';
+import { shadowedBuiltins } from './modules.js';
 import { acknowledgementHousekeeping, initAcknowledgements } from './services/acknowledgements.js';
 import { initNotifications } from './services/notifications.js';
 import { initRecurrence } from './services/recurrence.js';
@@ -71,11 +75,13 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   const stopRenewal = startCertificateRenewal(app.server, app.log);
   app.addHook('onClose', async () => stopRenewal());
   loadCustom();
+  if (shadowedBuiltins.length) app.log.warn(`Registers made in the interface stand in for the built-in registers ${shadowedBuiltins.join(', ')} (same key or prefix). The built-in ones are left out.`);
   seed();
   ensureAdmin(app.log);
   seedDemo();
   if (!workflowsReady) { initWorkflows(); workflowsReady = true; }
   initAssurance();
+  initExceptions();
   initAcknowledgements();
   initNotifications();
   initRecurrence();
@@ -123,6 +129,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerIsmsRoutes(app);
   registerReportRoutes(app);
   registerExtraRoutes(app);
+  registerContextRoutes(app);
   registerMcp(app);
   registerAccessRoutes(app);
 
@@ -169,6 +176,7 @@ export function startScheduler(app: FastifyInstance): () => void {
     try {
       await processOutbox();
       expireEvidence();
+      expireExceptions();
       testReminders();
       await runDateTriggers();
       acknowledgementHousekeeping();
@@ -178,6 +186,7 @@ export function startScheduler(app: FastifyInstance): () => void {
       pruneNotifications();
       runDueReports();
       startReassessments();
+      await refreshStaleRefs();
       run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString());
     } catch (err) {
       app.log.error({ err }, 'Scheduler tick failed');

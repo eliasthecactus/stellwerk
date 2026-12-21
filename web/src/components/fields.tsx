@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Field, ModuleDef, Option, Rec } from '../api';
+import { pickableStatuses, type Field, type ModuleDef, type Option, type Rec } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { Badge, Button, FormRow, Markdown, ask, cx } from './ui';
@@ -140,7 +140,7 @@ export function RecordForm({ mod, initial, full, onSubmit, onCancel, busy, onDir
       {full && (
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label={t('Status')}>
-            <select className="input" value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })}>{mod.statuses.map((s) => <option key={s.value} value={s.value}>{L(s.label)}</option>)}</select>
+            <select className="input" value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })}>{pickableStatuses(mod, draft.status).map((s) => <option key={s.value} value={s.value}>{L(s.label)}</option>)}</select>
           </FormRow>
           <FormRow label={t('Owner')}><OwnerSelect value={draft.owner_id} onChange={(v) => setDraft({ ...draft, owner_id: v })} /></FormRow>
         </div>

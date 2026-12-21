@@ -8,6 +8,14 @@ Whenever a policy is saved in the status *Approved*, Stellwerk freezes its title
 
 A campaign always refers to one of these versions. If you change and approve the policy again later, earlier confirmations still refer to the text people actually read. To have the new text confirmed, start a new campaign.
 
+### Source document in d.3
+
+Many organisations keep the binding file of a policy in d.3. Reference that document on the policy (card *References*), then click the book icon next to it: *Use as source document*. A policy has one source document; marking another one moves the mark.
+
+The card then shows the version and the state of the document in d.3. When d.3 has another version than the policy, the card says so and *Take over* sets the version of the policy to the one in d.3. The version is not taken over on its own: a new version usually means the policy has to be approved and acknowledged again, and that is a decision. On an approved policy, *Take over* saves like any other change in *Approved*: the text is frozen as a new approved version. "3", "v3" and "3.0" count as the same version.
+
+The [gap check](./gap-check-and-ai.md) names a policy whose source document has another version, was deleted in d.3, or is still in editing or in review in d.3 while the policy is approved. Stellwerk reads the version from the d.3 property *variant number*, and the state from the document state (*Bearbeitung*, *Prüfung*, *Freigabe*, *Archiv*).
+
 ## Starting a campaign
 
 You need the permission to manage acknowledgements, and the policy must be *Approved*. Until then the card *Acknowledgements* on the policy says *A policy can be sent for acknowledgement once it is approved.*

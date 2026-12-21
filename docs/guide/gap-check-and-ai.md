@@ -26,6 +26,15 @@ Each entry is a record with its gaps. Click it to open the record and fix them. 
 
 Records in a closed status are mostly left out.
 
+**The ISMS as a whole**
+
+These are shown in their own section at the top of the *Gaps* page, each only to people who may read the register it is about. See [Context and scope](context-and-scope.md).
+
+| Gap | Severity |
+| --- | --- |
+| No approved policy of the type *ISMS scope* | Serious |
+| No context issues, no interested parties or no obligations recorded | Medium each |
+
 **All registers**
 
 | Gap | Severity |
@@ -33,6 +42,7 @@ Records in a closed status are mostly left out.
 | No owner (not checked for evidence and incidents) | Minor |
 | Review date or due date has passed | Medium |
 | A required field is empty | Minor |
+| A referenced d.3 document no longer exists (other registers than evidence; for a policy's source document see below) | Minor |
 
 **Risks and incidents, if switched on in the settings**
 
@@ -85,6 +95,8 @@ See [Registers](./registers.md) for the risk appetite and the reporting deadline
 | --- | --- |
 | Not linked to a control as evidence | Medium |
 | Valid, with neither a description nor a document | Medium |
+| Valid, and a referenced d.3 document no longer exists | Medium |
+| Valid, and a referenced d.3 document was changed after the evidence was collected | Minor |
 
 **Policies**
 
@@ -94,6 +106,9 @@ See [Registers](./registers.md) for the risk appetite and the reporting deadline
 | No version | Minor |
 | Approved without a review date | Minor |
 | Never sent for acknowledgement | Minor |
+| The source document no longer exists in d.3 | Medium |
+| The source document in d.3 has another version than the policy | Medium |
+| Approved, while the source document in d.3 is in editing or in review | Minor |
 
 **Incidents & accidents**
 
@@ -114,6 +129,27 @@ See [Registers](./registers.md) for the risk appetite and the reporting deadline
 | The contract has ended | Medium |
 | No criticality | Minor |
 | No contact email | Minor |
+
+**Exceptions** (see [Exceptions](exceptions.md))
+
+| Gap | Severity |
+| --- | --- |
+| Approved, and *Valid until* has passed | Serious |
+| Not linked with *exempts* to a policy or control | Medium |
+| Risk level high or critical, and no risk linked | Medium |
+| Runs longer than the longest duration in the settings | Minor |
+| No compensating measures | Minor |
+
+**Context issues, interested parties and obligations**
+
+| Gap | Severity |
+| --- | --- |
+| Obligation not complied with, and neither a corrective action nor a risk linked | Serious |
+| Obligation applies, and compliance not assessed | Medium |
+| Obligation applies, and no control or policy linked | Minor |
+| Context issue without what the ISMS does about it | Minor |
+| Relevant context issue (high or critical) without a linked risk | Minor |
+| Interested party without needs, or not addressed without a reason | Minor |
 
 **Audits, findings and tasks**
 

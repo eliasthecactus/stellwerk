@@ -61,6 +61,7 @@ These rights do not belong to one register. In the role editor they are listed u
 | Key | Label | Allows |
 | --- | --- | --- |
 | `risks.accept` | Risks: accept formally | Accept a risk in one's own name and revoke an acceptance, see [Registers](../guide/registers.md). Part of `risks.*`, so the role *ISMS Manager* has it. |
+| `exceptions.approve` | Exceptions: approve or reject | Decide on an exception requested by somebody else, see [Exceptions](../guide/exceptions.md). Part of `exceptions.*`, so the role *ISMS Manager* has it. |
 | `forms.read` | Forms: read | See forms, what was sent and the answers. |
 | `forms.manage` | Forms: build and send | Build and change forms, send them, revoke and delete them. Includes reading. |
 | `workflows.read` | Workflows: read | See workflows, their runs and all approval requests. |

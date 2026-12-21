@@ -11,6 +11,7 @@ import { PRESETS, createKpi, runKpi } from './services/kpis.js';
 import { createCampaign } from './services/acknowledgements.js';
 import { cleanDefinition } from './services/workflows.js';
 import { cleanFormFields } from './services/forms.js';
+import { recordDecision } from './services/decisions.js';
 
 const seeded = (key: string) => !!one('SELECT 1 FROM settings WHERE key = ?', `seeded.${key}`);
 const markSeeded = (key: string) => run('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', `seeded.${key}`, JSON.stringify(now()));
@@ -139,6 +140,18 @@ export function seed(): void {
       markSeeded('rights-0.21');
     });
   }
+  // Registers that came with 0.27 (exceptions, context and scope): the same rights for the built-in roles of older installations.
+  if (!seeded('rights-0.27')) {
+    tx(() => {
+      const added = ['exceptions', 'context_issues', 'interested_parties', 'obligations'];
+      const rights: Record<string, string[]> = { 'ISMS Manager': ['*'], Contributor: ['read', 'create', 'update'], Auditor: ['read'] };
+      for (const [name, suffixes] of Object.entries(rights)) {
+        const role = one<{ id: string; permissions: string }>('SELECT id, permissions FROM roles WHERE name = ? AND builtin = 1', name);
+        if (role) run('UPDATE roles SET permissions = ? WHERE id = ?', JSON.stringify([...new Set([...parse<string[]>(role.permissions, []), ...added.flatMap((m) => suffixes.map((s) => `${m}.${s}`))])]), role.id);
+      }
+      markSeeded('rights-0.27');
+    });
+  }
   tx(() => seedFrameworks(ANNEX_A));
   tx(() => seedReportTypes());
   if (!seeded('starter')) {
@@ -234,6 +247,35 @@ export function seedDemo(): void {
   linkRecords(pol.id, ctl('A.5.1'), 'evidence_for', systemActor);
   linkRecords(inc.id, ctl('A.6.3'), 'related', systemActor);
   seedDemoAssurance(o, ctl, pol.id);
+  seedDemoContext(o, ctl, { risk: r1.id, supplier: sup.id, policy: pol.id });
+}
+
+/** Demo content for the context of the organisation and for exceptions. */
+function seedDemoContext(o: string, ctl: (id: string) => string, ids: { risk: string; supplier: string; policy: string }): void {
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const mk = (module: string, title: string, status: string, data: object) => createRecord(module, { title, status, owner_id: o, data }, systemActor, { depth: 99 });
+  mk('policies', 'Scope of the ISMS', 'approved', { doc_type: 'scope', version: '1.0', approved_on: day(-60), review_date: day(300), summary: 'Which sites, services and systems the ISMS covers, and what it leaves out.',
+    content: '## In scope\n\nHead office and warehouse, the ERP system, the customer portal and all employees.\n\n## Out of scope\n\nThe holiday home of the foundation: run separately, no shared systems.\n\n## Interfaces\n\nERP hosting by Nordlicht Cloud AG; payroll by an external provider.' });
+  const skills = mk('context_issues', 'Shortage of skilled IT staff', 'active', { kind: 'external', category: 'people', relevance: 'high', effect: 'Few people can run and secure the systems; knowledge sits with single persons.', response: 'Documented operations, a managed service for monitoring.', review_date: day(180) });
+  mk('context_issues', 'Move of the ERP to a cloud provider', 'monitoring', { kind: 'internal', category: 'technological', relevance: 'medium', effect: 'Security now depends on a supplier.', response: 'Supplier assessment, exit plan.', review_date: day(120) });
+  mk('context_issues', 'Data Protection Act in force since 01.09.2023', 'active', { kind: 'external', category: 'legal', relevance: 'high', effect: 'New duties: register of processing activities, breach reporting.', response: 'DSG framework rated, obligations recorded.' });
+  linkRecords(skills.id, ids.risk, 'affects', systemActor);
+  mk('interested_parties', 'Customers', 'active', { kind: 'customer', needs: 'Their data is kept confidential and the portal is available.', addressed: 'fully', how_addressed: 'Access control, backups, the customer contract annex.', influence: 4, interest: 5 });
+  mk('interested_parties', 'Employees', 'active', { kind: 'employee', needs: 'Clear rules, their personal data protected.', addressed: 'partly', how_addressed: 'Acceptable use policy in draft.', influence: 3, interest: 4 });
+  mk('interested_parties', 'Cyber insurer', 'active', { kind: 'insurer', needs: 'MFA, offline backups and an incident response plan as conditions of the policy.', addressed: 'partly', how_addressed: 'MFA gap on one legacy system, see the exception.', influence: 4, interest: 3 });
+  const dsg = mk('obligations', 'Federal Act on Data Protection (DSG)', 'applicable', { kind: 'law', jurisdiction: 'CH', reference: 'SR 235.1', framework_key: 'revdsg', compliance: 'partly', last_assessed: day(-30), review_date: day(335),
+    summary: 'Processing of personal data: principles, information duties, rights of data subjects, register of processing activities, breach reporting.', applicability_reason: 'We process personal data of customers and employees.' });
+  linkRecords(dsg.id, ctl('A.5.34'), 'related', systemActor);
+  mk('obligations', 'Customer contract: security annex', 'applicable', { kind: 'contract', jurisdiction: 'CH', reference: 'Framework agreement 2025', compliance: 'not_assessed', summary: 'Report security incidents within 24 hours; yearly penetration test of the portal.' });
+  const mfa = mk('exceptions', 'Legacy production scanner without MFA', 'requested', { description: 'The scanner software in the warehouse cannot use MFA (control A.8.5).', reason: 'The vendor ended support; the replacement is ordered for next quarter.',
+    scope: 'Warehouse scanner station', compensating: 'Separate network segment, account only valid on that station, weekly log review.', requested_by: 'Warehouse lead', risk_level: 'medium', valid_from: day(-30), valid_until: day(60) });
+  linkRecords(mfa.id, ctl('A.8.5'), 'exempts', systemActor);
+  updateRecord(mfa.id, { status: 'approved' }, systemActor, { depth: 99, decided: true });
+  recordDecision({ kind: 'exception.approved', recordId: mfa.id, outcome: 'approved', reason: 'Compensating measures are adequate until the replacement.', validUntil: day(60),
+    statement: { record: mfa.id, ref: mfa.ref, title: mfa.title, valid_until: day(60), exempts: [{ control: 'A.8.5' }] }, by: { id: o, name: 'Demo' } });
+  const iso = mk('exceptions', 'Supplier without ISO 27001 certificate', 'requested', { description: 'Papierwerk Entsorgung GmbH has no ISO 27001 certificate, as the supplier policy asks for.', reason: 'Only local provider for certified document destruction.',
+    compensating: 'Destruction certificate per collection, yearly site visit.', requested_by: 'Facility management', risk_level: 'low', valid_until: day(365) });
+  linkRecords(iso.id, ids.policy, 'exempts', systemActor);
 }
 
 /** Demo content for control testing, the IKT-Minimalstandard, KPIs and acknowledgements. */

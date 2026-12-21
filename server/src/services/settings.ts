@@ -37,6 +37,8 @@ export type Settings = {
   notifications: { reminders: boolean; reminderDays: number; digest: boolean; digestWeekday: number; digestHour: number };
   /** The highest risk score that needs no formal acceptance. 0: no appetite is set. */
   risk: { appetite: number };
+  /** Exceptions to policies and controls: the longest an exception may run, and whether its requester or owner may approve it (small teams). */
+  exceptions: { maxMonths: number; selfApproval: boolean };
   /** Deadlines for reporting an incident to an authority, counted from the moment it was detected. */
   incidents: { deadlines: IncidentDeadline[] };
 };
@@ -71,6 +73,7 @@ const defaults: Settings = {
   access: accessDefaults,
   notifications: { reminders: true, reminderDays: 7, digest: true, digestWeekday: 1, digestHour: 7 },
   risk: { appetite: 0 },
+  exceptions: { maxMonths: 12, selfApproval: false },
   // Switched off until an administrator decides which duties apply to the organisation.
   incidents: {
     deadlines: [
@@ -173,6 +176,8 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   next.notifications.digestWeekday = int(next.notifications.digestWeekday, 0, 6, 1);
   next.notifications.digestHour = int(next.notifications.digestHour, 0, 23, 7);
   if (!Number.isInteger(next.risk.appetite) || next.risk.appetite < 0 || next.risk.appetite > 25) throw new HttpError(400, 'The risk appetite is a score from 1 to 25, or 0 for none');
+  next.exceptions.maxMonths = int(next.exceptions.maxMonths, 1, 60, 12);
+  next.exceptions.selfApproval = next.exceptions.selfApproval === true;
   if (!Array.isArray(next.incidents.deadlines) || next.incidents.deadlines.length > 20) throw new HttpError(400, 'At most 20 reporting deadlines');
   const seen = new Set<string>();
   next.incidents.deadlines = next.incidents.deadlines.map((d: any) => {

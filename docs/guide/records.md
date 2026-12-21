@@ -203,6 +203,10 @@ A record can point to documents in d.3 and to assets or tickets in TOPdesk witho
 
 Adding and removing references needs the permission to edit the record and is written to the history.
 
+Stellwerk only reads from d.3 and TOPdesk. It looks referenced objects up again when the record is opened (at most every 15 minutes) and once a day in the background. A changed title or version is taken over. An object the other system no longer has stays on the record with the last copy and is marked *No longer in d.3* or *No longer in TOPdesk*. The gap check names d.3 documents that are gone. Note that the check runs with the rights of the d.3 user of the connection: a document that user may no longer read counts as gone.
+
+On a control, a d.3 document can be recorded as evidence, see [Controls and evidence](./controls-and-evidence.md). On a policy, a d.3 document can be its source document, see [Policy acknowledgement](./policy-acknowledgement.md).
+
 ## Other cards on a record
 
 Depending on the register and on your permissions, a record shows further cards:

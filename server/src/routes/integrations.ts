@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import { AI_ACTIONS, aiStatus, assist, testAi, type AiAction } from '../services/ai.js';
-import { addRef, getRef, integrationStatus, refreshRefs, refsOf, removeRef, searchExternal, testIntegration } from '../services/integrations.js';
+import { addRef, getRef, integrationStatus, refreshRefs, refsOf, removeRef, searchExternal, setRefRole, testIntegration } from '../services/integrations.js';
 import { getModule, getRecord, linksOf, type Rec } from '../services/records.js';
 import { getSettings } from '../services/settings.js';
 import { readable } from './records.js';
@@ -72,10 +72,20 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
     return ref;
   });
 
-  /** Reads the referenced TOPdesk objects again and returns the references, with the copy kept here for what is gone. */
+  /** Reads the referenced d.3 documents and TOPdesk objects again and returns the references, with the copy kept here for what is gone. */
   app.post('/api/records/:module/:id/references/refresh', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const { module, id } = req.params as { module: string; id: string };
     return refreshRefs(readable(req, id, module).id);
+  });
+
+  /** Marks a d.3 document on a policy as the file the policy is kept in, or takes the mark away. */
+  app.put('/api/references/:id/role', async (req) => {
+    const user = authed(req);
+    const ref = getRef((req.params as { id: string }).id);
+    const rec = readable(req, ref.record_id);
+    if (!can(user, `${rec.module}.update`)) throw forbidden();
+    const role = ((req.body || {}) as { role?: unknown }).role;
+    return setRefRole(ref.id, role === undefined ? null : role, actorOf(req));
   });
 
   app.delete('/api/references/:id', async (req) => {

@@ -3,14 +3,14 @@ import { all, one, parse } from './db.js';
 import { config } from './config.js';
 import { productName } from './services/settings.js';
 import { modules } from './modules.js';
-import { HttpError, can, forbidden, notFound, type Actor, type AuthUser } from './http.js';
+import { HttpError, badRequest, can, forbidden, notFound, type Actor, type AuthUser } from './http.js';
 import { readScope } from './routes/records.js';
 import { RELATIONS, addComment, canSee, commentsOf, createRecord, getModule, getRecord, linkRecords, linksOf, listRecords, updateRecord } from './services/records.js';
 import { createFormRequest } from './services/forms.js';
 import { startRun } from './services/workflows.js';
-import { addRef, integrationStatus, refsOf, searchExternal } from './services/integrations.js';
+import { addRef, integrationStatus, refsOf, searchExternal, setRefRole } from './services/integrations.js';
 import { canEditSomething } from './routes/integrations.js';
-import { assuranceSummary, recordEvidence } from './services/assurance.js';
+import { assuranceSummary, recordEvidenceWith } from './services/assurance.js';
 import { assessRequirement, getFramework, listFrameworks } from './services/frameworks.js';
 import { addValue, listKpis } from './services/kpis.js';
 import { checkAll, checkRecord } from './services/checks.js';
@@ -30,7 +30,7 @@ type Tool = { name: string; description: string; inputSchema: object; annotation
 const obj = (properties: object, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const brief = (r: any) => ({ id: r.id, ref: r.ref, module: r.module, title: r.title, status: r.status, owner: r.owner?.name ?? null, data: r.data, updated_at: r.updated_at, url: `${config.baseUrl}/m/${r.module}/${r.id}` });
 
-const refBrief = (r: any) => ({ id: r.id, source: r.source, kind: r.kind, external_id: r.external_id, title: r.title, url: r.url, meta: r.meta });
+const refBrief = (r: any) => ({ id: r.id, source: r.source, kind: r.kind, external_id: r.external_id, title: r.title, url: r.url, meta: r.meta, role: r.role ?? null, gone_at: r.gone_at ?? null });
 
 function readableRecord(user: AuthUser, idOrRef: string) {
   const rec = getRecord(String(idOrRef));
@@ -135,15 +135,39 @@ export const tools: Tool[] = [
   },
   {
     name: 'add_reference',
-    description: 'Attaches a d.3 document or a TOPdesk asset or ticket to a record. Give `lookup` (document id, ticket number, asset name or a link) to have the object fetched, or external_id and title from search_external.',
+    description: 'Attaches a d.3 document or a TOPdesk asset or ticket to a record. Give `lookup` (document id, ticket number, asset name or a link) to have the object fetched, or external_id and title from search_external. On a policy, `policy_source: true` marks a d.3 document as the file the policy is kept in: its version is then compared with the policy.',
     inputSchema: obj({
       record: { type: 'string' }, source: { type: 'string', enum: ['d3', 'topdesk'] }, kind: { type: 'string', enum: ['document', 'asset', 'incident'] },
-      lookup: { type: 'string' }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' },
+      lookup: { type: 'string' }, external_id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, policy_source: { type: 'boolean' },
     }, ['record', 'source', 'kind']),
     run: async (a, user, actor) => {
       const rec = readableRecord(user, a.record);
       if (!can(user, `${rec.module}.update`)) throw forbidden();
-      return refBrief(await addRef(rec.id, a, actor));
+      if (a.policy_source === true && (rec.module !== 'policies' || a.source !== 'd3' || a.kind !== 'document')) throw badRequest('policy_source needs a d.3 document on a policy');
+      const added = await addRef(rec.id, a, actor);
+      return refBrief(a.policy_source === true ? setRefRole(added.id, 'source', actor) : added);
+    },
+  },
+  {
+    name: 'request_exception',
+    description: 'Requests an exception to one or more policies or controls: creates it in the Exceptions register and links it with "exempts" (and a risk with "related"). It is approved or rejected later by somebody else in Stellwerk, never through this tool.',
+    inputSchema: obj({
+      title: { type: 'string' }, description: { type: 'string', description: 'What deviates from what' }, reason: { type: 'string', description: 'Why it is needed' },
+      valid_until: { type: 'string', description: 'YYYY-MM-DD: every exception ends' }, compensating: { type: 'string', description: 'Compensating measures' }, scope: { type: 'string' },
+      risk_level: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] },
+      exempts: { type: 'array', items: { type: 'string' }, description: 'Ids or references of the policies and controls, for example CTL-0042' },
+      risk: { type: 'string', description: 'Optional: id or reference of the risk the exception leaves open' },
+    }, ['title', 'description', 'reason', 'valid_until', 'exempts']),
+    run: (a, user, actor) => {
+      if (!can(user, 'exceptions.create')) throw forbidden();
+      const targets = (Array.isArray(a.exempts) ? a.exempts : []).map((x: string) => readableRecord(user, x));
+      if (!targets.length || targets.some((t: any) => !['policies', 'controls'].includes(t.module))) throw badRequest('exempts: give at least one policy or control');
+      const risk = a.risk ? readableRecord(user, a.risk) : null;
+      if (risk && risk.module !== 'risks') throw badRequest('risk: not a risk');
+      const rec = createRecord('exceptions', { title: a.title, data: { description: a.description, reason: a.reason, valid_until: a.valid_until, compensating: a.compensating, scope: a.scope, risk_level: a.risk_level, requested_by: user.name } }, actor);
+      for (const t of targets) linkRecords(rec.id, t.id, 'exempts', actor);
+      if (risk) linkRecords(rec.id, risk.id, 'related', actor);
+      return brief(getRecord(rec.id));
     },
   },
   {
@@ -152,12 +176,14 @@ export const tools: Tool[] = [
     inputSchema: obj({
       control: { type: 'string', description: 'Control id or reference, for example CTL-0042' }, result: { type: 'string', enum: ['pass', 'partial', 'fail'] },
       method: { type: 'string', enum: ['test', 'inspection', 'sample', 'report', 'interview', 'automated'] }, description: { type: 'string', description: 'What was checked and found' },
-      collected_on: { type: 'string', description: 'YYYY-MM-DD, default today' }, valid_until: { type: 'string', description: 'YYYY-MM-DD, default from the test frequency of the control' },
+      collected_on: { type: 'string', description: 'YYYY-MM-DD. Default: the day the d.3 document was last changed, if one is given, otherwise today' }, valid_until: { type: 'string', description: 'YYYY-MM-DD, default from the test frequency of the control' },
+      document: { type: 'string', description: 'Optional: the id or link of a d.3 document that proves the test. It is looked up and referenced on the evidence.' },
     }, ['control', 'result']),
-    run: (a, user, actor) => {
+    run: async (a, user, actor) => {
       if (!can(user, 'evidence.create')) throw forbidden();
       const control = readableRecord(user, a.control);
-      return brief(recordEvidence(control.id, a, actor));
+      const reference = typeof a.document === 'string' && a.document.trim() ? { source: 'd3', kind: 'document', lookup: a.document } : undefined;
+      return brief(await recordEvidenceWith(control.id, { ...a, reference }, actor));
     },
   },
   {
@@ -212,7 +238,7 @@ export const tools: Tool[] = [
       const rank = { high: 0, medium: 1, low: 2 } as Record<string, number>;
       const min = rank[a.severity] ?? 2;
       const all = checkAll((m) => can(user, `${m.key}.read`), user);
-      return { counts: all.counts, items: all.items.map((i) => ({ record: i.record.ref, title: i.record.title, module: i.record.module, findings: i.findings.filter((f) => rank[f.severity] <= min).map((f) => ({ severity: f.severity, message: f.message.en })) })).filter((i) => i.findings.length).slice(0, 200) };
+      return { counts: all.counts, isms: all.system.filter((f) => rank[f.severity] <= min).map((f) => ({ severity: f.severity, message: f.message.en })), items: all.items.map((i) => ({ record: i.record.ref, title: i.record.title, module: i.record.module, findings: i.findings.filter((f) => rank[f.severity] <= min).map((f) => ({ severity: f.severity, message: f.message.en })) })).filter((i) => i.findings.length).slice(0, 200) };
     },
   },
   {
