@@ -25,6 +25,7 @@ A self-hosted information security management system (ISMS). One container holds
 - **Branding**: your own product name, a logo for light and one for dark backgrounds, and an accent colour, across the site, in mails and in reports.
 - **Own certificates**: upload the root certificate of an internal certificate authority, and SMTP, single sign-on, TOPdesk, d.3, the AI connection and webhooks accept servers it signed.
 - **Import and bulk edit**: fill a register from a CSV file or from cells pasted out of a spreadsheet, with a check before anything is saved. Change status, owner or a date of many records at once, and save filters as views.
+- **Asset reviews**: per asset a review cycle and reviewers, chosen from the users, from Microsoft 365 or entered by name and address. A task is created before each review, the reviewers can be reminded by mail, and closing the task dates the review and sets the next one.
 - **Reminders**: owners get a mail when a due date, review date, contract end or expiring evidence comes close or has passed, and a weekly summary of what is on their desk.
 - **Risk appetite and acceptance**: set the highest acceptable score. Risks above it stay visible until they are treated down or formally accepted, with a sealed statement of who accepted what, why and until when.
 - **Exceptions**: request a deviation from a policy or control with an end date and compensating measures. Somebody other than the requester approves or rejects it, as a sealed statement; a change sends it back for a new decision, and it expires on its end date.

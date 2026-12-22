@@ -47,8 +47,21 @@ Statuses: *Active*, *Planned*, *Retired* (closed).
 | *Host names*, *IP addresses*, *Reachable from the internet* | Section *Technical identifiers*, comma-separated. Findings of [vulnerabilities](./vulnerabilities.md) are matched to the asset by them, and an asset reachable from the internet shortens the deadline to fix them |
 | *Access review*, *Accounts come from*, *Group, application or path*, *Reviewer* | Section *Access review*: how often and from where its accounts are reviewed, see [Access reviews](./access-reviews.md) |
 | *Last access review*, *Next access review*, *Removals not done* | Computed from the access reviews |
+| *Review cycle*, *Reviewers*, *Remind by email*, *Last review*, *Next review* | Section *Review*: how often somebody checks that the asset and what is recorded about it are still right, see [Review cycle of an asset](#review-cycle-of-an-asset) |
 
 Link the risks that affect an asset. An asset with a protection need of 4 or 5 and no linked risk is reported as a gap.
+
+### Review cycle of an asset
+
+An asset with a value in *Review cycle* (every month, every three months, every six months, every year, every two years) is reviewed whenever its *Next review* comes up:
+
+1. Choose the *Reviewers*. Type a name or address to search the users of Stellwerk and, when the [Microsoft 365 connection](../admin/integrations.md#microsoft-365-graph) is on, the people of your tenant. *Other person* adds anybody else by name and email address. Without reviewers, the owner reviews.
+2. Set *Next review*, or leave it empty: it is then set one cycle from today.
+3. 30 days before *Next review* (14 days with a monthly cycle), a task "Review asset: ..." is created, due on the review date and linked to the asset. It goes to the first reviewer who is a user of Stellwerk, else to the owner of the asset.
+4. With *Remind by email* set, every reviewer gets a mail at that moment, and once more when the date has passed and the task is still open. The mail links to the asset. The owner is reminded as for any date, see [Reminders](../admin/mail.md#reminders).
+5. The reviewer checks the asset, updates what has changed and sets the task to *Done*. With that, *Last review* is set to today and *Next review* moves on by the cycle. It follows the planned date, also when the task is closed late.
+
+A reviewer who has only an address cannot sign in: they get the mails and tell the owner of the task what has changed. No mail goes out when reminders are switched off for the organisation (*Settings → Mail*), or to a user who switched them off under *Profile*; a mail for a user who is away goes to their deputy. If the task is cancelled, the dates stay as they are; set *Next review* by hand to start the next round. Assets with the status *Retired* are left out.
 
 ## Risks
 
