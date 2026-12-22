@@ -34,12 +34,13 @@ function NavItem({ entry, active, pinned, onPin }: { entry: NavEntry; active: bo
 function Section({ title, count, open, onToggle, children }: { title: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div className="mt-1">
-      <button onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold tracking-wider text-zinc-500 uppercase hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/70">
+      <button onClick={onToggle} aria-expanded={open} className={cx('flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold tracking-wider uppercase hover:bg-zinc-100 dark:hover:bg-zinc-800/70', open ? 'text-zinc-800 dark:text-zinc-200' : 'text-zinc-500 dark:text-zinc-400')}>
         <Icons.ChevronRight className={cx('size-3.5 shrink-0 transition-transform', open && 'rotate-90')} />
         <span className="flex-1 truncate">{title}</span>
         {!open && <span className="font-normal tracking-normal text-zinc-400">{count}</span>}
       </button>
-      {open && <div className="mt-0.5 mb-1.5 space-y-0.5">{children}</div>}
+      {/* The line and the indent tie the entries to the section they belong to. */}
+      {open && <div className="mt-0.5 mb-2 ml-[15px] space-y-0.5 border-l border-zinc-200 pl-1.5 dark:border-zinc-800">{children}</div>}
     </div>
   );
 }
@@ -115,7 +116,8 @@ export function Layout({ children }: { children: ReactNode }) {
     const open = isOpen(key);
     const next = open ? kept.filter((k) => k !== key) : [...kept, key];
     setKept(next); writeKept(openKey, next);
-    setHidden(open && key === activeSection ? key : null);
+    // Only the section of the current page can be hidden. Opening another one must not bring a closed one back.
+    if (key === activeSection) setHidden(open ? key : null);
   };
   useEffect(() => { setHidden(null); }, [activeSection]);
   useEffect(() => { setMenu(false); }, [pathname, search]);
