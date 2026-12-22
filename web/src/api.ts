@@ -29,7 +29,7 @@ export const errorText = (e: unknown): string => {
 
 export type Label = { en: string; de: string };
 export type Option = { value: string; label: Label; color?: string };
-export type Field = { key: string; label: Label; type: string; options?: Option[]; required?: boolean; list?: boolean; computed?: boolean; section?: Label; help?: Label; custom?: boolean; scale?: 'likelihood' | 'impact' | 'protection' };
+export type Field = { key: string; label: Label; type: string; options?: Option[]; required?: boolean; list?: boolean; computed?: boolean; section?: Label; help?: Label; custom?: boolean; scale?: 'likelihood' | 'impact' | 'protection'; people?: boolean };
 export type ModuleDef = { key: string; prefix: string; label: Label; labelPlural: Label; icon: string; area: string; description: Label; statuses: Option[]; closedStatuses: string[]; fields: Field[]; custom?: boolean; guard?: { statuses: string[] }; controlled?: { contentFields: string[]; versionField: string; approvedOnField: string; typeField?: string } };
 /** The statuses a person may pick: those set only by an approval are left out, unless the record has one already. */
 // A controlled document keeps its status in the form of an existing record: it changes through the document actions.

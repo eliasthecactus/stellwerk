@@ -14,7 +14,23 @@ export type Field = {
   custom?: boolean;
   /** A rating on one of the scales of the risk method (Settings, Risk). Without it a rating goes from 1 to 5. */
   scale?: 'likelihood' | 'impact' | 'protection';
+  /** A text field that holds people as "Name <email>; Name <email>". The form offers users, Microsoft 365 and free entry. */
+  people?: boolean;
 };
+
+/** The people of a field with `people`: "Name <email>" or a bare address, separated by semicolons or line breaks. */
+export type NamedPerson = { name: string; email: string };
+export function parsePeople(v: unknown): NamedPerson[] {
+  const out: NamedPerson[] = [];
+  for (const part of typeof v === 'string' ? v.split(/[;\n]/) : []) {
+    const m = part.trim().match(/^(.*)<([^<>]+)>$/);
+    const email = (m ? m[2] : part).trim().toLowerCase();
+    if (email && !out.some((x) => x.email === email)) out.push({ name: (m ? m[1] : '').trim(), email });
+  }
+  return out;
+}
+export const formatPeople = (people: NamedPerson[]): string =>
+  people.map((x) => { const name = x.name.replace(/[;<>\n]/g, ' ').trim(); return name ? `${name} <${x.email}>` : x.email; }).join('; ');
 /**
  * The areas of the ISMS, in the order of the navigation. Every register belongs to one. 'reporting' holds pages only,
  * 'more' the own registers that were given no area.
@@ -65,6 +81,9 @@ const L = (en: string, de: string): Label => ({ en, de });
 const o = (value: string, en: string, de: string, color?: string): Option => ({ value, label: L(en, de), color });
 
 /** How often a task comes back. The steps belong to services/recurrence.ts. */
+/** How often an asset is reviewed. The months belong to services/assetReviews.ts. */
+const REVIEW_CYCLES = [['monthly', 'Every month', 'Monatlich'], ['quarterly', 'Every three months', 'Vierteljährlich'], ['half_yearly', 'Every six months', 'Halbjährlich'], ['yearly', 'Every year', 'Jährlich'], ['two_years', 'Every two years', 'Alle zwei Jahre']];
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const RECURRENCE_OPTIONS = [['weekly', 'Weekly', 'Wöchentlich'], ['monthly', 'Monthly', 'Monatlich'], ['quarterly', 'Quarterly', 'Vierteljährlich'], ['half_yearly', 'Every six months', 'Halbjährlich'], ['yearly', 'Yearly', 'Jährlich']];
 
 /** Test frequency of a control, with the number of months between two tests. */
@@ -117,7 +136,18 @@ const builtin: ModuleDef[] = [
       { key: 'last_access_review', label: L('Last access review', 'Letzte Zugriffsüberprüfung'), type: 'date', computed: true },
       { key: 'next_access_review', label: L('Next access review', 'Nächste Zugriffsüberprüfung'), type: 'date', computed: true, list: true },
       { key: 'access_removals_open', label: L('Removals not done', 'Offene Entzüge'), type: 'number', computed: true },
+      { key: 'review_cycle', label: L('Review cycle', 'Überprüfungszyklus'), type: 'select', section: L('Review', 'Überprüfung'), options: REVIEW_CYCLES.map(([v, en, de]) => o(v, en, de)),
+        help: L('How often somebody checks that the system and what is recorded about it are still right. 30 days before the next review a task is created. When it is done, the next review moves on by this cycle.', 'Wie oft jemand prüft, ob das System und die Angaben dazu noch stimmen. 30 Tage vor der nächsten Überprüfung entsteht eine Aufgabe. Ist sie erledigt, rückt die nächste Überprüfung um diesen Zyklus weiter.') },
+      { key: 'reviewers', label: L('Reviewers', 'Prüfende Personen'), type: 'text', people: true,
+        help: L('Who checks the system: users, people from Microsoft 365, or any name and email address. Left empty, the owner reviews.', 'Wer das System prüft: Benutzer, Personen aus Microsoft 365 oder ein beliebiger Name mit E-Mail-Adresse. Bleibt das Feld leer, prüft die verantwortliche Person.') },
+      { key: 'review_reminders', label: L('Remind by email', 'Per E-Mail erinnern'), type: 'boolean',
+        help: L('The reviewers get a mail when the review starts, and once more when its date has passed.', 'Die prüfenden Personen erhalten eine E-Mail, wenn die Überprüfung beginnt, und noch einmal, wenn ihr Datum verstrichen ist.') },
+      { key: 'last_review', label: L('Last review', 'Letzte Überprüfung'), type: 'date' },
+      { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date', list: true,
+        help: L('Left empty with a cycle, it is set one cycle from today.', 'Bleibt das Feld bei gesetztem Zyklus leer, wird es auf einen Zyklus ab heute gesetzt.') },
     ],
+    validate: (d) => parsePeople(d.reviewers).filter((x) => !EMAIL.test(x.email)).map((x) => `reviewers: "${x.email}" is not an email address`),
+    compute: (d) => { if (typeof d.reviewers === 'string') d.reviewers = formatPeople(parsePeople(d.reviewers)) || null; },
   },
   {
     key: 'risks', prefix: 'RSK', icon: 'flame', area: 'risk',

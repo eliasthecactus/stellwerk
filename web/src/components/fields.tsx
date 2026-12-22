@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
-import { pickableStatuses, type Field, type ModuleDef, type Option, type Rec } from '../api';
+import { useQuery } from '@tanstack/react-query';
+import { api, pickableStatuses, type Field, type ModuleDef, type Option, type Rec } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { Badge, Button, FormRow, Markdown, ask, cx } from './ui';
@@ -23,6 +24,11 @@ export function scoreColor(score: number | null | undefined, bands: RiskBand[]):
 export function FieldValue({ field, value, compact }: { field: Field; value: any; compact?: boolean }) {
   const risk = useRiskMethod();
   if (value === null || value === undefined || value === '') return <span className="text-zinc-400">—</span>;
+  if (field.people) {
+    const people = parsePeople(value);
+    if (compact) return <span className="line-clamp-1">{people.map((p) => p.name || p.email).join(', ')}</span>;
+    return <span className="flex flex-wrap gap-x-3 gap-y-1">{people.map((p) => <a key={p.email} className="text-brand-600 underline dark:text-brand-400" href={`mailto:${p.email}`} title={p.email}>{p.name || p.email}</a>)}</span>;
+  }
   switch (field.type) {
     case 'select': { const o = optionOf(field, value); return o?.color ? <Badge color={o.color}>{L(o.label)}</Badge> : <span>{o ? L(o.label) : String(value)}</span>; }
     case 'boolean': return <span>{value ? t('Yes') : t('No')}</span>;
@@ -53,6 +59,7 @@ export function FieldValue({ field, value, compact }: { field: Field; value: any
 export function FieldInput({ field, value, onChange, ai, floor }: { field: Field; value: any; onChange: (v: any) => void; ai?: AiContext; floor?: number | null }) {
   // Long text fields get the assistant menu when the form says which record they belong to.
   const assisted = (el: React.ReactElement) => (ai ? <AiAssist value={value ?? ''} onChange={onChange} context={{ ...ai, field: field.key }}>{el}</AiAssist> : el);
+  if (field.people) return <PeopleInput value={value} onChange={onChange} />;
   switch (field.type) {
     case 'textarea': return assisted(<textarea className={cx('input min-h-20', ai && 'pr-14')} rows={3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />);
     case 'markdown': return assisted(<textarea className={cx('input min-h-40 font-mono text-[13px]', ai && 'pr-14')} rows={8} value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder="Markdown" />);
@@ -76,6 +83,83 @@ export function FieldInput({ field, value, onChange, ai, floor }: { field: Field
     case 'datetime': return <input className="input" type="datetime-local" value={value ? toLocalInput(value) : ''} onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : null)} />;
     default: return <input className="input" type={field.type === 'email' ? 'email' : field.type === 'url' ? 'url' : 'text'} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
   }
+}
+
+/** The people of a field with `people`, stored as "Name <email>; Name <email>" (see parsePeople in server/src/modules.ts). */
+type NamedPerson = { name: string; email: string };
+export function parsePeople(v: unknown): NamedPerson[] {
+  const out: NamedPerson[] = [];
+  for (const part of typeof v === 'string' ? v.split(/[;\n]/) : []) {
+    const m = part.trim().match(/^(.*)<([^<>]+)>$/);
+    const email = (m ? m[2] : part).trim().toLowerCase();
+    if (email && !out.some((x) => x.email === email)) out.push({ name: (m ? m[1] : '').trim(), email });
+  }
+  return out;
+}
+const formatPeople = (people: NamedPerson[]) => people.map((x) => { const name = x.name.replace(/[;<>\n]/g, ' ').trim(); return name ? `${name} <${x.email}>` : x.email; }).join('; ');
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Picks people: a search over the users and, when connected, Microsoft 365, or any name with an email address. */
+function PeopleInput({ value, onChange }: { value: any; onChange: (v: any) => void }) {
+  const people = parsePeople(value);
+  const [q, setQ] = useState('');
+  const [term, setTerm] = useState('');
+  const [custom, setCustom] = useState(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  useEffect(() => { const id = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(id); }, [q]);
+  const found = useQuery({
+    queryKey: ['people', term], enabled: term.length >= 2, staleTime: 60_000, retry: false,
+    queryFn: () => api<{ items: (NamedPerson & { source: 'user' | 'm365' })[]; note: string | null }>(`/api/people/search?q=${encodeURIComponent(term)}`),
+  });
+  const set = (next: NamedPerson[]) => onChange(formatPeople(next) || null);
+  const add = (p: NamedPerson) => { if (!people.some((x) => x.email === p.email.toLowerCase())) set([...people, { name: p.name, email: p.email.toLowerCase() }]); setQ(''); setTerm(''); };
+  const addCustom = () => { if (!EMAIL.test(email.trim())) return; add({ name: name.trim(), email: email.trim() }); setName(''); setEmail(''); setCustom(false); };
+  const items = (found.data?.items ?? []).filter((x) => !people.some((p) => p.email === x.email));
+  // The fields sit inside the form of the record: Enter adds the person and must not save the record.
+  const onEnter = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } };
+  return (
+    <div className="space-y-2">
+      {people.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {people.map((p) => (
+            <span key={p.email} title={p.email} className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 py-1 pr-1.5 pl-3 text-sm dark:bg-zinc-800">
+              {p.name || p.email}
+              <button type="button" aria-label={`${t('Remove')} ${p.name || p.email}`} className="rounded-full px-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100" onClick={() => set(people.filter((x) => x.email !== p.email))}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
+      {custom ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input min-w-40 flex-1" placeholder={t('Name')} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter(addCustom)} autoFocus />
+          <input className="input min-w-40 flex-1" type="email" placeholder={t('Email')} value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={onEnter(addCustom)} />
+          <Button size="sm" onClick={addCustom} disabled={!EMAIL.test(email.trim())}>{t('Add')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setCustom(false)}>{t('Cancel')}</Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input min-w-40 flex-1" placeholder={t('Search for a person…')} value={q} onChange={(e) => setQ(e.target.value)}
+            onKeyDown={onEnter(() => { if (items[0]) add(items[0]); else if (EMAIL.test(q.trim())) add({ name: '', email: q.trim() }); })} />
+          <Button size="sm" variant="ghost" onClick={() => { setCustom(true); if (EMAIL.test(q.trim())) setEmail(q.trim()); else setName(q.trim()); setQ(''); }}>{t('Other person')}</Button>
+        </div>
+      )}
+      {!custom && term.length >= 2 && (
+        <div className="rounded-lg border border-zinc-200 text-sm dark:border-zinc-700">
+          {found.isLoading && <p className="px-3 py-2 text-zinc-500">{t('Searching…')}</p>}
+          {found.isError && <p className="px-3 py-2 text-red-600 dark:text-red-400">{(found.error as Error).message}</p>}
+          {items.map((p) => (
+            <button key={p.email} type="button" onClick={() => add(p)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800">
+              <span className="min-w-0 flex-1 truncate">{p.name || p.email} <span className="text-zinc-500">{p.name ? p.email : ''}</span></span>
+              <span className="shrink-0 text-xs text-zinc-500">{p.source === 'm365' ? 'Microsoft 365' : t('User')}</span>
+            </button>
+          ))}
+          {found.data && !items.length && <p className="px-3 py-2 text-zinc-500">{t('Nobody found. Add the person with "Other person".')}</p>}
+          {found.data?.note && <p className="border-t border-zinc-200 px-3 py-2 text-xs text-amber-700 dark:border-zinc-700 dark:text-amber-400">Microsoft 365: {found.data.note}</p>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function toLocalInput(iso: string): string {
@@ -116,7 +200,7 @@ export function RecordForm({ mod, initial, full, onSubmit, onCancel, busy, onDir
   const [start] = useState<RecordDraft>(() => ({ title: initial?.title ?? '', status: initial?.status ?? mod.statuses[0].value, owner_id: initial?.owner_id ?? null, data: { ...(initial?.data ?? {}) } }));
   const [draft, setDraft] = useState<RecordDraft>(start);
   const set = (key: string, v: any) => setDraft((d) => ({ ...d, data: { ...d.data, [key]: v } }));
-  const wide = (f: Field) => f.type === 'textarea' || f.type === 'markdown';
+  const wide = (f: Field) => f.type === 'textarea' || f.type === 'markdown' || !!f.people;
   const dirty = draft !== start && JSON.stringify(draft) !== JSON.stringify(start);
   const key = `stellwerk:draft:${mod.key}:${initial?.id ?? 'new'}`;
   const [kept, setKept] = useState<Kept | null>(() => readKept(key));

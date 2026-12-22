@@ -1271,4 +1271,7 @@ export const more: Record<string, string> = {
   'group': 'Gruppe',
   'Search or jump to…': 'Suchen oder springen…', 'Pinned': 'Angeheftet', 'Pin to the top': 'Oben anheften', 'Unpin': 'Lösen', 'Back to the ISMS': 'Zurück zum ISMS',
   'Training campaigns': 'Schulungskampagnen', 'Actions': 'Aktionen',
+  // people fields
+  'Search for a person…': 'Person suchen…', 'Other person': 'Andere Person', 'Searching…': 'Suche läuft…', 'User': 'Benutzer',
+  'Nobody found. Add the person with "Other person".': 'Niemand gefunden. Erfassen Sie die Person mit "Andere Person".',
 };

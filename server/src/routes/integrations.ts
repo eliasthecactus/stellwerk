@@ -1,4 +1,5 @@
 import { testM365 } from '../services/kpis.js';
+import { searchPeople } from '../services/assetReviews.js';
 import type { FastifyInstance } from 'fastify';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
@@ -57,6 +58,13 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
     const { source } = req.params as { source: string };
     const q = req.query as { kind?: string; q?: string };
     return { items: await searchExternal(source, String(q.kind ?? ''), String(q.q ?? '')) };
+  });
+
+  /** People for a field that names people: users, and the Microsoft 365 tenant when that connection is on. */
+  app.get('/api/people/search', async (req) => {
+    // The tenant is searched with the rights of the service account, so only people who can edit records may search.
+    if (!canEditSomething(authed(req))) throw forbidden();
+    return searchPeople(String((req.query as { q?: string }).q ?? ''));
   });
 
   app.get('/api/records/:module/:id/references', async (req) => {

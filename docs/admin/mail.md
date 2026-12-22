@@ -83,6 +83,7 @@ A failed mail is not sent again by itself. Fix the cause and trigger the mail ag
 | Assignment ("Assigned to you: …") | The new owner of a record | Somebody else, a workflow, a control test or the API makes them the owner of a record. Not for what people assign to themselves, not to deactivated users, and not if the person switched these mails off under *Profile*. |
 | Approval request ("Approval requested: …") | The approvers | A workflow reaches an approval step. |
 | Reminder ("Due: …", "Reporting deadline: …") | The owner of the records | A date of a record comes within the days set under *Reminders*, or has passed. One mail per person and run, each date once when it is close and once when it has passed. |
+| Asset review ("Review due: …", "Review overdue: …") | The reviewers of an asset with *Remind by email*, also people without an account | The review of the asset starts, and once more when its date has passed. See [Review cycle of an asset](../guide/registers.md#review-cycle-of-an-asset). |
 | Weekly summary ("Your week: …") | Everybody with something on their desk | On the weekday and from the hour set under *Reminders*. Lists overdue and upcoming records, open approvals and policies to acknowledge. |
 | Workflow mail | The recipients set in the step | A workflow reaches a *send mail* step. Subject and text come from the step. |
 | Form | The recipient of the form | A form is sent to an email address, by hand or by a workflow. The mail carries the personal link. |

@@ -27,7 +27,7 @@ const open = { security: [] };
 /** The group an operation is listed under, from its path. The first match counts. */
 const TAGS: [string, string][] = [
   ['/api/public', 'Public links'], ['/api/auth', 'Sign-in'], ['/api/openapi.json', 'Sign-in'], ['/api/me', 'Account'], ['/api/admin/backup', 'Backup'], ['/api/admin/access', 'Access'], ['/api/admin', 'Administration'],
-  ['/api/ai', 'Integrations'], ['/api/report', 'Reports'], ['/api/workflows', 'Workflows'], ['/api/forms', 'Forms'], ['/api/directory', 'Records'], ['/api/records', 'Records'], ['/api/views', 'Records'],
+  ['/api/ai', 'Integrations'], ['/api/report', 'Reports'], ['/api/workflows', 'Workflows'], ['/api/forms', 'Forms'], ['/api/directory', 'Records'], ['/api/people', 'Records'], ['/api/records', 'Records'], ['/api/views', 'Records'],
 ];
 const tagOf = (path: string): string => TAGS.find(([prefix]) => path.startsWith(prefix))?.[1] ?? 'Assurance';
 
@@ -296,6 +296,7 @@ export function buildOpenApi(): object {
         ['get', '/api/workflows/meta', 'Triggers, step types and condition operators the workflow editor offers'],
         ['get', '/api/forms/meta', 'Question types a form can have'],
         ['get', '/api/directory', 'Active users and groups, for pickers'],
+        ['get', '/api/people/search', 'People for a field that names people (parameter q): users, and people of the Microsoft 365 tenant when that connection is on'],
         ['post', '/api/admin/settings/test-mail', 'Send a test mail with the saved mail settings', { properties: { to: { type: 'string', format: 'email' } } }],
         ['post', '/api/admin/settings/test-ai', 'Check the connection to the AI provider'],
         ['post', '/api/admin/settings/test-integration', 'Check the connection to d.3, TOPdesk, Microsoft 365 or Tenable', { required: ['source'], properties: { source: { enum: ['d3', 'topdesk', 'm365', 'tenable'] } } }],

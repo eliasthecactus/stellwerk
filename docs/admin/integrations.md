@@ -31,13 +31,14 @@ Which permissions you need depends on the Graph requests your KPIs make. For the
 | Intune compliance, encryption, devices without contact | `/v1.0/deviceManagement/managedDevices` | `DeviceManagementManagedDevices.Read.All` |
 | Secure Score | `/v1.0/security/secureScores` | `SecurityEvents.Read.All` |
 
-For access reviews and phishing simulations:
+For access reviews, phishing simulations and choosing people:
 
 | Used for | Reads | Permission |
 | --- | --- | --- |
 | Access review of an Entra ID group | `/v1.0/groups/{id}/transitiveMembers` | `GroupMember.Read.All` |
 | Access review of an enterprise application | `/v1.0/servicePrincipals/{id}/appRoleAssignedTo`, `/v1.0/users` | `Application.Read.All`, `User.Read.All` |
 | Results of a phishing simulation | `/v1.0/security/attackSimulation/simulations` | `AttackSimulation.Read.All` |
+| Searching people as reviewers of an asset | `/v1.0/users` with `$search` | `User.Read.All` |
 
 For KPIs with other Graph requests, look up the permission in the Microsoft Graph documentation of that request. Grant only read permissions.
 

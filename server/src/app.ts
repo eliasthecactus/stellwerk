@@ -43,6 +43,7 @@ import { acknowledgementHousekeeping } from './services/acknowledgements.js';
 import { initNotifications } from './services/notifications.js';
 import { initRecurrence } from './services/recurrence.js';
 import { initSupplierCycle, startReassessments } from './services/supplierCycle.js';
+import { initAssetReviews, startAssetReviews } from './services/assetReviews.js';
 import { pruneNotifications } from './services/inbox.js';
 import { runDueReports } from './services/reportSchedules.js';
 import { runDueKpis } from './services/kpis.js';
@@ -100,6 +101,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   initNotifications();
   initRecurrence();
   initSupplierCycle();
+  initAssetReviews();
   setEventErrorHandler((err) => app.log.error({ err }, 'Event handler failed'));
 
   await app.register(helmet, {
@@ -210,6 +212,7 @@ export const JOBS: Job[] = [
   ['notifications', () => pruneNotifications()],
   ['reports', () => runDueReports()],
   ['reassessments', () => startReassessments()],
+  ['asset reviews', () => startAssetReviews()],
   ['references', () => refreshStaleRefs()],
   ['sessions', () => run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString())],
 ];
