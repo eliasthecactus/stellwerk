@@ -144,7 +144,9 @@ export function layout(def: Definition, data: Resolved, opts: { all?: boolean } 
       if (to < p.heights.length && mode === 'clip') to = Math.max(1, take(0, room(rect, 18)));
       first.blocks.push({ block, rect, from: 0, to, total: p.heights.length, more: mode === 'clip' ? p.heights.length - to : 0, continued: false });
       if (mode === 'continue') {
-        const full = contentRect(def, hasHeader);
+        // Tiles are counted in rows of the block's own width, so a block of tiles keeps its place and width on further pages and only gets the full height.
+        const whole = contentRect(def, hasHeader);
+        const full = block.type === 'kpis' && block.options?.display !== 'table' ? { ...whole, x: rect.x, w: rect.w } : whole;
         for (let from = to, guard = 0; from < p.heights.length && guard < 80; guard++) {
           const next = take(from, room(full, 0));
           extra.push({ key: `${page.id}-${block.id}-${from}`, title, number: 0, hasHeader, continued: true, source: page, blocks: [{ block, rect: full, from, to: next, total: p.heights.length, more: 0, continued: true }] });

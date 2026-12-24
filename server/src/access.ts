@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { config } from './config.js';
-import { HttpError, badRequest, escapeHtml, need } from './http.js';
+import { HttpError, badRequest, decodedPath, escapeHtml, need, pathOf } from './http.js';
 import { getSettings, productName, type Settings } from './services/settings.js';
 import { AREAS, DIRECT, clientAddress, decide, normalizeAccess, normalizeAddress, parseRange, viaOf, type Access, type Area, type Decision } from './services/acl.js';
 
@@ -14,9 +14,9 @@ type Target = Area | 'shared';
 
 const BEARER = /^bearer\s/i;
 
-/** Which part of the server a request is for. */
+/** Which part of the server a request is for. Takes the path as the router reads it (see pathOf), not the raw address. */
 export function areaOf(url: string, authorization?: string): Target {
-  const path = url.split('?')[0];
+  const path = url.split(/[?#]/)[0];
   if (path === '/healthz' || path === '/readyz') return 'health';
   if (path === '/mcp' || path.startsWith('/mcp/')) return 'mcp';
   if (path === '/scim' || path.startsWith('/scim/')) return 'scim';
@@ -52,7 +52,7 @@ const proxyName = (access: Access, via: string): string | null => (via === DIREC
 type Blocked = { at: string; ip: string; via: string | null; area: Target; method: string; path: string; rule: string | null };
 const blocked: Blocked[] = [];
 const BLOCKED_MAX = 50;
-const shortPath = (url: string) => url.split('?')[0].replace(/^(\/(?:api\/public\/[^/]+|f|a|c)\/).*/, '$1…').slice(0, 120);
+const shortPath = (url: string) => decodedPath(url).replace(/^(\/(?:api\/public\/[^/]+|f|a|c)\/).*/, '$1…').slice(0, 120);
 
 function refusalPage(): string {
   const n = escapeHtml(productName());
@@ -86,7 +86,7 @@ export function registerAccess(app: FastifyInstance): void {
     const access = getSettings().access;
     if (!access.enabled || !config.accessControl) return;
     const peer = peerOf(req);
-    const target = areaOf(req.url, req.headers.authorization);
+    const target = areaOf(pathOf(req), req.headers.authorization);
     // The container's own health check comes from inside and must not depend on the rules.
     if (target === 'health' && isLoopback(peer)) return;
     const via = viaOf(access, peer);
@@ -97,7 +97,7 @@ export function registerAccess(app: FastifyInstance): void {
     blocked.length = Math.min(blocked.length, BLOCKED_MAX);
     req.log.warn({ ip, via: proxyName(access, via) ?? DIRECT, area: target, rule: d.rule?.name ?? null }, 'Refused by the access rules');
     reply.code(403).header('cache-control', 'no-store');
-    const wantsPage = req.method === 'GET' && (target === 'portal' || target === 'public') && !req.url.startsWith('/api/') && String(req.headers.accept || '').includes('text/html');
+    const wantsPage = req.method === 'GET' && (target === 'portal' || target === 'public') && !pathOf(req).startsWith('/api/') && String(req.headers.accept || '').includes('text/html');
     if (wantsPage) return reply.type('text/html').send(refusalPage());
     return reply.send({ error: 'Access from this network is not allowed' });
   });

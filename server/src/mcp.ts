@@ -379,6 +379,7 @@ export const tools: Tool[] = [
     }, ['campaign', 'items']),
     run: (a, user, actor) => {
       if (!can(user, 'campaigns.manage')) throw forbidden();
+      if (!campaignVisible(user, getCampaign(String(a.campaign)))) throw notFound('Campaign not found');
       return recordCompletions(String(a.campaign), a.items, { source: 'api', actor, addMissing: a.addMissing === true, dryRun: a.dryRun !== false });
     },
   },
@@ -512,7 +513,7 @@ export const tools: Tool[] = [
     run: (a, user, actor) => {
       if (!can(user, 'forms.manage')) throw forbidden();
       const rec = a.record ? getRecord(String(a.record)) : null;
-      const r = createFormRequest({ formId: a.form_id, recordId: rec?.id, recipientEmail: a.recipient_email, recipientName: a.recipient_name, dueDate: a.due_date, message: a.message }, actor);
+      const r = createFormRequest({ formId: a.form_id, recordId: rec?.id, recipientEmail: a.recipient_email, recipientName: a.recipient_name, dueDate: a.due_date, message: a.message }, actor, user);
       return { id: r.id, url: r.url };
     },
   },

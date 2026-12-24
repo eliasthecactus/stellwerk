@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { now, uuid } from '../crypto.js';
 import { findToken } from '../auth.js';
 import { audit } from '../services/audit.js';
+import { forgetGroup } from '../services/records.js';
 import { getSettings, productName } from '../services/settings.js';
 
 /**
@@ -319,7 +320,7 @@ export function registerScimRoutes(app: FastifyInstance): void {
 
     scim.delete('/Groups/:id', async (req, reply) => {
       const g = getGroup((req.params as any).id);
-      run('DELETE FROM groups WHERE id = ?', g.id);
+      tx(() => { run('DELETE FROM groups WHERE id = ?', g.id); forgetGroup(g.id); });
       audit({ actor, action: 'group.deleted', entityType: 'group', entityId: g.id, summary: g.name });
       reply.code(204);
     });

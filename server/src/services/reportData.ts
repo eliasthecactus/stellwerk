@@ -54,8 +54,7 @@ export class Ctx {
     const mod = this.module(module);
     const until = endOf(date);
     const rows = all<any>(
-      // A report is read by more people than a restricted record: it counts, but its title stays out.
-      `SELECT r.id, r.ref, CASE WHEN r.restricted_to IS NULL THEN r.title ELSE 'Restricted record' END AS title, r.status, r.owner_id, r.data, r.created_at, r.updated_at FROM records r
+      `SELECT r.id, r.ref, r.title, r.restricted_to IS NOT NULL AS restricted, r.status, r.owner_id, r.data, r.created_at, r.updated_at FROM records r
        WHERE r.module = ? AND r.created_at <= ?`, module, until);
     // Whether a record was in the register on that day follows from its deletions and restorations up to then:
     // one that was deleted in March and restored in June was not there in April. `deleted_at` only knows today.
@@ -86,7 +85,9 @@ export class Ctx {
     const names = new Map(all<{ id: string; name: string }>('SELECT id, name FROM users').map((u) => [u.id, u.name]));
     let items = [...byId.values()].map((r) => {
       const data = mod.compute ? derived(mod, r.data) : r.data;
-      return { ...data, id: r.id, ref: r.ref, title: r.title, status: r.status, owner: r.owner_id ? names.get(r.owner_id) ?? null : null, created_at: r.created_at, updated_at: r.updated_at, open: !mod.closedStatuses.includes(r.status) } as Item;
+      // A report is read by more people than a restricted record: it counts, but its title stays out. That is decided
+      // here, after the history was played back, so an earlier title does not come back in.
+      return { ...data, id: r.id, ref: r.ref, title: r.restricted ? 'Restricted record' : r.title, status: r.status, owner: r.owner_id ? names.get(r.owner_id) ?? null : null, created_at: r.created_at, updated_at: r.updated_at, open: !mod.closedStatuses.includes(r.status) } as Item;
     }).sort((a, b) => a.ref.localeCompare(b.ref));
     if (module === 'controls' && date < todayStr()) items = this.withAssurance(items, date);
     this.cache.set(key, items);
@@ -192,6 +193,9 @@ function aggregate(items: any[], m: Pick<Measure, 'aggregate' | 'field'>): numbe
 }
 
 /** Items of a register narrowed to what a block or measure asks for. `shift` evaluates the same question for the comparison period. */
+/** The date a record counts by. An incident nobody dated counts from the day it was recorded, as in the key figures. */
+const dateOf = (i: Item, field: string) => (field === 'occurred_at' ? i.occurred_at || i.created_at : i[field]);
+
 export function scoped(ctx: Ctx, module: string, o: { scope?: string; dateField?: string; at?: string; filter?: Cond }, shift = false): Item[] {
   const p = ctx.period;
   const span = shift ? (p.compareStart && p.compareEnd ? { start: p.compareStart, end: p.compareEnd } : null) : { start: p.start, end: p.end };
@@ -202,7 +206,7 @@ export function scoped(ctx: Ctx, module: string, o: { scope?: string; dateField?
     const s = o.scope === 'compare' && !shift ? (p.compareStart && p.compareEnd ? { start: p.compareStart, end: p.compareEnd } : null) : span;
     if (!s) return [];
     const field = o.dateField || 'created_at';
-    items = items.filter((i) => inSpan(i[field], s.start, s.end));
+    items = items.filter((i) => inSpan(dateOf(i, field), s.start, s.end));
   } else if (o.scope === 'open') items = items.filter((i) => i.open);
   return o.filter ? items.filter((i) => matches(i, o.filter)) : items;
 }
@@ -408,7 +412,7 @@ export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): C
   if (src === 'kpis') {
     const rows = kpiRows(ctx, { ids: Array.isArray(o.kpis) ? o.kpis : [] });
     const dates = [...new Set(rows.flatMap((k) => k.series.map((s) => s.date)))].sort().slice(-24);
-    return { categories: dates.map((d) => fmtDate(d, ctx.lang).slice(0, 5) + '.' + d.slice(2, 4)), series: rows.map((k) => ({ name: k.name, values: dates.map((d) => k.series.find((s) => s.date === d)?.value ?? null) })), unit: rows[0]?.unit };
+    return { categories: dates.map((d) => fmtDate(d, ctx.lang).slice(0, 6) + d.slice(2, 4)), series: rows.map((k) => ({ name: k.name, values: dates.map((d) => k.series.find((s) => s.date === d)?.value ?? null) })), unit: rows[0]?.unit };
   }
   if (src === 'list') {
     const rows: any[] = Array.isArray(fieldValues[o.field]) ? fieldValues[o.field] : [];
@@ -427,7 +431,7 @@ export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): C
     // The trend may look further back than the period, so a short report still shows a line.
     const from = o.lookback ? shiftDays(ctx.period.start, -Math.min(Number(o.lookback) || 0, 1500)) : ctx.period.start;
     const buckets = monthsBetween(from, ctx.period.end, step);
-    const items = ctx.atEnd(mod.key).filter((i) => inSpan(i[field], from, ctx.period.end) && (!o.filter || matches(i, o.filter)));
+    const items = ctx.atEnd(mod.key).filter((i) => inSpan(dateOf(i, field), from, ctx.period.end) && (!o.filter || matches(i, o.filter)));
     const bucketOf = (v: string) => { const m = Number(v.slice(5, 7)) - 1; return `${v.slice(0, 4)}-${String(m - (m % step) + 1).padStart(2, '0')}`; };
     const groups = o.groupBy ? [...new Set(items.map((i) => display(mod, o.groupBy, i[o.groupBy], ctx.lang) || '–'))].slice(0, 8) : [L(mod.labelPlural, ctx.lang)];
     return { categories: buckets.map((b) => bucketLabel(b, step, ctx.lang)), series: groups.map((gname) => ({ name: gname, values: buckets.map((b) => items.filter((i) => bucketOf(String(i[field])) === b && (!o.groupBy || (display(mod, o.groupBy, i[o.groupBy], ctx.lang) || '–') === gname)).length) })) };

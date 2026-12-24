@@ -54,19 +54,32 @@ export function ModuleList() {
   // Another register starts with its own search text and nothing ticked.
   useEffect(() => { setSearchText(new URLSearchParams(window.location.search).get('search') || ''); setPicked([]); }, [module]);
   const picker = useColumns(mod);
-  // The command palette starts a new record here.
-  useEffect(() => { if ((location.state as { create?: boolean } | null)?.create && mod && can(me, `${mod.key}.create`)) setCreating(true); }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The command palette starts a new record here. The mark is then taken off the history entry, so Back or a reload does not open the dialog again.
+  const nav = useNavigate();
+  useEffect(() => {
+    const { create, ...rest } = (location.state ?? {}) as { create?: boolean };
+    if (!create || !mod || !can(me, `${mod.key}.create`)) return;
+    setCreating(true);
+    nav(here + location.hash, { replace: true, state: rest });
+  }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); p.delete('offset'); setParams(p, { replace: true }); };
   const query = new URLSearchParams(params);
   if (!query.get('limit')) query.set('limit', String(PAGE));
   if (!query.get('sort')) { query.set('sort', module === 'controls' ? 'ref' : 'updated_at'); query.set('order', module === 'controls' ? 'asc' : 'desc'); }
-  const { data, isFetching } = useQuery({ queryKey: ['records', module, query.toString()], queryFn: () => api<{ items: Rec[]; total: number }>(`/api/records/${module}?${query}`), enabled: !!mod, placeholderData: keepPreviousData });
+  const { data, isFetching, isPlaceholderData } = useQuery({ queryKey: ['records', module, query.toString()], queryFn: () => api<{ items: Rec[]; total: number }>(`/api/records/${module}?${query}`), enabled: !!mod, placeholderData: keepPreviousData });
   // Coming back from a record puts the list where it was left.
   const loaded = !!data;
   useEffect(() => {
     if (!loaded) return;
     try { const y = sessionStorage.getItem(`stellwerk:scroll:${here}`); if (y) { sessionStorage.removeItem(`stellwerk:scroll:${here}`); window.scrollTo(0, Number(y)); } } catch { /* no session storage */ }
   }, [loaded, here]);
+  // A page that lost its last row, after a bulk delete or a status change under a filter, gives way to the last page that still has rows.
+  useEffect(() => {
+    if (!data || isPlaceholderData || data.total <= 0 || !(Number(params.get('offset') || 0) >= data.total)) return;
+    const p = new URLSearchParams(params), last = Math.floor((data.total - 1) / PAGE) * PAGE;
+    if (last) p.set('offset', String(last)); else p.delete('offset');
+    setParams(p, { replace: true });
+  }, [data, isPlaceholderData]); // eslint-disable-line react-hooks/exhaustive-deps
   const leave = () => { try { sessionStorage.setItem(`stellwerk:scroll:${here}`, String(window.scrollY)); } catch { /* no session storage */ } };
   if (!mod) return <Empty title={t('Page not found')} />;
   const cols = picker.columns;

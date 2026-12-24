@@ -413,6 +413,11 @@ const migrations: string[] = [
   `
   ALTER TABLE external_refs ADD COLUMN tried_at TEXT;
   `,
+  // Groups deleted before this version stayed in the restrictions of records, where an unknown group cannot be saved.
+  `
+  UPDATE records SET restricted_to = (SELECT json_group_array(j.value) FROM json_each(records.restricted_to) j WHERE j.value IN (SELECT id FROM groups))
+  WHERE restricted_to IS NOT NULL AND json_valid(restricted_to) AND EXISTS (SELECT 1 FROM json_each(records.restricted_to) j WHERE j.value NOT IN (SELECT id FROM groups));
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */

@@ -34,6 +34,16 @@ export function need(req: FastifyRequest, ...perms: string[]): AuthUser {
   return user;
 }
 
+/**
+ * The path a request is for, the way the router reads it: the route it found, or else the decoded address. The router
+ * decodes `%61` to `a` and ends the path at `#`, so the raw address must not decide what a request may reach.
+ */
+export const pathOf = (req: FastifyRequest): string => req.routeOptions.url ?? decodedPath(req.url);
+export function decodedPath(url: string): string {
+  const raw = url.split(/[?#]/)[0];
+  try { return decodeURI(raw); } catch { return raw; }
+}
+
 export const actorOf = (req: FastifyRequest): Actor => ({ id: req.user?.id ?? null, label: req.user?.name ?? 'anonymous', ip: req.ip });
 export const systemActor: Actor = { id: null, label: 'Workflow engine' };
 

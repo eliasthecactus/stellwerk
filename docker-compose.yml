@@ -3,7 +3,9 @@ services:
     image: ghcr.io/eliasthecactus/stellwerk:latest
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      # Only this host reaches the port: the reverse proxy in front of it. With TRUST_PROXY below, a port open to the
+      # network would let anybody claim any client address. Without a proxy, use "8080:8080" and remove TRUST_PROXY.
+      - "127.0.0.1:8080:8080"
     environment:
       # Public address of the instance. Used in mails, supplier links and single sign-on.
       BASE_URL: https://isms.example.com
@@ -12,7 +14,7 @@ services:
       # ADMIN_PASSWORD: change-me-please
       # The container always serves HTTPS. Without a certificate of your own it makes a self-signed one
       # and renews it. Replace it under Settings, Certificates, or mount files and set TLS_CERT and TLS_KEY.
-      # Set TRUST_PROXY to true when a reverse proxy sits in front of the container.
+      # Only with a reverse proxy in front of the container, and only while nobody else reaches the port (see above).
       TRUST_PROXY: "true"
       # Backups go to their own mount, ideally a different disk or a network share. Set the schedules
       # under Settings, Backup. "restart: unless-stopped" above is needed: a restore restarts the server.

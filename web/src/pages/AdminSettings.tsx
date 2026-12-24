@@ -54,7 +54,8 @@ export function AdminSettings() {
   const createToken = useMutation({ mutationFn: () => api<any>('/api/admin/scim-tokens', { body: { name: `SCIM ${new Date().toISOString().slice(0, 10)}` } }), onSuccess: (r) => { setNewToken(r.token); qc.invalidateQueries({ queryKey: ['scim-tokens'] }); }, onError: toast.error });
   const revoke = useMutation({ mutationFn: (id: string) => api(`/api/admin/scim-tokens/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['scim-tokens'] }), onError: toast.error });
   if (!s || !data) return <Spinner />;
-  const set = (path: string, v: any) => { const next = structuredClone(s); const keys = path.split('.'); const last = keys.pop()!; keys.reduce((o, k) => o[k], next)[last] = v; setS(next); };
+  // Each change builds on the latest settings, so two changes in one click both count.
+  const set = (path: string, v: any) => setS((prev: any) => { const next = structuredClone(prev); const keys = path.split('.'); const last = keys.pop()!; keys.reduce((o, k) => o[k], next)[last] = v; return next; });
   const text = (path: string, props: any = {}) => <input className="input" value={path.split('.').reduce((o, k) => o[k], s) ?? ''} onChange={(e) => set(path, props.type === 'number' ? Number(e.target.value) : e.target.value)} {...props} />;
 
   return (

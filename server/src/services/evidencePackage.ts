@@ -52,11 +52,11 @@ export function buildEvidencePackage(frameworkId: string, user: AuthUser, lang: 
   const users = new Map(all<{ id: string; name: string }>('SELECT id, name FROM users').map((u) => [u.id, u.name]));
 
   // Only what this person may read goes in. What is left out is counted, so the package does not look complete when it is not.
-  let hidden = 0;
+  const hiddenIds = new Set<string>();
   const visible = (id: string): Rec | null => {
     let rec: Rec;
     try { rec = getRecord(id); } catch { return null; }
-    if (!can(user, `${rec.module}.read`) || !canSee(user, rec)) { hidden++; return null; }
+    if (!can(user, `${rec.module}.read`) || !canSee(user, rec)) { hiddenIds.add(rec.id); return null; }
     return rec;
   };
   const controls = new Map<string, { rec: Rec; requirements: string[]; evidence: Rec[] }>();
@@ -70,6 +70,7 @@ export function buildEvidencePackage(frameworkId: string, user: AuthUser, lang: 
       controls.get(c.id)!.requirements.push(r.code);
     }
   }
+  const hidden = hiddenIds.size;
   const list = [...controls.values()].sort((a, b) => a.rec.ref.localeCompare(b.rec.ref));
   const evidence = new Map<string, { rec: Rec; controls: string[] }>();
   for (const c of list) for (const e of c.evidence) {

@@ -6,7 +6,7 @@ import { audit } from './audit.js';
 import { emit } from './events.js';
 import { enqueueMail } from './mail.js';
 import { getSettings, productName } from './settings.js';
-import { findRecord, getRecord } from './records.js';
+import { findRecord, getRecord, mayRead, type Viewer } from './records.js';
 
 export const FORM_FIELD_TYPES = ['text', 'textarea', 'select', 'radio', 'checkbox', 'yesno', 'date', 'number', 'email', 'section', 'info'] as const;
 export type FormField = { key: string; label: string; type: (typeof FORM_FIELD_TYPES)[number]; help?: string; required?: boolean; options?: string[] };
@@ -87,10 +87,13 @@ export function getForm(id: string) {
 
 export type RequestInput = { formId: string; recordId?: string | null; recipientName?: string; recipientEmail?: string; dueDate?: string | null; message?: string; notify?: boolean };
 
-export function createFormRequest(input: RequestInput, actor: Actor) {
+/** With a `viewer`, the person sending it: the record it belongs to must be one they may read. */
+export function createFormRequest(input: RequestInput, actor: Actor, viewer?: Viewer) {
   const form = getForm(input.formId);
   if (!form.active) throw badRequest('This form is archived');
   const record = input.recordId ? getRecord(input.recordId) : null;
+  // Its contact would become the recipient and its title would show in the list of requests.
+  if (record && viewer && !mayRead(viewer, record.id)) throw notFound('Record not found');
   const email = (input.recipientEmail || record?.data.contact_email || '').trim();
   const name = (input.recipientName || record?.data.contact_name || '').trim();
   if (email && !isEmail(email)) throw badRequest('recipientEmail must be an email address');

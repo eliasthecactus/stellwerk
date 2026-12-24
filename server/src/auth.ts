@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { all, one, run, tx, parse } from './db.js';
 import { config } from './config.js';
 import { hashPassword, hmac, now, randomToken, safeEqual, sha256, uuid, verifyPassword } from './crypto.js';
-import { HttpError, actorOf, authed, badRequest, isEmail, str, type AuthUser } from './http.js';
+import { HttpError, actorOf, authed, badRequest, isEmail, pathOf, str, type AuthUser } from './http.js';
 import { audit } from './services/audit.js';
 import { absenceLog, absenceOf, setAbsence } from './services/absence.js';
 import { getSettings, publicBranding, ssoDomains } from './services/settings.js';
@@ -60,13 +60,14 @@ function authenticate(req: FastifyRequest): void {
   }
   // A request that presents a bearer token is judged by the access rules for the API. It must not fall back to the
   // browser session, or a made-up token would carry a session past the rules for the web app.
-  if (/^bearer\s/i.test(req.headers.authorization ?? '') && !req.url.startsWith('/api/auth/')) return;
+  const path = pathOf(req);
+  if (/^bearer\s/i.test(req.headers.authorization ?? '') && !path.startsWith('/api/auth/')) return;
   const cookie = req.cookies[SESSION_COOKIE];
   if (!cookie) return;
   const s = one<any>('SELECT * FROM sessions WHERE id = ?', sha256(cookie));
   if (!s || s.expires_at < now()) return;
   // Browser sessions must send a custom header on writes. Other sites cannot add it, which stops request forgery.
-  if (MUTATING.has(req.method) && req.url.startsWith('/api/') && !req.headers['x-requested-with']) throw new HttpError(403, 'Missing X-Requested-With header');
+  if (MUTATING.has(req.method) && path.startsWith('/api/') && !req.headers['x-requested-with']) throw new HttpError(403, 'Missing X-Requested-With header');
   req.user = loadUser(s.user_id, 'session');
 }
 
@@ -339,7 +340,9 @@ export function registerAuth(app: FastifyInstance): void {
     const body = (req.body || {}) as any;
     const name = str(body.name, 'name', { max: 100 });
     const days = Number(body.expiresInDays) || 0;
-    const t = createApiToken(u.id, name, 'personal', days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : null);
+    const until = days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
+    if (until && Number.isNaN(until.getTime())) throw badRequest('expiresInDays is too far in the future. Leave it out for a token that does not expire.');
+    const t = createApiToken(u.id, name, 'personal', until ? until.toISOString() : null);
     audit({ actor: { id: u.id, label: u.name, ip: req.ip }, action: 'token.created', entityType: 'api_token', entityId: t.id, summary: name });
     return t;
   });

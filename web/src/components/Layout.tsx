@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { NotificationBell } from './Notifications';
 import { api } from '../api';
 import { t } from '../i18n';
-import { useApp } from '../app-context';
+import { forgetKept, useApp } from '../app-context';
 import { cx } from './ui';
 import { Logo, productName } from '../branding';
 import { Icons, activeEntry, buildNav, iconFor, readKept, writeKept, type NavEntry } from '../nav';
@@ -96,7 +96,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const [palette, setPalette] = useState(false);
   const { pathname, search } = useLocation();
   const nav = useMemo(() => buildNav(me, meta), [me, meta]);
-  const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); qc.clear(); window.location.href = '/login'; };
+  // The conversation with the assistant and the unsaved record forms of this person go with them.
+  const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); forgetKept(me.id); qc.clear(); window.location.href = '/login'; };
 
   const inAdmin = pathname.startsWith('/admin');
   const pinnable = useMemo(() => nav.sections.flatMap((s) => s.items), [nav]);

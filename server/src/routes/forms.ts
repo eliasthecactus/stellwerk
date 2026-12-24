@@ -1,12 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
-import { actorOf, need, notFound, str } from '../http.js';
+import { actorOf, need, notFound, str, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import { FORM_FIELD_TYPES, cleanFormFields, createFormRequest, getForm, publicView, requestDetail, saveDraft, submitForm } from '../services/forms.js';
+import { mayRead } from '../services/records.js';
 
 export function registerFormRoutes(app: FastifyInstance): void {
   const READ = ['forms.read', 'forms.manage'];
+  // A request that belongs to a record is part of it, with its recipient and its answers. For somebody who may not
+  // read the record it does not exist.
+  const visible = (user: AuthUser, recordId: string | null) => !recordId || mayRead(user, recordId);
 
   app.get('/api/forms', async (req) => {
     need(req, ...READ);
@@ -71,48 +75,52 @@ export function registerFormRoutes(app: FastifyInstance): void {
   });
 
   app.get('/api/form-requests', async (req) => {
-    need(req, ...READ);
+    const user = need(req, ...READ);
     const q = req.query as Record<string, string>;
     const where: string[] = [], params: unknown[] = [];
     if (q.formId) { where.push('fr.form_id = ?'); params.push(q.formId); }
     if (q.recordId) { where.push('fr.record_id = ?'); params.push(q.recordId); }
     if (q.status) { where.push('fr.status = ?'); params.push(q.status); }
+    const seen = new Map<string | null, boolean>();
     return all<any>(
       `SELECT fr.id, fr.form_id, f.name AS form_name, fr.status, fr.recipient_name, fr.recipient_email, fr.due_date, fr.created_at, fr.submitted_at,
               rec.id AS record_id, rec.ref AS record_ref, rec.title AS record_title, rec.module AS record_module
        FROM form_requests fr JOIN forms f ON f.id = fr.form_id LEFT JOIN records rec ON rec.id = fr.record_id
-       ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY fr.created_at DESC LIMIT 300`, ...params);
+       ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY fr.created_at DESC`, ...params)
+      .filter((r) => { if (!seen.has(r.record_id)) seen.set(r.record_id, visible(user, r.record_id)); return seen.get(r.record_id); }).slice(0, 300);
   });
 
   app.post('/api/form-requests', async (req, reply) => {
-    need(req, 'forms.manage');
+    const user = need(req, 'forms.manage');
     const b = (req.body || {}) as any;
-    const r = createFormRequest({ formId: str(b.formId, 'formId'), recordId: b.recordId || null, recipientName: b.recipientName, recipientEmail: b.recipientEmail, dueDate: b.dueDate || null, message: b.message, notify: b.notify }, actorOf(req));
+    const r = createFormRequest({ formId: str(b.formId, 'formId'), recordId: b.recordId || null, recipientName: b.recipientName, recipientEmail: b.recipientEmail, dueDate: b.dueDate || null, message: b.message, notify: b.notify }, actorOf(req), user);
     reply.code(201);
     // The personal link is returned once, so it can be passed on by other means than mail.
     return { id: r.id, url: r.url };
   });
 
   app.get('/api/form-requests/:id', async (req) => {
-    need(req, ...READ);
-    return requestDetail((req.params as any).id);
+    const user = need(req, ...READ);
+    const d = requestDetail((req.params as any).id);
+    if (!visible(user, d.record?.id ?? null)) throw notFound('Form request not found');
+    return d;
   });
 
   app.post('/api/form-requests/:id/revoke', async (req) => {
-    need(req, 'forms.manage');
+    const user = need(req, 'forms.manage');
     const { id } = req.params as { id: string };
-    const r = one<any>('SELECT status FROM form_requests WHERE id = ?', id);
-    if (!r) throw notFound('Form request not found');
+    const r = one<any>('SELECT status, record_id FROM form_requests WHERE id = ?', id);
+    if (!r || !visible(user, r.record_id)) throw notFound('Form request not found');
     if (r.status !== 'submitted') run("UPDATE form_requests SET status = 'revoked' WHERE id = ?", id);
     audit({ actor: actorOf(req), action: 'form.revoked', entityType: 'form_request', entityId: id });
     return { ok: true };
   });
 
   app.delete('/api/form-requests/:id', async (req) => {
-    need(req, 'forms.manage');
+    const user = need(req, 'forms.manage');
     const { id } = req.params as { id: string };
-    const r = one<any>('SELECT r.id, r.status, r.recipient_email, r.seal, f.name FROM form_requests r JOIN forms f ON f.id = r.form_id WHERE r.id = ?', id);
-    if (!r) throw notFound('Form request not found');
+    const r = one<any>('SELECT r.id, r.status, r.recipient_email, r.seal, r.record_id, f.name FROM form_requests r JOIN forms f ON f.id = r.form_id WHERE r.id = ?', id);
+    if (!r || !visible(user, r.record_id)) throw notFound('Form request not found');
     // The link stops working with the row. A submitted copy is evidence: the audit log keeps its seal.
     run('DELETE FROM form_requests WHERE id = ?', id);
     audit({ actor: actorOf(req), action: 'form-request.deleted', entityType: 'form_request', entityId: id, summary: `${r.name} (${r.recipient_email || 'no address'}, ${r.status})`, details: { status: r.status, seal: r.seal } });

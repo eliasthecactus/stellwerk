@@ -33,7 +33,7 @@ export function recordContext(user: AuthUser, moduleKey: string, field: string, 
     lines.push(`${f.label.en}: ${clip(shown)}`);
   }
   if (rec) {
-    const links = linksOf(rec.id).filter((l) => can(user, `${l.record.module}.read`)).slice(0, 20);
+    const links = linksOf(rec.id, user).filter((l) => can(user, `${l.record.module}.read`)).slice(0, 20);
     if (links.length) lines.push('Linked records:', ...links.map((l) => `- ${l.record.ref} (${l.record.module}, ${l.relation}): ${clip(l.record.title, 200)}`));
     const refs = refsOf(rec.id).slice(0, 20);
     if (refs.length) lines.push('External references:', ...refs.map((r) => `- ${r.source} ${r.kind}: ${clip(r.title, 200)}`));

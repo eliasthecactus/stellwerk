@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { db, migrate, one, run } from './db.js';
-import { HttpError } from './http.js';
+import { HttpError, decodedPath } from './http.js';
 import { ensureAdmin, registerAuth } from './auth.js';
 import { registerRecordRoutes } from './routes/records.js';
 import { registerAdminRoutes } from './routes/admin.js';
@@ -72,6 +72,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     // Forwarding headers count from the proxies named under Settings, Access. Without any, TRUST_PROXY decides.
     trustProxy: trustsProxy,
     bodyLimit: 2 * 1024 * 1024,
+    // A parameter given twice counts once, with its last value. No route takes lists, and all of them expect text.
+    routerOptions: { querystringParser: (s: string) => Object.fromEntries(new URLSearchParams(s)) },
     https,
   } as any) as unknown as FastifyInstance;
 
@@ -178,7 +180,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     });
   }
   app.setNotFoundHandler((req, reply) => {
-    const url = req.url.split('?')[0];
+    const url = decodedPath(req.url);
     if (req.method !== 'GET' || /^\/(api|scim|mcp|assets)(\/|$)/.test(url) || !hasWeb) return reply.code(404).send({ error: 'Not found' });
     return reply.header('cache-control', 'no-cache').type('text/html').send(fs.readFileSync(path.join(config.webDir, 'index.html')));
   });

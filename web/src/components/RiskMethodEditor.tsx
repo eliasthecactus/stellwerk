@@ -18,6 +18,9 @@ const blank = (): Txt => ({ en: '', de: '' });
 export const proposeMapping = (from: number, to: number): number[] =>
   Array.from({ length: from }, (_x, i) => (from === 1 ? 1 : Math.max(1, Math.min(to, Math.round(1 + (i * (to - 1)) / (from - 1))))));
 
+/** The criteria of one dimension after impact levels were added or removed. The levels still carry their old number, so each keeps the text it had and only a new level starts blank. */
+export const carryCriteria = (old: Txt[], levels: ScaleLevel[], before: number): Txt[] => levels.map((l) => (l.value <= before ? old[l.value - 1] ?? blank() : blank()));
+
 /**
  * The risk criteria (ISO/IEC 27001 6.1.2 a) on one card: levels of likelihood, impact and protection needs with their
  * meaning, what an impact level means per dimension, and how scores are banded. Texts are edited in one language
@@ -55,7 +58,7 @@ export function RiskMethodEditor({ onSaved }: { onSaved: () => void }) {
   const setScale = (k: ScaleKey, levels: ScaleLevel[]) => {
     const v = levels.map((l, i) => ({ ...l, value: i + 1 }));
     if (k === 'protection') setD({ ...d, protection: v });
-    else if (k === 'impact') setM({ impact: v, dimensions: m.dimensions.map((x) => ({ ...x, levels: v.map((_l, i) => x.levels[i] ?? blank()) })) });
+    else if (k === 'impact') setM({ impact: v, dimensions: m.dimensions.map((x) => ({ ...x, levels: carryCriteria(x.levels, levels, m.impact.length) })) });
     else setM({ likelihood: v });
   };
   const submit = async () => {

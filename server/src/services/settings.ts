@@ -160,6 +160,11 @@ export function getSettings(): Settings {
   const stored: any = {};
   for (const row of all<{ key: string; value: string }>('SELECT key, value FROM settings')) stored[row.key] = parse(row.value, {});
   const s = merge(defaults, stored) as Settings;
+  // Maps keyed by document type have no keys in the defaults, so the merge leaves them empty. They are taken as saved.
+  for (const k of ['reviewers', 'approvers'] as const) {
+    const v = stored.documents?.[k];
+    if (v && typeof v === 'object' && !Array.isArray(v)) s.documents[k] = v;
+  }
   for (const p of SECRET_PATHS) {
     const v = get(s, p);
     if (typeof v === 'string' && v) { try { set(s, p, decrypt(v)); } catch { set(s, p, ''); } }

@@ -148,14 +148,15 @@ export function AdminRoles() {
   if (!roles.data) return <Spinner />;
   const has = (p: string) => edit.permissions.includes(p) || edit.permissions.includes(p.split('.')[0] + '.*');
   const toggle = (p: string) => {
-    // A module wildcard is expanded first, so single rights can be taken away again.
+    // A wildcard is expanded first into every right it stands for, so single rights can be taken away again.
     const [m] = p.split('.');
-    let list: string[] = edit.permissions.flatMap((x: string) => (x === `${m}.*` ? ACTIONS.map((a) => `${m}.${a}`) : [x]));
+    let list: string[] = edit.permissions.flatMap((x: string) => (x === `${m}.*` ? meta.permissions.filter((c) => c.key.startsWith(`${m}.`)).map((c) => c.key) : [x]));
     list = list.includes(p) ? list.filter((x) => x !== p) : [...list, p];
     setEdit({ ...edit, permissions: list });
   };
   const all = edit?.permissions.includes('*');
-  const other = meta.permissions.filter((p) => !meta.modules.some((m) => p.key.startsWith(m.key + '.')));
+  // Everything the table above has no box for. That includes rights of a register beyond the four actions, such as accepting a risk.
+  const other = meta.permissions.filter((p) => !meta.modules.some((m) => ACTIONS.some((a) => p.key === `${m.key}.${a}`)));
   return (
     <>
       <PageHeader title={t('Roles')} subtitle="A role is a set of permissions. Assign roles to groups, or directly to users." actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit({ name: '', description: '', permissions: [] })}>{t('New role')}</Button>} />
@@ -191,7 +192,7 @@ export function AdminRoles() {
                 <div>
                   <div className="label">{t('Other')}</div>
                   <div className="grid gap-1.5 sm:grid-cols-2">
-                    {other.map((p) => <label key={p.key} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-600" checked={edit.permissions.includes(p.key)} onChange={() => setEdit({ ...edit, permissions: edit.permissions.includes(p.key) ? edit.permissions.filter((x: string) => x !== p.key) : [...edit.permissions, p.key] })} />{L(p.label)}</label>)}
+                    {other.map((p) => <label key={p.key} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand-600" checked={has(p.key)} onChange={() => toggle(p.key)} />{L(p.label)}</label>)}
                   </div>
                 </div>
               </>

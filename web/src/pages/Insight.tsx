@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, CheckCircle2, Copy, PencilLine, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api } from '../api';
 import { L, t } from '../i18n';
-import { useApp } from '../app-context';
+import { askKey, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, Markdown, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
 import { SEVERITY, type Finding } from '../components/RecordExtras';
 
@@ -110,12 +110,11 @@ function ProposalCard({ p, onApply, onDiscard }: { p: Proposal; onApply: () => v
   );
 }
 
-const STORE = 'stellwerk.ask';
 type Saved = { turns: Turn[]; allowChanges: boolean };
-/** The conversation survives a look at a record the answer names: it is kept for this browser tab. */
-function saved(): Saved {
+/** The conversation survives a look at a record the answer names: it is kept for this browser tab, under the person it belongs to. */
+function saved(store: string): Saved {
   try {
-    const v = JSON.parse(sessionStorage.getItem(STORE) || 'null');
+    const v = JSON.parse(sessionStorage.getItem(store) || 'null');
     if (v && Array.isArray(v.turns)) return { turns: v.turns.map((t: Turn) => ({ ...t, proposals: t.proposals?.map((p) => (p.state === 'applying' ? { ...p, state: undefined } : p)) })), allowChanges: !!v.allowChanges };
   } catch { /* nothing kept */ }
   return { turns: [], allowChanges: false };
@@ -146,7 +145,8 @@ function Working({ label }: { label: string }) {
 
 export function Ask() {
   const toast = useToast();
-  const [start] = useState(saved);
+  const store = askKey(useApp().me.id);
+  const [start] = useState(() => saved(store));
   const [turns, setTurns] = useState<Turn[]>(start.turns);
   const [q, setQ] = useState('');
   // Changes are allowed per conversation only: a new conversation starts read-only again.
@@ -161,7 +161,7 @@ export function Ask() {
     onError: (e, question) => { setTurns((x) => x.slice(0, -1)); setQ((now) => now || question); toast.error(e); },
   });
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns, ask.isPending]);
-  useEffect(() => { try { sessionStorage.setItem(STORE, JSON.stringify({ turns, allowChanges })); } catch { /* storage full or off */ } }, [turns, allowChanges]);
+  useEffect(() => { try { sessionStorage.setItem(store, JSON.stringify({ turns, allowChanges })); } catch { /* storage full or off */ } }, [turns, allowChanges, store]);
   // The box grows with the text, up to a third of the window.
   useEffect(() => { const el = box.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, Math.round(window.innerHeight / 3))}px`; }, [q]);
   const setProposal = (id: string, patch: Partial<Proposal>) => setTurns((x) => x.map((turn) => turn.proposals?.some((p) => p.id === id) ? { ...turn, proposals: turn.proposals.map((p) => p.id === id ? { ...p, ...patch } : p) } : turn));
