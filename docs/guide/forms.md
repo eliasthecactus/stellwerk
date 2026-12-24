@@ -2,7 +2,7 @@
 
 Forms collect answers from people outside Stellwerk, typically a security self-assessment from a supplier. You build the questionnaire once, send it as a personal link, and get back answers that are signed on screen and protected by a seal.
 
-Seeing forms and their answers needs the permission to read forms. Building, sending, withdrawing and deleting needs the permission to manage them. See [Permissions](../admin/permissions.md).
+Seeing forms and their answers needs the permission to read forms. Building, sending, withdrawing and deleting needs the permission to manage them. See [Permissions](../admin/permissions.md). A form sent for a record, such as a questionnaire for a supplier, belongs to that record: it can only be sent by somebody who may read the record, and only they see the request, its recipient and its answers.
 
 ## The Forms page
 

@@ -39,7 +39,7 @@ Link the controls a training covers with *covers*, for example A.6.3. They recei
 | *Import* | A CSV from a learning platform or a trainer's list | First a preview line by line: completes, updates, not assigned, error. Nothing is saved until you choose *Save* |
 | API or MCP | A learning platform that pushes completions: `POST /api/campaigns/{id}/items/complete`, MCP tool `record_completions` | Recorded with the source and the person or token that sent it |
 
-The CSV needs a column `email`. Further columns: `completed` (date as 2026-12-21 or 21.12.2026), `score` (percent), `passed`, `status` (`completed`, `failed`, `exempt`). German headers such as *E-Mail*, *Datum*, *Ergebnis*, *Bestanden* work too. A line for somebody who is not assigned is reported, or added with *Add people who are not assigned yet*.
+The CSV needs a column `email`. Further columns: `completed` (date as 2026-12-21 or 21.12.2026), `score` (percent), `passed`, `status` (`completed`, `failed`, `exempt`). German headers such as *E-Mail*, *Datum*, *Ergebnis*, *Bestanden* work too. `passed` takes yes or no the way platforms write it: *yes*, *true*, *1*, *Passed*, *Bestanden*, or *no*, *false*, *0*, *Failed*, *Nicht bestanden*. Any other word is shown as an error in the preview and nothing is recorded for that line. A line for somebody who is not assigned is reported, or added with *Add people who are not assigned yet*.
 
 ### Closing
 

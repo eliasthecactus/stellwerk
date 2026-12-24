@@ -164,8 +164,10 @@ function resolveUrl(spec: RequestSpec, conn: Connection | null, url: string): UR
     else target = new URL(conn.baseUrl + (url && !url.startsWith('/') && !url.startsWith('?') ? '/' : '') + url);
   } catch { throw badRequest(`"${url.slice(0, 200)}" is not a valid address`); }
   if (!/^https?:$/.test(target.protocol)) throw badRequest('Only http and https addresses can be called');
-  // The secret of a connection only goes to the connection's own address.
-  if (conn && !(target.href === conn.baseUrl || target.href.startsWith(conn.baseUrl + '/') || target.href.startsWith(conn.baseUrl + '?'))) {
+  // The secret of a connection only goes to the connection's own address. Both are compared as URL writes them, or an
+  // address saved with capitals in the host or with the default port would never match itself.
+  const base = conn ? new URL(conn.baseUrl).href.replace(/\/+$/, '') : '';
+  if (conn && !(target.href === base || target.href.startsWith(base + '/') || target.href.startsWith(base + '?'))) {
     throw badRequest(`The address must start with the address of the connection "${conn.name}" (${conn.baseUrl})`);
   }
   return target;

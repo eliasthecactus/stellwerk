@@ -1,5 +1,5 @@
 import { HttpRequestEditor, blankRequest, type HttpRequest } from '../components/HttpRequestEditor';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, FlaskConical, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
@@ -283,6 +283,15 @@ export function MeasureEditor({ m, onChange, onRemove, sources, result }: { m: M
   );
 }
 
+/** A number field that shows what was typed, so "99." or "-" can stand while the number is not finished. It reports the number, or nothing while there is none. */
+function NumInput({ value, onChange }: { value: number | null; onChange: (n: number | null) => void }) {
+  const parse = (x: string) => { const n = x.trim().replace(',', '.'); return n === '' || Number.isNaN(Number(n)) ? null : Number(n); };
+  const [text, setText] = useState(value === null ? '' : String(value));
+  // A value from outside, such as a ready-made KPI, replaces the text. A value the text already stands for leaves it as typed.
+  useEffect(() => { if (value !== parse(text)) setText(value === null ? '' : String(value)); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <input className="input" inputMode="decimal" value={text} onChange={(e) => { setText(e.target.value); onChange(parse(e.target.value)); }} />;
+}
+
 function KpiEditor({ kpi, onClose, onSaved }: { kpi?: Kpi; onClose: () => void; onSaved: (k: Kpi) => void }) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -304,7 +313,6 @@ function KpiEditor({ kpi, onClose, onSaved }: { kpi?: Kpi; onClose: () => void; 
   const test = useMutation({ mutationFn: () => api<TestResult>('/api/kpis/test', { body: { definition: parsed() } }), onSuccess: setResult, onError: (e) => { setResult(null); toast.error(e); } });
   if (!sources.data) return <Modal wide title={t('KPI')} onClose={onClose}><Spinner /></Modal>;
   const s = sources.data;
-  const numInput = (v: number | null, on: (n: number | null) => void) => <input className="input" inputMode="decimal" value={v ?? ''} onChange={(e) => { const x = e.target.value.replace(',', '.'); on(x === '' || Number.isNaN(Number(x)) ? null : Number(x)); }} />;
   const measures = def.type === 'computed' ? def.measures : [];
   const setMeasures = (next: Measure[]) => set({ definition: { type: 'computed', measures: next, formula: def.type === 'computed' ? def.formula : next[0]?.name ?? '' } });
   return (
@@ -326,8 +334,8 @@ function KpiEditor({ kpi, onClose, onSaved }: { kpi?: Kpi; onClose: () => void; 
           <FormRow label={t('Decimal places')}><select className="input" value={k.decimals} onChange={(e) => set({ decimals: Number(e.target.value) })}>{[0, 1, 2, 3].map((d) => <option key={d} value={d}>{d}</option>)}</select></FormRow>
           <FormRow label={t('Better is')}><select className="input" value={k.direction} onChange={(e) => set({ direction: e.target.value as 'up' | 'down' })}><option value="up">{t('a higher value')}</option><option value="down">{t('a lower value')}</option></select></FormRow>
           <FormRow label={t('Owner')}><OwnerSelect value={k.owner_id} onChange={(v) => set({ owner_id: v })} /></FormRow>
-          <FormRow label={t('Target')}>{numInput(k.target, (n) => set({ target: n }))}</FormRow>
-          <FormRow label={t('Warning from')} hint={t('Between this value and the target the KPI shows as close to target.')}>{numInput(k.warn, (n) => set({ warn: n }))}</FormRow>
+          <FormRow label={t('Target')}><NumInput value={k.target} onChange={(n) => set({ target: n })} /></FormRow>
+          <FormRow label={t('Warning from')} hint={t('Between this value and the target the KPI shows as close to target.')}><NumInput value={k.warn} onChange={(n) => set({ warn: n })} /></FormRow>
         </div>
         <Toggle checked={k.pinned} onChange={(v) => set({ pinned: v })} label={t('Show on the dashboard')} />
 

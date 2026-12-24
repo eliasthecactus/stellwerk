@@ -9,6 +9,7 @@ import { permissionCatalogue } from '../modules.js';
 import { HttpError, actorOf, badRequest, isEmail, need, notFound, str } from '../http.js';
 import { audit, verifyAuditChain } from '../services/audit.js';
 import { setAbsence } from '../services/absence.js';
+import { forgetGroup } from '../services/records.js';
 import { lockoutCheck } from '../access.js';
 import { maskedSettings, productName, updateSettings, getSettings } from '../services/settings.js';
 import { riskMeta, saveRiskMethod, scaleUsage } from '../services/riskMethod.js';
@@ -88,7 +89,7 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     if (u.email === config.adminEmail) {
       // The emergency administrator must stay usable: same address, active, with the Administrator role.
       if (b.email !== undefined && String(b.email).toLowerCase() !== u.email) throw new HttpError(409, 'The address of the emergency administrator is set with ADMIN_EMAIL and cannot be changed here');
-      if (b.active === false) throw new HttpError(409, 'The emergency administrator cannot be disabled');
+      if (b.active !== undefined && !b.active) throw new HttpError(409, 'The emergency administrator cannot be disabled');
       const adminRole = one<{ id: string }>("SELECT id FROM roles WHERE name = 'Administrator'");
       if (b.roleIds !== undefined && adminRole && !(Array.isArray(b.roleIds) && b.roleIds.includes(adminRole.id))) throw new HttpError(409, 'The emergency administrator keeps the Administrator role');
     }
@@ -208,6 +209,7 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     if (!g) throw notFound('Group not found');
     tx(() => {
       run('DELETE FROM groups WHERE id = ?', id);
+      forgetGroup(id);
       assertAdminRemains();
       audit({ actor: actorOf(req), action: 'group.deleted', entityType: 'group', entityId: id, summary: g.name });
     });
@@ -260,8 +262,11 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     const r = one<any>('SELECT * FROM roles WHERE id = ?', id);
     if (!r) throw notFound('Role not found');
     if (r.builtin) throw badRequest('Built-in roles cannot be deleted');
-    run('DELETE FROM roles WHERE id = ?', id);
-    audit({ actor: actorOf(req), action: 'role.deleted', entityType: 'role', entityId: id, summary: r.name });
+    tx(() => {
+      run('DELETE FROM roles WHERE id = ?', id);
+      assertAdminRemains();
+      audit({ actor: actorOf(req), action: 'role.deleted', entityType: 'role', entityId: id, summary: r.name });
+    });
     return { ok: true };
   });
 

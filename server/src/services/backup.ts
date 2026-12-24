@@ -265,7 +265,9 @@ const view = (r: any): Schedule => ({
   nextRunAt: r.next_run_at, lastRunAt: r.last_run_at, lastStatus: r.last_status, lastError: r.last_error, lastFile: r.last_file,
 });
 export const listSchedules = (): Schedule[] => all('SELECT * FROM backup_schedules ORDER BY created_at').map(view);
-const labelOf = (s: { id: string; name: string }) => `${slug(s.name).slice(0, 20)}-${s.id.slice(0, 6)}`;
+// Through `slug` once more: a name cut off at a hyphen would give "--", which the file name does not keep, and the
+// backups of that schedule would never be found again to remove the oldest.
+const labelOf = (s: { id: string; name: string }) => slug(`${slug(s.name).slice(0, 20)}-${s.id.slice(0, 6)}`);
 
 /** The next time a schedule is due after `from`, in the time zone of the server (TZ). */
 export function nextRun(s: Pick<Schedule, 'frequency' | 'time' | 'weekday' | 'dayOfMonth'>, from = new Date()): Date {

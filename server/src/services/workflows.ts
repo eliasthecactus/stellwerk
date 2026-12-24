@@ -94,21 +94,30 @@ function fieldValue(scope: { record: Rec | null; answers: Record<string, unknown
   return r.data[field.replace(/^data\./, '')];
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}/;
+/** Below zero, zero or above: numbers by their value, dates by the day. Anything else has no order, and no comparison holds. */
+function order(a: unknown, b: unknown): number {
+  const [s, t] = [String(a), String(b)];
+  if (!DAY.test(s) || !DAY.test(t)) return (typeof a === 'number' ? a : Number(a)) - (typeof b === 'number' ? b : Number(b));
+  // A date against a date with a time is compared by the day.
+  const n = Math.min(s.length, t.length);
+  return s.slice(0, n) < t.slice(0, n) ? -1 : s.slice(0, n) > t.slice(0, n) ? 1 : 0;
+}
+
 export function matches(conditions: Condition[], scope: { record: Rec | null; answers: Record<string, unknown> }): boolean {
   return conditions.every((c) => {
     const v = fieldValue(scope, c.field);
     const empty = v === null || v === undefined || v === '';
-    const num = (x: unknown) => (typeof x === 'number' ? x : Number(x));
     switch (c.op) {
       case 'empty': return empty;
       case 'not_empty': return !empty;
       case 'eq': return String(v ?? '') === String(c.value ?? '');
       case 'ne': return String(v ?? '') !== String(c.value ?? '');
       case 'contains': return String(v ?? '').toLowerCase().includes(String(c.value ?? '').toLowerCase());
-      case 'gt': return !empty && num(v) > num(c.value);
-      case 'gte': return !empty && num(v) >= num(c.value);
-      case 'lt': return !empty && num(v) < num(c.value);
-      case 'lte': return !empty && num(v) <= num(c.value);
+      case 'gt': return !empty && order(v, c.value) > 0;
+      case 'gte': return !empty && order(v, c.value) >= 0;
+      case 'lt': return !empty && order(v, c.value) < 0;
+      case 'lte': return !empty && order(v, c.value) <= 0;
     }
   });
 }

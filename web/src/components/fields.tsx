@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, pickableStatuses, type Field, type ModuleDef, type Option, type Rec } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
-import { useApp } from '../app-context';
+import { draftKey, useApp } from '../app-context';
 import { Badge, Button, FormRow, Markdown, ask, cx } from './ui';
 import { AiAssist, type AiContext } from './AiAssist';
 import { TONES, bandOf, levelsOf, useRiskMethod } from '../scales';
@@ -182,7 +182,7 @@ export function OwnerSelect({ value, onChange }: { value: string | null; onChang
 export type RecordDraft = { title: string; status: string; owner_id: string | null; data: Record<string, any> };
 
 /** Create and edit form for any module, built from the field definitions. */
-/** What somebody typed into a record form and did not save, kept in this browser for a week in case the tab closes or the browser crashes. */
+/** What somebody typed into a record form and did not save, kept in this browser for that person for a week in case the tab closes or the browser crashes. */
 type Kept = { at: number; values: RecordDraft };
 const KEEP_MS = 7 * 86_400_000;
 function readKept(key: string): Kept | null {
@@ -202,7 +202,7 @@ export function RecordForm({ mod, initial, full, onSubmit, onCancel, busy, onDir
   const set = (key: string, v: any) => setDraft((d) => ({ ...d, data: { ...d.data, [key]: v } }));
   const wide = (f: Field) => f.type === 'textarea' || f.type === 'markdown' || !!f.people;
   const dirty = draft !== start && JSON.stringify(draft) !== JSON.stringify(start);
-  const key = `stellwerk:draft:${mod.key}:${initial?.id ?? 'new'}`;
+  const key = draftKey(useApp().me.id, mod.key, initial?.id ?? 'new');
   const [kept, setKept] = useState<Kept | null>(() => readKept(key));
   const forget = () => { try { localStorage.removeItem(key); } catch { /* nothing kept */ } };
   useEffect(() => { onDirty?.(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps

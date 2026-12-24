@@ -322,18 +322,21 @@ function Present({ report, onClose }: { report: Report; onClose: () => void }) {
   const [i, setI] = useState(0);
   const f = FORMATS[report.definition.format];
   const ref = useRef<HTMLDivElement>(null);
+  // Full screen is entered once and left when the presentation closes. The keys read the latest close function and page count from here, so a re-render of the page behind does not end the presentation.
+  const live = useRef({ onClose, last: pages.length - 1 });
+  live.current = { onClose, last: pages.length - 1 };
   useEffect(() => {
     ref.current?.requestFullscreen?.().catch(() => { /* stays as an overlay */ });
     const key = (e: KeyboardEvent) => {
-      if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); setI((x) => Math.min(pages.length - 1, x + 1)); }
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); setI((x) => Math.min(live.current.last, x + 1)); }
       else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
-      else if (e.key === 'Home') setI(0); else if (e.key === 'End') setI(pages.length - 1);
-      else if (e.key === 'Escape') onClose();
+      else if (e.key === 'Home') setI(0); else if (e.key === 'End') setI(live.current.last);
+      else if (e.key === 'Escape') live.current.onClose();
     };
-    const fs = () => { if (!document.fullscreenElement && ref.current?.dataset.was === '1') onClose(); else if (ref.current) ref.current.dataset.was = '1'; };
+    const fs = () => { if (!document.fullscreenElement && ref.current?.dataset.was === '1') live.current.onClose(); else if (ref.current) ref.current.dataset.was = '1'; };
     window.addEventListener('keydown', key); document.addEventListener('fullscreenchange', fs);
     return () => { window.removeEventListener('keydown', key); document.removeEventListener('fullscreenchange', fs); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
-  }, [pages.length, onClose]);
+  }, []);
   return createPortal(
     <div ref={ref} className="group fixed inset-0 z-[80] bg-black">
       <div className="absolute inset-0" onClick={() => setI((x) => Math.min(pages.length - 1, x + 1))}><Scaled w={f.w} h={f.h} fitHeight>{pages[i] && <PageView def={report.definition} page={pages[i]} data={report.data} branding={branding} pages={pages} />}</Scaled></div>

@@ -76,8 +76,9 @@ export function refreshTraining(trainingId: string): void {
     for (const r of rows) {
       const k = (r.user_id ?? r.email ?? r.id).toLowerCase();
       const prev = latest.get(k);
-      // An open assignment wins over an older completion; a completion over an older open one.
-      if (!prev || (r.done_at ?? '') >= (prev.done_at ?? '') || OPEN.includes(r.status)) latest.set(k, r);
+      // An open assignment wins over an older completion; a completion over an older open one. An exemption has no
+      // date of its own and wins over what came before it, or an old completion would still count the person.
+      if (!prev || (r.done_at ?? '') >= (prev.done_at ?? '') || OPEN.includes(r.status) || r.status === 'exempt') latest.set(k, r);
     }
     const months = FREQ[String(data.frequency)];
     const people = [...latest.values()].filter((r) => r.status !== 'exempt');
@@ -198,6 +199,8 @@ registerKind('training', {
       if (added.length) audit({ actor: systemActor, action: 'campaign.extended', entityType: 'campaigns', entityId: c.id, summary: `${added.length} new group member(s) added` });
     }
     run(`UPDATE campaign_items SET status = 'overdue' WHERE campaign_id = ? AND status = 'assigned' AND COALESCE(due_date, ?) < ?`, c.id, c.due_date, today());
+    // And back, once the date was moved out or taken off.
+    run(`UPDATE campaign_items SET status = 'assigned' WHERE campaign_id = ? AND status = 'overdue' AND COALESCE(COALESCE(due_date, ?) >= ?, 1)`, c.id, c.due_date, today());
     if (c.record_id) refreshTraining(c.record_id);
   },
   daily() {
@@ -263,9 +266,19 @@ function cleanCompletion(x: Completion, training: { data: Record<string, any> })
     if (!Number.isFinite(score) || score < 0 || score > 100) throw new Error(`score "${x.score}" is not a percentage`);
   }
   const passMark = typeof training.data.pass_mark === 'number' ? training.data.pass_mark : null;
-  const passed = typeof x.passed === 'boolean' ? x.passed : x.passed !== undefined && x.passed !== '' ? truthy(x.passed) : score !== undefined && passMark !== null ? score >= passMark : undefined;
+  const passed = typeof x.passed === 'boolean' ? x.passed : x.passed !== undefined && x.passed !== null && x.passed !== '' ? passedOf(x.passed) : score !== undefined && passMark !== null ? score >= passMark : undefined;
   const final = status ?? (passed === false ? 'failed' : 'completed');
   return { email, status: final, completedOn, score, passed, note: typeof x.note === 'string' ? x.note.slice(0, 500) : undefined };
+}
+
+// Learning platforms write the result as a word. One that is neither yes nor no is refused: read as "no", it would
+// record a failure that nobody reported.
+const PASSED = /^(pass|passed|bestanden|erfüllt|ok)$/i, NOT_PASSED = /^(0|false|no|n|nein|falsch|fail|failed|not passed|nicht bestanden|durchgefallen)$/i;
+function passedOf(v: unknown): boolean {
+  const s = String(v).trim();
+  if (truthy(s) || PASSED.test(s)) return true;
+  if (NOT_PASSED.test(s)) return false;
+  throw new Error(`passed "${s}" is neither yes nor no`);
 }
 
 const truthy = (v: unknown) => typeof v === 'boolean' ? v : /^(1|true|yes|ja|x|y|wahr)$/i.test(String(v ?? '').trim()) || /^\d{4}-\d{2}-\d{2}/.test(String(v ?? '').trim());

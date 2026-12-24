@@ -104,8 +104,15 @@ function ConfirmHost() {
 }
 
 export function FormRow({ label, children, hint, required }: { label: ReactNode; children: ReactNode; hint?: ReactNode; required?: boolean }) {
+  // A click on the caption, the hint or empty space would press the first button or checkbox of a group inside, so it is stopped there.
+  // Above a text field, a select or a text area it still puts the cursor in the field.
+  const onClick = (e: React.MouseEvent<HTMLLabelElement>) => {
+    if ((e.target as HTMLElement).closest('button, input, select, textarea, a, label') !== e.currentTarget) return;
+    const first = e.currentTarget.querySelector<HTMLElement>('button, input:not([type=hidden]), select, textarea');
+    if (first && (first.tagName === 'BUTTON' || (first.tagName === 'INPUT' && ['checkbox', 'radio', 'button', 'submit'].includes((first as HTMLInputElement).type)))) e.preventDefault();
+  };
   return (
-    <label className="block">
+    <label className="block" onClick={onClick}>
       <span className="label">{label}{required && <span className="ml-0.5 text-red-500">*</span>}</span>
       {children}
       {hint && <span className="mt-1 block text-xs text-zinc-500">{hint}</span>}

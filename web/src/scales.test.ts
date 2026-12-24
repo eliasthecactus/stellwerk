@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEGACY_REPORT_SCALE, bandOf } from './scales';
-import { proposeMapping } from './components/RiskMethodEditor';
+import { carryCriteria, proposeMapping } from './components/RiskMethodEditor';
 
 describe('scales', () => {
   it('bands a score by the last band it reaches', () => {
@@ -17,5 +17,13 @@ describe('scales', () => {
     expect(proposeMapping(5, 3)).toEqual([1, 2, 2, 3, 3]);
     expect(proposeMapping(3, 5)).toEqual([1, 3, 5]);
     expect(proposeMapping(4, 4)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('keeps the criteria of the impact levels that stay when one is removed or added', () => {
+    const txt = (s: string) => ({ en: s, de: s });
+    const level = (value: number) => ({ value, label: txt(''), description: txt('') });
+    const old = [txt('low'), txt('medium'), txt('high')];
+    expect(carryCriteria(old, [level(1), level(3)], 3)).toEqual([txt('low'), txt('high')]);
+    expect(carryCriteria(old, [level(1), level(2), level(3), level(4)], 3)).toEqual([...old, txt('')]);
   });
 });

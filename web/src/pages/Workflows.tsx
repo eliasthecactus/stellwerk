@@ -93,12 +93,13 @@ function StepEditor({ step, onChange, mod, forms }: { step: any; onChange: (s: a
     case 'set_field': {
       const f = mod?.fields.find((x) => x.key === step.field);
       const options = step.field === 'status' ? mod?.statuses : f?.options;
+      // A yes/no field shows what is stored. The line stands for an empty value, which clears the field when the workflow runs.
       return (
         <div className="grid gap-3 sm:grid-cols-2">
           <FormRow label={t('Field')}><select className="input" value={step.field || ''} onChange={(e) => onChange({ ...step, field: e.target.value, value: '' })}><option value="">—</option>{fieldOptions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></FormRow>
           <FormRow label={t('Value')}>
             {options ? <select className="input" value={step.value ?? ''} onChange={(e) => set('value', e.target.value)}><option value="">—</option>{options.map((o) => <option key={o.value} value={o.value}>{L(o.label)}</option>)}</select>
-              : f?.type === 'boolean' ? <select className="input" value={String(step.value)} onChange={(e) => set('value', e.target.value === 'true')}><option value="true">{t('Yes')}</option><option value="false">{t('No')}</option></select>
+              : f?.type === 'boolean' ? <select className="input" value={typeof step.value === 'boolean' ? String(step.value) : ''} onChange={(e) => set('value', e.target.value === '' ? '' : e.target.value === 'true')}><option value="">—</option><option value="true">{t('Yes')}</option><option value="false">{t('No')}</option></select>
               : f?.type === 'rating' || f?.type === 'number' ? <input className="input" type="number" value={step.value ?? ''} onChange={(e) => set('value', e.target.value === '' ? null : Number(e.target.value))} />
               : <input className="input" value={step.value ?? ''} onChange={(e) => set('value', e.target.value)} placeholder={f?.type === 'date' ? '{{today}}' : ''} />}
           </FormRow>

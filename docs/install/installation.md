@@ -41,14 +41,15 @@ services:
     image: ghcr.io/eliasthecactus/stellwerk:latest
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      # Only this host reaches the port: the reverse proxy in front of it.
+      - "127.0.0.1:8080:8080"
     environment:
       # Public address of the instance. Used in mails, supplier links and single sign-on.
       BASE_URL: https://stellwerk.example.com
       ADMIN_EMAIL: admin@example.com
       # Without ADMIN_PASSWORD a random password is printed to the log on first start.
       # ADMIN_PASSWORD: change-me-please
-      # Only when a reverse proxy sits in front of the container.
+      # Only with a reverse proxy in front, and only while nobody else reaches the port.
       TRUST_PROXY: "true"
       BACKUP_DIR: /backup
     volumes:
@@ -77,7 +78,8 @@ What the settings do:
 | --- | --- |
 | `restart: unless-stopped` | A restore ends the server process so that the restore is applied at the next start. Without a restart policy the container stays stopped. |
 | `BASE_URL` | The public address. Set it before the first start, see [Configuration](./configuration.md). |
-| `TRUST_PROXY: "true"` | Only with a reverse proxy in front. Remove the line when browsers reach the container directly, see [Reverse proxy](./reverse-proxy.md). |
+| `127.0.0.1:8080:8080` | The port is open to this host only, where the reverse proxy runs. With a proxy on another host, publish the port to that host only. Without a proxy, write `8080:8080` and remove `TRUST_PROXY`. |
+| `TRUST_PROXY: "true"` | Only with a reverse proxy in front. Remove the line when browsers reach the container directly: with it, anybody who reaches the port can claim any client address. See [Reverse proxy](./reverse-proxy.md). |
 | `BACKUP_DIR` and `./backup:/backup` | Backups go to their own mount, so a lost data volume does not take them with it. |
 | `read_only`, `tmpfs`, `no-new-privileges`, `cap_drop` | The container works with a read-only root filesystem and without Linux capabilities, see [Security](./security.md). |
 

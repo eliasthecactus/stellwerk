@@ -279,13 +279,17 @@ function FieldEditor({ field, sources, taken, onChange }: { field: FieldDef; sou
   const cols = field.columns ?? [];
   const setCol = (i: number, patch: Partial<Column>) => set({ columns: cols.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const lines = (v: string[] | undefined) => (v ?? []).join('\n');
-  const keyBad = !/^[a-z][a-z0-9_]{0,39}$/.test(field.key) || taken.includes(field.key);
+  // The key is renamed when the input is left or Enter is pressed, not per keystroke. A key that passes through the key of another field while it is typed would take over that field's blocks and placeholders.
+  const [keyText, setKeyText] = useState(field.key);
+  useEffect(() => setKeyText(field.key), [field.key]);
+  const keyBad = !/^[a-z][a-z0-9_]{0,39}$/.test(keyText) || taken.includes(keyText);
+  const commitKey = () => { if (keyBad) setKeyText(field.key); else if (keyText !== field.key) set({ key: keyText }); };
   return (
     <div className="space-y-3 border-t bg-zinc-50/60 p-3 dark:bg-zinc-800/30">
       <Row label={t('Name')}><TxtInput value={field.label} onChange={(v) => set({ label: v })} /></Row>
       <div className="grid grid-cols-2 gap-3">
         <Sel label={t('Type')} value={field.type} onChange={(v) => set({ type: v as FieldType, ...(v === 'list' && !field.columns?.length ? { columns: [{ key: 'item', label: 'Item', type: 'text' }] } : {}), ...(v === 'records' && !field.module ? { module: 'risks', limit: 10 } : {}) })} options={(Object.keys(FIELD_LABEL) as FieldType[]).map((k) => [k, t(FIELD_LABEL[k])])} />
-        <Row label={t('Key')} hint={keyBad ? <span className="text-red-600">{t('Lower-case letters, digits and _, unique.')}</span> : <span className="font-mono">{`{{${field.key}}}`}</span>}><input className={cx('input py-1.5 font-mono text-xs', keyBad && 'border-red-400')} value={field.key} onChange={(e) => set({ key: e.target.value })} /></Row>
+        <Row label={t('Key')} hint={keyBad ? <span className="text-red-600">{t('Lower-case letters, digits and _, unique.')}</span> : <span className="font-mono">{`{{${keyText}}}`}</span>}><input className={cx('input py-1.5 font-mono text-xs', keyBad && 'border-red-400')} value={keyText} onChange={(e) => setKeyText(e.target.value)} onBlur={commitKey} onKeyDown={(e) => { if (e.key === 'Enter') commitKey(); }} /></Row>
       </div>
       <Row label={t('Help for the author')}><TxtInput value={field.help} onChange={(v) => set({ help: v })} placeholder={t('Optional')} /></Row>
       {field.type === 'choice' && <Row label={t('Options, one per line')}><textarea className="input min-h-20 text-sm" value={lines(field.options)} onChange={(e) => set({ options: e.target.value.split('\n') })} onBlur={() => set({ options: (field.options ?? []).map((x) => x.trim()).filter(Boolean) })} /></Row>}
@@ -354,10 +358,15 @@ export function ReportTypeEditor() {
   const [drag, setDrag] = useState<Drag | null>(null);
   const scaleRef = useRef(1);
   const pageRef = useRef<HTMLDivElement>(null);
+  const loaded = useRef('');
 
   useEffect(() => {
     if (!type.data) return;
     setName(type.data.name); setDescription(type.data.description); setDef(type.data.definition); setDirty(false);
+    // The same type coming back from a save keeps the page, the selection and the undo steps. Only another type starts from the top.
+    const pages = type.data.definition.pages.length;
+    if (loaded.current === type.data.id) { setPageIdx((i) => Math.max(0, Math.min(i, pages - 1))); return; }
+    loaded.current = type.data.id;
     history.current = { past: [], future: [], key: '', at: 0 }; setPageIdx(0); setSel(null);
   }, [type.data]);
 
@@ -506,8 +515,8 @@ export function ReportTypeEditor() {
     const old = d.fields[i].key;
     const fields = d.fields.map((x, j) => (j === i ? next : x));
     if (old === next.key) return { ...d, fields };
-    // Blocks and placeholders that point at the field follow its new key.
-    const re = new RegExp(`\\{\\{\\s*${old}\\s*\\}\\}`, 'g');
+    // Blocks and placeholders that point at the field follow its new key. The old key is escaped, so one with a bracket in it cannot break the pattern.
+    const re = new RegExp(`\\{\\{\\s*${old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\}\\}`, 'g');
     const swap = (v: any): any => (typeof v === 'string' ? v.replace(re, `{{${next.key}}}`) : v && typeof v === 'object' && 'en' in v ? { en: swap(v.en), de: swap(v.de) } : v);
     return { ...d, fields, pages: d.pages.map((p) => ({ ...p, title: swap(p.title), blocks: p.blocks.map((b) => ({ ...b, title: swap(b.title), options: { ...b.options, ...(b.options.field === old ? { field: next.key } : {}), ...(b.options.text !== undefined ? { text: swap(b.options.text) } : {}) } })) })) };
   }, `field-${i}`);

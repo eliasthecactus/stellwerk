@@ -124,6 +124,21 @@ function checkRestriction(v: unknown): string[] | null {
   return ids;
 }
 
+/**
+ * A group that is deleted leaves the records restricted to it. They stay restricted, to the groups that remain and to
+ * owner and creator. Left in, the unknown id would make every later save of the restriction fail.
+ */
+export function forgetGroup(groupId: string): void {
+  run(`UPDATE records SET restricted_to = (SELECT json_group_array(j.value) FROM json_each(records.restricted_to) j WHERE j.value <> ?)
+       WHERE restricted_to IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(records.restricted_to) j WHERE j.value = ?)`, groupId, groupId);
+}
+
+/** The fields of a record come as an object. Text or a list is a mistake of the caller and is said so. */
+function dataOf(v: unknown): Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw badRequest('data must be an object');
+  return v as Record<string, unknown>;
+}
+
 export function createRecord(moduleKey: string, input: RecordInput, actor: Actor, opts: Opts = {}): Rec {
   const mod = getModule(moduleKey);
   const title = typeof input.title === 'string' ? input.title.trim() : '';
@@ -132,7 +147,7 @@ export function createRecord(moduleKey: string, input: RecordInput, actor: Actor
   const status = input.status === undefined || input.status === null || input.status === '' ? mod.statuses[0].value : input.status;
   if (!mod.statuses.some((s) => s.value === status)) throw badRequest(`status must be one of ${mod.statuses.map((s) => s.value).join(', ')}`);
   if (guardedStatus(mod, status as string) && !opts.decided) throw badRequest(`The status ${status} is set by the approval, not by editing`);
-  const data = wrapValidation(() => validateData(mod, (input.data as any) || {}));
+  const data = wrapValidation(() => validateData(mod, dataOf(input.data ?? {})));
   const owner = checkOwner(input.owner_id);
   const restricted = checkRestriction(input.restricted_to);
   const id = uuid();
@@ -174,8 +189,8 @@ export function updateRecord(id: string, input: RecordInput, actor: Actor, opts:
     if (owner !== before.owner_id) changes.owner_id = [before.owner_id, owner];
   }
   if (input.data !== undefined) {
-    if (typeof input.data !== 'object' || input.data === null) throw badRequest('data must be an object');
-    data = wrapValidation(() => validateData(mod, input.data as any, before.data));
+    const given = dataOf(input.data);
+    data = wrapValidation(() => validateData(mod, given, before.data));
     for (const f of mod.fields) {
       const a = before.data[f.key] ?? null, b = data[f.key] ?? null;
       if (a !== b) {

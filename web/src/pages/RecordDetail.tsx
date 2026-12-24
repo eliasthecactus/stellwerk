@@ -300,7 +300,8 @@ export function RecordDetail() {
             </Card>
           )}
 
-          <Card title={t('Attachments')} pad={false} actions={
+          {/* The server takes a file only from somebody who may edit the register, or from the person who created the record. */}
+          <Card title={t('Attachments')} pad={false} actions={(editable || rec.created_by === me.id) &&
             <>
               <input ref={fileRef} type="file" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
               <Button size="sm" variant="ghost" loading={upload.isPending} icon={<Plus className="size-3.5" />} onClick={() => fileRef.current?.click()}>{t('Upload')}</Button>
