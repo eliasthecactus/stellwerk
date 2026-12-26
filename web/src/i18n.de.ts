@@ -1275,6 +1275,9 @@ export const more: Record<string, string> = {
   // people fields
   'Search for a person…': 'Person suchen…', 'Other person': 'Andere Person', 'Searching…': 'Suche läuft…', 'User': 'Benutzer',
   'Nobody found. Add the person with "Other person".': 'Niemand gefunden. Erfassen Sie die Person mit "Andere Person".',
+  // the dashboard of somebody without a role
+  'You cannot read any register yet': 'Sie können noch kein Register lesen',
+  'What is assigned to you personally is under My work. An administrator can give you a role or add you to a group.': 'Was Ihnen persönlich zugewiesen ist, finden Sie unter Meine Arbeit. Eine Administratorin oder ein Administrator kann Ihnen eine Rolle geben oder Sie in eine Gruppe aufnehmen.',
   // AI chat: a permission of its own
   'The chat "Ask the ISMS" is offered to everybody whose role holds the permission "AI chat: ask the ISMS". Set it under Administration, Roles.': 'Den Chat "ISMS fragen" erhalten alle, deren Rolle die Berechtigung "KI-Chat: ISMS fragen" hat. Vergeben Sie sie unter Administration, Rollen.',
   'You do not have the permission to use the AI chat': 'Sie haben keine Berechtigung für den KI-Chat',

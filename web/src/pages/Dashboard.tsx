@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { TONES, bandOf, useRiskMethod } from '../scales';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, ChevronRight, Plus } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronRight } from 'lucide-react';
 import { api } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, PageHeader, Spinner, cx } from '../components/ui';
+import { Badge, Button, Card, Empty, PageHeader, Spinner, cx } from '../components/ui';
 import { StatusBadge } from '../components/fields';
 import { CreateRecordModal } from './ModuleList';
 import { MaturityBar, type FrameworkBrief } from './Frameworks';
@@ -91,14 +91,19 @@ export function Dashboard() {
     { n: o?.mine ?? 0, label: 'Policies waiting for your confirmation', to: '/work', urgent: false },
     { n: o?.gaps.counts.high ?? 0, label: 'Serious gaps', to: '/gaps', urgent: false },
   ].filter((a) => a.n > 0);
+  // Somebody who may read no register: an account without a role yet, or one that only reports incidents.
+  const nothing = data.counts.length === 0;
 
   return (
     <>
-      <PageHeader title={t('Dashboard')} subtitle={`${t('Welcome back')}, ${me.name.split(' ')[0]}.`}
+      <PageHeader title={t('Dashboard')} subtitle={`${t('Welcome back')}, ${me.name}.`}
         actions={incidents && can(me, 'incidents.create') ? <Button variant="primary" icon={<AlertTriangle className="size-4" />} onClick={() => setReport(true)}>{t('Report an incident')}</Button> : null} />
       {report && incidents && <CreateRecordModal mod={incidents} onClose={() => setReport(false)} />}
 
-      <Card title={t('Needs attention')} pad={false} className="mb-6">
+      {nothing && (
+        <Card className="mb-6"><Empty title={t('You cannot read any register yet')} hint={t('What is assigned to you personally is under My work. An administrator can give you a role or add you to a group.')} action={<Link to="/work"><Button>{t('My work')}</Button></Link>} /></Card>
+      )}
+      {(!nothing || attention.length > 0) && <Card title={t('Needs attention')} pad={false} className="mb-6">
         {attention.length === 0 ? <p className="flex items-center gap-2 p-5 text-sm text-zinc-500"><CheckCircle2 className="size-4 text-emerald-500" />{t('Nothing needs attention right now.')}</p> : (
           <ul className="divide-y">
             {attention.map((a) => (
@@ -112,7 +117,7 @@ export function Dashboard() {
             ))}
           </ul>
         )}
-      </Card>
+      </Card>}
       {o && o.kpis.length > 0 && <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{o.kpis.slice(0, 8).map((k) => <KpiTile key={k.id} k={k} />)}</div>}
       {data.counts.length > 0 && (
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
@@ -272,7 +277,7 @@ export function Dashboard() {
             )}
           </Card>
         )}
-        <div id="due" className="scroll-mt-4"><Card title={t('Due and overdue')} pad={false}>
+        {!nothing && <div id="due" className="scroll-mt-4"><Card title={t('Due and overdue')} pad={false}>
           {data.due.length === 0 ? <p className="p-5 text-sm text-zinc-500">{t('Nothing due in the next 30 days.')}</p> : (
             <ul className="max-h-80 divide-y overflow-y-auto">
               {data.due.map((d: any) => (
@@ -286,7 +291,7 @@ export function Dashboard() {
               ))}
             </ul>
           )}
-        </Card></div>
+        </Card></div>}
         {data.recent.length > 0 && (
           <Card title={t('Recent activity')} pad={false} className="lg:col-span-2">
             <ul className="divide-y">
@@ -302,9 +307,6 @@ export function Dashboard() {
           </Card>
         )}
       </div>
-      {data.counts.length === 0 && (
-        <Card><p className="text-sm text-zinc-500">{t('Report an incident')}: <button className="text-brand-600 underline" onClick={() => setReport(true)}><Plus className="inline size-3.5" /> {t('New')}</button></p></Card>
-      )}
     </>
   );
 }

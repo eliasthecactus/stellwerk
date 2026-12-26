@@ -15,10 +15,12 @@ export type NavEntry = { id: string; to: string; label: string; icon: string };
 export type NavSection = { key: string; title: string; items: NavEntry[] };
 export type Nav = { top: NavEntry[]; sections: NavSection[]; admin: NavEntry[]; account: NavEntry[]; create: NavEntry[] };
 
-type Page = { id: string; to: string; label: string; icon: string; perms?: string[] };
+/** `perms`: one of these is needed. `show`: a condition that is no single permission. */
+type Page = { id: string; to: string; label: string; icon: string; perms?: string[]; show?: (me: Me, meta: Meta) => boolean };
 const P = {
   frameworks: { id: 'frameworks', to: '/frameworks', label: 'Frameworks', icon: 'library-big', perms: ['frameworks.read', 'frameworks.manage'] },
-  gaps: { id: 'gaps', to: '/gaps', label: 'Gaps', icon: 'list-checks' },
+  // The gap check looks at the registers a person may read. Without one it has nothing to say.
+  gaps: { id: 'gaps', to: '/gaps', label: 'Gaps', icon: 'list-checks', show: (me, meta) => meta.modules.some((m) => can(me, `${m.key}.read`)) },
   accessReviews: { id: 'access-reviews', to: '/access-reviews', label: 'Access reviews', icon: 'user-check', perms: ['access_reviews.read', 'access_reviews.manage'] },
   campaigns: { id: 'campaigns', to: '/training-campaigns', label: 'Training campaigns', icon: 'graduation-cap', perms: ['campaigns.read', 'campaigns.manage'] },
   acknowledgements: { id: 'acknowledgements', to: '/acknowledgements', label: 'Acknowledgements', icon: 'stamp', perms: ['acknowledgements.read', 'acknowledgements.manage'] },
@@ -49,7 +51,7 @@ export function buildNav(me: Me, meta: Meta, chat = false): Nav {
     key: area.key, title: L(area.label),
     items: [
       ...visible.filter((m) => (meta.areas.some((a) => a.key === m.area) ? m.area : 'more') === area.key).map((m) => ({ id: `m:${m.key}`, to: `/m/${m.key}`, label: L(m.labelPlural), icon: m.icon })),
-      ...(PAGES[area.key] ?? []).filter((p) => !p.perms || p.perms.some((x) => can(me, x))).map((p) => ({ id: p.id, to: p.to, label: t(p.label), icon: p.icon })),
+      ...(PAGES[area.key] ?? []).filter((p: Page) => (!p.perms || p.perms.some((x) => can(me, x))) && (!p.show || p.show(me, meta))).map((p) => ({ id: p.id, to: p.to, label: t(p.label), icon: p.icon })),
     ],
   })).filter((s) => s.items.length);
 

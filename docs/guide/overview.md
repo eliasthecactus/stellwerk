@@ -6,7 +6,7 @@ Stellwerk keeps the parts of an information security management system (ISMS) in
 
 ## Navigation
 
-The sidebar on the left is divided into sections, one per area of the ISMS. You only see the entries your role allows. A register appears when you may read it or create records in it.
+The sidebar on the left is divided into sections, one per area of the ISMS. You only see the entries your role allows. A register appears when you may read it or create records in it. *Gaps* appears as soon as you may read one register.
 
 | Section | Entries | What you find there |
 | --- | --- | --- |
