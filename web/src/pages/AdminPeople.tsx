@@ -15,6 +15,11 @@ function useCrud(base: string, keys: string[]) {
   return { save, remove };
 }
 
+/** Memberships that single sign-on or SCIM set: ticked and locked in the editor, with the badge of where they come from. */
+const lockedBy = (synced: { id: string; source: string }[]) => Object.fromEntries(synced.map((x) => [x.id, <SourceBadge key={x.id} source={x.source} />]));
+const SYNCED_TITLE = 'Comes from the identity provider and is changed there';
+const SYNCED_HINT = 'Memberships marked SSO or SCIM come from the identity provider and are changed there.';
+
 const SourceBadge = ({ source }: { source: string }) => <Badge color={source === 'scim' ? 'purple' : source === 'oidc' ? 'blue' : 'gray'}>{source === 'scim' ? 'SCIM' : source === 'oidc' ? 'SSO' : 'local'}</Badge>;
 
 export function AdminUsers() {
@@ -60,7 +65,7 @@ export function AdminUsers() {
             </div>
             <FormRow label={edit.id ? t('Password (leave empty to keep)') : t('Password')} hint={t('At least 10 characters. Leave empty for accounts that only use single sign-on.')}><input className="input" type="password" autoComplete="new-password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></FormRow>
             <FormRow label={t('Roles')}><MultiSelect options={roles.data} value={edit.roleIds} onChange={(v) => setEdit({ ...edit, roleIds: v })} /></FormRow>
-            <FormRow label={t('Groups')} hint={edit.synced.length ? `${t('From the identity provider')}: ${edit.synced.map((g: any) => g.name).join(', ')}` : undefined}><MultiSelect options={groups.data} value={edit.groupIds} onChange={(v) => setEdit({ ...edit, groupIds: v })} /></FormRow>
+            <FormRow label={t('Groups')} hint={edit.synced.length ? t(SYNCED_HINT) : undefined}><MultiSelect options={groups.data} value={edit.groupIds} onChange={(v) => setEdit({ ...edit, groupIds: v })} locked={lockedBy(edit.synced)} lockedTitle={t(SYNCED_TITLE)} /></FormRow>
             {edit.id && (
               <div className="grid gap-3 sm:grid-cols-3">
                 <FormRow label={t('Deputy')}>
@@ -102,6 +107,8 @@ export function AdminGroups() {
   if (!groups.data || !roles.data) return <Spinner />;
   const open = (g?: any) => setEdit(g ? { id: g.id, name: g.name, description: g.description, external_id: g.external_id || '', roleIds: g.roles.map((r: any) => r.id), memberIds: g.members.filter((m: any) => m.source === 'local').map((m: any) => m.id), synced: g.members.filter((m: any) => m.source !== 'local') } : { name: '', description: '', external_id: '', roleIds: [], memberIds: [], synced: [] });
   const submit = () => { const { synced: _s, ...d } = edit; save.mutate(d, { onSuccess: () => setEdit(null) }); };
+  // The directory holds active users only. A member from the identity provider who is disabled is still a member.
+  const members = edit ? [...directory.users, ...edit.synced.filter((m: any) => !directory.users.some((u) => u.id === m.id))].sort((a, b) => a.name.localeCompare(b.name)) : [];
   return (
     <>
       <PageHeader title={t('Groups')} subtitle={t('Groups carry roles. Groups from Entra ID arrive through SCIM, or are matched by their object ID at single sign-on.')} actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => open()}>{t('New group')}</Button>} />
@@ -130,7 +137,7 @@ export function AdminGroups() {
             <FormRow label={t('Description')}><input className="input" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></FormRow>
             <FormRow label={t('External ID')} hint={t('Object ID of the Entra group. Used to match the groups claim at single sign-on.')}><input className="input font-mono text-xs" value={edit.external_id} onChange={(e) => setEdit({ ...edit, external_id: e.target.value })} /></FormRow>
             <FormRow label={t('Roles')}><MultiSelect options={roles.data} value={edit.roleIds} onChange={(v) => setEdit({ ...edit, roleIds: v })} /></FormRow>
-            <FormRow label={t('Members')} hint={edit.synced.length ? `${t('From the identity provider')}: ${edit.synced.map((m: any) => m.name).join(', ')}` : undefined}><MultiSelect options={directory.users} value={edit.memberIds} onChange={(v) => setEdit({ ...edit, memberIds: v })} /></FormRow>
+            <FormRow label={t('Members')} hint={edit.synced.length ? t(SYNCED_HINT) : undefined}><MultiSelect options={members} value={edit.memberIds} onChange={(v) => setEdit({ ...edit, memberIds: v })} locked={lockedBy(edit.synced)} lockedTitle={t(SYNCED_TITLE)} /></FormRow>
           </div>
         </Modal>
       )}

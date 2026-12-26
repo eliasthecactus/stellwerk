@@ -178,16 +178,24 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   );
 }
 
-export function MultiSelect({ options, value, onChange }: { options: { id: string; name: string }[]; value: string[]; onChange: (v: string[]) => void }) {
+/**
+ * `locked`: entries that are set somewhere else. They are ticked, cannot be changed here and never enter `value`.
+ * The value of an entry is shown next to its name and says where it comes from.
+ */
+export function MultiSelect({ options, value, onChange, locked, lockedTitle }: { options: { id: string; name: string }[]; value: string[]; onChange: (v: string[]) => void; locked?: Record<string, ReactNode>; lockedTitle?: string }) {
   return (
     <div className="max-h-44 overflow-y-auto rounded-lg border p-1.5">
       {options.length === 0 && <p className="px-2 py-1 text-sm text-zinc-500">—</p>}
-      {options.map((o) => (
-        <label key={o.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800">
-          <input type="checkbox" className="accent-brand-600" checked={value.includes(o.id)} onChange={(e) => onChange(e.target.checked ? [...value, o.id] : value.filter((x) => x !== o.id))} />
-          {o.name}
-        </label>
-      ))}
+      {options.map((o) => {
+        const fixed = !!locked && o.id in locked;
+        return (
+          <label key={o.id} title={fixed ? lockedTitle : undefined} className={cx('flex items-center gap-2 rounded-md px-2 py-1 text-sm', fixed ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800')}>
+            <input type="checkbox" className="accent-brand-600" disabled={fixed} checked={fixed || value.includes(o.id)} onChange={(e) => onChange(e.target.checked ? [...value, o.id] : value.filter((x) => x !== o.id))} />
+            <span className={cx('min-w-0 flex-1', fixed && 'text-zinc-500')}>{o.name}</span>
+            {fixed && locked[o.id]}
+          </label>
+        );
+      })}
     </div>
   );
 }
