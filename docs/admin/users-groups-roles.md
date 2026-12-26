@@ -44,7 +44,7 @@ There is no invitation mail. Tell the person their password yourself, they chang
 Click a row to open the user. You can change name, address, roles and groups, set a new password (*Password (leave empty to keep)*) and switch the account off with *Active*.
 
 - Setting a new password ends all sessions of that user.
-- Group memberships that come from the identity provider are listed below the *Groups* field as "From the identity provider" and cannot be removed here. They are managed in the identity provider. Memberships you add by hand stay untouched by single sign-on and SCIM.
+- Group memberships that come from the identity provider are ticked in the *Groups* field, carry the badge *SSO* or *SCIM* and cannot be changed here. They are managed in the identity provider. Memberships you add by hand stay untouched by single sign-on and SCIM.
 - Name and address of a SCIM user are overwritten by the next update from the identity provider. Change them there.
 
 ### Deactivating and deleting
@@ -85,7 +85,7 @@ To create a group choose *New group* and fill in:
 | *Description* | Free text. |
 | *External ID* | The ID of the group in the identity provider, for Entra ID the object ID of the group. Used to match the groups claim at single sign-on. Set by SCIM for provisioned groups. |
 | *Roles* | The roles every member gets. |
-| *Members* | Users you add by hand. Members that come from the identity provider are listed below the field as "From the identity provider". |
+| *Members* | Users you add by hand. Members that come from the identity provider are ticked, carry the badge *SSO* or *SCIM* and cannot be changed here. |
 
 Groups are also used outside permissions: as recipients of a policy acknowledgement, and as approvers in workflows.
 
