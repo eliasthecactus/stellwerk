@@ -29,7 +29,7 @@ export function AdminUsers() {
   const submit = () => { const { synced: _s, secondFactor: _f, ...d } = edit; if (!d.password) delete d.password; save.mutate(d, { onSuccess: () => setEdit(null) }); };
   return (
     <>
-      <PageHeader title={t('Users')} subtitle="People who can sign in. Users from the identity provider are created by SCIM or at their first single sign-on." actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => open()}>{t('New user')}</Button>} />
+      <PageHeader title={t('Users')} subtitle={t('People who can sign in. Users from the identity provider are created by SCIM or at their first single sign-on.')} actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => open()}>{t('New user')}</Button>} />
       <Card pad={false}>
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -58,9 +58,9 @@ export function AdminUsers() {
               <FormRow label={t('Name')} required><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></FormRow>
               <FormRow label={t('Email')} required><input className="input" type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></FormRow>
             </div>
-            <FormRow label={edit.id ? t('Password (leave empty to keep)') : t('Password')} hint="At least 10 characters. Leave empty for accounts that only use single sign-on."><input className="input" type="password" autoComplete="new-password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></FormRow>
+            <FormRow label={edit.id ? t('Password (leave empty to keep)') : t('Password')} hint={t('At least 10 characters. Leave empty for accounts that only use single sign-on.')}><input className="input" type="password" autoComplete="new-password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></FormRow>
             <FormRow label={t('Roles')}><MultiSelect options={roles.data} value={edit.roleIds} onChange={(v) => setEdit({ ...edit, roleIds: v })} /></FormRow>
-            <FormRow label={t('Groups')} hint={edit.synced.length ? `From the identity provider: ${edit.synced.map((g: any) => g.name).join(', ')}` : undefined}><MultiSelect options={groups.data} value={edit.groupIds} onChange={(v) => setEdit({ ...edit, groupIds: v })} /></FormRow>
+            <FormRow label={t('Groups')} hint={edit.synced.length ? `${t('From the identity provider')}: ${edit.synced.map((g: any) => g.name).join(', ')}` : undefined}><MultiSelect options={groups.data} value={edit.groupIds} onChange={(v) => setEdit({ ...edit, groupIds: v })} /></FormRow>
             {edit.id && (
               <div className="grid gap-3 sm:grid-cols-3">
                 <FormRow label={t('Deputy')}>
@@ -104,7 +104,7 @@ export function AdminGroups() {
   const submit = () => { const { synced: _s, ...d } = edit; save.mutate(d, { onSuccess: () => setEdit(null) }); };
   return (
     <>
-      <PageHeader title={t('Groups')} subtitle="Groups carry roles. Groups from Entra ID arrive through SCIM, or are matched by their object ID at single sign-on." actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => open()}>{t('New group')}</Button>} />
+      <PageHeader title={t('Groups')} subtitle={t('Groups carry roles. Groups from Entra ID arrive through SCIM, or are matched by their object ID at single sign-on.')} actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => open()}>{t('New group')}</Button>} />
       <Card pad={false}>
         <table className="w-full">
           <thead className="border-b bg-zinc-50/60 dark:bg-zinc-800/30"><tr><th className="th">{t('Name')}</th><th className="th">{t('Roles')}</th><th className="th">{t('Members')}</th><th className="th">{t('Source')}</th></tr></thead>
@@ -128,9 +128,9 @@ export function AdminGroups() {
           <div className="space-y-4">
             <FormRow label={t('Name')} required><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></FormRow>
             <FormRow label={t('Description')}><input className="input" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></FormRow>
-            <FormRow label={t('External ID')} hint="Object ID of the Entra group. Used to match the groups claim at single sign-on."><input className="input font-mono text-xs" value={edit.external_id} onChange={(e) => setEdit({ ...edit, external_id: e.target.value })} /></FormRow>
+            <FormRow label={t('External ID')} hint={t('Object ID of the Entra group. Used to match the groups claim at single sign-on.')}><input className="input font-mono text-xs" value={edit.external_id} onChange={(e) => setEdit({ ...edit, external_id: e.target.value })} /></FormRow>
             <FormRow label={t('Roles')}><MultiSelect options={roles.data} value={edit.roleIds} onChange={(v) => setEdit({ ...edit, roleIds: v })} /></FormRow>
-            <FormRow label={t('Members')} hint={edit.synced.length ? `From the identity provider: ${edit.synced.map((m: any) => m.name).join(', ')}` : undefined}><MultiSelect options={directory.users} value={edit.memberIds} onChange={(v) => setEdit({ ...edit, memberIds: v })} /></FormRow>
+            <FormRow label={t('Members')} hint={edit.synced.length ? `${t('From the identity provider')}: ${edit.synced.map((m: any) => m.name).join(', ')}` : undefined}><MultiSelect options={directory.users} value={edit.memberIds} onChange={(v) => setEdit({ ...edit, memberIds: v })} /></FormRow>
           </div>
         </Modal>
       )}
@@ -159,7 +159,7 @@ export function AdminRoles() {
   const other = meta.permissions.filter((p) => !meta.modules.some((m) => ACTIONS.some((a) => p.key === `${m.key}.${a}`)));
   return (
     <>
-      <PageHeader title={t('Roles')} subtitle="A role is a set of permissions. Assign roles to groups, or directly to users." actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit({ name: '', description: '', permissions: [] })}>{t('New role')}</Button>} />
+      <PageHeader title={t('Roles')} subtitle={t('A role is a set of permissions. Assign roles to groups, or directly to users.')} actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit({ name: '', description: '', permissions: [] })}>{t('New role')}</Button>} />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {roles.data.map((r) => (
           <button key={r.id} onClick={() => setEdit({ ...r })} className="card p-5 text-left transition hover:border-brand-300 dark:hover:border-brand-700">

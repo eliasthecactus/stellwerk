@@ -8,9 +8,9 @@ export const getLocale = () => current;
 
 // English is the source text. Only German needs a dictionary. Swiss spelling: no sharp s.
 const de: Record<string, string> = {
-  'Deployment name': 'Name der Bereitstellung', 'Automatic': 'Automatisch', 'The name you gave the deployment in Foundry, not the model name.': 'Der Name, den Sie der Bereitstellung in Foundry gegeben haben, nicht der Modellname.',
+  'Deployment name': 'Deployment-Name', 'Automatic': 'Automatisch', 'The name you gave the deployment in Foundry, not the model name.': 'Der Name, den Sie dem Deployment in Foundry gegeben haben, nicht der Modellname.',
   'Endpoint of your Foundry resource, for example https://my-resource.services.ai.azure.com': 'Endpunkt Ihrer Foundry-Ressource, zum Beispiel https://my-resource.services.ai.azure.com',
-  'Automatic uses the Claude API when the deployment name contains "claude". Choose it by hand if your deployment is named differently.': 'Automatisch verwendet die Claude-API, wenn der Name der Bereitstellung "claude" enthält. Wählen Sie die API von Hand, wenn Ihre Bereitstellung anders heisst.',
+  'Automatic uses the Claude API when the deployment name contains "claude". Choose it by hand if your deployment is named differently.': 'Automatisch verwendet die Claude-API, wenn der Deployment-Name "claude" enthält. Wählen Sie die API von Hand, wenn Ihr Deployment anders heisst.',
   'AI assistant': 'KI-Assistent', 'Integrations': 'Integrationen', 'Working…': 'Arbeitet…', 'Write a draft from the record': 'Entwurf aus dem Eintrag schreiben', 'Draft from these notes': 'Entwurf aus diesen Notizen',
   'Improve wording': 'Formulierung verbessern', 'Expand': 'Ausführlicher', 'Shorten': 'Kürzen', 'Fix spelling and grammar': 'Rechtschreibung und Grammatik korrigieren', 'More formal': 'Formeller',
   'Plain language': 'Einfache Sprache', 'Translate to German': 'Auf Deutsch übersetzen', 'Translate to English': 'Auf Englisch übersetzen', 'Tell the assistant what to do…': 'Dem Assistenten sagen, was zu tun ist…',
@@ -31,7 +31,7 @@ const de: Record<string, string> = {
   'Leave empty to use the first repository. The test lists all of them.': 'Leer lassen für das erste Repository. Der Test listet alle auf.',
   'Lets people reference TOPdesk assets and tickets on any record.': 'Damit lassen sich TOPdesk-Assets und -Tickets bei jedem Eintrag referenzieren.',
   'Created in TOPdesk under My settings. The operator needs read access to the REST API, asset management and incidents.': 'Wird in TOPdesk unter Meine Einstellungen erstellt. Der Bearbeiter braucht Lesezugriff auf die REST-API, das Asset Management und die Tickets.',
-  'Dashboard': 'Übersicht', 'My work': 'Meine Arbeit', 'Registers': 'Register', 'Assurance': 'Prüfung', 'Work': 'Arbeit', 'Automation': 'Automatisierung',
+  'Dashboard': 'Dashboard', 'My work': 'Meine Arbeit', 'Registers': 'Register', 'Assurance': 'Prüfung', 'Work': 'Arbeit', 'Automation': 'Automatisierung',
   'Forms': 'Formulare', 'Workflows': 'Workflows', 'Administration': 'Administration', 'Users': 'Benutzer', 'Groups': 'Gruppen', 'Roles': 'Rollen', 'Settings': 'Einstellungen',
   'Audit log': 'Audit-Log', 'API & MCP': 'API & MCP', 'Profile': 'Profil', 'Sign out': 'Abmelden', 'Sign in': 'Anmelden', 'Email': 'E-Mail', 'Password': 'Passwort',
   'Search records…': 'Einträge suchen…', 'Save': 'Speichern', 'Cancel': 'Abbrechen', 'Delete': 'Löschen', 'Edit': 'Bearbeiten', 'Create': 'Erstellen', 'New': 'Neu', 'Close': 'Schliessen',
@@ -43,8 +43,8 @@ const de: Record<string, string> = {
   'evidence_for': 'Nachweis für', 'provided_by': 'bereitgestellt von', 'Delete this record?': 'Diesen Eintrag löschen?', 'Yes': 'Ja', 'No': 'Nein', 'Name': 'Name', 'Description': 'Beschreibung',
   'Tasks': 'Aufgaben', 'Approvals': 'Freigaben', 'Approve': 'Freigeben', 'Reject': 'Ablehnen', 'Records I own': 'Meine Einträge', 'Nothing is waiting for you.': 'Nichts wartet auf Sie.',
   'Due': 'Fällig', 'overdue': 'überfällig', 'Open': 'Offen', 'Total': 'Total', 'Risk matrix': 'Risikomatrix', 'Inherent': 'Brutto', 'Residual': 'Netto', 'Likelihood': 'Wahrscheinlichkeit', 'Impact': 'Auswirkung',
-  'Control implementation': 'Umsetzung der Massnahmen', 'Open incidents by severity': 'Offene Vorfälle nach Schweregrad', 'Due and overdue': 'Fällig und überfällig', 'Recent activity': 'Letzte Aktivität',
-  'Incidents per month': 'Vorfälle pro Monat', 'Report an incident': 'Vorfall melden', 'Nothing due in the next 30 days.': 'Nichts fällig in den nächsten 30 Tagen.', 'No open incidents.': 'Keine offenen Vorfälle.',
+  'Control implementation': 'Umsetzung der Controls', 'Open incidents by severity': 'Offene Incidents nach Schweregrad', 'Due and overdue': 'Fällig und überfällig', 'Recent activity': 'Letzte Aktivität',
+  'Incidents per month': 'Incidents pro Monat', 'Report an incident': 'Incident melden', 'Nothing due in the next 30 days.': 'Nichts fällig in den nächsten 30 Tagen.', 'No open incidents.': 'Keine offenen Incidents.',
   'Enabled': 'Aktiv', 'Disabled': 'Inaktiv', 'Trigger': 'Auslöser', 'Conditions': 'Bedingungen', 'Steps': 'Schritte', 'Runs': 'Ausführungen', 'Add condition': 'Bedingung hinzufügen', 'Add step': 'Schritt hinzufügen',
   'New workflow': 'Neuer Workflow', 'Run now': 'Jetzt ausführen', 'Module': 'Register', 'Field': 'Feld', 'Value': 'Wert', 'When': 'Wenn', 'Only if': 'Nur falls', 'Then': 'Dann',
   'A record is created': 'Ein Eintrag wird erstellt', 'A record is changed': 'Ein Eintrag wird geändert', 'The status changes': 'Der Status ändert sich', 'A form is submitted': 'Ein Formular wird eingereicht',

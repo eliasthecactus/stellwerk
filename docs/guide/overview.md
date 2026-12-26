@@ -10,7 +10,7 @@ The sidebar on the left is divided into sections, one per area of the ISMS. You 
 
 | Section | Entries | What you find there |
 | --- | --- | --- |
-| (top) | *Dashboard*, *My work*, pinned entries | The overall picture, what is waiting for you personally, and the pages you use most |
+| (top) | *Dashboard*, *My work*, *Ask the ISMS*, pinned entries | The overall picture, what is waiting for you personally, the AI chat (only when it is set up and you hold the permission for it), and the pages you use most |
 | *Governance* | Internal and external issues, Interested parties, Legal and contractual obligations, Security objectives, Policies, Exceptions | Context, scope and rules of the ISMS, see [Context and scope](./context-and-scope.md) |
 | *Risk* | Assets, Risks, Threats and weaknesses, Vulnerabilities | What is protected and what threatens it, see [Risk method](./risk-method.md) |
 | *Controls and compliance* | Controls, Evidence, *Frameworks*, *Gaps* | Controls, the proof that they work, and the frameworks they answer |
@@ -20,13 +20,13 @@ The sidebar on the left is divided into sections, one per area of the ISMS. You 
 | *Data protection* | Processing activities, DPIAs | See [Data protection](./data-protection.md) |
 | *Audit and improvement* | Audit programme, Audits, Findings, Corrective actions | Audits and what follows from them |
 | *More registers* | Own registers without an area | Only shown when there are such registers |
-| *Reporting* | *KPIs*, *Reports*, *Ask the ISMS* | Figures and reports |
+| *Reporting* | *KPIs*, *Reports* | Figures and reports |
 | *Work* | Tasks, *Forms*, *Workflows* | Day-to-day work and automation |
 | (bottom) | *Administration* | Set-up, for administrators |
 
 A section opens and closes with a click on its title; a closed section shows how many entries it holds. The section of the page you are on is always open. Which sections you opened is remembered in your browser.
 
-**Pinned entries.** Move the pointer over an entry (on a touch screen the pin is always shown) and click the pin to put it at the top, under *My work*. Click the pin again to remove it. Pins are kept per person in the browser.
+**Pinned entries.** Move the pointer over an entry (on a touch screen the pin is always shown) and click the pin to put it at the top, under *My work* and *Ask the ISMS*. Click the pin again to remove it. Pins are kept per person in the browser.
 
 **Administration.** *Administration* at the bottom replaces the sidebar with the administration pages (*Users*, *Groups*, *Roles*, *Audit log*, *Registers and fields*, *Settings*). *Back to the ISMS* returns to the normal sidebar.
 

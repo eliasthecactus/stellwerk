@@ -80,7 +80,7 @@ export function Forms() {
   if (!forms.data) return <Spinner />;
   return (
     <>
-      <PageHeader title={t('Forms')} subtitle="Questionnaires and declarations that suppliers and other people fill in and sign through a personal link."
+      <PageHeader title={t('Forms')} subtitle={t('Questionnaires and declarations that suppliers and other people fill in and sign through a personal link.')}
         actions={manage && <><Button icon={<Send className="size-4" />} onClick={() => setSending(true)}>{t('Send form')}</Button><Link to="/forms/new"><Button variant="primary" icon={<Plus className="size-4" />}>{t('New form')}</Button></Link></>} />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {forms.data.map((f) => (
@@ -161,8 +161,8 @@ export function FormEditor() {
                     <input className="input min-w-48 flex-1" placeholder={t('Label')} aria-label={t('Label')} value={q.label} onChange={(e) => setField(i, { label: e.target.value })} />
                     <select className="input w-40" aria-label={t('Type')} value={q.type} onChange={(e) => setField(i, { type: e.target.value })}>{Object.entries(TYPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                     <div className="flex">
-                      <button aria-label="Up" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-2 text-zinc-400 hover:text-zinc-700 disabled:opacity-30"><ArrowUp className="size-4" /></button>
-                      <button aria-label="Down" disabled={i === fields.length - 1} onClick={() => move(i, 1)} className="rounded p-2 text-zinc-400 hover:text-zinc-700 disabled:opacity-30"><ArrowDown className="size-4" /></button>
+                      <button aria-label={t('Move up')} disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-2 text-zinc-400 hover:text-zinc-700 disabled:opacity-30"><ArrowUp className="size-4" /></button>
+                      <button aria-label={t('Move down')} disabled={i === fields.length - 1} onClick={() => move(i, 1)} className="rounded p-2 text-zinc-400 hover:text-zinc-700 disabled:opacity-30"><ArrowDown className="size-4" /></button>
                       <button aria-label={t('Delete')} onClick={() => setF({ ...f, fields: fields.filter((_, j) => j !== i) })} className="rounded p-2 text-zinc-400 hover:text-red-600"><Trash2 className="size-4" /></button>
                     </div>
                   </div>
@@ -186,7 +186,7 @@ export function FormEditor() {
           <div className="space-y-4">
             <FormRow label={t('Name')} required><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></FormRow>
             <FormRow label={t('Description')}><textarea className="input" rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></FormRow>
-            <FormRow label={t('Introduction')} hint="Shown to the recipient above the questions."><textarea className="input" rows={4} value={f.intro} onChange={(e) => setF({ ...f, intro: e.target.value })} /></FormRow>
+            <FormRow label={t('Introduction')} hint={t('Shown to the recipient above the questions.')}><textarea className="input" rows={4} value={f.intro} onChange={(e) => setF({ ...f, intro: e.target.value })} /></FormRow>
             <Toggle checked={f.require_signature} onChange={(v) => setF({ ...f, require_signature: v })} label={t('Requires signature')} />
             {!isNew && <div><Toggle checked={f.active} onChange={(v) => setF({ ...f, active: v })} label={t('Active')} /></div>}
           </div>

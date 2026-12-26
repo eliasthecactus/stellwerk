@@ -139,7 +139,7 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
     const d = r.data;
     if (r.status === 'closed') return;
     if (empty(d.treatment) && r.status !== 'identified') add('risk.no_treatment', 'medium', 'No treatment has been decided.', 'Es ist keine Behandlung festgelegt.');
-    if (d.treatment === 'mitigate' && !has('controls')) add('risk.no_control', 'high', 'The risk is to be reduced, but no control is linked.', 'Das Risiko soll reduziert werden, aber es ist keine Massnahme verknüpft.');
+    if (d.treatment === 'mitigate' && !has('controls')) add('risk.no_control', 'high', 'The risk is to be reduced, but no control is linked.', 'Das Risiko soll reduziert werden, aber es ist kein Control verknüpft.');
     if (d.treatment === 'mitigate' && empty(d.treatment_plan)) add('risk.no_plan', 'low', 'There is no treatment plan.', 'Es gibt keinen Massnahmenplan.');
     if (Number(d.score) >= c.high && empty(d.residual_score)) add('risk.no_residual', 'medium', 'High risk without a residual rating.', 'Hohes Risiko ohne Bewertung des Restrisikos.');
     if (!empty(d.residual_score) && Number(d.residual_score) > Number(d.score)) add('risk.residual_higher', 'low', 'The residual risk is rated higher than the inherent risk.', 'Das Restrisiko ist höher bewertet als das Bruttorisiko.');
@@ -159,18 +159,18 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
       if (d.assurance === 'failed') add('control.test_failed', 'high', 'The last test failed.', 'Die letzte Prüfung wurde nicht bestanden.');
       else if (d.assurance === 'stale') add('control.evidence_stale', 'medium', 'The evidence has expired.', 'Der Nachweis ist abgelaufen.');
       else if (d.assurance !== 'proven') add('control.no_evidence', 'medium', 'Implemented, but there is no evidence.', 'Umgesetzt, aber ohne Nachweis.');
-      if (empty(d.implementation)) add('control.no_description', 'low', 'It is not described how the control is implemented.', 'Es ist nicht beschrieben, wie die Massnahme umgesetzt ist.');
+      if (empty(d.implementation)) add('control.no_description', 'low', 'It is not described how the control is implemented.', 'Es ist nicht beschrieben, wie das Control umgesetzt ist.');
       if (empty(d.test_frequency)) add('control.no_test_plan', 'low', 'No test interval is set.', 'Es ist kein Prüfintervall festgelegt.');
     }
     if (!empty(d.next_test) && d.next_test < c.today) add('control.test_overdue', 'medium', `The test has been due since ${d.next_test}.`, `Die Prüfung ist seit dem ${date(d.next_test)} fällig.`);
     if (r.status === 'not_started' && (c.links.get(r.id) ?? []).some((l) => l.module === 'risks' && l.relation === 'mitigates' && l.status !== 'closed')) {
-      add('control.risk_waiting', 'high', 'An open risk relies on this control, but it has not been started.', 'Ein offenes Risiko stützt sich auf diese Massnahme, sie ist aber nicht begonnen.');
+      add('control.risk_waiting', 'high', 'An open risk relies on this control, but it has not been started.', 'Ein offenes Risiko stützt sich auf dieses Control, es ist aber nicht begonnen.');
     }
-    if (!c.mapped.has(r.id)) add('control.unmapped', 'low', 'Not mapped to a requirement of any framework.', 'Keiner Anforderung eines Rahmenwerks zugeordnet.');
+    if (!c.mapped.has(r.id)) add('control.unmapped', 'low', 'Not mapped to a requirement of any framework.', 'Keiner Anforderung eines Frameworks zugeordnet.');
     void has;
   },
   evidence(r, c, has, add) {
-    if (!has('controls', 'evidence_for')) add('evidence.unlinked', 'medium', 'Not linked to a control as evidence.', 'Nicht als Nachweis mit einer Massnahme verknüpft.');
+    if (!has('controls', 'evidence_for')) add('evidence.unlinked', 'medium', 'Not linked to a control as evidence.', 'Nicht als Nachweis mit einem Control verknüpft.');
     if (r.status === 'valid' && !c.documents.has(r.id) && empty(r.data.description)) add('evidence.empty', 'medium', 'Neither a description nor a document is attached.', 'Weder Beschreibung noch Dokument vorhanden.');
     if (r.status !== 'valid') return;
     const docs = d3Documents(r, c);
@@ -205,7 +205,7 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
     const d = r.data;
     const done = ['resolved', 'closed'].includes(r.status);
     const serious = ['high', 'critical'].includes(d.severity);
-    if (!done && serious && !r.owner_id) add('incident.no_owner', 'high', 'A serious incident has nobody responsible.', 'Ein schwerer Vorfall hat keine verantwortliche Person.');
+    if (!done && serious && !r.owner_id) add('incident.no_owner', 'high', 'A serious incident has nobody responsible.', 'Ein schwerer Incident hat keine verantwortliche Person.');
     if (done && empty(d.root_cause)) add('incident.no_cause', serious ? 'medium' : 'low', 'Resolved without a root cause.', 'Behoben, ohne dass eine Ursache festgehalten ist.');
     if (done && serious && empty(d.lessons_learned)) add('incident.no_lessons', 'low', 'No lessons learned are recorded.', 'Es sind keine Erkenntnisse festgehalten.');
     // Linked to a processing activity with sensitive personal data, a data breach is likelier to need a report (DSG Art. 24).
@@ -282,7 +282,7 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
     if (d.dpia_needed === 'required' && !links.some((l) => l.module === 'dpias' && c.signed.has(l.id))) add('processing.dpia_missing', 'high', 'A DPIA is required, but no linked DPIA is signed off.', 'Eine DSFA ist nötig, aber keine verknüpfte DSFA ist abgeschlossen.');
     if (d.abroad === true && empty(d.safeguard)) add('processing.no_safeguard', 'high', 'Personal data goes abroad without a safeguard (DSG Art. 16).', 'Personendaten gehen ohne Garantie ins Ausland (DSG Art. 16).');
     if (empty(d.retention)) add('processing.no_retention', 'medium', 'It is not said how long the data is kept.', 'Es ist nicht festgehalten, wie lange die Daten aufbewahrt werden.');
-    if (!has('controls') && empty(d.security_measures)) add('processing.no_measures', 'medium', 'No security measures: describe them or link the controls.', 'Keine Massnahmen zur Datensicherheit: Beschreiben Sie sie oder verknüpfen Sie die Massnahmen.');
+    if (!has('controls') && empty(d.security_measures)) add('processing.no_measures', 'medium', 'No security measures: describe them or link the controls.', 'Keine Massnahmen zur Datensicherheit: Beschreiben Sie sie oder verknüpfen Sie die Controls.');
     if (links.some((l) => l.module === 'suppliers' && c.unassessed.has(l.id))) add('processing.processor_unassessed', 'medium', 'A linked supplier with access to personal data was never assessed.', 'Ein verknüpfter Lieferant mit Zugriff auf Personendaten wurde nie beurteilt.');
   },
   dpias(r, c, _has, add) {
@@ -297,7 +297,7 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
   exceptions(r, c, has, add) {
     const d = r.data;
     if (['rejected', 'expired', 'revoked', 'closed'].includes(r.status)) return;
-    if (!['policies', 'controls', 'vulnerabilities'].some((m) => has(m, 'exempts'))) add('exception.no_target', 'medium', 'Not linked to the policy, control or vulnerability it is about (relation "exempts").', 'Nicht mit der Richtlinie, Massnahme oder Schwachstelle verknüpft, um die es geht (Beziehung "nimmt aus").');
+    if (!['policies', 'controls', 'vulnerabilities'].some((m) => has(m, 'exempts'))) add('exception.no_target', 'medium', 'Not linked to the policy, control or vulnerability it is about (relation "exempts").', 'Nicht mit der Richtlinie, dem Control oder der Schwachstelle verknüpft, um die es geht (Beziehung "nimmt aus").');
     if (['high', 'critical'].includes(d.risk_level) && !has('risks')) add('exception.no_risk', 'medium', 'A high-risk exception without a linked risk.', 'Eine Ausnahme mit hohem Risiko ohne verknüpftes Risiko.');
     if (r.status === 'approved' && !empty(d.valid_until) && d.valid_until < c.today) add('exception.expired_in_use', 'high', `Approved, but ended on ${d.valid_until}.`, `Genehmigt, aber am ${date(d.valid_until)} abgelaufen.`);
     const from = isDay(d.valid_from) ? d.valid_from : r.created_at.slice(0, 10);
@@ -319,14 +319,14 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
     if (r.status !== 'applicable') return;
     if (empty(d.compliance) || d.compliance === 'not_assessed') add('obligation.not_assessed', 'medium', 'Applies, but compliance has not been assessed.', 'Gilt, aber die Einhaltung ist nicht beurteilt.');
     if (d.compliance === 'not_compliant' && !has('corrective_actions') && !has('risks')) add('obligation.not_compliant', 'high', 'Not complied with, and neither a corrective action nor a risk is linked.', 'Nicht eingehalten, und weder eine Korrekturmassnahme noch ein Risiko ist verknüpft.');
-    if (!has('controls') && !has('policies')) add('obligation.no_measure', 'low', 'No control or policy is linked that meets it.', 'Keine Massnahme oder Richtlinie verknüpft, die sie erfüllt.');
+    if (!has('controls') && !has('policies')) add('obligation.no_measure', 'low', 'No control or policy is linked that meets it.', 'Weder ein Control noch eine Richtlinie ist verknüpft, die sie erfüllt.');
   },
   vulnerabilities(r, c, has, add) {
     const d = r.data;
     if (r.status === 'risk_accepted' && !c.vulnAccepted.has(r.id)) {
       add('vulnerability.accepted_without_exception', 'high', 'Marked as risk accepted, but no approved exception in force exempts it.', 'Als Risiko akzeptiert markiert, aber keine genehmigte und gültige Ausnahme nimmt sie aus.');
     }
-    if (r.status === 'false_positive' && empty(d.status_reason)) add('vulnerability.false_positive_no_reason', 'low', 'Marked as a false positive without a reason.', 'Als Fehlalarm markiert, ohne Begründung.');
+    if (r.status === 'false_positive' && empty(d.status_reason)) add('vulnerability.false_positive_no_reason', 'low', 'Marked as a false positive without a reason.', 'Als False Positive markiert, ohne Begründung.');
     if (!['open', 'in_progress', 'reopened'].includes(r.status)) return;
     if (isDay(d.due_date) && d.due_date < c.today) {
       add('vulnerability.overdue', d.severity === 'critical' || d.kev === true ? 'high' : 'medium', `Not fixed by its deadline, ${date(d.due_date)}.`, `Nicht bis zur Frist am ${date(d.due_date)} behoben.`);
@@ -438,7 +438,7 @@ export function systemChecks(readable: (m: ModuleDef) => boolean = () => true): 
     add('isms.no_processing', 'medium', 'The DSG is assessed, but no processing activity is recorded (DSG Art. 12).', 'Das DSG ist bewertet, aber keine Bearbeitungstätigkeit ist erfasst (DSG Art. 12).');
   }
   if (may('trainings') && !count('trainings', "AND status = 'active' AND json_extract(data, '$.mandatory') = 1 AND json_extract(data, '$.kind') != 'phishing'")) {
-    add('isms.no_awareness', 'high', 'There is no active mandatory awareness training (ISO/IEC 27001 7.3, A.6.3).', 'Es gibt keine aktive obligatorische Sensibilisierungsschulung (ISO/IEC 27001 7.3, A.6.3).');
+    add('isms.no_awareness', 'high', 'There is no active mandatory awareness training (ISO/IEC 27001 7.3, A.6.3).', 'Es gibt keine aktive obligatorische Awareness-Schulung (ISO/IEC 27001 7.3, A.6.3).');
   }
   if (may('trainings') && all<{ n: number }>("SELECT COUNT(*) AS n FROM requirements q JOIN frameworks f ON f.id = q.framework_id WHERE f.key = 'nis2' AND q.assessed_at IS NOT NULL")[0].n
     && !all<{ n: number }>(`SELECT COUNT(*) AS n FROM campaign_items i JOIN campaigns c ON c.id = i.campaign_id JOIN records r ON r.id = c.record_id

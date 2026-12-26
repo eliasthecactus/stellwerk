@@ -241,6 +241,30 @@ export function seed(): void {
       markSeeded('threats-0.29');
     });
   }
+  // The AI chat became a permission of its own. Until then everybody had the chat, so every role there is gets the
+  // permission once and nobody loses it by the update. A role created later has it only when it is ticked.
+  if (!seeded('ai-chat')) {
+    tx(() => {
+      for (const role of rowsOf<{ id: string; permissions: string }>('SELECT id, permissions FROM roles')) {
+        const perms = parse<string[]>(role.permissions, []);
+        if (!perms.includes('*') && !perms.includes('ai.*') && !perms.includes('ai.chat')) run('UPDATE roles SET permissions = ? WHERE id = ?', JSON.stringify([...perms, 'ai.chat']), role.id);
+      }
+      markSeeded('ai-chat');
+    });
+  }
+  // Access reviews got permissions of their own. Until then campaigns.read and campaigns.manage covered them, so every
+  // role that holds one of these gets its counterpart once and nobody loses access reviews by the update.
+  if (!seeded('access-review-rights')) {
+    tx(() => {
+      const twin: Record<string, string> = { 'campaigns.read': 'access_reviews.read', 'campaigns.manage': 'access_reviews.manage', 'campaigns.*': 'access_reviews.*' };
+      for (const role of rowsOf<{ id: string; permissions: string }>('SELECT id, permissions FROM roles')) {
+        const perms = parse<string[]>(role.permissions, []);
+        const added = perms.filter((p) => twin[p] && !perms.includes(twin[p])).map((p) => twin[p]);
+        if (added.length) run('UPDATE roles SET permissions = ? WHERE id = ?', JSON.stringify([...perms, ...added]), role.id);
+      }
+      markSeeded('access-review-rights');
+    });
+  }
   tx(() => seedFrameworks(ANNEX_A));
   tx(() => seedReportTypes());
   if (!seeded('starter')) {

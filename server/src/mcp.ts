@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { riskMeta } from './services/riskMethod.js';
 import { privacyOverview } from './services/privacy.js';
 import { readinessSummary } from './services/continuity.js';
-import { campaignDetail, campaignVisible, getCampaign, listCampaigns as listCampaigns2 } from './services/campaigns.js';
+import { KINDS, campaignDetail, campaignVisible, getCampaign, listCampaigns as listCampaigns2, mayManageKind, mayReadKind } from './services/campaigns.js';
 import { recordCompletions, trainingSummary } from './services/training.js';
 import { accessReviewSummary } from './services/accessReviews.js';
 import { applyControlSuggestions, controlSuggestions } from './services/threats.js';
@@ -351,11 +351,12 @@ export const tools: Tool[] = [
   },
   {
     name: 'list_campaigns',
-    description: 'Lists training campaigns (including phishing simulations) and access reviews, with their figures: completion for trainings, click and report rates for phishing, decisions and open removals for access reviews.',
+    description: 'Lists training campaigns (including phishing simulations) and access reviews, with their figures: completion for trainings, click and report rates for phishing, decisions and open removals for access reviews. Each kind needs its own permission; without a kind, the list holds the kinds the token owner may read.',
     inputSchema: obj({ kind: { type: 'string', enum: ['training', 'access_review'] } }), annotations: { readOnlyHint: true },
     run: (a, user) => {
-      if (!can(user, 'campaigns.read') && !can(user, 'campaigns.manage')) throw forbidden();
-      return listCampaigns2({ kind: a.kind }, user).map((c) => ({ id: c.id, kind: c.kind, title: c.title, status: c.status, record: c.record?.ref ?? null, due_date: c.due_date, overdue: c.overdue, counts: c.counts, closed_at: c.closed_at }));
+      const kinds = KINDS.filter((k) => mayReadKind(user, k));
+      if (a.kind ? !kinds.includes(a.kind) : !kinds.length) throw forbidden();
+      return listCampaigns2({ kind: a.kind }, user).filter((c) => kinds.includes(c.kind)).map((c) => ({ id: c.id, kind: c.kind, title: c.title, status: c.status, record: c.record?.ref ?? null, due_date: c.due_date, overdue: c.overdue, counts: c.counts, closed_at: c.closed_at }));
     },
   },
   {
@@ -363,10 +364,11 @@ export const tools: Tool[] = [
     description: 'One campaign in detail: who completed a training and who has not, or for an access review which accounts are decided, how, and which removals are open. Per-person phishing results only for people who may manage campaigns.',
     inputSchema: obj({ campaign: { type: 'string', description: 'The campaign id' } }, ['campaign']), annotations: { readOnlyHint: true },
     run: (a, user) => {
-      if (!can(user, 'campaigns.read') && !can(user, 'campaigns.manage')) throw forbidden();
+      if (!KINDS.some((k) => mayReadKind(user, k))) throw forbidden();
       const c = getCampaign(String(a.campaign));
       if (!campaignVisible(user, c)) throw notFound('Campaign not found');
-      const { audience: _a, ...d } = campaignDetail(c.id, can(user, 'campaigns.manage'));
+      if (!mayReadKind(user, c.kind)) throw forbidden();
+      const { audience: _a, ...d } = campaignDetail(c.id, mayManageKind(user, c.kind));
       return { ...d, items: d.items.slice(0, 500), itemsTotal: d.items.length };
     },
   },
@@ -455,9 +457,8 @@ export const tools: Tool[] = [
       // Processes of high or critical criticality by whether an exercise proved their recovery objectives.
       const recoveryReadiness = can(user, 'bia.read') ? readinessSummary() : undefined;
       // Training and access reviews: completion of mandatory trainings, the last phishing simulation, reviews on time.
-      const sees = can(user, 'campaigns.read') || can(user, 'campaigns.manage');
-      const training = sees && can(user, 'trainings.read') ? trainingSummary() : undefined;
-      const accessReviews = sees && can(user, 'assets.read') ? accessReviewSummary() : undefined;
+      const training = mayReadKind(user, 'training') && can(user, 'trainings.read') ? trainingSummary() : undefined;
+      const accessReviews = mayReadKind(user, 'access_review') && can(user, 'assets.read') ? accessReviewSummary() : undefined;
       const vulnerabilities = can(user, 'vulnerabilities.read') ? (({ feeds: _f, ...v }) => v)(vulnerabilitySummary(user)) : undefined;
       return { registers, topRisks, openIncidents, riskMethod, ...(dataProtection ? { dataProtection } : {}), ...(recoveryReadiness ? { recoveryReadiness } : {}),
         ...(training ? { training } : {}), ...(accessReviews ? { accessReviews } : {}), ...(vulnerabilities ? { vulnerabilities } : {}) };

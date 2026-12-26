@@ -73,7 +73,7 @@ export function sendReminders(at = new Date()): number {
     const parts = [de ? `Guten Tag ${to.name}` : `Hello ${to.name}`];
     if (deputy) parts.push(de ? `${u.name} ist abwesend und hat Sie als Stellvertretung eingetragen. Die folgenden Einträge gehören ${u.name}.` : `${u.name} is away and named you as deputy. The following records belong to ${u.name}.`);
     if (clocks.length) {
-      parts.push(de ? 'Für diese Vorfälle läuft eine Meldefrist:' : 'A reporting deadline runs for these incidents:');
+      parts.push(de ? 'Für diese Incidents läuft eine Meldefrist:' : 'A reporting deadline runs for these incidents:');
       parts.push(clocks.map(({ d }) => `${d.record.ref} ${d.record.title}\n   ${d.name}: ${de ? 'bis' : 'by'} ${when(d.due)}${d.state === 'overdue' ? (de ? ' (abgelaufen)' : ' (passed)') : ''}`).join('\n'));
     }
     if (fresh.length) {

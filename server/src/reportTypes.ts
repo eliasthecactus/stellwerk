@@ -22,7 +22,7 @@ const decisions = { key: 'decisions', label: L('Decisions required', 'Benötigte
   { key: 'decision', label: L('Decision', 'Entscheid'), type: 'text' }, { key: 'rationale', label: L('Rationale', 'Begründung'), type: 'longtext' }, { key: 'impact', label: L('Impact', 'Auswirkung'), type: 'longtext' }] };
 const outlook = { key: 'outlook', label: L('Outlook', 'Ausblick'), type: 'longtext' };
 const tile = (x: number, y: number, metric: string, w = 3, h = 2) => b('stat', x, y, w, h, { source: 'metric', metric, compare: true });
-const incidentsInPeriod = (x: number, y: number, w: number, h: number) => b('records', x, y, w, h, { module: 'incidents', scope: 'period', dateField: 'occurred_at', columns: ['ref', 'title', 'severity', 'status', 'lessons_learned'], sort: 'occurred_at', dir: 'desc', overflow: 'continue' }, L('Incidents in the period', 'Vorfälle im Zeitraum'));
+const incidentsInPeriod = (x: number, y: number, w: number, h: number) => b('records', x, y, w, h, { module: 'incidents', scope: 'period', dateField: 'occurred_at', columns: ['ref', 'title', 'severity', 'status', 'lessons_learned'], sort: 'occurred_at', dir: 'desc', overflow: 'continue' }, L('Incidents in the period', 'Incidents im Zeitraum'));
 
 const board = {
   key: 'board-report', name: 'Board report', description: 'Slides for the board of directors: summary, top risks, KPIs, incidents, maturity, initiatives and decisions.',
@@ -40,7 +40,7 @@ const board = {
         tile(0, 0, 'risks_open'), tile(3, 0, 'risks_high'), tile(6, 0, 'risks_new'), b('chart', 9, 0, 3, 3, { kind: 'donut', source: 'records_group', module: 'risks', scope: 'open', groupBy: 'treatment' }, L('By treatment', 'Nach Behandlung')),
         b('riskMovement', 0, 2, 9, 6, { basis: 'residual' })]),
       page(L('Key figures', 'Kennzahlen'), [b('kpis', 0, 0, 12, 8, { display: 'tiles', overflow: 'continue' })], true),
-      page(L('Incidents', 'Vorfälle'), [
+      page(L('Incidents', 'Incidents'), [
         tile(0, 0, 'incidents', 3), tile(0, 2, 'incidents_serious', 3),
         b('chart', 0, 4, 3, 4, { kind: 'bar', source: 'records_time', module: 'incidents', dateField: 'occurred_at', interval: 'quarter', lookback: 365 }, L('Last four quarters', 'Letzte vier Quartale')),
         incidentsInPeriod(3, 0, 9, 8)]),
@@ -50,7 +50,7 @@ const board = {
       page(L('Threat landscape', 'Bedrohungslage'), [b('field', 0, 0, 12, 8, { field: 'threats', overflow: 'continue' })], true),
       page(L('Maturity and assurance', 'Reifegrad und Nachweise'), [
         b('maturity', 0, 0, 7, 8, { framework: 'ikt-minimalstandard', level: 'functions' }, L('IKT-Minimalstandard', 'IKT-Minimalstandard')),
-        b('assurance', 7, 0, 5, 4, { kind: 'controls' }, L('Controls proven by evidence', 'Massnahmen mit Nachweis')),
+        b('assurance', 7, 0, 5, 4, { kind: 'controls' }, L('Controls proven by evidence', 'Controls mit Nachweis')),
         b('assurance', 7, 4, 5, 4, { kind: 'acknowledgements' }, L('Policy acknowledgement', 'Kenntnisnahme von Richtlinien'))]),
       page(L('Initiatives', 'Initiativen'), [b('field', 0, 0, 12, 8, { field: 'initiatives', overflow: 'continue' })], true),
       page(L('Decisions and outlook', 'Entscheide und Ausblick'), [
@@ -104,9 +104,9 @@ const review = {
         tile(0, 1, 'training_completion', 3, 1), tile(3, 1, 'phishing_click_rate', 3, 1), tile(6, 1, 'access_reviews_on_time', 3, 1), tile(9, 1, 'recovery_proven', 3, 1),
         b('kpis', 0, 2, 12, 3, { display: 'table', overflow: 'continue' }, L('Monitoring and measurement', 'Überwachung und Messung')),
         b('maturity', 0, 5, 7, 4, { framework: 'ikt-minimalstandard', level: 'functions' }, L('IKT-Minimalstandard', 'IKT-Minimalstandard')),
-        b('assurance', 7, 5, 5, 4, { kind: 'controls' }, L('Controls proven by evidence', 'Massnahmen mit Nachweis')),
+        b('assurance', 7, 5, 5, 4, { kind: 'controls' }, L('Controls proven by evidence', 'Controls mit Nachweis')),
         b('records', 0, 9, 12, 3, { module: 'audits', scope: 'period', dateField: 'created_at', columns: ['ref', 'title', 'status', 'owner'], overflow: 'continue' }, L('Audits in the period', 'Audits im Zeitraum'))]),
-      page(L('Nonconformities, incidents and risks', 'Abweichungen, Vorfälle und Risiken'), [
+      page(L('Nonconformities, incidents and risks', 'Abweichungen, Incidents und Risiken'), [
         b('records', 0, 0, 12, 4, { module: 'findings', scope: 'open', columns: ['ref', 'title', 'type', 'status', 'due_date', 'owner'], sort: 'due_date', overflow: 'continue' }, L('Open findings and corrective actions', 'Offene Feststellungen und Korrekturmassnahmen')),
         incidentsInPeriod(0, 4, 12, 4),
         b('riskTable', 0, 8, 12, 4, { source: 'filter', basis: 'residual', limit: 10, show: { rating: true, movement: true, treatment: true, owner: true }, overflow: 'continue' }, L('Highest risks and their treatment', 'Höchste Risiken und ihre Behandlung'))]),
@@ -221,7 +221,7 @@ const awareness = {
     format: 'a4l', header: { logo: true, title: true }, footer,
     fields: [{ key: 'comment', label: L('Assessment', 'Beurteilung'), type: 'longtext' }],
     pages: [
-      page(L('Awareness and training', 'Sensibilisierung und Schulung'), [
+      page(L('Awareness and training', 'Awareness und Schulung'), [
         tile(0, 0, 'training_completion', 4, 1), tile(4, 0, 'phishing_click_rate', 4, 1), tile(8, 0, 'access_reviews_on_time', 4, 1),
         b('records', 0, 1, 12, 5, { module: 'trainings', scope: 'open', columns: ['ref', 'title', 'kind', 'mandatory', 'frequency', 'assigned_count', 'completed_count', 'overdue_count', 'completion_rate', 'last_completed'], sort: 'ref', overflow: 'continue' }, L('Training status', 'Stand der Schulungen')),
         b('field', 0, 6, 12, 2, { field: 'comment', showLabel: true, overflow: 'clip' })]),

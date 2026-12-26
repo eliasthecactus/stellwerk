@@ -71,7 +71,7 @@ export function MyWork() {
             <ul className="divide-y">
               {trainings.map((x) => (
                 <li key={x.id}>
-                  <Link to={`/campaigns/mine/${x.id}`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                  <Link to={`/training-campaigns/mine/${x.id}`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                     {x.ref && <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{x.ref}</span>}
                     <span className="flex-1 truncate font-medium">{x.title}</span>
                     {x.due && <span className={cx('text-xs tabular-nums', x.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500')}>{t('Due')} {fmtDate(x.due)}</span>}
@@ -87,7 +87,7 @@ export function MyWork() {
             <ul className="divide-y">
               {reviews.map((r) => (
                 <li key={r.id}>
-                  <Link to={`/campaigns/${r.id}/review`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                  <Link to={`/access-reviews/${r.id}/review`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                     <span className="flex-1 truncate font-medium">{r.title}</span>
                     <span className="text-xs text-zinc-500 tabular-nums">{r.pending} / {r.total} {t('open')}</span>
                     {r.due_date && <span className={cx('text-xs tabular-nums', r.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500')}>{t('Due')} {fmtDate(r.due_date)}</span>}

@@ -9,6 +9,7 @@ import { cx } from './ui';
 import { Logo, productName } from '../branding';
 import { Icons, activeEntry, buildNav, iconFor, readKept, writeKept, type NavEntry } from '../nav';
 import { CommandPalette } from './CommandPalette';
+import { useIntegrations } from './AiAssist';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -16,7 +17,7 @@ function NavItem({ entry, active, pinned, onPin }: { entry: NavEntry; active: bo
   const Icon = iconFor(entry.icon);
   return (
     <div className="group/item relative">
-      <Link to={entry.to} aria-current={active ? 'page' : undefined} className={cx('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition', onPin && 'pr-8',
+      <Link to={entry.to} title={entry.label} aria-current={active ? 'page' : undefined} className={cx('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition', onPin && 'pr-8',
         active ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/70')}>
         <Icon className="size-4 shrink-0" />
         <span className="truncate">{entry.label}</span>
@@ -34,7 +35,7 @@ function NavItem({ entry, active, pinned, onPin }: { entry: NavEntry; active: bo
 function Section({ title, count, open, onToggle, children }: { title: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div className="mt-1">
-      <button onClick={onToggle} aria-expanded={open} className={cx('flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold tracking-wider uppercase hover:bg-zinc-100 dark:hover:bg-zinc-800/70', open ? 'text-zinc-800 dark:text-zinc-200' : 'text-zinc-500 dark:text-zinc-400')}>
+      <button onClick={onToggle} title={title} aria-expanded={open} className={cx('flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold tracking-wider uppercase hover:bg-zinc-100 dark:hover:bg-zinc-800/70', open ? 'text-zinc-800 dark:text-zinc-200' : 'text-zinc-500 dark:text-zinc-400')}>
         <Icons.ChevronRight className={cx('size-3.5 shrink-0 transition-transform', open && 'rotate-90')} />
         <span className="flex-1 truncate">{title}</span>
         {!open && <span className="font-normal tracking-normal text-zinc-400">{count}</span>}
@@ -95,7 +96,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
   const { pathname, search } = useLocation();
-  const nav = useMemo(() => buildNav(me, meta), [me, meta]);
+  const chat = !!useIntegrations()?.ai.chat;
+  const nav = useMemo(() => buildNav(me, meta, chat), [me, meta, chat]);
   // The conversation with the assistant and the unsaved record forms of this person go with them.
   const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); forgetKept(me.id); qc.clear(); window.location.href = '/login'; };
 
@@ -192,7 +194,7 @@ export function Layout({ children }: { children: ReactNode }) {
       )}
       <div className={cx('flex min-w-0 flex-1 flex-col', !wide && 'lg:pl-60')}>
         <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-white/85 px-4 backdrop-blur sm:px-6 dark:bg-zinc-900/85">
-          <button className={cx('rounded-lg p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800', !wide && 'lg:hidden')} onClick={() => setMenu(true)} aria-label="Menu"><Icons.Menu className="size-5" /></button>
+          <button className={cx('rounded-lg p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800', !wide && 'lg:hidden')} onClick={() => setMenu(true)} aria-label={t('Menu')}><Icons.Menu className="size-5" /></button>
           <button onClick={() => setPalette(true)} className="input flex w-full max-w-md items-center gap-2.5 text-left text-zinc-400">
             <Icons.Search className="size-4 shrink-0" />
             <span className="flex-1 truncate">{t('Search or jump to…')}</span>

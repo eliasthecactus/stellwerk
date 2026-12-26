@@ -38,13 +38,14 @@ Press *Save* at the top of the page after changing anything.
 2. On the overview of the new application copy the *Application (client) ID* and the *Directory (tenant) ID*.
 3. Under *Certificates & secrets* create a client secret and copy its value. Note when it expires.
 4. Under *Token configuration* choose *Add groups claim* and add the groups to the ID token: security groups, or the groups assigned to the application.
-5. In Stellwerk open *Settings → Single sign-on* and enter:
+5. Under *API permissions* check that the delegated Microsoft Graph permissions `openid`, `profile` and `email` are listed (*Add a permission → Microsoft Graph → Delegated permissions → OpenId permissions*), then choose *Grant admin consent* for your organisation. Nothing else is needed for the sign-in: Stellwerk reads the ID token only and never calls Microsoft Graph with it. The permission `User.Read` that Entra adds by default is not used and can stay or go.
+6. In Stellwerk open *Settings → Single sign-on* and enter:
    - *Issuer*: `https://login.microsoftonline.com/<tenant-id>/v2.0`
    - *Client ID* and *Client secret* from steps 2 and 3
    - *Domains for single sign-on*: your mail domains
-6. Switch *OpenID Connect* on and *Save*.
-7. Create the groups under *Administration → Groups*: for each Entra group that should carry permissions, a group with the object ID of the Entra group as *External ID* and the roles it should grant. With SCIM the groups are created for you, see [SCIM provisioning](./scim.md).
-8. Test the sign-in in a private browser window. Leave password sign-in on until this works.
+7. Switch *OpenID Connect* on and *Save*.
+8. Create the groups under *Administration → Groups*: for each Entra group that should carry permissions, a group with the object ID of the Entra group as *External ID* and the roles it should grant. With SCIM the groups are created for you, see [SCIM provisioning](./scim.md).
+9. Test the sign-in in a private browser window. Leave password sign-in on until this works.
 
 > [!NOTE]
 > Entra ID sends no group list in the token for users who belong to more than about 200 groups. Use SCIM for the memberships in that case, or limit the claim to the groups assigned to the application.
@@ -123,6 +124,8 @@ Failed attempts bring the person back to the sign-in page with a message. The se
 | Message | Likely cause |
 | --- | --- |
 | "Single sign-on is not reachable right now. Try again later." | The server cannot load the discovery document: wrong *Issuer*, no network route, or a certificate that is not trusted. Check the address under *Settings → Certificates → Check a connection*. |
+| Microsoft shows *Approval required* or *Need admin approval* instead of signing in | Your organisation does not let people consent to applications themselves, and nobody has consented for all yet. An administrator of Entra ID opens the application under *App registrations → API permissions* and chooses *Grant admin consent*, see step 5 above. |
+| Microsoft says the person is not assigned to a role for the application (AADSTS50105) | *Assignment required* is on under *Enterprise applications → Properties*, and the person or their group is not listed under *Users and groups*. Add them, or switch the setting off. |
 | A message from the provider, for example about the redirect URI | The redirect URI registered in the provider differs from the one shown in Stellwerk. Check `BASE_URL`. |
 | "The identity provider rejected the sign-in" | Wrong or expired client secret, or the provider does not accept the secret in the request body. |
 | "The sign-in attempt expired. Please try again." | More than ten minutes passed between the start and the return, or cookies were blocked. |

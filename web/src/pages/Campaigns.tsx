@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BellRing, CheckCircle2, Download, ExternalLink, Fish, GraduationCap, KeyRound, Plus, Send, ShieldCheck, Trash2, Upload, UserPlus, X } from 'lucide-react';
-import { api, errorText, ApiError, type Rec } from '../api';
+import { ArrowLeft, BellRing, CheckCircle2, Download, ExternalLink, Fish, Plus, Send, ShieldCheck, Trash2, Upload, UserPlus, X } from 'lucide-react';
+import { api, errorText, ApiError, type Me, type Rec } from '../api';
 import { Logo, productName, usePublicBranding } from '../branding';
 import { L, setLocale, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -12,6 +12,14 @@ import { AudienceFields, parseExternals, type AudienceDraft } from './Acknowledg
 // ----- shapes of the answers -----
 
 type Kind = 'training' | 'access_review';
+/** Training campaigns and access reviews are two pages of their own. A campaign is found under the page of its kind. */
+const listPath = (kind: Kind) => (kind === 'access_review' ? '/access-reviews' : '/training-campaigns');
+const listTitle = (kind: Kind) => (kind === 'access_review' ? 'Access reviews' : 'Training campaigns');
+const campaignPath = (c: { id: string; kind: Kind }) => `${listPath(c.kind)}/${c.id}`;
+/** Each kind has its own permissions. Managing includes reading. */
+const permOf = (kind: Kind) => (kind === 'access_review' ? 'access_reviews' : 'campaigns');
+const mayManage = (me: Me, kind: Kind) => can(me, `${permOf(kind)}.manage`);
+const mayRead = (me: Me, kind: Kind) => can(me, `${permOf(kind)}.read`) || mayManage(me, kind);
 type Counts = Record<string, number | null>;
 export type CampaignBrief = {
   id: string; kind: Kind; title: string; message: string; due_date: string | null; reminder_days: number; follow_groups: boolean; status: 'draft' | 'active' | 'closed';
@@ -73,7 +81,7 @@ export function CampaignRows({ items, compact }: { items: CampaignBrief[]; compa
     <ul className="divide-y">
       {items.map((c) => compact ? (
         <li key={c.id}>
-          <Link to={`/campaigns/${c.id}`} className="block px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+          <Link to={campaignPath(c)} className="block px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
             <div className="font-medium">{c.title}</div>
             <div className="mt-1 flex items-center gap-2 text-xs text-zinc-500"><CampaignStatus c={c} /><span>{c.status === 'closed' ? fmtDate(c.closed_at) : c.due_date ? `${t('Due')} ${fmtDate(c.due_date)}` : ''}</span></div>
             <div className="mt-2"><Figures c={c} /></div>
@@ -81,7 +89,7 @@ export function CampaignRows({ items, compact }: { items: CampaignBrief[]; compa
         </li>
       ) : (
         <li key={c.id}>
-          <Link to={`/campaigns/${c.id}`} className="block px-5 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+          <Link to={campaignPath(c)} className="block px-5 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               {c.record && <span className="font-mono text-xs text-zinc-500">{c.record.ref}</span>}
               {isPhishing(c) && <Fish className="size-4 text-zinc-400" aria-label={t('Phishing simulation')} />}
@@ -99,35 +107,39 @@ export function CampaignRows({ items, compact }: { items: CampaignBrief[]; compa
 
 // ----- the list -----
 
-export function Campaigns() {
+/** One page per kind: the list, and the button that starts one. */
+function CampaignList({ kind }: { kind: Kind }) {
   const { me } = useApp();
-  const [params, setParams] = useSearchParams();
-  const kind: Kind = params.get('kind') === 'access_review' ? 'access_review' : 'training';
-  const [starting, setStarting] = useState<Kind | null>(null);
+  const [starting, setStarting] = useState(false);
   const { data } = useQuery({ queryKey: ['campaigns', kind], queryFn: () => api<CampaignBrief[]>(`/api/campaigns?kind=${kind}`) });
-  const manage = can(me, 'campaigns.manage');
+  const manage = mayManage(me, kind);
+  const training = kind === 'training';
   return (
     <>
-      <PageHeader title={t('Campaigns')} subtitle={t('Trainings assigned to people and access reviews of systems. Closing a campaign records evidence on the controls it covers.')}
-        actions={manage && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setStarting(kind)}>{kind === 'training' ? t('Assign a training') : t('Start an access review')}</Button>} />
-      <div className="mb-4 flex w-fit rounded-lg border p-0.5 text-sm">
-        {(['training', 'access_review'] as const).map((k) => (
-          <button key={k} onClick={() => setParams(k === 'training' ? {} : { kind: k })} className={cx('flex items-center gap-1.5 rounded-md px-3 py-1.5', kind === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500')}>
-            {k === 'training' ? <GraduationCap className="size-4" /> : <KeyRound className="size-4" />}{t(k === 'training' ? 'Training' : 'Access reviews')}
-          </button>
-        ))}
-      </div>
+      <PageHeader title={t(listTitle(kind))}
+        subtitle={t(training ? 'Trainings assigned to people, and phishing simulations. Closing a campaign records evidence on the controls the training covers.' : 'The owner of a system confirms who has access to it and with which rights. Closing a review records evidence on the controls of the system.')}
+        actions={manage && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setStarting(true)}>{training ? t('Assign a training') : t('Start an access review')}</Button>} />
       {!data ? <Spinner /> : (
         <Card pad={false}>
           {data.length === 0
-            ? <Empty title={t(kind === 'training' ? 'No training campaigns yet.' : 'No access reviews yet.')} hint={t(kind === 'training' ? 'Record the trainings in the register Trainings, then assign one to people.' : 'Set an access review cycle on the systems in Assets. A review starts by itself 14 days before it is due.')} />
+            ? <Empty title={t(training ? 'No training campaigns yet.' : 'No access reviews yet.')} hint={t(training ? 'Record the trainings in the register Trainings, then assign one to people.' : 'Set an access review cycle on the systems in Assets. A review starts by itself 14 days before it is due.')} />
             : <CampaignRows items={data} />}
         </Card>
       )}
-      {starting === 'training' && <StartTrainingModal onClose={() => setStarting(null)} />}
-      {starting === 'access_review' && <StartReviewModal onClose={() => setStarting(null)} />}
+      {starting && (training ? <StartTrainingModal onClose={() => setStarting(false)} /> : <StartReviewModal onClose={() => setStarting(false)} />)}
     </>
   );
+}
+export const TrainingCampaigns = () => <CampaignList kind="training" />;
+export const AccessReviews = () => <CampaignList kind="access_review" />;
+
+/** Addresses from before the two pages were separated, as they stand in bookmarks and in mails that were sent. */
+export function OldCampaignAddress({ to }: { to: 'list' | 'review' | 'mine' }) {
+  const { id, iid } = useParams();
+  const [params] = useSearchParams();
+  if (to === 'review') return <Navigate to={`/access-reviews/${id}/review`} replace />;
+  if (to === 'mine') return <Navigate to={`/training-campaigns/mine/${iid}`} replace />;
+  return <Navigate to={listPath(params.get('kind') === 'access_review' ? 'access_review' : 'training')} replace />;
 }
 
 // ----- starting -----
@@ -151,7 +163,7 @@ export function StartTrainingModal({ onClose, training }: { onClose: () => void;
     mutationFn: (send: boolean) => api<CampaignBrief>('/api/campaigns', { body: {
       kind: 'training', recordId: chosen!.id, ...(phishing ? {} : { groups: a.groups, users: a.users, externals: ext, dueDate: due || null, reminderDays: reminder, followGroups: follow, message, send }),
       options: { selfDeclare: self } } }),
-    onSuccess: (c) => { invalidate(qc); onClose(); nav(`/campaigns/${c.id}`); }, onError: toast.error,
+    onSuccess: (c) => { invalidate(qc); onClose(); nav(campaignPath(c)); }, onError: toast.error,
   });
   const empty = !a.groups.length && !a.users.length && !ext.length;
   return (
@@ -206,7 +218,7 @@ export function StartReviewModal({ onClose, asset }: { onClose: () => void; asse
     mutationFn: () => api<CampaignBrief>('/api/campaigns', { body: {
       kind: 'access_review', recordId: byManager ? undefined : assetId, dueDate: due || null, message,
       options: { byManager, assets: byManager ? assets : undefined, reviewerEmail: byManager ? undefined : reviewer || undefined, externalReviewers: externals, privileged } } }),
-    onSuccess: (c) => { invalidate(qc); onClose(); nav(`/campaigns/${c.id}`); }, onError: toast.error,
+    onSuccess: (c) => { invalidate(qc); onClose(); nav(campaignPath(c)); }, onError: toast.error,
   });
   const options = list.data?.items ?? [];
   return (
@@ -373,6 +385,7 @@ export function CampaignPage() {
   const { me } = useApp();
   const qc = useQueryClient();
   const nav = useNavigate();
+  const { pathname } = useLocation();
   const toast = useToast();
   const [dialog, setDialog] = useState<'people' | 'import' | 'load' | 'defender' | 'follow' | null>(null);
   const [a, setA] = useState<AudienceDraft>({ groups: [], users: [], externals: '' });
@@ -382,12 +395,14 @@ export function CampaignPage() {
   const send = useMutation({ mutationFn: () => call('/send'), onSuccess: () => { invalidate(qc); toast.ok(t('Sent')); }, onError: toast.error });
   const remind = useMutation({ mutationFn: (targetId?: string) => api<{ sent: number }>(`/api/campaigns/${id}/remind`, { body: { targetId } }), onSuccess: (r) => { invalidate(qc); toast.ok(`${r.sent} ${t('reminders sent')}`); }, onError: toast.error });
   const close = useMutation({ mutationFn: (force: boolean) => call('/close', { force }), onSuccess: () => { invalidate(qc); toast.ok(t('Closed')); }, onError: toast.error });
-  const remove = useMutation({ mutationFn: () => call('', undefined, 'DELETE'), onSuccess: () => { invalidate(qc); nav(`/campaigns${c?.kind === 'access_review' ? '?kind=access_review' : ''}`); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => call('', undefined, 'DELETE'), onSuccess: () => { invalidate(qc); nav(listPath(c?.kind ?? 'training')); }, onError: toast.error });
   const drop = useMutation({ mutationFn: (iid: string) => call(`/items/${iid}`, undefined, 'DELETE'), onSuccess: () => invalidate(qc), onError: toast.error });
   const extend = useMutation({ mutationFn: () => call('/people', { groups: a.groups, users: a.users, externals: parseExternals(a.externals) }), onSuccess: () => { invalidate(qc); setDialog(null); setA({ groups: [], users: [], externals: '' }); }, onError: toast.error });
-  if (error) return <Empty title={t('Page not found')} action={<Link to="/campaigns"><Button>{t('Back')}</Button></Link>} />;
+  if (error) return <Empty title={t('Page not found')} action={<Link to={pathname.startsWith('/access-reviews') ? '/access-reviews' : '/training-campaigns'}><Button>{t('Back')}</Button></Link>} />;
   if (!c) return <Spinner />;
-  const manage = can(me, 'campaigns.manage');
+  // An address of the other page, or one from before the pages were separated, leads to where the campaign belongs.
+  if (pathname !== campaignPath(c)) return <Navigate to={campaignPath(c)} replace />;
+  const manage = mayManage(me, c.kind);
   const running = c.status === 'active';
   const review = c.kind === 'access_review';
   const phishing = isPhishing(c);
@@ -400,11 +415,11 @@ export function CampaignPage() {
   const items = (c.items as any[]).filter((i) => only === 'all' || (only === 'open' ? ['assigned', 'overdue', 'pending'].includes(i.status) : !['assigned', 'overdue', 'pending'].includes(i.status)));
   return (
     <>
-      <Link to={`/campaigns${review ? '?kind=access_review' : ''}`} className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{t('Campaigns')}</Link>
+      <Link to={listPath(c.kind)} className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><ArrowLeft className="size-4" />{t(listTitle(c.kind))}</Link>
       <PageHeader title={c.title}
         subtitle={<>{c.record && <><Link className="text-brand-600 hover:underline dark:text-brand-400" to={`/m/${c.record.module}/${c.record.id}`}>{c.record.ref} {c.record.title}</Link> · </>}{t('Started')} {fmtDate(c.created_at)}{c.created_by_name ? ` · ${c.created_by_name}` : ''}{c.due_date ? ` · ${t('Due')} ${fmtDate(c.due_date)}` : ''}</>}
         actions={<>
-          {iReview && <Link to={`/campaigns/${c.id}/review`}><Button variant="primary" icon={<ShieldCheck className="size-4" />}>{t('Review my accounts')}</Button></Link>}
+          {iReview && <Link to={`${campaignPath(c)}/review`}><Button variant="primary" icon={<ShieldCheck className="size-4" />}>{t('Review my accounts')}</Button></Link>}
           {manage && c.status === 'draft' && review && <Button icon={<Upload className="size-4" />} onClick={() => setDialog('load')}>{t('Load accounts')}</Button>}
           {manage && c.status === 'draft' && review && c.record && <Button icon={<Upload className="size-4" />} onClick={() => setDialog('import')}>CSV</Button>}
           {manage && c.status === 'draft' && !phishing && <Button variant="primary" icon={<Send className="size-4" />} loading={send.isPending} disabled={!c.items.length} onClick={async () => { if (await ask(t(review ? 'Send the review? The accounts are frozen and each reviewer gets an email.' : 'Send the training? Everyone gets an email.'))) send.mutate(); }}>{t('Send')}</Button>}
@@ -439,7 +454,7 @@ export function CampaignPage() {
           {c.groupNames.length > 0 && <p>{t('Groups')}: {c.groupNames.join(', ')}{c.follow_groups ? ` (${t('new members are added')})` : ''}</p>}
           {c.message && <p className="whitespace-pre-wrap">{c.message}</p>}
           {running && c.openWork.length > 0 && <p className="text-amber-700 dark:text-amber-400">{t('Open before closing')}: {c.openWork.map(L).join('; ')}</p>}
-          {c.results.evidence?.length > 0 && <p className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="size-4" />{t('Evidence on the covered controls')}: {c.results.evidence.length}{c.results.nextCampaign && <> · <Link className="underline" to={`/campaigns/${c.results.nextCampaign}`}>{t('Next cycle')}</Link></>}</p>}
+          {c.results.evidence?.length > 0 && <p className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="size-4" />{t('Evidence on the covered controls')}: {c.results.evidence.length}{c.results.nextCampaign && <> · <Link className="underline" to={`${listPath(c.kind)}/${c.results.nextCampaign}`}>{t('Next cycle')}</Link></>}</p>}
           {phishing && !c.items.length && n.sent > 0 && <p>{t('Only the counts are kept. Per-person results can be allowed under Settings, Training.')}</p>}
         </div>}
       </Card>
@@ -704,8 +719,9 @@ export function RecordCampaignsCard({ rec }: { rec: Rec }) {
   const { me } = useApp();
   const [starting, setStarting] = useState(false);
   const review = rec.module === 'assets';
-  const { data } = useQuery({ queryKey: ['campaigns', 'record', rec.id], queryFn: () => api<CampaignBrief[]>(`/api/campaigns?recordId=${rec.id}`), enabled: can(me, 'campaigns.read') || can(me, 'campaigns.manage') });
-  const manage = can(me, 'campaigns.manage') && rec.status !== 'retired';
+  const kind: Kind = review ? 'access_review' : 'training';
+  const { data } = useQuery({ queryKey: ['campaigns', 'record', rec.id], queryFn: () => api<CampaignBrief[]>(`/api/campaigns?kind=${kind}&recordId=${rec.id}`), enabled: mayRead(me, kind) });
+  const manage = mayManage(me, kind) && rec.status !== 'retired';
   const shown = useMemo(() => (data ?? []).slice(0, 6), [data]);
   if (!data || (review && !data.length && !rec.data.access_review)) return null;
   return (
@@ -716,7 +732,7 @@ export function RecordCampaignsCard({ rec }: { rec: Rec }) {
         </p>
       )}
       {shown.length === 0 ? <p className="px-5 py-3 text-sm text-zinc-500">{review ? t('No access review yet.') : t('Not assigned yet.')}</p> : <CampaignRows items={shown} compact />}
-      {data.length > shown.length && <Link to={`/campaigns${review ? '?kind=access_review' : ''}`} className="block border-t px-5 py-2 text-xs text-brand-600 hover:underline dark:text-brand-400">{t('Show all')} ({data.length})</Link>}
+      {data.length > shown.length && <Link to={listPath(review ? 'access_review' : 'training')} className="block border-t px-5 py-2 text-xs text-brand-600 hover:underline dark:text-brand-400">{t('Show all')} ({data.length})</Link>}
       {starting && (review ? <StartReviewModal asset={rec} onClose={() => setStarting(false)} /> : <StartTrainingModal training={rec} onClose={() => setStarting(false)} />)}
     </Card>
   );
@@ -739,7 +755,7 @@ export function MyTrainingRecord() {
             <span className="min-w-0 flex-1 truncate">{r.title}{r.mandatory && <span className="ml-2"><Badge color="purple">{t('Mandatory')}</Badge></span>}</span>
             {r.completedOn ? <span className="text-xs text-zinc-500 tabular-nums">{t('Completed')} {fmtDate(r.completedOn)}{r.validUntil ? ` · ${t('valid until')} ${fmtDate(r.validUntil)}` : ''}</span>
               : r.due ? <span className="text-xs text-zinc-500 tabular-nums">{t('Due')} {fmtDate(r.due)}</span> : null}
-            {r.open ? <Link to={`/campaigns/mine/${r.id}`}><Button size="sm" variant="primary">{t('Open')}</Button></Link> : <ItemStatus i={r} />}
+            {r.open ? <Link to={`/training-campaigns/mine/${r.id}`}><Button size="sm" variant="primary">{t('Open')}</Button></Link> : <ItemStatus i={r} />}
           </li>
         ))}
       </ul>

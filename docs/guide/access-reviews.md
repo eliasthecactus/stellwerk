@@ -20,7 +20,7 @@ The card *Access reviews* on the asset shows these dates and the reviews of the 
 
 ## Starting a review
 
-*Campaigns*, *Access reviews*, *Start an access review* (permission *Campaigns: manage*). A review starts as a draft:
+*Access reviews* in the menu, under *Operations*, then *Start an access review*. Seeing the page needs the permission *Access reviews: read*; starting a review, loading accounts, reminding and closing need *Access reviews: start, load accounts and close*. Both are separate from the permissions for training campaigns, which have their own page, see [Awareness and training](./training.md). A review starts as a draft:
 
 1. Choose the system, or switch to *Review by manager* and choose several (see below).
 2. *Load accounts* from the source set on the asset, or choose one:

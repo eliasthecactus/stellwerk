@@ -226,7 +226,9 @@ The review is a text for you to read. It changes nothing in the record.
 
 ## Ask the ISMS
 
-*Ask the ISMS* in the sidebar answers questions across your records, frameworks, KPIs and gaps. It needs an AI connection with sending records switched on. Otherwise the page says *No AI connection is set up*.
+*Ask the ISMS* answers questions across your records, frameworks, KPIs and gaps. It is at the top of the sidebar, below *Dashboard* and *My work*.
+
+The entry is only there when an AI connection is set up with sending records switched on, and when one of your roles holds the permission *AI chat: ask the ISMS*, see [AI assistant](../admin/ai.md).
 
 Type a question and click *Ask*, or pick one under *Try one of these*, for example:
 

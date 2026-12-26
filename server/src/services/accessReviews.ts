@@ -77,7 +77,7 @@ registerKind('access_review', {
        FROM campaign_reviewers rv LEFT JOIN users u ON u.id = rv.user_id WHERE rv.campaign_id = ?`, c.id)
       .filter((r) => (!onlyOpen || r.pending > 0) && (r.user_id === null || r.active === 1))
       .map((r): Target => ({ id: r.id, name: r.name, email: r.email, user_id: r.user_id, locale: localeOf(r.locale), external: !r.user_id,
-        link: r.user_id ? `${config.baseUrl}/campaigns/${c.id}/review` : linkOf(reviewerToken(r.id)) }));
+        link: r.user_id ? `${config.baseUrl}/access-reviews/${c.id}/review` : linkOf(reviewerToken(r.id)) }));
   },
   mail(c, t, reminder, org) {
     const n = one<{ n: number }>("SELECT COUNT(*) AS n FROM campaign_items WHERE reviewer_id = ? AND status = 'pending'", t.id)?.n ?? 0;

@@ -11,7 +11,7 @@ import { HttpError, badRequest, can, notFound, type AuthUser } from '../http.js'
 import { tools } from '../mcp.js';
 import { canSee, getRecord } from './records.js';
 import { aiStatus, chatWithTools, type ChatTurn, type ToolResult } from './ai.js';
-import { ask, ismsDigest, requireAi } from './knowledge.js';
+import { ask, ismsDigest, requireChat, requireChatAccess } from './knowledge.js';
 import { getSettings } from './settings.js';
 
 export type Proposal = {
@@ -112,7 +112,7 @@ async function handleCalls(user: AuthUser, calls: { id: string; name: string; ar
 
 export async function chat(user: AuthUser, body: { question?: unknown; history?: unknown; allowChanges?: unknown }): Promise<{ answer: string; model: string; proposals: Proposal[] }> {
   if (body.allowChanges !== true) return { ...(await ask(user, body.question, body.history)), proposals: [] };
-  requireAi();
+  requireChat(user);
   const q = typeof body.question === 'string' ? body.question.trim() : '';
   if (!q) throw badRequest('question is required');
   if (q.length > 4000) throw badRequest('The question is too long');
@@ -138,6 +138,7 @@ export async function chat(user: AuthUser, body: { question?: unknown; history?:
 export async function applyProposal(user: AuthUser, id: unknown, ip?: string) {
   const p = proposals.get(String(id ?? ''));
   if (!p || p.userId !== user.id || p.expires < Date.now()) throw notFound('This proposal is no longer available. Ask again.');
+  requireChatAccess(user);
   proposals.delete(p.id);
   const tool = tools.find((t) => t.name === p.tool)!;
   try {

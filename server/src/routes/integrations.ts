@@ -7,6 +7,7 @@ import { AI_ACTIONS, aiStatus, assist, testAi, type AiAction } from '../services
 import { addRef, getRef, integrationStatus, refreshRefs, refsOf, removeRef, searchExternal, setRefRole, testIntegration } from '../services/integrations.js';
 import { getModule, getRecord, linksOf, type Rec } from '../services/records.js';
 import { getSettings } from '../services/settings.js';
+import { chatAllowed } from '../services/knowledge.js';
 import { testTenable } from '../services/tenable.js';
 import { readable } from './records.js';
 
@@ -46,10 +47,12 @@ export const canEditSomething = (user: AuthUser) => user.permissions.some((p) =>
 export function registerIntegrationRoutes(app: FastifyInstance): void {
   /** What is switched on, so the interface knows which buttons to show. Carries no addresses or secrets. */
   app.get('/api/integrations', async (req) => {
-    authed(req);
+    const user = authed(req);
     const ai = aiStatus();
     const s = getSettings();
-    return { ai: { enabled: ai.enabled, actions: AI_ACTIONS, context: ai.enabled && s.ai.shareContext }, ...integrationStatus(), m365: { enabled: s.integrations.m365.enabled && !!s.integrations.m365.tenantId } };
+    const context = ai.enabled && s.ai.shareContext;
+    // `chat` is what the navigation goes by: the chat is set up and switched on for this person.
+    return { ai: { enabled: ai.enabled, actions: AI_ACTIONS, context, chat: context && chatAllowed(user) }, ...integrationStatus(), m365: { enabled: s.integrations.m365.enabled && !!s.integrations.m365.tenantId } };
   });
 
   app.get('/api/integrations/:source/search', async (req) => {
