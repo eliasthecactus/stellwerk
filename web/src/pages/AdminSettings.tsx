@@ -68,9 +68,9 @@ export function AdminSettings() {
         {tab === 'general' && (
           <Card>
             <div className="space-y-4">
-              <FormRow label={t('Organisation name')} hint="Shown on the sign-in page, in mails and on supplier forms.">{text('general.orgName')}</FormRow>
+              <FormRow label={t('Organisation name')} hint={t('Shown on the sign-in page, in mails and on supplier forms.')}>{text('general.orgName')}</FormRow>
               <FormRow label={t('Default language')}><select className="input sm:w-1/2" value={s.general.locale} onChange={(e) => set('general.locale', e.target.value)}><option value="en">English</option><option value="de">Deutsch</option></select></FormRow>
-              <FormRow label="Public URL" hint="Set with the BASE_URL environment variable. Used in mails, supplier links and single sign-on."><input className="input font-mono text-xs" readOnly value={data.baseUrl} /></FormRow>
+              <FormRow label={t('Public URL')} hint={t('Set with the BASE_URL environment variable. Used in mails, supplier links and single sign-on.')}><input className="input font-mono text-xs" readOnly value={data.baseUrl} /></FormRow>
             </div>
           </Card>
         )}
@@ -107,23 +107,23 @@ export function AdminSettings() {
           <>
             <Card title="OpenID Connect" actions={<Toggle checked={s.auth.oidc.enabled} onChange={(v) => set('auth.oidc.enabled', v)} />}>
               <div className="space-y-4">
-                <p className="text-sm text-zinc-500">Works with Microsoft Entra ID and any other OpenID Connect provider (Keycloak, Okta, Authentik, Google). Register a web application there and enter this redirect URI:</p>
+                <p className="text-sm text-zinc-500">{t('Works with Microsoft Entra ID and any other OpenID Connect provider (Keycloak, Okta, Authentik, Google). Register a web application there and enter this redirect URI:')}</p>
                 <CopyField value={data.redirectUri} />
                 <FormRow label="Issuer" hint="Entra ID: https://login.microsoftonline.com/<tenant-id>/v2.0">{text('auth.oidc.issuer', { placeholder: 'https://login.microsoftonline.com/…/v2.0' })}</FormRow>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <FormRow label="Client ID">{text('auth.oidc.clientId')}</FormRow>
-                  <FormRow label="Client secret">{text('auth.oidc.clientSecret', { type: 'password', autoComplete: 'new-password' })}</FormRow>
+                  <FormRow label={t('Client ID')}>{text('auth.oidc.clientId')}</FormRow>
+                  <FormRow label={t('Client secret')}>{text('auth.oidc.clientSecret', { type: 'password', autoComplete: 'new-password' })}</FormRow>
                   <FormRow label="Scopes">{text('auth.oidc.scopes')}</FormRow>
-                  <FormRow label="Groups claim" hint="Entra ID: add the groups claim to the ID token. Values are matched with the external ID or the name of a group.">{text('auth.oidc.groupsClaim')}</FormRow>
-                  <FormRow label="Button label">{text('auth.oidc.buttonLabel')}</FormRow>
+                  <FormRow label={t('Groups claim')} hint={t('Entra ID: add the groups claim to the ID token. Values are matched with the external ID or the name of a group.')}>{text('auth.oidc.groupsClaim')}</FormRow>
+                  <FormRow label={t('Button label')}>{text('auth.oidc.buttonLabel')}</FormRow>
                   <FormRow label={t('Domains for single sign-on')} hint={t('Mail domains whose people go straight to single sign-on after typing their address, for example example.com. Other addresses get the password field.')}>{text('auth.oidc.domains', { placeholder: 'example.com, example.ch' })}</FormRow>
-                  <FormRow label="Group for new users"><select className="input" value={s.auth.oidc.defaultGroupId} onChange={(e) => set('auth.oidc.defaultGroupId', e.target.value)}><option value="">{t('None')}</option>{directory.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></FormRow>
+                  <FormRow label={t('Group for new users')}><select className="input" value={s.auth.oidc.defaultGroupId} onChange={(e) => set('auth.oidc.defaultGroupId', e.target.value)}><option value="">{t('No group')}</option>{directory.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></FormRow>
                 </div>
-                <Toggle checked={s.auth.oidc.autoProvision} onChange={(v) => set('auth.oidc.autoProvision', v)} label="Create users at their first sign-in" />
+                <Toggle checked={s.auth.oidc.autoProvision} onChange={(v) => set('auth.oidc.autoProvision', v)} label={t('Create users at their first sign-in')} />
               </div>
             </Card>
             <Card title={t('Password')}>
-              <Toggle checked={s.auth.localEnabled} onChange={(v) => set('auth.localEnabled', v)} label="Allow sign-in with email and password" />
+              <Toggle checked={s.auth.localEnabled} onChange={(v) => set('auth.localEnabled', v)} label={t('Allow sign-in with email and password')} />
               <p className="mt-2 text-sm text-zinc-500">{t('Keep this on until single sign-on is tested. When it is off, only the emergency administrator ({email}) signs in with a password: it always can, and single sign-on and SCIM never change it.').replace('{email}', data.adminEmail)}</p>
             </Card>
           </>
@@ -131,10 +131,10 @@ export function AdminSettings() {
         {tab === 'scim' && (
           <Card title="SCIM 2.0" actions={<Toggle checked={s.scim.enabled} onChange={(v) => set('scim.enabled', v)} />}>
             <div className="space-y-4">
-              <p className="text-sm text-zinc-500">The identity provider creates, updates and disables users and groups here. In Entra ID: Enterprise application → Provisioning → Automatic, then enter the tenant URL and a secret token. Assign roles to the provisioned groups under Groups.</p>
-              <FormRow label="Tenant URL"><CopyField value={data.scimUrl} /></FormRow>
+              <p className="text-sm text-zinc-500">{t('The identity provider creates, updates and disables users and groups here. In Entra ID: Enterprise application → Provisioning → Automatic, then enter the tenant URL and a secret token. Assign roles to the provisioned groups under Groups.')}</p>
+              <FormRow label={t('Tenant URL')}><CopyField value={data.scimUrl} /></FormRow>
               <div>
-                <div className="mb-2 flex items-center justify-between"><span className="label mb-0">Secret tokens</span><Button size="sm" icon={<Plus className="size-3.5" />} loading={createToken.isPending} onClick={() => createToken.mutate()}>{t('Create token')}</Button></div>
+                <div className="mb-2 flex items-center justify-between"><span className="label mb-0">{t('Secret tokens')}</span><Button size="sm" icon={<Plus className="size-3.5" />} loading={createToken.isPending} onClick={() => createToken.mutate()}>{t('Create token')}</Button></div>
                 <ul className="divide-y rounded-lg border">
                   {(tokens.data || []).map((tk) => (
                     <li key={tk.id} className="flex items-center gap-3 px-3 py-2 text-sm"><span className="flex-1">{tk.name} <span className="font-mono text-xs text-zinc-500">{tk.prefix}…</span></span><span className="text-xs text-zinc-500">{tk.last_used_at ? fmtDateTime(tk.last_used_at) : t('Never')}</span><button aria-label={t('Revoke')} className="rounded p-1 text-zinc-400 hover:text-red-600" onClick={() => revoke.mutate(tk.id)}><Trash2 className="size-4" /></button></li>
@@ -150,27 +150,27 @@ export function AdminSettings() {
             <Card title={t('Mail')}>
               <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <FormRow label="Delivery"><select className="input" value={s.mail.transport} onChange={(e) => set('mail.transport', e.target.value)}><option value="none">Off</option><option value="smtp">SMTP</option><option value="graph">Exchange Online (Microsoft Graph)</option></select></FormRow>
-                  <FormRow label="Sender address">{text('mail.from', { type: 'email', placeholder: 'isms@example.com' })}</FormRow>
+                  <FormRow label={t('Delivery')}><select className="input" value={s.mail.transport} onChange={(e) => set('mail.transport', e.target.value)}><option value="none">{t('Off')}</option><option value="smtp">SMTP</option><option value="graph">Exchange Online (Microsoft Graph)</option></select></FormRow>
+                  <FormRow label={t('Sender address')}>{text('mail.from', { type: 'email', placeholder: 'isms@example.com' })}</FormRow>
                 </div>
                 {s.mail.transport === 'smtp' && (
                   <div className="grid gap-4 sm:grid-cols-2">
                     <FormRow label="Host">{text('mail.smtp.host')}</FormRow>
                     <div className="grid grid-cols-2 gap-3">
                       <FormRow label="Port">{text('mail.smtp.port', { type: 'number' })}</FormRow>
-                      <FormRow label="Security"><select className="input" value={s.mail.smtp.security} onChange={(e) => set('mail.smtp.security', e.target.value)}><option value="starttls">STARTTLS</option><option value="tls">TLS (SMTPS)</option><option value="none">None</option></select></FormRow>
+                      <FormRow label={t('Security')}><select className="input" value={s.mail.smtp.security} onChange={(e) => set('mail.smtp.security', e.target.value)}><option value="starttls">STARTTLS</option><option value="tls">TLS (SMTPS)</option><option value="none">{t('No encryption')}</option></select></FormRow>
                     </div>
-                    <FormRow label="User">{text('mail.smtp.user', { autoComplete: 'off' })}</FormRow>
+                    <FormRow label={t('User name')}>{text('mail.smtp.user', { autoComplete: 'off' })}</FormRow>
                     <FormRow label={t('Password')}>{text('mail.smtp.password', { type: 'password', autoComplete: 'new-password' })}</FormRow>
                   </div>
                 )}
                 {s.mail.transport === 'graph' && (
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <p className="text-sm text-zinc-500 sm:col-span-2">Needs an app registration with the application permission <code>Mail.Send</code> and admin consent. Limit it to the sender mailbox with an application access policy.</p>
-                    <FormRow label="Tenant ID">{text('mail.graph.tenantId')}</FormRow>
-                    <FormRow label="Client ID">{text('mail.graph.clientId')}</FormRow>
-                    <FormRow label="Client secret">{text('mail.graph.clientSecret', { type: 'password', autoComplete: 'new-password' })}</FormRow>
-                    <FormRow label="Sender mailbox" hint="Defaults to the sender address.">{text('mail.graph.sender')}</FormRow>
+                    <p className="text-sm text-zinc-500 sm:col-span-2">{t('Needs an app registration with the application permission')} <code>Mail.Send</code> {t('and admin consent. Limit it to the sender mailbox with an application access policy.')}</p>
+                    <FormRow label={t('Tenant ID')}>{text('mail.graph.tenantId')}</FormRow>
+                    <FormRow label={t('Client ID')}>{text('mail.graph.clientId')}</FormRow>
+                    <FormRow label={t('Client secret')}>{text('mail.graph.clientSecret', { type: 'password', autoComplete: 'new-password' })}</FormRow>
+                    <FormRow label={t('Sender mailbox')} hint={t('Defaults to the sender address.')}>{text('mail.graph.sender')}</FormRow>
                   </div>
                 )}
                 {s.mail.transport !== 'none' && (
@@ -181,7 +181,7 @@ export function AdminSettings() {
                 )}
               </div>
             </Card>
-            <Card title="Outbox" pad={false}>
+            <Card title={t('Outbox')} pad={false}>
               <ul className="max-h-80 divide-y overflow-y-auto">
                 {(outbox.data || []).map((m) => (
                   <li key={m.id} className="flex items-center gap-3 px-5 py-2.5 text-sm"><span className="w-32 shrink-0 text-xs text-zinc-500 tabular-nums">{fmtDateTime(m.created_at)}</span><span className="min-w-0 flex-1"><span className="block truncate">{m.subject}</span><span className="block truncate text-xs text-zinc-500">{m.recipient}{m.last_error ? ` · ${m.last_error}` : ''}</span></span><Badge color={m.status === 'sent' ? 'green' : m.status === 'failed' ? 'red' : 'amber'}>{m.status}</Badge></li>
@@ -205,7 +205,7 @@ export function AdminSettings() {
                   <FormRow label={t('Address')} hint={s.ai.provider === 'foundry' ? t('Endpoint of your Foundry resource, for example https://my-resource.services.ai.azure.com') : s.ai.provider === 'litellm' ? t('Address of your LiteLLM proxy, for example https://litellm.example.ch/v1') : t('Leave empty for the standard address of the provider.')}>
                     {text('ai.baseUrl', { placeholder: s.ai.provider === 'foundry' ? 'https://my-resource.services.ai.azure.com' : s.ai.provider === 'litellm' ? 'https://litellm.example.ch/v1' : s.ai.provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : s.ai.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com' })}
                   </FormRow>
-                  <FormRow label="API key">{text('ai.apiKey', { type: 'password', autoComplete: 'new-password' })}</FormRow>
+                  <FormRow label={t('API key')}>{text('ai.apiKey', { type: 'password', autoComplete: 'new-password' })}</FormRow>
                   <FormRow label={t(s.ai.provider === 'foundry' ? 'Deployment name' : 'Model')} hint={t(s.ai.provider === 'foundry' ? 'The name you gave the deployment in Foundry, not the model name.' : 'The model name as the provider spells it.')}>
                     {text('ai.model', { placeholder: s.ai.provider === 'anthropic' ? 'claude-opus-5-5' : s.ai.provider === 'openrouter' ? 'anthropic/claude-opus-5.5' : s.ai.provider === 'openai' ? 'gpt-…' : '' })}
                   </FormRow>
@@ -218,6 +218,7 @@ export function AdminSettings() {
                   )}
                   <Toggle checked={s.ai.shareContext} onChange={(v) => set('ai.shareContext', v)} label={t('Send the other fields and links of the record as context')} />
                   <p className="text-xs text-zinc-500">{t('The text of the field, and with this switch the rest of the record, is sent to the provider. Choose a provider that your data protection rules allow.')}</p>
+                  <p className="text-xs text-zinc-500">{t('The chat "Ask the ISMS" is offered to everybody whose role holds the permission "AI chat: ask the ISMS". Set it under Administration, Roles.')}</p>
                   <div className="border-t pt-4"><Button loading={testAi.isPending} onClick={() => testAi.mutate()}>{t('Save and test')}</Button></div>
                 </>
               )}
@@ -239,8 +240,8 @@ export function AdminSettings() {
               <div className="space-y-4">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('Lets people reference d.3 documents on any record. Works with a cloud tenant and with d.3one on your own servers.')}</p>
                 <FormRow label={t('Address')} hint={t('Cloud: https://<tenant>.d-velop.cloud. On your own servers: the address of d.3one.')}>{text('integrations.d3.baseUrl', { placeholder: 'https://tenant.d-velop.cloud' })}</FormRow>
-                <FormRow label="API key" hint={t('Created in d.velop under Configuration, Login options, API keys. Searches run with the rights of this user.')}>{text('integrations.d3.apiKey', { type: 'password', autoComplete: 'new-password' })}</FormRow>
-                <FormRow label="Repository ID" hint={t('Leave empty to use the first repository. The test lists all of them.')}>{text('integrations.d3.repositoryId')}</FormRow>
+                <FormRow label={t('API key')} hint={t('Created in d.velop under Configuration, Login options, API keys. Searches run with the rights of this user.')}>{text('integrations.d3.apiKey', { type: 'password', autoComplete: 'new-password' })}</FormRow>
+                <FormRow label={t('Repository ID')} hint={t('Leave empty to use the first repository. The test lists all of them.')}>{text('integrations.d3.repositoryId')}</FormRow>
                 <div className="border-t pt-4"><Button loading={testIntegration.isPending && testIntegration.variables === 'd3'} onClick={() => testIntegration.mutate('d3')}>{t('Save and test')}</Button></div>
               </div>
             </Card>
@@ -337,8 +338,8 @@ export function AdminSettings() {
         )}
       </div>
       {newToken && (
-        <Modal title="SCIM token" onClose={() => setNewToken('')} footer={<Button variant="primary" onClick={() => setNewToken('')}>{t('Close')}</Button>}>
-          <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">Copy the token now. It is not shown again.</p>
+        <Modal title={t('SCIM token')} onClose={() => setNewToken('')} footer={<Button variant="primary" onClick={() => setNewToken('')}>{t('Close')}</Button>}>
+          <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">{t('Copy the token now. It is not shown again.')}</p>
           <CopyField value={newToken} />
         </Modal>
       )}
@@ -355,7 +356,7 @@ export function AdminAudit() {
   const verify = useMutation({ mutationFn: () => api<any>('/api/admin/audit/verify'), onSuccess: (r) => (r.ok ? toast.ok(`OK · ${r.entries}`) : toast.error(new Error(`Chain broken at entry ${r.brokenAt}`))), onError: toast.error });
   return (
     <>
-      <PageHeader title={t('Audit log')} subtitle="Every change is recorded. Each entry carries the hash of the one before it, so later changes to the log are detectable." actions={<Button icon={<ShieldCheck className="size-4" />} loading={verify.isPending} onClick={() => verify.mutate()}>{t('Verify integrity')}</Button>} />
+      <PageHeader title={t('Audit log')} subtitle={t('Every change is recorded. Each entry carries the hash of the one before it, so later changes to the log are detectable.')} actions={<Button icon={<ShieldCheck className="size-4" />} loading={verify.isPending} onClick={() => verify.mutate()}>{t('Verify integrity')}</Button>} />
       <Card pad={false}>
         <form className="border-b p-3" onSubmit={(e) => { e.preventDefault(); setOffset(0); setQ(search); }}><input className="input max-w-sm" placeholder={t('Search records…')} value={search} onChange={(e) => setSearch(e.target.value)} /></form>
         {!data ? <Spinner /> : (

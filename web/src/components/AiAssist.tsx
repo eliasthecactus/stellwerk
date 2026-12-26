@@ -6,7 +6,8 @@ import { t } from '../i18n';
 import { Button, cx } from './ui';
 
 export type Integrations = {
-  ai: { enabled: boolean; actions: string[] };
+  /** `context`: records may be sent to the provider. `chat`: the chat is set up and switched on for this person. */
+  ai: { enabled: boolean; actions: string[]; context: boolean; chat: boolean };
   d3: IntegrationInfo; topdesk: IntegrationInfo; tenable?: IntegrationInfo;
 };
 export type IntegrationInfo = { enabled: boolean; label: string; kinds: { key: string; label: Label }[] };

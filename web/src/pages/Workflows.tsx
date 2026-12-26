@@ -28,7 +28,7 @@ export function Workflows() {
   if (!data) return <Spinner />;
   return (
     <>
-      <PageHeader title={t('Workflows')} subtitle="Automations that react to events: create tasks, ask for approvals, send mails and forms."
+      <PageHeader title={t('Workflows')} subtitle={t('Automations that react to events: create tasks, ask for approvals, send mails and forms.')}
         actions={can(me, 'workflows.manage') && <Link to="/workflows/new"><Button variant="primary" icon={<Plus className="size-4" />}>{t('New workflow')}</Button></Link>} />
       {data.length === 0 ? <Card><Empty title={t('No entries yet')} /></Card> : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -116,13 +116,13 @@ function StepEditor({ step, onChange, mod, forms }: { step: any; onChange: (s: a
     );
     case 'send_form': return (
       <div className="grid gap-3 sm:grid-cols-2">
-        <FormRow label={t('Form')} hint="Goes to the contact of the supplier record."><select className="input" value={step.formId || ''} onChange={(e) => set('formId', e.target.value)}><option value="">—</option>{forms.filter((f) => f.active).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></FormRow>
+        <FormRow label={t('Form')} hint={t('Goes to the contact of the supplier record.')}><select className="input" value={step.formId || ''} onChange={(e) => set('formId', e.target.value)}><option value="">—</option>{forms.filter((f) => f.active).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></FormRow>
         <FormRow label={t('Due in days')}><input className="input" type="number" min={0} value={step.dueInDays ?? 0} onChange={(e) => set('dueInDays', Number(e.target.value))} /></FormRow>
         <div className="sm:col-span-2"><FormRow label={t('Message')}><textarea className="input" rows={2} value={step.message || ''} onChange={(e) => set('message', e.target.value)} /></FormRow></div>
       </div>
     );
     case 'add_comment': return <FormRow label={t('Body')} hint={hint}><textarea className="input" rows={2} value={step.body || ''} onChange={(e) => set('body', e.target.value)} /></FormRow>;
-    case 'webhook': return <FormRow label="URL" hint="Receives a POST with the event, the record and the form answers as JSON."><input className="input" type="url" placeholder="https://" value={step.url || ''} onChange={(e) => set('url', e.target.value)} /></FormRow>;
+    case 'webhook': return <FormRow label="URL" hint={t('Receives a POST with the event, the record and the form answers as JSON.')}><input className="input" type="url" placeholder="https://" value={step.url || ''} onChange={(e) => set('url', e.target.value)} /></FormRow>;
     case 'http_request': return <HttpStep step={step} onChange={onChange} fieldOptions={fieldOptions} />;
   }
   return null;
@@ -240,7 +240,7 @@ export function WorkflowEditor() {
                     {trig.type === 'form.submitted'
                       ? <input className="input min-w-40 flex-1" placeholder="answers.<key>" aria-label={t('Field')} value={c.field} onChange={(e) => set({ field: e.target.value })} />
                       : <select className="input min-w-40 flex-1" aria-label={t('Field')} value={c.field} onChange={(e) => set({ field: e.target.value, value: '' })}><option value="">—</option>{condFields.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select>}
-                    <select className="input w-36" aria-label="Operator" value={c.op} onChange={(e) => set({ op: e.target.value })}>{Object.entries(OP_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                    <select className="input w-36" aria-label={t('Comparison')} value={c.op} onChange={(e) => set({ op: e.target.value })}>{Object.entries(OP_LABELS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select>
                     {!['empty', 'not_empty'].includes(c.op) && (options
                       ? <select className="input min-w-36 flex-1" aria-label={t('Value')} value={c.value ?? ''} onChange={(e) => set({ value: e.target.value })}><option value="">—</option>{options.map((o) => <option key={o.value} value={o.value}>{L(o.label)}</option>)}</select>
                       : <input className="input min-w-36 flex-1" aria-label={t('Value')} value={c.value ?? ''} onChange={(e) => set({ value: e.target.value })} />)}
@@ -258,8 +258,8 @@ export function WorkflowEditor() {
               <Card title={<span className="inline-flex items-center gap-2"><span className="flex size-5 items-center justify-center rounded-full bg-brand-600 text-[11px] font-semibold text-white">{i + 1}</span>
                 <select className="rounded border-none bg-transparent py-0 pr-6 pl-0 text-sm font-semibold focus:ring-0" aria-label={t('Type')} value={s.type} onChange={(e) => setDef({ steps: def.steps.map((x, j) => (j === i ? blank(e.target.value) : x)) })}>{Object.entries(STEP_LABELS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select></span>}
                 actions={<>
-                  <button aria-label="Up" disabled={i === 0} onClick={() => moveStep(i, -1)} className="rounded p-1 text-zinc-400 hover:text-zinc-700 disabled:opacity-30"><ArrowUp className="size-4" /></button>
-                  <button aria-label="Down" disabled={i === def.steps.length - 1} onClick={() => moveStep(i, 1)} className="rounded p-1 text-zinc-400 hover:text-zinc-700 disabled:opacity-30"><ArrowDown className="size-4" /></button>
+                  <button aria-label={t('Move up')} disabled={i === 0} onClick={() => moveStep(i, -1)} className="rounded p-1 text-zinc-400 hover:text-zinc-700 disabled:opacity-30"><ArrowUp className="size-4" /></button>
+                  <button aria-label={t('Move down')} disabled={i === def.steps.length - 1} onClick={() => moveStep(i, 1)} className="rounded p-1 text-zinc-400 hover:text-zinc-700 disabled:opacity-30"><ArrowDown className="size-4" /></button>
                   <button aria-label={t('Delete')} onClick={() => setDef({ steps: def.steps.filter((_, j) => j !== i) })} className="rounded p-1 text-zinc-400 hover:text-red-600"><Trash2 className="size-4" /></button>
                 </>}>
                 <StepEditor step={s} mod={mod} forms={forms.data || []} onChange={(next) => setDef({ steps: def.steps.map((x, j) => (j === i ? next : x)) })} />

@@ -174,6 +174,7 @@ export function Ask() {
   const send = (question: string) => { const text = question.trim(); if (!text || ask.isPending) return; setTurns((x) => [...x, { role: 'user', text }]); setQ(''); ask.mutate(text); box.current?.focus(); };
   if (!integrations.data) return <Spinner />;
   if (!integrations.data.ai.context) return <><PageHeader title={t('Ask the ISMS')} /><Card><Empty title={t('No AI connection is set up')} hint={t('An administrator can connect a model under Settings, AI assistant. Sending records to the provider must be switched on there.')} /></Card></>;
+  if (!integrations.data.ai.chat) return <><PageHeader title={t('Ask the ISMS')} /><Card><Empty title={t('You do not have the permission to use the AI chat')} hint={t('An administrator can give one of your roles the permission "AI chat: ask the ISMS".')} /></Card></>;
   const max = allowChanges ? 4000 : 2000;
   return (
     <div className="mx-auto flex min-h-[calc(100vh-9rem)] max-w-3xl flex-col">

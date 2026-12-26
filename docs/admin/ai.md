@@ -92,11 +92,23 @@ An ISMS holds sensitive content: risks, weaknesses, incidents, sometimes persona
 
 ## Who can use it
 
-There is no separate permission for the assistant:
-
 - Text help needs the right to create or edit in the register of the record.
-- *Ask the ISMS* and *AI review* only see what the person may read.
+- *AI review* needs the right to read the record.
+- *Ask the ISMS* needs the permission `ai.chat` (*AI chat: ask the ISMS*). It only sees what the person may read.
 - Changes applied from *Ask the ISMS* run with the permissions of the person who applies them and are logged in the [audit log](./audit-log.md) as that person "(via AI assistant)".
+
+### The permission for the chat
+
+The chat is offered to everybody whose role holds `ai.chat`. Tick it under *Administration → Roles*, in the list *Other*. Like every permission it reaches people through their roles: directly, or through a group that carries the role.
+
+| You want | Do this |
+| --- | --- |
+| The chat for one group only | Untick `ai.chat` in the other roles. Create a role, for example *AI chat*, with nothing but this permission, and give it to the group under *Administration → Groups*. Groups from single sign-on and SCIM work the same way. |
+| The chat for nobody but administrators | Untick it in every role. *Administrator* holds everything and keeps it. |
+
+Without the permission the entry *Ask the ISMS* is missing in the navigation, and a question sent directly to the API is refused. The entry is also missing for everybody while no provider is connected, or while *Send the other fields and links of the record as context* is off.
+
+When the permission was introduced, every role that existed got it once, so nobody lost the chat by the update. A role you create later has it only when you tick it.
 
 *Ask the ISMS* with changes switched on needs a model that supports tool calling. All Claude models and the current OpenAI models do. With a model that cannot, leave changes switched off: questions that only read work with any model.
 

@@ -82,17 +82,22 @@ These rights do not belong to one register. In the role editor they are listed u
 | `kpis.manage` | KPIs: define and record | Create, change and delete KPIs, record values, run computed KPIs, use HTTP connections and send test requests. Includes reading. |
 | `acknowledgements.read` | Acknowledgements: read | See acknowledgement campaigns and who has confirmed. |
 | `acknowledgements.manage` | Acknowledgements: start and close campaigns | Send a policy for acknowledgement, add recipients, remind, close. Includes reading. |
-| `campaigns.read` | Campaigns: read | See training campaigns and access reviews with who completed and how each account was decided. Per-person phishing results are not shown. See [Awareness and training](../guide/training.md) and [Access reviews](../guide/access-reviews.md). |
-| `campaigns.manage` | Campaigns: start, import and close | Assign trainings, import completions and phishing results, start access reviews and load their accounts, remind and close. Sees per-person phishing results when they are kept. Includes reading. |
+| `campaigns.read` | Training campaigns: read | See training campaigns and phishing simulations with who completed. Per-person phishing results are not shown. See [Awareness and training](../guide/training.md). |
+| `campaigns.manage` | Training campaigns: start, import and close | Assign trainings, import completions and phishing results, remind and close. Sees per-person phishing results when they are kept. Includes reading. |
+| `access_reviews.read` | Access reviews: read | See access reviews with their accounts and how each was decided. See [Access reviews](../guide/access-reviews.md). |
+| `access_reviews.manage` | Access reviews: start, load accounts and close | Start access reviews, load their accounts, send, remind and close. Includes reading. |
 | `reports.read` | Reports: read | See reports and report types. A published report is shown in full, whatever registers the reader may read. |
 | `reports.write` | Reports: create, fill in and publish | Create, fill in, publish, reopen and delete reports. Includes reading. |
 | `reports.design` | Reports: design report types | Create, change, copy and delete report types. Includes reading. |
+| `ai.chat` | AI chat: ask the ISMS | Use the chat *Ask the ISMS*, with and without changes, see [AI assistant](./ai.md). The chat answers from what the person may read; a change it prepares is applied with the person's own rights. Without it the entry is missing in the navigation. Text help and *AI review* do not need it. |
 | `audit.read` | Audit log: read | Open *Administration → Audit log* and verify its integrity. |
 | `admin.users` | Administer users, groups and roles | The pages *Users*, *Groups* and *Roles*. |
 | `admin.settings` | Administer settings, registers and fields | The pages *Settings* (including mail, single sign-on, SCIM tokens, integrations, HTTP connections, certificates, backups) and *Registers and fields*. |
 
 > [!WARNING]
 > `admin.users` lets a person give any role to anybody, including Administrator to themselves. `workflows.manage` and `kpis.manage` let a person make the server call addresses they enter, also inside your network. `admin.settings` lets a person change where the server sends data (mail, AI, integrations). Give these four only to people you trust with that.
+
+Training campaigns and access reviews were covered by `campaigns.read` and `campaigns.manage` together until the permissions were separated. Every role that held one of them then got its counterpart for access reviews once, so nobody lost anything by the update.
 
 Everybody who is signed in can do the following without a special permission: see their own work and approvals addressed to them or their groups, confirm policies sent to them, complete the trainings assigned to them, decide the accounts of access reviews sent to them, change their profile and create personal API tokens. An API token acts with the permissions of its owner, see [API](../developers/api.md).
 
@@ -103,10 +108,10 @@ The built-in roles are created at the first start with these permissions. "All b
 | Role | Permissions |
 | --- | --- |
 | Administrator | `*` |
-| ISMS Manager | `<register>.*` for all built-in registers, `forms.read`, `forms.manage`, `workflows.read`, `workflows.manage`, `frameworks.*`, `kpis.*`, `acknowledgements.*`, `campaigns.read`, `campaigns.manage`, `reports.*`, `audit.read` |
-| Contributor | `<register>.read`, `<register>.create` and `<register>.update` for all built-in registers, `forms.read`, `workflows.read`, `frameworks.read`, `kpis.read`, `acknowledgements.read`, `campaigns.read`, `reports.read` |
-| Auditor | `<register>.read` for all built-in registers, `forms.read`, `workflows.read`, `frameworks.read`, `kpis.read`, `acknowledgements.read`, `campaigns.read`, `reports.read`, `audit.read` |
-| Employee | `incidents.create`, `policies.read`, `tasks.read`, `tasks.update` |
+| ISMS Manager | `<register>.*` for all built-in registers, `forms.read`, `forms.manage`, `workflows.read`, `workflows.manage`, `frameworks.*`, `kpis.*`, `acknowledgements.*`, `campaigns.read`, `campaigns.manage`, `access_reviews.read`, `access_reviews.manage`, `reports.*`, `ai.chat`, `audit.read` |
+| Contributor | `<register>.read`, `<register>.create` and `<register>.update` for all built-in registers, `forms.read`, `workflows.read`, `frameworks.read`, `kpis.read`, `acknowledgements.read`, `campaigns.read`, `access_reviews.read`, `reports.read`, `ai.chat` |
+| Auditor | `<register>.read` for all built-in registers, `forms.read`, `workflows.read`, `frameworks.read`, `kpis.read`, `acknowledgements.read`, `campaigns.read`, `access_reviews.read`, `reports.read`, `ai.chat`, `audit.read` |
+| Employee | `incidents.create`, `policies.read`, `tasks.read`, `tasks.update`, `ai.chat` |
 
 The same as a matrix:
 
@@ -121,8 +126,10 @@ The same as a matrix:
 | Frameworks | manage | manage | read | read | no |
 | KPIs | manage | manage | read | read | no |
 | Acknowledgements | manage | manage | read | read | no |
-| Campaigns (training, access reviews) | manage | manage | read | read | no |
+| Training campaigns | manage | manage | read | read | no |
+| Access reviews | manage | manage | read | read | no |
 | Reports | read, write, design | read, write, design | read | read | no |
+| AI chat | yes | yes | yes | yes | yes |
 | Audit log | read | read | no | read | no |
 | Users, groups, roles | yes | no | no | no | no |
 | Settings, registers and fields | yes | no | no | no | no |

@@ -65,7 +65,7 @@ Changes made through MCP are marked as such in the [audit log](../admin/audit-lo
 | `list_frameworks`, `get_framework`, `assess_requirement` | Frameworks, their requirements, and rating a requirement |
 | `list_kpis`, `record_kpi_value` | KPIs and recording a value |
 | `list_acknowledgements` | Policy acknowledgement campaigns |
-| `list_campaigns`, `campaign_status` | Training campaigns, phishing simulations and access reviews with their figures, and one in detail. Per-person phishing results only for `campaigns.manage` |
+| `list_campaigns`, `campaign_status` | Training campaigns, phishing simulations and access reviews with their figures, and one in detail. Training campaigns need `campaigns.read`, access reviews `access_reviews.read`. Per-person phishing results only for `campaigns.manage` |
 | `record_completions` | Record training completions from a learning platform. `dryRun` (the default) only says what would change |
 | `list_report_types`, `list_reports`, `get_report`, `create_report`, `update_report`, `publish_report` | Reports from draft to published |
 | `list_workflows`, `run_workflow` | Workflows, and starting one by hand |

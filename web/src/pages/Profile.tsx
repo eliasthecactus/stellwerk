@@ -32,7 +32,7 @@ function Tokens() {
         ))}
         {!tokens.data?.length && <li className="px-3 py-2 text-sm text-zinc-500">—</li>}
       </ul>
-      {fresh && <Modal title={t('API tokens')} onClose={() => setFresh('')} footer={<Button variant="primary" onClick={() => setFresh('')}>{t('Close')}</Button>}><p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">Copy the token now. It is not shown again.</p><CopyField value={fresh} /></Modal>}
+      {fresh && <Modal title={t('API tokens')} onClose={() => setFresh('')} footer={<Button variant="primary" onClick={() => setFresh('')}>{t('Close')}</Button>}><p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">{t('Copy the token now. It is not shown again.')}</p><CopyField value={fresh} /></Modal>}
     </Card>
   );
 }
@@ -120,7 +120,7 @@ export function Profile() {
         <Card title={t('Change password')}>
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); change.mutate(); }}>
             {me.hasPassword && <FormRow label={t('Current password')}><input className="input" type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} /></FormRow>}
-            <FormRow label={t('New password')} hint="At least 10 characters."><input className="input" type="password" autoComplete="new-password" minLength={10} required value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} /></FormRow>
+            <FormRow label={t('New password')} hint={t('At least 10 characters.')}><input className="input" type="password" autoComplete="new-password" minLength={10} required value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} /></FormRow>
             <Button type="submit" loading={change.isPending}>{t('Change password')}</Button>
           </form>
         </Card>
@@ -144,13 +144,13 @@ export function Developers() {
     <>
       <PageHeader title={t('API & MCP')} subtitle={t('Everything in {name} is available through the REST API, and to AI assistants through the Model Context Protocol.').replace('{name}', productName(branding))} />
       <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
-        <Card title="REST API" actions={<a href="/api/docs" target="_blank" rel="noreferrer"><Button size="sm" icon={<ExternalLink className="size-3.5" />}>API reference</Button></a>}>
-          <p className="mb-3 text-sm text-zinc-500">Create a token in your profile and send it as bearer token. The OpenAPI document is at <a className="text-brand-600 underline dark:text-brand-400" href="/api/openapi.json" target="_blank" rel="noreferrer">/api/openapi.json</a>. The API reference (Swagger) lists every operation and lets you try calls with your session or a token. <Link className="text-brand-600 underline dark:text-brand-400" to="/docs/developers/api">{t('Documentation')}</Link></p>
+        <Card title="REST API" actions={<a href="/api/docs" target="_blank" rel="noreferrer"><Button size="sm" icon={<ExternalLink className="size-3.5" />}>{t('API reference')}</Button></a>}>
+          <p className="mb-3 text-sm text-zinc-500">{t('Create a token in your profile and send it as bearer token. The OpenAPI document is at')} <a className="text-brand-600 underline dark:text-brand-400" href="/api/openapi.json" target="_blank" rel="noreferrer">/api/openapi.json</a>. {t('The API reference (Swagger) lists every operation and lets you try calls with your session or a token.')} <Link className="text-brand-600 underline dark:text-brand-400" to="/docs/developers/api">{t('Documentation')}</Link></p>
           <pre className={pre}>{curl}</pre>
           <pre className={`${pre} mt-3`}>{create}</pre>
         </Card>
         <Card title="MCP">
-          <p className="mb-3 text-sm text-zinc-500">Streamable HTTP endpoint for MCP clients such as Claude. The assistant acts with the permissions of the token owner, and every change is in the audit log. <Link className="text-brand-600 underline dark:text-brand-400" to="/docs/developers/mcp">{t('Documentation')}</Link></p>
+          <p className="mb-3 text-sm text-zinc-500">{t('Streamable HTTP endpoint for MCP clients such as Claude. The assistant acts with the permissions of the token owner, and every change is in the audit log.')} <Link className="text-brand-600 underline dark:text-brand-400" to="/docs/developers/mcp">{t('Documentation')}</Link></p>
           <CopyField value={`${origin}/mcp`} />
           <pre className={`${pre} mt-3`}>{mcp}</pre>
           <pre className={`${pre} mt-3`}>{`claude mcp add --transport http stellwerk ${origin}/mcp \\\n  --header "Authorization: Bearer swk_…"`}</pre>

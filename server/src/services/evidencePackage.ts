@@ -21,13 +21,13 @@ type Lang = 'en' | 'de';
 const TEXT: Record<string, [string, string]> = {
   title: ['Audit evidence package', 'Nachweispaket für das Audit'], generated: ['Generated', 'Erstellt'], by: ['by', 'von'],
   intro: ['This package shows the state at the time it was generated. Files are under "files"; manifest.json lists each with its SHA-256.', 'Dieses Paket zeigt den Stand zum Zeitpunkt der Erstellung. Die Dateien liegen unter "files"; manifest.json führt jede mit ihrem SHA-256 auf.'],
-  requirements: ['Requirements', 'Anforderungen'], controls: ['Controls', 'Massnahmen'], evidence: ['Evidence', 'Nachweise'],
+  requirements: ['Requirements', 'Anforderungen'], controls: ['Controls', 'Controls'], evidence: ['Evidence', 'Nachweise'],
   code: ['Code', 'Code'], requirement: ['Requirement', 'Anforderung'], applicable: ['Applicable', 'Anwendbar'], maturity: ['Rating', 'Bewertung'], target: ['Target', 'Ziel'],
   coverage: ['Coverage', 'Abdeckung'], note: ['Note', 'Bemerkung'], yes: ['yes', 'ja'], no: ['no', 'nein'],
   status: ['Status', 'Status'], assurance: ['Assurance', 'Nachweisstand'], owner: ['Owner', 'Verantwortlich'], lastTested: ['Last tested', 'Zuletzt geprüft'],
   procedure: ['How it is tested', 'Wie geprüft wird'], requirementsOf: ['Requirements', 'Anforderungen'], files: ['Files', 'Dateien'],
   result: ['Result', 'Ergebnis'], method: ['Method', 'Methode'], collected: ['Collected on', 'Erhoben am'], validUntil: ['Valid until', 'Gültig bis'],
-  noEvidence: ['No evidence recorded.', 'Kein Nachweis erfasst.'], noControls: ['No control mapped.', 'Keine Massnahme zugeordnet.'],
+  noEvidence: ['No evidence recorded.', 'Kein Nachweis erfasst.'], noControls: ['No control mapped.', 'Kein Control zugeordnet.'],
   left: ['Not included', 'Nicht enthalten'], leftHint: ['These files did not fit into the package or are missing on the server.', 'Diese Dateien hatten im Paket keinen Platz oder fehlen auf dem Server.'],
   hidden: ['records are not shown because the person who made this package may not see them.', 'Einträge sind nicht aufgeführt, weil die Person, die das Paket erstellt hat, sie nicht sehen darf.'],
 };

@@ -98,8 +98,19 @@ export function requireAi(): void {
   if (!getSettings().ai.shareContext) throw new HttpError(409, 'Sending records to the AI provider is switched off in the settings');
 }
 
-export async function ask(user: AuthUser, question: unknown, history: unknown): Promise<{ answer: string; model: string }> {
+/** The chat ("Ask the ISMS") is a permission of its own: a role carries it, and through roles a group or a person. */
+export const chatAllowed = (user: Pick<AuthUser, 'permissions'>): boolean => can(user, 'ai.chat');
+/** Refuses a person without the permission. Applying a proposal needs this, but no AI connection. */
+export function requireChatAccess(user: Pick<AuthUser, 'permissions'>): void {
+  if (!chatAllowed(user)) throw new HttpError(403, 'You do not have the permission to use the AI chat');
+}
+export function requireChat(user: Pick<AuthUser, 'permissions'>): void {
   requireAi();
+  requireChatAccess(user);
+}
+
+export async function ask(user: AuthUser, question: unknown, history: unknown): Promise<{ answer: string; model: string }> {
+  requireChat(user);
   const q = typeof question === 'string' ? question.trim() : '';
   if (!q) throw badRequest('question is required');
   if (q.length > 2000) throw badRequest('The question is too long');

@@ -38,10 +38,10 @@ export const formatPeople = (people: NamedPerson[]): string =>
 export const AREAS = [
   { key: 'governance', label: { en: 'Governance', de: 'Governance' } },
   { key: 'risk', label: { en: 'Risk', de: 'Risiko' } },
-  { key: 'compliance', label: { en: 'Controls and compliance', de: 'Massnahmen und Compliance' } },
+  { key: 'compliance', label: { en: 'Controls and compliance', de: 'Controls und Compliance' } },
   { key: 'operations', label: { en: 'Operations', de: 'Betrieb' } },
-  { key: 'awareness', label: { en: 'Awareness', de: 'Sensibilisierung' } },
-  { key: 'continuity', label: { en: 'Continuity', de: 'Kontinuität' } },
+  { key: 'awareness', label: { en: 'Awareness', de: 'Awareness' } },
+  { key: 'continuity', label: { en: 'Continuity', de: 'Business Continuity' } },
   { key: 'privacy', label: { en: 'Data protection', de: 'Datenschutz' } },
   { key: 'audit', label: { en: 'Audit and improvement', de: 'Audit und Verbesserung' } },
   { key: 'more', label: { en: 'More registers', de: 'Weitere Register' } },
@@ -183,7 +183,7 @@ const builtin: ModuleDef[] = [
   {
     key: 'threats', prefix: 'THR', icon: 'bug', area: 'risk',
     label: L('Threat or weakness', 'Bedrohung oder Schwachstelle'), labelPlural: L('Threats and weaknesses', 'Bedrohungen und Schwachstellen'),
-    description: L('Catalogue of threats and weaknesses that risks are built from, with the controls that usually counter them.', 'Katalog der Bedrohungen und Schwachstellen, aus denen Risiken gebildet werden, mit den Massnahmen, die ihnen üblicherweise begegnen.'),
+    description: L('Catalogue of threats and weaknesses that risks are built from, with the controls that usually counter them.', 'Katalog der Bedrohungen und Schwachstellen, aus denen Risiken gebildet werden, mit den Controls, die ihnen üblicherweise begegnen.'),
     statuses: [o('active', 'Active', 'Aktiv', 'green'), o('retired', 'Retired', 'Ausser Gebrauch', 'gray')],
     closedStatuses: ['retired'],
     fields: [
@@ -194,7 +194,7 @@ const builtin: ModuleDef[] = [
       { key: 'affects_c', label: L('Confidentiality', 'Vertraulichkeit'), type: 'boolean', section: L('Protection goals it endangers', 'Gefährdete Schutzziele') },
       { key: 'affects_i', label: L('Integrity', 'Integrität'), type: 'boolean' },
       { key: 'affects_a', label: L('Availability', 'Verfügbarkeit'), type: 'boolean' },
-      { key: 'typical_controls', label: L('Controls that usually counter it', 'Üblicherweise wirksame Massnahmen'), type: 'text', section: L('Treatment', 'Behandlung'), help: L('Annex A numbers of ISO/IEC 27001:2022, for example "5.7, 8.7". "Suggest controls" on a risk links them.', 'Nummern aus Anhang A der ISO/IEC 27001:2022, zum Beispiel "5.7, 8.7". "Massnahmen vorschlagen" auf einem Risiko verknüpft sie.') },
+      { key: 'typical_controls', label: L('Controls that usually counter it', 'Üblicherweise wirksame Controls'), type: 'text', section: L('Treatment', 'Behandlung'), help: L('Annex A numbers of ISO/IEC 27001:2022, for example "5.7, 8.7". "Suggest controls" on a risk links them.', 'Nummern aus Anhang A der ISO/IEC 27001:2022, zum Beispiel "5.7, 8.7". "Controls vorschlagen" auf einem Risiko verknüpft sie.') },
     ],
     validate(d) {
       const bad = String(d.typical_controls ?? '').split(/[\s,;]+/).filter(Boolean).filter((x) => !/^(A\.)?[5-8]\.\d{1,2}$/i.test(x));
@@ -203,13 +203,13 @@ const builtin: ModuleDef[] = [
   },
   {
     key: 'controls', prefix: 'CTL', icon: 'shield-check', area: 'compliance',
-    label: L('Control', 'Massnahme'), labelPlural: L('Controls', 'Massnahmen (SoA)'),
-    description: L('Controls and statement of applicability.', 'Massnahmen und Erklärung zur Anwendbarkeit.'),
+    label: L('Control', 'Control'), labelPlural: L('Controls', 'Controls (SoA)'),
+    description: L('Controls and statement of applicability.', 'Controls und Erklärung zur Anwendbarkeit.'),
     statuses: [o('not_started', 'Not started', 'Nicht begonnen', 'gray'), o('in_progress', 'In progress', 'In Umsetzung', 'amber'), o('implemented', 'Implemented', 'Umgesetzt', 'green'), o('not_applicable', 'Not applicable', 'Nicht anwendbar', 'slate')],
     closedStatuses: ['implemented', 'not_applicable'],
     fields: [
-      { key: 'control_id', label: L('Control ID', 'Massnahmen-ID'), type: 'text', list: true },
-      { key: 'framework', label: L('Framework', 'Rahmenwerk'), type: 'text' },
+      { key: 'control_id', label: L('Control ID', 'Control-ID'), type: 'text', list: true },
+      { key: 'framework', label: L('Framework', 'Framework'), type: 'text' },
       { key: 'theme', label: L('Theme', 'Themenbereich'), type: 'select', list: true, options: [
         o('organizational', 'Organizational', 'Organisatorisch'), o('people', 'People', 'Personenbezogen'), o('physical', 'Physical', 'Physisch'), o('technological', 'Technological', 'Technologisch')] },
       { key: 'description', label: L('Description', 'Beschreibung'), type: 'textarea' },
@@ -231,7 +231,7 @@ const builtin: ModuleDef[] = [
   {
     key: 'evidence', prefix: 'EVD', icon: 'badge-check', area: 'compliance',
     label: L('Evidence', 'Nachweis'), labelPlural: L('Evidence', 'Nachweise'),
-    description: L('Dated proof that a control works: test results, samples, reports. Each piece expires.', 'Datierte Belege, dass eine Massnahme wirkt: Prüfergebnisse, Stichproben, Berichte. Jeder Nachweis läuft ab.'),
+    description: L('Dated proof that a control works: test results, samples, reports. Each piece expires.', 'Datierte Belege, dass ein Control wirkt: Prüfergebnisse, Stichproben, Berichte. Jeder Nachweis läuft ab.'),
     statuses: [o('valid', 'Valid', 'Gültig', 'green'), o('expired', 'Expired', 'Abgelaufen', 'amber'), o('withdrawn', 'Withdrawn', 'Zurückgezogen', 'slate')],
     closedStatuses: ['expired', 'withdrawn'],
     fields: [
@@ -242,7 +242,7 @@ const builtin: ModuleDef[] = [
         o('interview', 'Interview', 'Befragung'), o('automated', 'Automated check', 'Automatische Prüfung')] },
       { key: 'collected_on', label: L('Collected on', 'Erhoben am'), type: 'date', required: true, list: true },
       { key: 'valid_until', label: L('Valid until', 'Gültig bis'), type: 'date', list: true,
-        help: L('Left empty, the date follows from the test frequency of the control.', 'Bleibt das Feld leer, ergibt sich das Datum aus dem Prüfintervall der Massnahme.') },
+        help: L('Left empty, the date follows from the test frequency of the control.', 'Bleibt das Feld leer, ergibt sich das Datum aus dem Prüfintervall des Controls.') },
       { key: 'description', label: L('What was checked and found', 'Was geprüft und festgestellt wurde'), type: 'textarea' },
     ],
   },
@@ -268,13 +268,13 @@ const builtin: ModuleDef[] = [
   {
     key: 'exceptions', prefix: 'EXC', icon: 'key-round', area: 'governance',
     label: L('Exception', 'Ausnahme'), labelPlural: L('Exceptions', 'Ausnahmen'),
-    description: L('Approved deviations from a policy or control, with a reason, compensating measures and an end date.', 'Genehmigte Abweichungen von einer Richtlinie oder Massnahme, mit Begründung, kompensierenden Massnahmen und Enddatum.'),
+    description: L('Approved deviations from a policy or control, with a reason, compensating measures and an end date.', 'Genehmigte Abweichungen von einer Richtlinie oder einem Control, mit Begründung, kompensierenden Massnahmen und Enddatum.'),
     statuses: [o('requested', 'Requested', 'Beantragt', 'amber'), o('approved', 'Approved', 'Genehmigt', 'green'), o('rejected', 'Rejected', 'Abgelehnt', 'red'),
       o('expired', 'Expired', 'Abgelaufen', 'gray'), o('revoked', 'Revoked', 'Widerrufen', 'slate'), o('closed', 'Closed', 'Abgeschlossen', 'gray')],
     closedStatuses: ['rejected', 'expired', 'revoked', 'closed'],
     guard: { statuses: ['approved', 'rejected'], resetFrom: ['approved'], resetFields: ['description', 'reason', 'scope', 'compensating', 'valid_from', 'valid_until', 'risk_level'], resetTo: 'requested' },
     fields: [
-      { key: 'description', label: L('What deviates from what', 'Was wovon abweicht'), type: 'textarea', required: true, help: L('Link the policies and controls it deviates from with the relation "exempts".', 'Verknüpfen Sie die Richtlinien und Massnahmen, von denen abgewichen wird, mit der Beziehung "nimmt aus".') },
+      { key: 'description', label: L('What deviates from what', 'Was wovon abweicht'), type: 'textarea', required: true, help: L('Link the policies and controls it deviates from with the relation "exempts".', 'Verknüpfen Sie die Richtlinien und Controls, von denen abgewichen wird, mit der Beziehung "nimmt aus".') },
       { key: 'reason', label: L('Why it is needed', 'Weshalb sie nötig ist'), type: 'textarea', required: true },
       { key: 'scope', label: L('Systems, people or sites concerned', 'Betroffene Systeme, Personen oder Standorte'), type: 'text' },
       { key: 'compensating', label: L('Compensating measures', 'Kompensierende Massnahmen'), type: 'textarea' },
@@ -290,7 +290,7 @@ const builtin: ModuleDef[] = [
     label: L('Vulnerability', 'Schwachstelle'), labelPlural: L('Vulnerabilities', 'Schwachstellen'),
     description: L('Technical vulnerabilities to fix: from a scanner, a penetration test, a supplier or a CERT warning, with a deadline by severity.', 'Technische Schwachstellen, die zu beheben sind: aus einem Scanner, einem Penetrationstest, von einem Lieferanten oder aus einer CERT-Warnung, mit einer Frist nach Schweregrad.'),
     statuses: [o('open', 'Open', 'Offen', 'red'), o('in_progress', 'In progress', 'In Bearbeitung', 'amber'), o('fixed', 'Fixed', 'Behoben', 'green'),
-      o('risk_accepted', 'Risk accepted', 'Risiko akzeptiert', 'slate'), o('false_positive', 'False positive', 'Fehlalarm', 'gray'), o('reopened', 'Reopened', 'Wieder offen', 'red')],
+      o('risk_accepted', 'Risk accepted', 'Risiko akzeptiert', 'slate'), o('false_positive', 'False positive', 'False Positive', 'gray'), o('reopened', 'Reopened', 'Wieder offen', 'red')],
     closedStatuses: ['fixed', 'risk_accepted', 'false_positive'],
     // Accepting the risk takes an approved exception (relation "exempts"); its approval sets the status.
     guard: { statuses: ['risk_accepted'] },
@@ -316,7 +316,7 @@ const builtin: ModuleDef[] = [
       { key: 'due_date', label: L('Fix by', 'Beheben bis'), type: 'date', computed: true, list: true, help: L('From the deadline rules: severity, CISA KEV and whether an affected asset is reachable from the internet.', 'Aus den Fristregeln: Schweregrad, CISA KEV und ob ein betroffenes Asset aus dem Internet erreichbar ist.') },
       { key: 'due_date_set', label: L('Earlier deadline', 'Frühere Frist'), type: 'date', help: L('Only a date before the computed one counts.', 'Zählt nur, wenn sie vor der berechneten Frist liegt.') },
       { key: 'fixed_on', label: L('Fixed on', 'Behoben am'), type: 'date', help: L('Set when the status becomes fixed.', 'Wird gesetzt, wenn der Status auf behoben wechselt.') },
-      { key: 'status_reason', label: L('Reason for a false positive', 'Begründung für einen Fehlalarm'), type: 'textarea' },
+      { key: 'status_reason', label: L('Reason for a false positive', 'Begründung für ein False Positive'), type: 'textarea' },
     ],
     validate: (d) => {
       const bad = String(d.cves ?? '').split(/[\s,;]+/).filter(Boolean).filter((c) => !/^CVE-\d{4}-\d{4,7}$/i.test(c));
@@ -328,13 +328,13 @@ const builtin: ModuleDef[] = [
   },
   {
     key: 'incidents', prefix: 'INC', icon: 'siren', area: 'operations',
-    label: L('Incident', 'Vorfall'), labelPlural: L('Incidents & accidents', 'Vorfälle & Unfälle'),
-    description: L('Security incidents, accidents, near misses and data breaches.', 'Sicherheitsvorfälle, Unfälle, Beinaheereignisse und Datenschutzverletzungen.'),
+    label: L('Incident', 'Incident'), labelPlural: L('Incidents & accidents', 'Incidents & Unfälle'),
+    description: L('Security incidents, accidents, near misses and data breaches.', 'Security Incidents, Unfälle, Beinaheereignisse und Datenschutzverletzungen.'),
     statuses: [o('reported', 'Reported', 'Gemeldet', 'red'), o('triage', 'Triage', 'Triage', 'orange'), o('investigating', 'Investigating', 'In Untersuchung', 'amber'), o('contained', 'Contained', 'Eingedämmt', 'blue'), o('resolved', 'Resolved', 'Behoben', 'green'), o('closed', 'Closed', 'Geschlossen', 'gray')],
     closedStatuses: ['resolved', 'closed'],
     fields: [
       { key: 'type', label: L('Type', 'Art'), type: 'select', required: true, list: true, options: [
-        o('security', 'Security incident', 'Sicherheitsvorfall'), o('data_breach', 'Data breach', 'Datenschutzverletzung'), o('accident', 'Accident', 'Unfall'),
+        o('security', 'Security incident', 'Security Incident'), o('data_breach', 'Data breach', 'Datenschutzverletzung'), o('accident', 'Accident', 'Unfall'),
         o('near_miss', 'Near miss', 'Beinaheereignis'), o('outage', 'Outage', 'Ausfall'), o('physical', 'Physical security', 'Physische Sicherheit'), o('other', 'Other', 'Anderes')] },
       { key: 'severity', label: L('Severity', 'Schweregrad'), type: 'select', required: true, list: true, options: levels },
       { key: 'occurred_at', label: L('Occurred at', 'Zeitpunkt des Ereignisses'), type: 'datetime', list: true },
@@ -346,7 +346,7 @@ const builtin: ModuleDef[] = [
       { key: 'personal_data', label: L('Personal data involved', 'Personendaten betroffen'), type: 'boolean', section: L('Assessment', 'Beurteilung') },
       { key: 'authority_notified', label: L('Authority notified', 'Behörde informiert'), type: 'boolean' },
       { key: 'root_cause', label: L('Root cause', 'Ursache'), type: 'textarea' },
-      { key: 'lessons_learned', label: L('Lessons learned', 'Erkenntnisse'), type: 'textarea' },
+      { key: 'lessons_learned', label: L('Lessons learned', 'Lessons Learned'), type: 'textarea' },
       { key: 'resolved_at', label: L('Resolved at', 'Behoben am'), type: 'datetime' },
     ],
   },
@@ -458,7 +458,7 @@ const builtin: ModuleDef[] = [
       { key: 'needs', label: L('Needs and expectations', 'Bedürfnisse und Erwartungen'), type: 'textarea' },
       { key: 'addressed', label: L('Addressed by the ISMS', 'Durch das ISMS abgedeckt'), type: 'select', list: true, options: [
         o('fully', 'Fully', 'Vollständig', 'green'), o('partly', 'Partly', 'Teilweise', 'amber'), o('not', 'Not addressed', 'Nicht abgedeckt', 'gray')] },
-      { key: 'how_addressed', label: L('How, or why not', 'Wie, oder weshalb nicht'), type: 'textarea', help: L('Through which controls, policies or contracts. Link them as well.', 'Durch welche Massnahmen, Richtlinien oder Verträge. Verknüpfen Sie diese zusätzlich.') },
+      { key: 'how_addressed', label: L('How, or why not', 'Wie, oder weshalb nicht'), type: 'textarea', help: L('Through which controls, policies or contracts. Link them as well.', 'Durch welche Controls, Richtlinien oder Verträge. Verknüpfen Sie diese zusätzlich.') },
       { key: 'influence', label: L('Influence', 'Einfluss'), type: 'rating' },
       { key: 'interest', label: L('Interest', 'Interesse'), type: 'rating' },
       { key: 'contact', label: L('Contact', 'Kontakt'), type: 'text' },
@@ -480,7 +480,7 @@ const builtin: ModuleDef[] = [
       { key: 'url', label: L('Source', 'Quelle'), type: 'url' },
       { key: 'summary', label: L('What it requires', 'Was sie verlangt'), type: 'textarea' },
       { key: 'applicability_reason', label: L('Why it applies or not', 'Weshalb sie gilt oder nicht'), type: 'textarea', section: L('Applicability and compliance', 'Anwendbarkeit und Einhaltung') },
-      { key: 'framework_key', label: L('Framework in Stellwerk', 'Rahmenwerk in Stellwerk'), type: 'text', help: L('The key of a framework that holds its requirements, for example revdsg or nis2. Its coverage is then shown here.', 'Der Schlüssel eines Rahmenwerks mit ihren Anforderungen, zum Beispiel revdsg oder nis2. Dessen Abdeckung wird dann hier gezeigt.') },
+      { key: 'framework_key', label: L('Framework in Stellwerk', 'Framework in Stellwerk'), type: 'text', help: L('The key of a framework that holds its requirements, for example revdsg or nis2. Its coverage is then shown here.', 'Der Schlüssel eines Frameworks mit seinen Anforderungen, zum Beispiel revdsg oder nis2. Dessen Abdeckung wird dann hier gezeigt.') },
       { key: 'compliance', label: L('Compliance', 'Einhaltung'), type: 'select', list: true, options: [
         o('compliant', 'Compliant', 'Eingehalten', 'green'), o('partly', 'Partly compliant', 'Teilweise eingehalten', 'amber'), o('not_compliant', 'Not compliant', 'Nicht eingehalten', 'red'), o('not_assessed', 'Not assessed', 'Nicht beurteilt', 'gray')] },
       { key: 'last_assessed', label: L('Last assessed', 'Zuletzt beurteilt'), type: 'date' },
@@ -568,15 +568,15 @@ const builtin: ModuleDef[] = [
     controlled: { contentFields: ['title', 'kind', 'scope', 'activation', 'roles', 'steps', 'strategy', 'achievable_rto_hours', 'achievable_rpo_hours', 'exercise_frequency', 'version', 'approved_on'], versionField: 'version', approvedOnField: 'approved_on' },
     fields: [
       { key: 'kind', label: L('Kind', 'Art'), type: 'select', required: true, list: true, options: [
-        o('bcp', 'Business continuity plan', 'Geschäftsfortführungsplan'), o('drp', 'IT disaster recovery plan', 'IT-Wiederherstellungsplan'), o('crisis', 'Crisis management plan', 'Krisenmanagementplan'),
-        o('playbook', 'Incident response playbook', 'Playbook zur Vorfallbehandlung'), o('backup', 'Backup and restore procedure', 'Verfahren für Sicherung und Wiederherstellung')] },
+        o('bcp', 'Business continuity plan', 'Geschäftsfortführungsplan'), o('drp', 'IT disaster recovery plan', 'IT-Disaster-Recovery-Plan'), o('crisis', 'Crisis management plan', 'Krisenmanagementplan'),
+        o('playbook', 'Incident response playbook', 'Incident-Response-Playbook'), o('backup', 'Backup and restore procedure', 'Backup- und Restore-Verfahren')] },
       { key: 'version', label: L('Version', 'Version'), type: 'text', list: true },
       { key: 'scope', label: L('Processes and systems covered', 'Abgedeckte Prozesse und Systeme'), type: 'textarea', help: L('Link the business impact analyses it covers (relation "covers") and the assets and suppliers it needs.', 'Verknüpfen Sie die abgedeckten Business-Impact-Analysen (Beziehung "deckt ab") und die benötigten Assets und Lieferanten.') },
       { key: 'activation', label: L('Activation', 'Auslösung'), type: 'textarea', help: L('When the plan is activated, and by whom.', 'Wann der Plan ausgelöst wird, und von wem.') },
       { key: 'roles', label: L('Roles and contacts', 'Rollen und Kontakte'), type: 'markdown', help: L('Roles with deputies and how to reach them.', 'Rollen mit Stellvertretungen und wie sie erreichbar sind.') },
       { key: 'steps', label: L('Recovery steps', 'Schritte zum Wiederanlauf'), type: 'markdown' },
       { key: 'strategy', label: L('Strategy', 'Strategie'), type: 'select', section: L('Capability', 'Leistungsfähigkeit'), options: [
-        o('hot', 'Hot standby', 'Hot Standby'), o('warm', 'Warm standby', 'Warm Standby'), o('cold', 'Cold standby', 'Cold Standby'), o('restore', 'Restore from backup', 'Wiederherstellung aus der Sicherung'),
+        o('hot', 'Hot standby', 'Hot Standby'), o('warm', 'Warm standby', 'Warm Standby'), o('cold', 'Cold standby', 'Cold Standby'), o('restore', 'Restore from backup', 'Wiederherstellung aus dem Backup'),
         o('manual', 'Manual workaround', 'Manueller Notbetrieb'), o('supplier', 'By a supplier', 'Durch einen Lieferanten')] },
       { key: 'achievable_rto_hours', label: L('Designed RTO (hours)', 'Ausgelegte RTO (Stunden)'), type: 'number', help: L('What the plan is designed to achieve. It must not be longer than the RTO of the processes it covers.', 'Wofür der Plan ausgelegt ist. Sie darf nicht länger sein als die RTO der abgedeckten Prozesse.') },
       { key: 'achievable_rpo_hours', label: L('Designed RPO (hours)', 'Ausgelegte RPO (Stunden)'), type: 'number' },
@@ -598,7 +598,7 @@ const builtin: ModuleDef[] = [
       { key: 'kind', label: L('Kind', 'Art'), type: 'select', required: true, list: true, options: [
         o('walkthrough', 'Walkthrough', 'Durchsprache'), o('tabletop', 'Tabletop exercise', 'Planspiel'), o('simulation', 'Simulation', 'Simulation'), o('restore', 'Technical restore test', 'Technischer Wiederherstellungstest'),
         o('failover', 'Failover test', 'Failover-Test'), o('full', 'Full test', 'Volltest'), o('real_event', 'Real event', 'Echtes Ereignis')],
-        help: L('Real event: an outage that was handled with the plan. Link the incident.', 'Echtes Ereignis: ein Ausfall, der mit dem Plan bewältigt wurde. Verknüpfen Sie den Vorfall.') },
+        help: L('Real event: an outage that was handled with the plan. Link the incident.', 'Echtes Ereignis: ein Ausfall, der mit dem Plan bewältigt wurde. Verknüpfen Sie den Incident.') },
       { key: 'planned_for', label: L('Planned for', 'Geplant für'), type: 'date', list: true },
       { key: 'held_on', label: L('Held on', 'Durchgeführt am'), type: 'date', list: true },
       { key: 'scenario', label: L('Scenario', 'Szenario'), type: 'textarea', help: L('Link the plans it tests (relation "tests").', 'Verknüpfen Sie die getesteten Pläne (Beziehung "prüft").') },
@@ -608,7 +608,7 @@ const builtin: ModuleDef[] = [
       { key: 'achieved_rpo_hours', label: L('Achieved RPO (hours)', 'Erreichte RPO (Stunden)'), type: 'number', help: L('Measured data loss.', 'Gemessener Datenverlust.') },
       { key: 'result', label: L('Result', 'Ergebnis'), type: 'select', list: true, options: [o('passed', 'Passed', 'Bestanden', 'green'), o('partly', 'Partly passed', 'Teilweise bestanden', 'amber'), o('failed', 'Failed', 'Nicht bestanden', 'red')] },
       { key: 'observations', label: L('Observations', 'Beobachtungen'), type: 'markdown' },
-      { key: 'lessons', label: L('Lessons learned', 'Erkenntnisse'), type: 'textarea', help: L('Link a corrective action for what must change.', 'Verknüpfen Sie eine Korrekturmassnahme für das, was sich ändern muss.') },
+      { key: 'lessons', label: L('Lessons learned', 'Lessons Learned'), type: 'textarea', help: L('Link a corrective action for what must change.', 'Verknüpfen Sie eine Korrekturmassnahme für das, was sich ändern muss.') },
     ],
     validate: (d) => {
       const out: string[] = [];
@@ -649,7 +649,7 @@ const builtin: ModuleDef[] = [
         o('adequacy', 'Adequate level of protection (Federal Council list)', 'Angemessener Schutz (Liste des Bundesrates)'), o('scc', 'Standard contractual clauses', 'Standardvertragsklauseln'),
         o('bcr', 'Binding corporate rules', 'Verbindliche unternehmensinterne Datenschutzvorschriften'), o('consent', 'Consent', 'Einwilligung'), o('exception', 'Other exception (DSG Art. 17)', 'Andere Ausnahme (DSG Art. 17)')] },
       { key: 'retention', label: L('Retention', 'Aufbewahrung'), type: 'text', section: L('Retention and security', 'Aufbewahrung und Sicherheit'), help: L('How long the data is kept, or the criteria for it.', 'Wie lange die Daten aufbewahrt werden, oder die Kriterien dafür.') },
-      { key: 'security_measures', label: L('Security measures', 'Massnahmen zur Datensicherheit'), type: 'textarea', help: L('A general description. Link the controls and the systems (assets) used.', 'Eine allgemeine Beschreibung. Verknüpfen Sie die Massnahmen und die genutzten Systeme (Assets).') },
+      { key: 'security_measures', label: L('Security measures', 'Massnahmen zur Datensicherheit'), type: 'textarea', help: L('A general description. Link the controls and the systems (assets) used.', 'Eine allgemeine Beschreibung. Verknüpfen Sie die Controls und die genutzten Systeme (Assets).') },
       { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date', list: true },
     ],
     compute: (d) => { d.dpia_needed = dpiaRule(d).needed; },
@@ -687,7 +687,7 @@ const builtin: ModuleDef[] = [
     closedStatuses: ['effective', 'closed'],
     fields: [
       { key: 'source', label: L('Source', 'Herkunft'), type: 'select', list: true, options: [
-        o('audit', 'Audit finding', 'Auditfeststellung'), o('incident', 'Incident', 'Vorfall'), o('management_review', 'Management review', 'Managementbewertung'),
+        o('audit', 'Audit finding', 'Auditfeststellung'), o('incident', 'Incident', 'Incident'), o('management_review', 'Management review', 'Managementbewertung'),
         o('risk', 'Risk assessment', 'Risikobeurteilung'), o('complaint', 'Complaint', 'Reklamation'), o('other', 'Other', 'Anderes')] },
       { key: 'description', label: L('Nonconformity', 'Abweichung'), type: 'textarea', help: L('What was found, and against which requirement.', 'Was festgestellt wurde und gegen welche Anforderung.') },
       { key: 'correction', label: L('Correction', 'Sofortkorrektur'), type: 'textarea', help: L('What was done at once to contain it.', 'Was sofort getan wurde, um die Abweichung einzudämmen.') },
@@ -873,17 +873,20 @@ const FIXED_PERMISSIONS: { key: string; label: Label }[] = [
   { key: 'forms.manage', label: L('Forms: build and send', 'Formulare: erstellen und versenden') },
   { key: 'workflows.read', label: L('Workflows: read', 'Workflows: lesen') },
   { key: 'workflows.manage', label: L('Workflows: manage', 'Workflows: verwalten') },
-  { key: 'frameworks.read', label: L('Frameworks: read', 'Rahmenwerke: lesen') },
-  { key: 'frameworks.manage', label: L('Frameworks: map and assess', 'Rahmenwerke: zuordnen und bewerten') },
+  { key: 'frameworks.read', label: L('Frameworks: read', 'Frameworks: lesen') },
+  { key: 'frameworks.manage', label: L('Frameworks: map and assess', 'Frameworks: zuordnen und bewerten') },
   { key: 'kpis.read', label: L('KPIs: read', 'Kennzahlen: lesen') },
   { key: 'kpis.manage', label: L('KPIs: define and record', 'Kennzahlen: definieren und erfassen') },
   { key: 'acknowledgements.read', label: L('Acknowledgements: read', 'Kenntnisnahmen: lesen') },
   { key: 'acknowledgements.manage', label: L('Acknowledgements: start and close campaigns', 'Kenntnisnahmen: Kampagnen starten und schliessen') },
-  { key: 'campaigns.read', label: L('Training and access reviews: read campaigns', 'Schulungen und Zugriffsüberprüfungen: Kampagnen lesen') },
-  { key: 'campaigns.manage', label: L('Training and access reviews: start, import and close campaigns', 'Schulungen und Zugriffsüberprüfungen: Kampagnen starten, importieren und schliessen') },
+  { key: 'campaigns.read', label: L('Training campaigns: read', 'Schulungskampagnen: lesen') },
+  { key: 'campaigns.manage', label: L('Training campaigns: start, import and close', 'Schulungskampagnen: starten, importieren und schliessen') },
+  { key: 'access_reviews.read', label: L('Access reviews: read', 'Zugriffsüberprüfungen: lesen') },
+  { key: 'access_reviews.manage', label: L('Access reviews: start, load accounts and close', 'Zugriffsüberprüfungen: starten, Konten laden und schliessen') },
   { key: 'reports.read', label: L('Reports: read', 'Berichte: lesen') },
   { key: 'reports.write', label: L('Reports: create, fill in and publish', 'Berichte: erstellen, ausfüllen und veröffentlichen') },
   { key: 'reports.design', label: L('Reports: design report types', 'Berichte: Berichtstypen gestalten') },
+  { key: 'ai.chat', label: L('AI chat: ask the ISMS', 'KI-Chat: ISMS fragen') },
   { key: 'audit.read', label: L('Audit log: read', 'Audit-Log: lesen') },
   { key: 'admin.users', label: L('Administer users, groups and roles', 'Benutzer, Gruppen und Rollen verwalten') },
   { key: 'admin.settings', label: L('Administer settings, registers and fields', 'Einstellungen, Register und Felder verwalten') },

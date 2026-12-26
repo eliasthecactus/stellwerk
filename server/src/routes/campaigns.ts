@@ -1,9 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { actorOf, authed, badRequest, can, forbidden, need, notFound } from '../http.js';
+import { actorOf, authed, badRequest, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { all } from '../db.js';
 import {
-  byToken, campaignDetail, campaignVisible, closeCampaign, createCampaign, csvOf, deleteCampaign, extendCampaign, getCampaign, handlerOf, itemsOf, listCampaigns, mine, remind,
-  removeItem, sendCampaign, updateCampaign,
+  KINDS, byToken, campaignDetail, campaignVisible, closeCampaign, createCampaign, csvOf, deleteCampaign, extendCampaign, getCampaign, handlerOf, itemsOf, listCampaigns, mayManageKind,
+  mayReadKind, mine, remind, removeItem, sendCampaign, updateCampaign, type Kind,
 } from '../services/campaigns.js';
 import {
   defenderSimulations, followUp, importCompletions, importDefender, mayDeclare, recordCompletions, selfDeclare, trainingRecord, trainingView,
@@ -12,31 +12,49 @@ import { assetsOf, decide, decideSession, keepRemaining, loadAccounts, loadCsvAc
 import { readable } from './records.js';
 
 const meta = (req: FastifyRequest) => ({ ip: req.ip, userAgent: String(req.headers['user-agent'] || '') });
+type Level = 'read' | 'manage';
 const csv = (reply: any, name: string, body: string) => { reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="${name}.csv"`); return body; };
 
-/** Training campaigns and access reviews. Reading needs campaigns.read; starting, importing and closing campaigns.manage. */
+/**
+ * Training campaigns and access reviews. Each kind has its own permissions: campaigns.read and campaigns.manage for
+ * training campaigns, access_reviews.read and access_reviews.manage for access reviews.
+ */
 export function registerCampaignRoutes(app: FastifyInstance): void {
-  const read = (req: FastifyRequest) => need(req, 'campaigns.read', 'campaigns.manage');
-  const manage = (req: FastifyRequest) => need(req, 'campaigns.manage');
-  /** The campaign of the address, if this person may read what it is about. For everybody else it does not exist. */
-  const campaign = (req: FastifyRequest) => {
+  const may = (user: AuthUser, kind: string, level: Level) => (level === 'manage' ? mayManageKind(user, kind) : mayReadKind(user, kind));
+  /**
+   * The campaign of the address, for somebody who holds the permission of its kind. Without a right on any kind
+   * nothing is looked up; a campaign about records the person may not read does not exist for them.
+   */
+  const campaign = (req: FastifyRequest, level: Level = 'read') => {
+    const user = authed(req);
+    if (!KINDS.some((k) => may(user, k, level))) throw forbidden();
     const c = getCampaign((req.params as any).id);
-    if (!campaignVisible(authed(req), c)) throw notFound('Campaign not found');
+    if (!campaignVisible(user, c)) throw notFound('Campaign not found');
+    if (!may(user, c.kind, level)) throw forbidden();
     return c;
   };
-  const id = (req: FastifyRequest) => campaign(req).id;
+  const managed = (req: FastifyRequest) => campaign(req, 'manage').id;
+  /** Phishing simulations and follow-up trainings are training campaigns. */
+  const manageTraining = (req: FastifyRequest) => need(req, 'campaigns.manage');
   /** Reviewers and trainees do their part also when they may not read the register. */
   const own = (req: FastifyRequest) => (req.params as any).id as string;
 
   app.get('/api/campaigns', async (req) => {
-    const user = read(req);
+    const user = authed(req);
     const q = req.query as { kind?: string; recordId?: string };
+    // Without a kind, the list holds the kinds this person may read.
+    const kinds = KINDS.filter((k) => mayReadKind(user, k));
+    if (!kinds.length) throw forbidden();
+    if (q.kind) { handlerOf(q.kind); if (!kinds.includes(q.kind as Kind)) throw forbidden(); }
     if (q.recordId) readable(req, q.recordId);
-    return listCampaigns({ kind: q.kind || undefined, recordId: q.recordId || undefined }, user);
+    return listCampaigns({ kind: q.kind || undefined, recordId: q.recordId || undefined }, user).filter((c) => kinds.includes(c.kind));
   });
   app.post('/api/campaigns', async (req, reply) => {
-    const user = manage(req);
+    const user = authed(req);
     const b = (req.body || {}) as any;
+    if (!KINDS.some((k) => mayManageKind(user, k))) throw forbidden();
+    handlerOf(String(b.kind ?? ''));
+    if (!mayManageKind(user, String(b.kind))) throw forbidden();
     if (b.recordId) readable(req, String(b.recordId), handlerOf(String(b.kind ?? '')).module);
     for (const a of Array.isArray(b.options?.assets) ? b.options.assets : []) readable(req, String(a), 'assets');
     reply.code(201);
@@ -56,65 +74,64 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
   });
 
   // ----- defender (before /:id) -----
-  app.get('/api/campaigns/defender/simulations', async (req) => { manage(req); return defenderSimulations(); });
+  app.get('/api/campaigns/defender/simulations', async (req) => { manageTraining(req); return defenderSimulations(); });
 
   app.get('/api/campaigns/:id', async (req) => {
-    const user = read(req);
-    return campaignDetail(id(req), can(user, 'campaigns.manage'));
+    const c = campaign(req);
+    return campaignDetail(c.id, mayManageKind(authed(req), c.kind));
   });
   app.get('/api/campaigns/:id/export.csv', async (req, reply) => {
-    const user = read(req);
-    const d = campaignDetail(id(req), can(user, 'campaigns.manage'));
+    const c = campaign(req);
+    const d = campaignDetail(c.id, mayManageKind(authed(req), c.kind));
     const keys = [...new Set(d.items.flatMap((i) => Object.keys(i)).filter((k) => !['id', 'user_id', 'asset', 'reviewer', 'task', 'escalated', 'previous'].includes(k)))];
     const rows = d.items.map((i: any) => [...(d.kind === 'access_review' ? [i.asset?.ref, i.reviewer?.email, i.task?.ref, i.task?.status] : []), ...keys.map((k) => i[k])]);
     return csv(reply, 'campaign', csvOf([...(d.kind === 'access_review' ? ['system', 'reviewer', 'task', 'task_status'] : []), ...keys], rows));
   });
   app.patch('/api/campaigns/:id', async (req) => {
-    manage(req);
+    const id = managed(req);
     const b = (req.body || {}) as any;
     for (const a of Array.isArray(b.options?.assets) ? b.options.assets : []) readable(req, String(a), 'assets');
-    return updateCampaign(id(req), b, actorOf(req));
+    return updateCampaign(id, b, actorOf(req));
   });
-  app.delete('/api/campaigns/:id', async (req) => { manage(req); deleteCampaign(id(req), actorOf(req)); return { ok: true }; });
-  app.post('/api/campaigns/:id/send', async (req) => { manage(req); return sendCampaign(id(req), actorOf(req)); });
+  app.delete('/api/campaigns/:id', async (req) => { deleteCampaign(managed(req), actorOf(req)); return { ok: true }; });
+  app.post('/api/campaigns/:id/send', async (req) => sendCampaign(managed(req), actorOf(req)));
   app.post('/api/campaigns/:id/remind', async (req) => {
-    manage(req);
+    const id = managed(req);
     const t = (req.body as any)?.targetId;
-    return remind(id(req), typeof t === 'string' && t ? t : null, actorOf(req));
+    return remind(id, typeof t === 'string' && t ? t : null, actorOf(req));
   });
-  app.post('/api/campaigns/:id/close', async (req) => { manage(req); return closeCampaign(id(req), actorOf(req), (req.body as any)?.force === true); });
-  app.post('/api/campaigns/:id/people', async (req) => { manage(req); return extendCampaign(id(req), (req.body || {}) as any, actorOf(req)); });
-  app.delete('/api/campaigns/:id/items/:iid', async (req) => { manage(req); return removeItem(id(req), (req.params as any).iid, actorOf(req)); });
+  app.post('/api/campaigns/:id/close', async (req) => closeCampaign(managed(req), actorOf(req), (req.body as any)?.force === true));
+  app.post('/api/campaigns/:id/people', async (req) => extendCampaign(managed(req), (req.body || {}) as any, actorOf(req)));
+  app.delete('/api/campaigns/:id/items/:iid', async (req) => removeItem(managed(req), (req.params as any).iid, actorOf(req)));
 
   // ----- training -----
   /** A trainer's list, or a learning platform that pushes completions: [{email, completed_on, score, passed, status}]. */
   app.post('/api/campaigns/:id/items/complete', async (req) => {
-    manage(req);
+    const id = managed(req);
     const b = (req.body || {}) as any;
     const source = ['trainer', 'lms', 'api'].includes(b.source) ? b.source : 'trainer';
-    return recordCompletions(id(req), b.items, { source, actor: actorOf(req), addMissing: b.addMissing === true, dryRun: b.dryRun === true });
+    return recordCompletions(id, b.items, { source, actor: actorOf(req), addMissing: b.addMissing === true, dryRun: b.dryRun === true });
   });
   /** CSV: completions of a training, results of a phishing simulation, or the accounts of an access review. */
   app.post('/api/campaigns/:id/import', async (req) => {
-    manage(req);
-    const c = campaign(req);
+    const c = campaign(req, 'manage');
     const b = (req.body || {}) as any;
     if (c.kind === 'access_review') return loadCsvAccounts(c.id, b.csv, actorOf(req));
     return importCompletions(c.id, b, actorOf(req));
   });
-  app.post('/api/campaigns/:id/defender', async (req) => { manage(req); return importDefender(id(req), (req.body as any)?.simulationId, actorOf(req)); });
+  app.post('/api/campaigns/:id/defender', async (req) => importDefender(managed(req), (req.body as any)?.simulationId, actorOf(req)));
   app.post('/api/campaigns/:id/follow-up', async (req, reply) => {
-    const user = manage(req);
+    const user = manageTraining(req);
+    const id = managed(req);
     const b = (req.body || {}) as any;
     readable(req, String(b.trainingId ?? ''), 'trainings');
     reply.code(201);
-    return followUp(id(req), b, user, actorOf(req));
+    return followUp(id, b, user, actorOf(req));
   });
 
   // ----- access reviews -----
   app.post('/api/campaigns/:id/load', async (req) => {
-    manage(req);
-    const c = campaign(req);
+    const c = campaign(req, 'manage');
     for (const a of assetsOf(c)) readable(req, a, 'assets');
     return loadAccounts(c.id, (req.body || {}) as any, actorOf(req));
   });

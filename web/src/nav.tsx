@@ -15,16 +15,17 @@ export type NavEntry = { id: string; to: string; label: string; icon: string };
 export type NavSection = { key: string; title: string; items: NavEntry[] };
 export type Nav = { top: NavEntry[]; sections: NavSection[]; admin: NavEntry[]; account: NavEntry[]; create: NavEntry[] };
 
-type Page = { id: string; to: string; label: string; icon: string; perms?: string[] };
+/** `perms`: one of these is needed. `show`: a condition that is no single permission. */
+type Page = { id: string; to: string; label: string; icon: string; perms?: string[]; show?: (me: Me, meta: Meta) => boolean };
 const P = {
   frameworks: { id: 'frameworks', to: '/frameworks', label: 'Frameworks', icon: 'library-big', perms: ['frameworks.read', 'frameworks.manage'] },
-  gaps: { id: 'gaps', to: '/gaps', label: 'Gaps', icon: 'list-checks' },
-  accessReviews: { id: 'access-reviews', to: '/campaigns?kind=access_review', label: 'Access reviews', icon: 'user-check', perms: ['campaigns.read', 'campaigns.manage'] },
-  campaigns: { id: 'campaigns', to: '/campaigns', label: 'Training campaigns', icon: 'graduation-cap', perms: ['campaigns.read', 'campaigns.manage'] },
+  // The gap check looks at the registers a person may read. Without one it has nothing to say.
+  gaps: { id: 'gaps', to: '/gaps', label: 'Gaps', icon: 'list-checks', show: (me, meta) => meta.modules.some((m) => can(me, `${m.key}.read`)) },
+  accessReviews: { id: 'access-reviews', to: '/access-reviews', label: 'Access reviews', icon: 'user-check', perms: ['access_reviews.read', 'access_reviews.manage'] },
+  campaigns: { id: 'campaigns', to: '/training-campaigns', label: 'Training campaigns', icon: 'graduation-cap', perms: ['campaigns.read', 'campaigns.manage'] },
   acknowledgements: { id: 'acknowledgements', to: '/acknowledgements', label: 'Acknowledgements', icon: 'stamp', perms: ['acknowledgements.read', 'acknowledgements.manage'] },
   kpis: { id: 'kpis', to: '/kpis', label: 'KPIs', icon: 'gauge', perms: ['kpis.read', 'kpis.manage'] },
   reports: { id: 'reports', to: '/reports', label: 'Reports', icon: 'presentation', perms: ['reports.read', 'reports.write', 'reports.design'] },
-  ask: { id: 'ask', to: '/ask', label: 'Ask the ISMS', icon: 'message-circle-question' },
   forms: { id: 'forms', to: '/forms', label: 'Forms', icon: 'file-signature', perms: ['forms.read', 'forms.manage'] },
   workflows: { id: 'workflows', to: '/workflows', label: 'Workflows', icon: 'workflow', perms: ['workflows.read', 'workflows.manage'] },
 } satisfies Record<string, Page>;
@@ -34,7 +35,7 @@ const PAGES: Record<string, Page[]> = {
   compliance: [P.frameworks, P.gaps],
   operations: [P.accessReviews],
   awareness: [P.campaigns, P.acknowledgements],
-  reporting: [P.kpis, P.reports, P.ask],
+  reporting: [P.kpis, P.reports],
   work: [P.forms, P.workflows],
 };
 
@@ -43,13 +44,14 @@ const ORDER = ['context_issues', 'interested_parties', 'obligations', 'objective
   'incidents', 'suppliers', 'trainings', 'bia', 'bc_plans', 'bc_exercises', 'processing_activities', 'dpias', 'audit_programme', 'audits', 'findings', 'corrective_actions', 'tasks'];
 const rank = (key: string) => { const i = ORDER.indexOf(key); return i < 0 ? ORDER.length : i; };
 
-export function buildNav(me: Me, meta: Meta): Nav {
+/** `chat` says whether the AI chat is set up and switched on for this person. Without it the entry is left out. */
+export function buildNav(me: Me, meta: Meta, chat = false): Nav {
   const visible = meta.modules.filter((m) => can(me, `${m.key}.read`) || can(me, `${m.key}.create`)).sort((a, b) => rank(a.key) - rank(b.key));
   const sections = meta.areas.map((area) => ({
     key: area.key, title: L(area.label),
     items: [
       ...visible.filter((m) => (meta.areas.some((a) => a.key === m.area) ? m.area : 'more') === area.key).map((m) => ({ id: `m:${m.key}`, to: `/m/${m.key}`, label: L(m.labelPlural), icon: m.icon })),
-      ...(PAGES[area.key] ?? []).filter((p) => !p.perms || p.perms.some((x) => can(me, x))).map((p) => ({ id: p.id, to: p.to, label: t(p.label), icon: p.icon })),
+      ...(PAGES[area.key] ?? []).filter((p: Page) => (!p.perms || p.perms.some((x) => can(me, x))) && (!p.show || p.show(me, meta))).map((p) => ({ id: p.id, to: p.to, label: t(p.label), icon: p.icon })),
     ],
   })).filter((s) => s.items.length);
 
@@ -70,11 +72,12 @@ export function buildNav(me: Me, meta: Meta): Nav {
   const top: NavEntry[] = [
     { id: 'dashboard', to: '/', label: t('Dashboard'), icon: 'layout-dashboard' },
     { id: 'work', to: '/work', label: t('My work'), icon: 'inbox' },
+    ...(chat ? [{ id: 'ask', to: '/ask', label: t('Ask the ISMS'), icon: 'message-circle-question' }] : []),
   ];
   return { top, sections, admin, account, create };
 }
 
-/** The entry the address belongs to. Of two entries on one page (campaigns by kind) the one whose query fits wins. */
+/** The entry the address belongs to. Of two entries on one page (an entry may carry a query) the one whose query fits wins. */
 export function activeEntry(entries: NavEntry[], pathname: string, search: string): NavEntry | null {
   const have = new URLSearchParams(search);
   let best: NavEntry | null = null;

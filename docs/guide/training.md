@@ -22,7 +22,7 @@ Link the controls a training covers with *covers*, for example A.6.3. They recei
 
 ## Campaigns
 
-*Campaigns* in the menu (permission *Campaigns: read*; starting, importing and closing need *Campaigns: manage*). *Assign a training* on the page or on a training asks for:
+*Training campaigns* in the menu, under *Awareness* (permission *Training campaigns: read*; starting, importing and closing need *Training campaigns: start, import and close*). The page lists training campaigns only; access reviews have their own page, see [Access reviews](./access-reviews.md). *Assign a training* on the page or on a training asks for:
 
 - the people: groups (also those from Entra ID through SCIM), single users, and people outside with name and email address;
 - a due date and how often to remind;

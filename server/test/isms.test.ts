@@ -456,7 +456,7 @@ describe('gap checks and questions', () => {
 
     // Someone without rights on risks gets a digest without them.
     const roles = (await admin.get('/api/admin/roles')).body as any[];
-    const role = await admin.post('/api/admin/roles', { name: 'Asset reader', permissions: ['assets.read'] });
+    const role = await admin.post('/api/admin/roles', { name: 'Asset reader', permissions: ['assets.read', 'ai.chat'] });
     expect(role.status).toBe(201);
     void roles;
     const u = await admin.post('/api/admin/users', { email: 'narrow@test.example', name: 'Narrow', password: 'another-long-password', roleIds: [role.body.id] });

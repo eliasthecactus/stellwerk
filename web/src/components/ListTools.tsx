@@ -96,6 +96,15 @@ export function ViewsMenu({ mod, params, apply }: { mod: ModuleDef; params: URLS
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const [toRight, setToRight] = useState(false);
+  // On a narrow window the buttons wrap below the title and start at the left edge. The menu then opens to the right,
+  // where there is room, and not to the left under the sidebar.
+  const toggle = () => {
+    const el = anchor.current;
+    if (!open && el) setToRight(el.getBoundingClientRect().right - 320 < (el.closest('main')?.getBoundingClientRect().left ?? 0) + 8);
+    setOpen(!open);
+  };
   const [name, setName] = useState('');
   const [shared, setShared] = useState(false);
   const views = useQuery({ queryKey: ['views', mod.key], queryFn: () => api<View[]>(`/api/views?module=${mod.key}`) });
@@ -115,10 +124,10 @@ export function ViewsMenu({ mod, params, apply }: { mod: ModuleDef; params: URLS
   });
   const del = useMutation({ mutationFn: (id: string) => api(`/api/views/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['views'] }), onError: toast.error });
   return (
-    <div className="relative">
-      <Button icon={<Bookmark className="size-4" />} onClick={() => setOpen(!open)} aria-expanded={open}>{t('Views')}{views.data?.length ? ` (${views.data.length})` : ''}</Button>
+    <div ref={anchor} className="relative">
+      <Button icon={<Bookmark className="size-4" />} onClick={toggle} aria-expanded={open}>{t('Views')}{views.data?.length ? ` (${views.data.length})` : ''}</Button>
       {open && (
-        <div className="card absolute right-0 z-20 mt-1 w-80 p-2 shadow-xl">
+        <div className={cx('card absolute z-20 mt-1 w-80 max-w-[calc(100vw-2rem)] p-2 shadow-xl', toRight ? 'left-0' : 'right-0')}>
           {!views.data?.length && <p className="px-2 py-1.5 text-sm text-zinc-500">{t('No saved views yet. Set filters and save them here.')}</p>}
           <ul>
             {views.data?.map((v) => (

@@ -28,7 +28,7 @@ import { ReportTypeEditor } from './pages/ReportTypeEditor';
 import { EvidenceReuse } from './pages/EvidenceReuse';
 import { FrameworkCompare } from './pages/FrameworkCompare';
 import { RecycleBin } from './pages/RecycleBin';
-import { CampaignPage, Campaigns, MyTraining, PublicCampaign, ReviewPage } from './pages/Campaigns';
+import { AccessReviews, CampaignPage, MyTraining, OldCampaignAddress, PublicCampaign, ReviewPage, TrainingCampaigns } from './pages/Campaigns';
 
 // The documentation and its Markdown renderer are loaded when someone opens it.
 const Docs = lazy(() => import('./pages/Docs'));
@@ -84,9 +84,16 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/acknowledgements" element={<Acknowledgements />} />
           <Route path="/acknowledgements/mine/:id" element={<MyAcknowledgement />} />
           <Route path="/acknowledgements/:id" element={<CampaignDetail />} />
-          <Route path="/campaigns" element={<Campaigns />} />
-          <Route path="/campaigns/mine/:iid" element={<MyTraining />} />
-          <Route path="/campaigns/:id/review" element={<ReviewPage />} />
+          <Route path="/training-campaigns" element={<TrainingCampaigns />} />
+          <Route path="/training-campaigns/mine/:iid" element={<MyTraining />} />
+          <Route path="/training-campaigns/:id" element={<CampaignPage />} />
+          <Route path="/access-reviews" element={<AccessReviews />} />
+          <Route path="/access-reviews/:id/review" element={<ReviewPage />} />
+          <Route path="/access-reviews/:id" element={<CampaignPage />} />
+          {/* Until 0.36 both were one page under /campaigns. Mails and bookmarks from then still point there. */}
+          <Route path="/campaigns" element={<OldCampaignAddress to="list" />} />
+          <Route path="/campaigns/mine/:iid" element={<OldCampaignAddress to="mine" />} />
+          <Route path="/campaigns/:id/review" element={<OldCampaignAddress to="review" />} />
           <Route path="/campaigns/:id" element={<CampaignPage />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/reports/types/:id" element={<ReportTypeEditor />} />

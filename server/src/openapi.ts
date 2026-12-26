@@ -223,7 +223,7 @@ export function buildOpenApi(): object {
         ['get', '/api/cve/{id}', 'One CVE from the catalogue, looked up in the NVD when switched on and older than 7 days'],
         ['get', '/api/admin/vulnerability-feeds', 'Which public sources of CVE data are on, and when each was last reached'],
         ['post', '/api/admin/vulnerability-feeds/refresh', 'Fetch CISA KEV and EPSS now and look up CVEs of open records in the NVD'],
-        ['get', '/api/campaigns', 'Training campaigns (also phishing simulations) and access reviews, with their figures', undefined, { parameters: [{ name: 'kind', in: 'query', schema: { enum: ['training', 'access_review'] } }, { name: 'recordId', in: 'query', schema: { type: 'string' } }] }],
+        ['get', '/api/campaigns', 'Training campaigns (also phishing simulations, permission campaigns.read) and access reviews (permission access_reviews.read), with their figures. Without a kind: the kinds the caller may read', undefined, { parameters: [{ name: 'kind', in: 'query', schema: { enum: ['training', 'access_review'] } }, { name: 'recordId', in: 'query', schema: { type: 'string' } }] }],
         ['post', '/api/campaigns', 'Start a campaign as a draft: a training for an audience, or an access review of an asset (or of several, by manager). With send true it is sent at once', { required: ['kind'], properties: {
           kind: { enum: ['training', 'access_review'] }, recordId: { type: 'string', description: 'The training, or the asset under review' }, title: { type: 'string' }, message: { type: 'string' }, dueDate: { type: 'string', format: 'date' },
           reminderDays: { type: 'integer', minimum: 0, maximum: 90 }, followGroups: { type: 'boolean' }, groups: { type: 'array', items: { type: 'string' } }, users: { type: 'array', items: { type: 'string' } },
@@ -234,7 +234,7 @@ export function buildOpenApi(): object {
         ['get', '/api/campaigns/mine/{iid}', 'One training assigned to the current user'],
         ['post', '/api/campaigns/mine/{iid}/complete', 'Declare a training completed (sealed)', { required: ['confirm'], properties: { confirm: { const: true }, completedOn: { type: 'string', format: 'date' } } }],
         ['get', '/api/campaigns/defender/simulations', 'Attack simulations in Microsoft Defender (Microsoft 365 connection, permission AttackSimulation.Read.All)'],
-        ['get', '/api/campaigns/{id}', 'A campaign with its items. Per-person phishing results only for campaigns.manage'],
+        ['get', '/api/campaigns/{id}', 'A campaign with its items. Needs the permission of its kind. Per-person phishing results only for campaigns.manage'],
         ['patch', '/api/campaigns/{id}', 'Change the title, message, due date, reminders or options', { properties: { title: { type: 'string' }, message: { type: 'string' }, dueDate: { type: 'string', format: 'date' }, reminderDays: { type: 'integer' }, followGroups: { type: 'boolean' }, options: { type: 'object' } } }],
         ['delete', '/api/campaigns/{id}', 'Delete a draft'],
         ['get', '/api/campaigns/{id}/export.csv', 'The items of a campaign as CSV'],

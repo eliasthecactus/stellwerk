@@ -65,7 +65,7 @@ export function Modal({ title, onClose, children, footer, wide, confirmClose }: 
       <div role="dialog" aria-modal="true" className={cx('card w-full shadow-2xl', wide ? 'max-w-3xl' : 'max-w-xl')}>
         <header className="flex items-center justify-between border-b px-5 py-3.5">
           <h2 className="text-base font-semibold">{title}</h2>
-          <button onClick={() => void close()} aria-label="Close" className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><X className="size-4" /></button>
+          <button onClick={() => void close()} aria-label={t('Close')} className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><X className="size-4" /></button>
         </header>
         {children !== null && children !== undefined && children !== false && <div className="max-h-[70vh] overflow-y-auto p-5">{children}</div>}
         {footer && <footer className="flex justify-end gap-2 border-t px-5 py-3.5">{footer}</footer>}

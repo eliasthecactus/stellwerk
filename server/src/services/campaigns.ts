@@ -13,7 +13,7 @@ import path from 'node:path';
 import { all, one, parse, run, tx } from '../db.js';
 import { config } from '../config.js';
 import { hmac, now, sha256, uuid } from '../crypto.js';
-import { HttpError, badRequest, notFound, type Actor, type AuthUser } from '../http.js';
+import { HttpError, badRequest, can, notFound, type Actor, type AuthUser } from '../http.js';
 import { audit } from './audit.js';
 import { cleanAudience, resolve, type Audience, type Person } from './audience.js';
 import { enqueueMail } from './mail.js';
@@ -22,6 +22,14 @@ import { getSettings, productName } from './settings.js';
 
 export type Kind = 'training' | 'access_review';
 export const KINDS: Kind[] = ['training', 'access_review'];
+/**
+ * Each kind has its own pair of permissions: training campaigns go by campaigns.read and campaigns.manage, access
+ * reviews by access_reviews.read and access_reviews.manage. Managing includes reading.
+ */
+const permOf = (kind: string) => (kind === 'access_review' ? 'access_reviews' : 'campaigns');
+type Holder = Pick<AuthUser, 'permissions'>;
+export const mayManageKind = (user: Holder, kind: string): boolean => can(user, `${permOf(kind)}.manage`);
+export const mayReadKind = (user: Holder, kind: string): boolean => can(user, `${permOf(kind)}.read`) || mayManageKind(user, kind);
 export type Locale = 'en' | 'de';
 
 export type CampaignRow = {

@@ -13,7 +13,7 @@ export const COLORS = ['gray', 'slate', 'blue', 'green', 'amber', 'orange', 'red
 export const ICONS = ['box', 'flame', 'shield-check', 'badge-check', 'file-text', 'siren', 'truck', 'clipboard-check', 'search-x', 'check-square', 'folder', 'database', 'server', 'laptop',
   'key-round', 'lock', 'users', 'building-2', 'graduation-cap', 'scale', 'gavel', 'book-open', 'landmark', 'life-buoy', 'map-pin', 'wrench', 'bug', 'cloud', 'network', 'calendar'];
 // Names that would collide with permissions or routes that are not registers.
-const RESERVED = new Set(['forms', 'workflows', 'frameworks', 'kpis', 'acknowledgements', 'audit', 'admin', 'records', 'api', 'meta', 'links', 'search', 'reports', 'docs', 'access']);
+const RESERVED = new Set(['forms', 'workflows', 'frameworks', 'kpis', 'acknowledgements', 'audit', 'admin', 'records', 'api', 'meta', 'links', 'search', 'reports', 'docs', 'access', 'campaigns', 'access_reviews', 'ai']);
 
 export const slug = (s: string, max = 40) =>
   s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, max).replace(/_+$/, '');
