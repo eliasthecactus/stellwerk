@@ -107,7 +107,15 @@ export function FormRow({ label, children, hint, required }: { label: ReactNode;
   // A click on the caption, the hint or empty space would press the first button or checkbox of a group inside, so it is stopped there.
   // Above a text field, a select or a text area it still puts the cursor in the field.
   const onClick = (e: React.MouseEvent<HTMLLabelElement>) => {
-    if ((e.target as HTMLElement).closest('button, input, select, textarea, a, label') !== e.currentTarget) return;
+    const inside = (e.target as HTMLElement).closest('button, input, select, textarea, a, label');
+    if (inside !== e.currentTarget) {
+      // A button that its own click removes (a search result that is picked, the cross of a chip) is gone by the time
+      // the label handles the click. Safari then no longer sees that the click was on a button and presses the first
+      // button of the row: the person just picked was removed again. A plain button has no default action, so
+      // cancelling the click costs nothing and keeps the label out of it.
+      if (inside instanceof HTMLButtonElement && inside.type === 'button') e.preventDefault();
+      return;
+    }
     const first = e.currentTarget.querySelector<HTMLElement>('button, input:not([type=hidden]), select, textarea');
     if (first && (first.tagName === 'BUTTON' || (first.tagName === 'INPUT' && ['checkbox', 'radio', 'button', 'submit'].includes((first as HTMLInputElement).type)))) e.preventDefault();
   };
