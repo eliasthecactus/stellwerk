@@ -1,12 +1,14 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import * as tar from 'tar';
 import { client, login, setup, userWithRole, type Client } from './helpers.js';
 import { setTestToolChat, type ChatTurn } from '../src/services/ai.js';
 import { applyPendingRestore } from '../src/restore-boot.js';
-import { nextRun } from '../src/services/backup.js';
+import { nextRun, restoreBackup } from '../src/services/backup.js';
 import { config } from '../src/config.js';
 
 let app: FastifyInstance;
@@ -180,6 +182,71 @@ describe('backups and restore', () => {
     expect(fs.existsSync(path.join(config.dataDir, '_restore.json'))).toBe(false);
     expect((await admin.get('/api/admin/backups/..%2Fstellwerk.db/download')).status).toBe(404);
     await admin.put('/api/admin/settings', { backup: { password: '' } });
+  });
+
+  // An archive of the shape doBackup() writes, made with tar 7 before the move to tar 8.
+  const TAR7 = path.join(import.meta.dirname, 'fixtures', 'backup-tar7.tar.gz');
+  const stage = (...p: string[]) => path.join(config.dataDir, '_restore', ...p);
+  // Straight to the service: the route allows five restores in ten minutes, and the tests around these use them.
+  const stageRestore = (name: string) => restoreBackup({ name }, { id: null, label: 'Test' }, { restart: false, safetyBackup: false });
+  /** Takes a staged restore back, so the next test starts clean. */
+  const unstage = () => {
+    fs.rmSync(path.join(config.dataDir, '_restore.json'), { force: true });
+    fs.rmSync(stage(), { recursive: true, force: true });
+  };
+
+  it('reads a backup that an earlier version wrote', async () => {
+    const name = 'stellwerk-20261227-000000-tar7.tar.gz';
+    fs.mkdirSync(backups(), { recursive: true });
+    fs.copyFileSync(TAR7, path.join(backups(), name));
+    const r = await stageRestore(name);
+    expect(r).toMatchObject({ staged: true, backup: { name, version: '0.37.2' } });
+    expect(fs.existsSync(stage('_backup', 'stellwerk.db'))).toBe(true);
+    expect(fs.readFileSync(stage('files', 'attachment-1'), 'utf8')).toMatch(/written by tar 7/);
+    unstage();
+  });
+
+  it('restores an encrypted backup with its password', async () => {
+    expect((await admin.put('/api/admin/settings', { backup: { password: 'a-long-backup-password' } })).status).toBe(200);
+    const b = (await admin.post('/api/admin/backups')).body;
+    expect(b.encrypted).toBe(true);
+    // Without the password in the settings, the one that is typed in counts.
+    await admin.put('/api/admin/settings', { backup: { password: '' } });
+    const r = await restoreBackup({ name: b.name, password: 'a-long-backup-password' }, { id: null, label: 'Test' }, { restart: false, safetyBackup: false });
+    expect(r).toMatchObject({ staged: true, backup: { name: b.name } });
+    const db = new Database(stage('_backup', 'stellwerk.db'), { readonly: true });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM users').get()).toMatchObject({ n: expect.any(Number) });
+    db.close();
+    expect(fs.existsSync(stage('_archive.tar.gz'))).toBe(false);
+    unstage();
+  });
+
+  it('unpacks only plain files at the known places: no links, nothing elsewhere', async () => {
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), 'stellwerk-crafted-'));
+    await tar.x({ file: TAR7, cwd: src });
+    fs.writeFileSync(path.join(src, 'elsewhere.txt'), 'not part of a backup');
+    fs.mkdirSync(path.join(src, 'files', 'deep'));
+    fs.writeFileSync(path.join(src, 'files', 'deep', 'nested'), 'too deep');
+    fs.symlinkSync('/etc/hosts', path.join(src, 'files', 'link'));
+    fs.linkSync(path.join(src, '_backup', 'manifest.json'), path.join(src, 'files', 'hardlink'));
+    // A link where the folder of the certificate is expected, pointing out of the folder a restore unpacks into.
+    fs.symlinkSync('../outside', path.join(src, 'tls'));
+    const name = 'stellwerk-20261227-000001-crafted.tar.gz';
+    fs.mkdirSync(backups(), { recursive: true });
+    await tar.c({ file: path.join(backups(), name), gzip: true, cwd: src, portable: true }, ['_backup', 'files', 'tls', 'elsewhere.txt']);
+    fs.rmSync(src, { recursive: true, force: true });
+    const types = new Map<string, string>();
+    await tar.t({ file: path.join(backups(), name), onEntry: (e) => { types.set(e.path.replace(/\/$/, ''), e.type); } });
+    expect(types.get('files/link')).toBe('SymbolicLink');
+    expect(types.get('files/hardlink')).toBe('Link');
+    expect(types.get('tls')).toBe('SymbolicLink');
+
+    expect(await stageRestore(name)).toMatchObject({ staged: true });
+    expect(fs.readdirSync(stage()).sort()).toEqual(['_backup', 'files']);
+    expect(fs.readdirSync(stage('files')).sort()).toEqual(['attachment-1', 'deep']);
+    expect(fs.readdirSync(stage('files', 'deep'))).toEqual([]);
+    expect(fs.existsSync(path.join(config.dataDir, 'outside'))).toBe(false);
+    unstage();
   });
 
   it('restores a backup at the next start, after backing up the current state', async () => {
