@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import { config } from './config.js';
 
 export const uuid = () => crypto.randomUUID();
@@ -9,18 +10,27 @@ export const hmac = (s: string) => crypto.createHmac('sha256', config.secret).up
 
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
 
-export function hashPassword(password: string): string {
+/** scrypt on a thread of its own: the 100 ms or so that one hash takes do not hold up every other request. */
+export const scrypt = promisify(crypto.scrypt) as (password: string, salt: Buffer, keylen: number, options: crypto.ScryptOptions) => Promise<Buffer>;
+const stored = (salt: Buffer, hash: Buffer) => `scrypt$${SCRYPT.N}$${salt.toString('base64')}$${hash.toString('base64')}`;
+
+export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(password, salt, 64, SCRYPT);
-  return `scrypt$${SCRYPT.N}$${salt.toString('base64')}$${hash.toString('base64')}`;
+  return stored(salt, await scrypt(password, salt, 64, SCRYPT));
 }
 
-export function verifyPassword(password: string, stored: string | null | undefined): boolean {
-  if (!stored) return false;
-  const [algo, n, salt, hash] = stored.split('$');
+/** For the start and the command line, where nothing else is waiting. */
+export function hashPasswordSync(password: string): string {
+  const salt = crypto.randomBytes(16);
+  return stored(salt, crypto.scryptSync(password, salt, 64, SCRYPT));
+}
+
+export async function verifyPassword(password: string, hashed: string | null | undefined): Promise<boolean> {
+  if (!hashed) return false;
+  const [algo, n, salt, hash] = hashed.split('$');
   if (algo !== 'scrypt' || !salt || !hash) return false;
   const expected = Buffer.from(hash, 'base64');
-  const actual = crypto.scryptSync(password, Buffer.from(salt, 'base64'), expected.length, { ...SCRYPT, N: Number(n) });
+  const actual = await scrypt(password, Buffer.from(salt, 'base64'), expected.length, { ...SCRYPT, N: Number(n) });
   return crypto.timingSafeEqual(expected, actual);
 }
 

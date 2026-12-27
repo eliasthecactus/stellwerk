@@ -67,11 +67,13 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     const b = (req.body || {}) as any;
     const email = str(b.email, 'email').toLowerCase();
     if (!isEmail(email)) throw badRequest('email must be an email address');
+    // Hashed before anything is read, so that the checks below and the insert still run in one go.
+    const passwordHash = b.password && String(b.password).length >= 10 ? await hashPassword(String(b.password)) : null;
     if (one('SELECT 1 FROM users WHERE email = ?', email)) throw new HttpError(409, 'A user with this email already exists');
     if (b.password && String(b.password).length < 10) throw badRequest('The password needs at least 10 characters');
     const id = uuid();
     tx(() => {
-      run("INSERT INTO users (id, email, name, password_hash, active, source, created_at, updated_at) VALUES (?,?,?,?,1,'local',?,?)", id, email, str(b.name, 'name', { max: 200 }), b.password ? hashPassword(String(b.password)) : null, now(), now());
+      run("INSERT INTO users (id, email, name, password_hash, active, source, created_at, updated_at) VALUES (?,?,?,?,1,'local',?,?)", id, email, str(b.name, 'name', { max: 200 }), passwordHash, now(), now());
       for (const r of idList(b.roleIds ?? [], 'roles', 'roleIds')) run('INSERT INTO user_roles (user_id, role_id) VALUES (?,?)', id, r);
       for (const g of idList(b.groupIds ?? [], 'groups', 'groupIds')) run("INSERT INTO group_members (group_id, user_id, source) VALUES (?,?,'local')", g, id);
       audit({ actor: actorOf(req), action: 'user.created', entityType: 'user', entityId: id, summary: email });
@@ -83,9 +85,11 @@ export function registerAdminRoutes(app: FastifyInstance): void {
   app.patch('/api/admin/users/:id', async (req) => {
     need(req, 'admin.users');
     const { id } = req.params as { id: string };
+    const b = (req.body || {}) as any;
+    // Hashed before anything is read, so that the checks below and the changes still run in one go.
+    const passwordHash = b.password && String(b.password).length >= 10 ? await hashPassword(String(b.password)) : null;
     const u = one<any>('SELECT * FROM users WHERE id = ?', id);
     if (!u) throw notFound('User not found');
-    const b = (req.body || {}) as any;
     if (u.email === config.adminEmail) {
       // The emergency administrator must stay usable: same address, active, with the Administrator role.
       if (b.email !== undefined && String(b.email).toLowerCase() !== u.email) throw new HttpError(409, 'The address of the emergency administrator is set with ADMIN_EMAIL and cannot be changed here');
@@ -107,7 +111,7 @@ export function registerAdminRoutes(app: FastifyInstance): void {
       }
       if (b.password) {
         if (String(b.password).length < 10) throw badRequest('The password needs at least 10 characters');
-        run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(String(b.password)), id);
+        run('UPDATE users SET password_hash = ? WHERE id = ?', passwordHash, id);
         run('DELETE FROM sessions WHERE user_id = ?', id);
       }
       if (b.roleIds !== undefined) {

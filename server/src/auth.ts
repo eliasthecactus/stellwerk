@@ -3,7 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import crypto from 'node:crypto';
 import { all, one, run, tx, parse } from './db.js';
 import { config } from './config.js';
-import { hashPassword, hmac, now, randomToken, safeEqual, sha256, uuid, verifyPassword } from './crypto.js';
+import { hashPassword, hashPasswordSync, hmac, now, randomToken, safeEqual, sha256, uuid, verifyPassword } from './crypto.js';
 import { HttpError, actorOf, authed, badRequest, isEmail, pathOf, str, type AuthUser } from './http.js';
 import { audit } from './services/audit.js';
 import { absenceLog, absenceOf, setAbsence } from './services/absence.js';
@@ -162,11 +162,19 @@ export function signInMethod(email: string): 'password' | 'sso' {
   return 'password';
 }
 
+/**
+ * Sets a new password only if the stored one is still `was`. The new hash is computed while other requests run, so
+ * somebody may have set another password since the current one was checked.
+ */
+export function replacePassword(userId: string, was: string | null, hashed: string): boolean {
+  return run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ? AND password_hash IS ?', hashed, now(), userId, was).changes > 0;
+}
+
 export function ensureAdmin(logger: { warn: (m: string) => void }): void {
   if (one('SELECT 1 FROM users LIMIT 1')) return;
   const password = config.adminPassword || randomToken(12);
   const id = uuid();
-  run("INSERT INTO users (id, email, name, password_hash, active, source, created_at, updated_at) VALUES (?,?,?,?,1,'local',?,?)", id, config.adminEmail, 'Administrator', hashPassword(password), now(), now());
+  run("INSERT INTO users (id, email, name, password_hash, active, source, created_at, updated_at) VALUES (?,?,?,?,1,'local',?,?)", id, config.adminEmail, 'Administrator', hashPasswordSync(password), now(), now());
   const role = one<{ id: string }>("SELECT id FROM roles WHERE name = 'Administrator'");
   if (role) run('INSERT INTO user_roles (user_id, role_id) VALUES (?,?)', id, role.id);
   if (!config.adminPassword) logger.warn(`\n\n  First start: created administrator ${config.adminEmail} with password ${password}\n  Sign in and change it. This message is shown only once.\n`);
@@ -212,8 +220,11 @@ export function registerAuth(app: FastifyInstance): void {
     // Addresses of a single sign-on domain go through the identity provider, also when passwords are allowed for others.
     if (signInMethod(email) === 'sso') throw new HttpError(403, 'This address signs in with single sign-on.');
     const password = str(body.password, 'password', { max: 1000 });
+    const found = one<{ password_hash: string | null }>('SELECT password_hash FROM users WHERE email = ?', email);
+    const matches = await verifyPassword(password, found?.password_hash ?? 'scrypt$32768$AAAAAAAAAAAAAAAAAAAAAA==$' + 'A'.repeat(86) + '==');
+    // Read after the check: it ran on another thread, and the account may have been disabled or its password changed meanwhile.
     const u = one<any>('SELECT * FROM users WHERE email = ?', email);
-    const ok = verifyPassword(password, u?.password_hash ?? 'scrypt$32768$AAAAAAAAAAAAAAAAAAAAAA==$' + 'A'.repeat(86) + '==');
+    const ok = matches && !!u && u.password_hash === found?.password_hash;
     if (!u || !ok || !u.active) {
       audit({ actor: { id: u?.id ?? null, label: email, ip: req.ip }, action: 'auth.login_failed', entityType: 'user', entityId: u?.id, summary: email });
       throw new HttpError(401, 'Email or password is not correct');
@@ -322,8 +333,8 @@ export function registerAuth(app: FastifyInstance): void {
     const next = str(body.newPassword, 'newPassword', { max: 1000 });
     if (next.length < 10) throw badRequest('The new password needs at least 10 characters');
     const row = one<any>('SELECT password_hash FROM users WHERE id = ?', u.id);
-    if (row.password_hash && !verifyPassword(String(body.currentPassword || ''), row.password_hash)) throw badRequest('The current password is not correct');
-    run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', hashPassword(next), now(), u.id);
+    if (row.password_hash && !(await verifyPassword(String(body.currentPassword || ''), row.password_hash))) throw badRequest('The current password is not correct');
+    if (!replacePassword(u.id, row.password_hash, await hashPassword(next))) throw new HttpError(409, 'The password was changed in the meantime. Try again.');
     run('DELETE FROM sessions WHERE user_id = ? AND id != ?', u.id, sha256(req.cookies[SESSION_COOKIE] || ''));
     audit({ actor: { id: u.id, label: u.name, ip: req.ip }, action: 'auth.password_changed', entityType: 'user', entityId: u.id });
     return { ok: true };

@@ -14,7 +14,7 @@ import Database from 'better-sqlite3';
 import * as tar from 'tar';
 import { config } from '../config.js';
 import { SCHEMA_VERSION, all, db, one, run } from '../db.js';
-import { now, uuid } from '../crypto.js';
+import { now, scrypt, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { getSettings, productName } from './settings.js';
@@ -36,7 +36,7 @@ export type Schedule = {
 const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'backup';
 const pad = (n: number, l = 2) => String(n).padStart(l, '0');
 const stamp = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-const keyFor = (password: string, salt: Buffer) => crypto.scryptSync(password, salt, 32, { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+const keyFor = (password: string, salt: Buffer) => scrypt(password, salt, 32, { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
 
 function fileInfo(name: string): BackupFile | null {
   const m = name.match(NAME);
@@ -78,7 +78,7 @@ export const backupPath = (name: unknown) => path.join(config.backupDir, safeNam
 
 async function* encrypt(source: AsyncIterable<Buffer>, password: string) {
   const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', keyFor(password, salt), iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', await keyFor(password, salt), iv);
   yield Buffer.concat([MAGIC, salt, iv]);
   for await (const chunk of source) yield cipher.update(chunk);
   yield cipher.final();
@@ -180,7 +180,7 @@ async function unpack(file: string, password: string): Promise<{ manifest: any; 
       fs.closeSync(fd);
       // Decrypt into a file first: only once the tag checks out is anything unpacked.
       const plain = path.join(stage, '_archive.tar.gz');
-      const decipher = crypto.createDecipheriv('aes-256-gcm', keyFor(password, head.subarray(8, 24)), head.subarray(24, 36));
+      const decipher = crypto.createDecipheriv('aes-256-gcm', await keyFor(password, head.subarray(8, 24)), head.subarray(24, 36));
       decipher.setAuthTag(tag);
       try {
         await pipeline(fs.createReadStream(file, { start: HEAD, end: size - 17 }), decipher, fs.createWriteStream(plain, { mode: 0o600 }));
