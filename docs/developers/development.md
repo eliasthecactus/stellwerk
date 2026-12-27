@@ -90,6 +90,9 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 | `server/src/access.ts`, `server/src/services/acl.ts` | The access rules: the request hook, and the rule logic |
 | `server/test/` | Tests |
 | `web/` | The web app: React, Vite, Tailwind |
+| `web/src/App.tsx` | The routes. Says which pages are part of the first download and which are fetched when opened. |
+| `web/src/pages/` | One file per page or group of pages |
+| `web/src/components/` | What more than one page shows |
 | `docs/` | This documentation |
 
 ### Adding an API route
@@ -97,6 +100,15 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 1. Add the route in `server/src/routes/`, with the permission check (`need(req, 'permission')`).
 2. Describe it in `server/src/openapi.ts`. The test `server/test/openapi.test.ts` compares the description with the registered routes in both directions.
 3. Add a test.
+
+### Adding a page
+
+1. Write the page in `web/src/pages/` and give it a route in `web/src/App.tsx`.
+2. Register it there with `lazy()`, as the others are. The browser then fetches it when somebody opens it. Only sign-in, the dashboard, My work, the registers and a record are part of the first download, because almost every visit opens one of them.
+3. A piece that an always-loaded page shows as well, such as a tile on the dashboard or a card on a record, belongs in `web/src/components/`. If the dashboard imports it from the file of a page, that whole page is part of the first download again. The test `web/src/first-download.test.ts` fails and names both files. A type is imported with `import type`, which the build removes.
+4. Add the German texts to `web/src/i18n.de.ts`. A test fails when one is missing.
+
+The build prints the size of every file and warns above 600 kB. React, the router and the query cache are in a file of their own (`vendor`), which keeps its name as long as those libraries stay the same, so browsers do not fetch it again after an update.
 
 ## Documentation
 

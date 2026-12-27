@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, FileSignature, Link2, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -8,18 +8,17 @@ import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Badge, Button, Card, Empty, Modal, Spinner, ask, cx, useToast } from '../components/ui';
 import { FieldValue, OwnerSelect, RecordForm, StatusBadge, type RecordDraft } from '../components/fields';
-import { SendFormModal } from './Forms';
+import { SendFormModal } from '../components/SendFormModal';
 import { ReferencesCard, type ExternalRef } from '../components/References';
 import { DocumentControlCard } from '../components/DocumentPanels';
 import { ThreatsCard } from '../components/ThreatPanels';
 import { DpiaSignOffCard, ProcessingDpiaCard, ProtectionNeedsCard } from '../components/PrivacyPanels';
 import { PlanExercisesCard, RecoveryReadinessCard } from '../components/ContinuityPanels';
-import { RecordCampaignsCard } from './Campaigns';
 import { AffectedHostsCard, AssetVulnerabilitiesCard, CveDetailsCard } from '../components/VulnerabilityPanels';
 import { ExceptionApprovalCard, ExceptionsForCard, ObligationCoverageCard } from '../components/ContextPanels';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
 import { VersionModal, fieldLabel, showValue } from '../components/RecordVersions';
-import { EvidenceUseCard } from './EvidenceReuse';
+import { EvidenceUseCard } from '../components/EvidenceUseCard';
 import {
   DeadlinesCard,
   ReviewDecisionsCard,
@@ -28,6 +27,10 @@ import {
   VisibilityRow,
   type Deadline,
 } from '../components/RecordPanels';
+
+// Only a training and an asset show their campaigns, so the card comes with the campaign pages, which are loaded when
+// needed. It draws nothing until its own data is there, so nothing is shown while it is fetched either.
+const RecordCampaignsCard = lazy(() => import('./Campaigns').then((m) => ({ default: m.RecordCampaignsCard })));
 
 type Detail = Rec & {
   version: number;
@@ -524,7 +527,11 @@ export function RecordDetail() {
           {mod.key === 'exceptions' && <ExceptionApprovalCard rec={rec} />}
           {mod.key === 'dpias' && <DpiaSignOffCard rec={rec} />}
           {mod.key === 'bia' && <RecoveryReadinessCard rec={rec} />}
-          {(mod.key === 'trainings' || mod.key === 'assets') && <RecordCampaignsCard rec={rec} />}
+          {(mod.key === 'trainings' || mod.key === 'assets') && (
+            <Suspense fallback={null}>
+              <RecordCampaignsCard rec={rec} />
+            </Suspense>
+          )}
           {mod.key === 'processing_activities' && <ProcessingDpiaCard rec={rec} editable={editable} />}
           {mod.key === 'vulnerabilities' && <CveDetailsCard rec={rec} />}
           {mod.key === 'assets' && <AssetVulnerabilitiesCard rec={rec} />}

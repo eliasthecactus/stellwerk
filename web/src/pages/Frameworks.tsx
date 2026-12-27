@@ -7,6 +7,7 @@ import { L, t, fmtDate } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, ask, cx, useToast } from '../components/ui';
 import { CompareButton } from './FrameworkCompare';
+import { num, MaturityBar } from '../components/MaturityBar';
 
 type Stats = {
   total: number;
@@ -69,46 +70,6 @@ const COVERAGE: Record<string, [string, string]> = {
   implemented: ['Implemented', 'blue'],
   proven: ['Proven', 'green'],
 };
-const num = (v: number | null | undefined, d = 1) =>
-  v === null || v === undefined
-    ? '–'
-    : v.toLocaleString('de-CH', { minimumFractionDigits: d, maximumFractionDigits: d });
-
-/** A maturity bar with the target as a tick. The numbers are always printed next to it. */
-export function MaturityBar({
-  value,
-  target,
-  max,
-  className,
-}: {
-  value: number | null;
-  target: number | null;
-  max: number;
-  className?: string;
-}) {
-  const short = value !== null && target !== null && value < target;
-  return (
-    <div
-      className={cx('relative h-2.5 rounded-full bg-zinc-100 dark:bg-zinc-800', className)}
-      role="img"
-      aria-label={`${num(value)} / ${max}${target !== null ? `, ${t('Target')} ${num(target)}` : ''}`}
-    >
-      {value !== null && (
-        <div
-          className={cx('h-full rounded-full', short ? 'bg-amber-500' : 'bg-brand-500')}
-          style={{ width: `${Math.max(2, (value / max) * 100)}%` }}
-        />
-      )}
-      {target !== null && (
-        <div
-          className="absolute -top-1 h-4.5 w-0.5 rounded bg-zinc-800 dark:bg-zinc-100"
-          style={{ left: `calc(${(target / max) * 100}% - 1px)` }}
-          title={`${t('Target')} ${num(target)}`}
-        />
-      )}
-    </div>
-  );
-}
 
 export function Frameworks() {
   const { me } = useApp();

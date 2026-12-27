@@ -6,7 +6,8 @@ import { api, type Label, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Markdown, Modal, cx, useToast } from './ui';
-import { CampaignList, StartCampaignModal, type Campaign } from '../pages/Acknowledgements';
+import { CampaignList, StartCampaignModal } from './AcknowledgementCampaigns';
+import type { Campaign } from '../pages/Acknowledgements';
 import { useIntegrations } from './AiAssist';
 
 export type Finding = { code: string; severity: 'high' | 'medium' | 'low'; message: Label };

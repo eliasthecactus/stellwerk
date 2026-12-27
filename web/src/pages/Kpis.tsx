@@ -6,21 +6,9 @@ import { ArrowLeft, FlaskConical, Pencil, Play, Plus, Trash2, X } from 'lucide-r
 import { api, type Label } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import {
-  Badge,
-  Button,
-  Card,
-  Empty,
-  FormRow,
-  Modal,
-  PageHeader,
-  Spinner,
-  Toggle,
-  ask,
-  cx,
-  useToast,
-} from '../components/ui';
+import { Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, Toggle, ask, cx, useToast } from '../components/ui';
 import { OwnerSelect } from '../components/fields';
+import { kpiValue, KpiStatus, KpiTile } from '../components/KpiTile';
 
 export type Cond = { all: Cond[] } | { any: Cond[] } | { not: Cond } | { field: string; op: string; value?: unknown };
 export type Measure = {
@@ -84,42 +72,6 @@ type TestResult = {
   value: number;
   measures: Record<string, { value: number; matched: number; total: number; sample: any[]; fields: string[] }>;
 };
-
-const STATUS: Record<string, [string, string]> = {
-  good: ['On target', 'green'],
-  warn: ['Close to target', 'amber'],
-  bad: ['Off target', 'red'],
-  none: ['No target', 'gray'],
-};
-export const kpiValue = (k: { unit: string; decimals: number }, v: number | null | undefined) =>
-  v === null || v === undefined
-    ? '—'
-    : `${v.toLocaleString('de-CH', { minimumFractionDigits: k.decimals, maximumFractionDigits: k.decimals })}${k.unit ? (k.unit === '%' ? '%' : ` ${k.unit}`) : ''}`;
-export function KpiStatus({ k }: { k: Kpi }) {
-  const [label, color] = STATUS[k.status];
-  return <Badge color={color}>{t(label)}</Badge>;
-}
-
-export function Sparkline({ values, className }: { values: number[]; className?: string }) {
-  if (values.length < 2) return <div className={className} />;
-  const min = Math.min(...values),
-    max = Math.max(...values),
-    span = max - min || 1;
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${28 - ((v - min) / span) * 24 - 2}`).join(' ');
-  return (
-    <svg viewBox="0 0 100 28" preserveAspectRatio="none" className={className} aria-hidden="true">
-      <polyline
-        points={pts}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        vectorEffect="non-scaling-stroke"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 
 /** Value over time with the target as a dashed line. Every point carries its value, and the table below lists them all. */
 function Chart({ k }: { k: Kpi }) {
@@ -229,44 +181,6 @@ function Chart({ k }: { k: Kpi }) {
         </div>
       )}
     </div>
-  );
-}
-
-export function KpiTile({ k }: { k: Kpi }) {
-  const delta = k.latest && k.previous ? k.latest.value - k.previous.value : null;
-  return (
-    <Link
-      to={`/kpis/${k.id}`}
-      className="card block p-4 transition hover:border-brand-300 hover:shadow-sm dark:hover:border-brand-700"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="line-clamp-2 text-sm font-medium">{k.name}</span>
-        <KpiStatus k={k} />
-      </div>
-      <div className="mt-2 flex items-end justify-between gap-3">
-        <div>
-          <div className="text-2xl font-semibold tabular-nums">{kpiValue(k, k.latest?.value)}</div>
-          <div className="text-xs text-zinc-500">
-            {k.target !== null
-              ? `${t('Target')} ${k.direction === 'up' ? '≥' : '≤'} ${kpiValue(k, k.target)}`
-              : t('No target set')}
-            {delta !== null && delta !== 0 && (
-              <span>
-                {' '}
-                · {delta > 0 ? '+' : ''}
-                {delta.toLocaleString('de-CH', { maximumFractionDigits: Math.max(1, k.decimals) })}
-              </span>
-            )}
-          </div>
-        </div>
-        <Sparkline values={k.trend.map((p) => p.value)} className="h-8 w-24 text-brand-500" />
-      </div>
-      {k.last_error && (
-        <p className="mt-2 truncate text-xs text-red-600 dark:text-red-400" title={k.last_error}>
-          {k.last_error}
-        </p>
-      )}
-    </Link>
   );
 }
 

@@ -7,8 +7,7 @@ import { api } from '../api';
 import { t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { productName } from '../branding';
-import { Badge, Button, Card, FormRow, Modal, PageHeader, Toggle, useToast } from '../components/ui';
-import { CopyField } from './AdminSettings';
+import { Badge, Button, Card, CopyField, FormRow, Modal, PageHeader, Toggle, useToast } from '../components/ui';
 import { MyTrainingRecord } from './Campaigns';
 
 function Tokens() {
