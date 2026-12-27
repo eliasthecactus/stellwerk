@@ -413,10 +413,19 @@ function toLocalInput(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export function OwnerSelect({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+/** `label` names the list for a screen reader where it does not sit inside the label of a form row. */
+export function OwnerSelect({
+  value,
+  onChange,
+  label,
+}: {
+  value: string | null;
+  onChange: (v: string | null) => void;
+  label?: string;
+}) {
   const { directory } = useApp();
   return (
-    <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+    <select className="input" aria-label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">{t('Nobody')}</option>
       {directory.users.map((u) => (
         <option key={u.id} value={u.id}>

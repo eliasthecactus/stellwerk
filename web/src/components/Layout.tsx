@@ -326,7 +326,7 @@ export function Layout({ children }: { children: ReactNode }) {
             active={false}
           />
         )}
-        <div className="px-2.5 pt-2 text-[11px] text-zinc-400">v{meta.version}</div>
+        <div className="px-2.5 pt-2 text-[11px] text-zinc-500 dark:text-zinc-400">v{meta.version}</div>
       </div>
     </nav>
   );
@@ -362,7 +362,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </button>
           <button
             onClick={() => setPalette(true)}
-            className="input flex w-full max-w-md items-center gap-2.5 text-left text-zinc-400"
+            className="input flex w-full max-w-md items-center gap-2.5 text-left text-zinc-500 dark:text-zinc-400"
           >
             <Icons.Search className="size-4 shrink-0" />
             <span className="flex-1 truncate">{t('Search or jump to…')}</span>

@@ -569,7 +569,7 @@ export function Dashboard() {
                         className="w-full max-w-8 rounded-t bg-brand-500"
                         style={{ height: `${(m.n / maxMonth) * 56 + 2}px` }}
                       />
-                      <span className="text-[10px] text-zinc-400 tabular-nums">
+                      <span className="text-[10px] text-zinc-500 tabular-nums dark:text-zinc-400">
                         {m.month.slice(5)}/{m.month.slice(2, 4)}
                       </span>
                     </div>
