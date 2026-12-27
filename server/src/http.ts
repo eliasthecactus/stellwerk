@@ -122,7 +122,9 @@ export async function sendShared(req: FastifyRequest, reply: FastifyReply, value
   const etag = `"${hash}${encoding ? `-${encoding}` : ''}"`;
   reply.header('cache-control', 'private, no-cache').header('vary', 'accept-encoding').header('etag', etag);
   if (namedIn(req.headers['if-none-match'], etag)) return reply.code(304).send();
-  reply.type('application/json; charset=utf-8');
+  // Written with `header` on purpose. The code scanner does not know `reply.type`, and takes bytes that are sent
+  // without a content type it can read for a page that could carry a script.
+  reply.header('content-type', 'application/json; charset=utf-8');
   if (!encoding) return reply.send(json);
   const packed = await (encoding === 'br' ? brotli(json, BROTLI) : gzip(json));
   return reply.header('content-encoding', encoding).send(packed);
