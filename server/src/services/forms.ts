@@ -143,7 +143,7 @@ export type RequestInput = {
 export function createFormRequest(input: RequestInput, actor: Actor, viewer?: Viewer) {
   const form = getForm(input.formId);
   if (!form.active) throw badRequest('This form is archived');
-  const record = input.recordId ? getRecord(input.recordId) : null;
+  const record = input.recordId ? getRecord<{ contact_email?: string; contact_name?: string }>(input.recordId) : null;
   // Its contact would become the recipient and its title would show in the list of requests.
   if (record && viewer && !mayRead(viewer, record.id)) throw notFound('Record not found');
   const email = (input.recipientEmail || record?.data.contact_email || '').trim();

@@ -941,13 +941,14 @@ export async function startDueReviews(): Promise<number> {
     addDays(today(), 14),
   );
   for (const { id } of due) {
-    const asset = getRecord(id);
+    const asset = getRecord<{ next_access_review?: string }>(id);
     const starter = { id: asset.owner_id ?? '', name: 'Stellwerk' } as AuthUser;
     const c = createCampaign(
       {
         kind: 'access_review',
         recordId: id,
-        dueDate: asset.data.next_access_review > today() ? asset.data.next_access_review : addDays(today(), 14),
+        // Without a date the comparison is false, and the review is due in two weeks.
+        dueDate: asset.data.next_access_review! > today() ? asset.data.next_access_review : addDays(today(), 14),
         options: { http: previousHttp(id) },
       },
       starter,

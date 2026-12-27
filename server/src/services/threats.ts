@@ -27,7 +27,7 @@ export function controlSuggestions(riskId: string, viewer?: Viewer) {
   const links = linksOf(risk.id, viewer);
   const threats = links
     .filter((l) => l.record.module === 'threats')
-    .map((l) => ({ ...getRecord(l.record.id), relation: l.relation }));
+    .map((l) => ({ ...getRecord<{ code?: string }>(l.record.id), relation: l.relation }));
   const mitigating = new Set(
     links.filter((l) => l.record.module === 'controls' && l.relation === 'mitigates').map((l) => l.record.id),
   );

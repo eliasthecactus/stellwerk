@@ -142,7 +142,7 @@ export function testReminders(): number {
      AND COALESCE(json_extract(data, '$.assurance'), '') != 'not_required' AND COALESCE(json_extract(data, '$.test_reminded'), '') != json_extract(data, '$.next_test')`,
     limit,
   )) {
-    const control = getRecord(c.id);
+    const control = getRecord<{ control_id?: string }>(c.id);
     const task = createRecord(
       'tasks',
       {
@@ -182,7 +182,7 @@ export type EvidenceInput = {
 
 /** Records the result of a control test as evidence and links it to the control. */
 export function recordEvidence(controlId: string, input: EvidenceInput, actor: Actor): Rec {
-  const control = getRecord(controlId, 'controls');
+  const control = getRecord<{ control_id?: string }>(controlId, 'controls');
   const collected = typeof input.collected_on === 'string' && input.collected_on ? input.collected_on : today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(collected)) throw badRequest('collected_on must be a date (YYYY-MM-DD)');
   if (collected > today()) throw badRequest('collected_on cannot be in the future');

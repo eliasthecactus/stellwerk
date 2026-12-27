@@ -293,7 +293,7 @@ export function documentState(module: string, recordId: string, user: AuthUser) 
       version: rec.data[mod.controlled.versionField] ?? null,
       changed: !!current && hashOf(mod, rec.title, rec.data) !== current.content_hash,
     },
-    suggest: nextVersions(current?.version ?? rec.data[mod.controlled.versionField]),
+    suggest: nextVersions(current?.version ?? (rec.data[mod.controlled.versionField] as string | undefined)),
     reviews: reviewsOf(rec.id),
     decisions: decisionsOf(rec.id, 'document.'),
     source: source
@@ -727,7 +727,7 @@ export async function startRevision(
     if (fresh.meta.version) data[mod.controlled.versionField] = fresh.meta.version;
   } else {
     data[mod.controlled.versionField] = nextVersions(
-      currentVersion(rec.id)?.version ?? rec.data[mod.controlled.versionField],
+      currentVersion(rec.id)?.version ?? (rec.data[mod.controlled.versionField] as string | undefined),
     ).minor;
   }
   tx(() => {

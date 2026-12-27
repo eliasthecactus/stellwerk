@@ -76,7 +76,7 @@ export function decideException(
   user: AuthUser,
   actor: Actor,
 ) {
-  const rec = getRecord(recordId, 'exceptions');
+  const rec = getRecord<{ valid_until?: string }>(recordId, 'exceptions');
   const may = mayDecide(rec, user);
   if (!may.ok)
     throw forbidden(
