@@ -121,10 +121,10 @@ describe('API description', () => {
 
   it('has fewer routes with a body that no schema checks, never more', () => {
     // Every route that takes a body and has no schema yet is still described by hand. When a route moves to a schema,
-    // this number falls: lower it here. It must never rise. It ends at the routes that take a file, which a schema
-    // does not check.
+    // this number falls: lower it here. It must never rise, and it ends at 0: a route that takes a file, which a
+    // schema does not check, says `consumes` in its schema and is described from that.
     const unchecked = operations(buildOpenApi([])).filter((o) => o.op.requestBody).length;
-    expect(unchecked).toBe(58);
+    expect(unchecked).toBe(51);
   });
 
   it('serves the interactive reference, with registers added later', async () => {
@@ -138,6 +138,8 @@ describe('API description', () => {
     });
     expect(made.status).toBe(201);
     const live = JSON.parse((await app.inject({ method: 'GET', url: '/api/docs/json' })).body);
-    expect(live.paths['/api/records/{module}'].parameters[0].schema.enum).toContain(made.body.key);
+    // The route says its parameters itself now, so they are listed with the operation and no longer with the path.
+    expect(live.paths['/api/records/{module}'].get.parameters[0].schema.enum).toContain(made.body.key);
+    expect(live.paths['/api/records/{module}/{id}'].patch.parameters[0].schema.enum).toContain(made.body.key);
   });
 });

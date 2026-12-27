@@ -185,7 +185,8 @@ function problemOf(errors: ErrorObject[], where: string): string {
       const values = branches.filter((b) => b.type !== 'null');
       if (values.length && values.every((b) => 'const' in b && b.const !== ''))
         return `${name} must be one of ${values.map((b) => String(b.const)).join(', ')}`;
-      const types = branches.flatMap((b) => b.type ?? []);
+      // A branch that takes only `false` is named by that: "a list or false" and not "a list or true or false".
+      const types = branches.flatMap((b) => (typeof b.const === 'boolean' ? String(b.const) : (b.type ?? [])));
       return types.length ? `${name} must be ${kinds(types)}` : `${name} is not valid`;
     }
     case 'minimum':

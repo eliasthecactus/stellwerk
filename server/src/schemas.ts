@@ -26,6 +26,8 @@ import { Type, type TSchema } from 'typebox';
  *   a call that only says "do it" needs no `{}`. Where the body requires a property, the answer names the first.
  * - Answers get no schema: the server would silently drop every property the schema does not name. What a route
  *   answers with can be said for the reader of the API reference alone, in `answers`.
+ * - A route that takes a file names no body, which a schema would not check. It says
+ *   `consumes: ['multipart/form-data']`, and the API reference shows the form with its part `file`.
  */
 
 /** What a route answers with under a status: a few words, and the shape if it is worth showing. */
@@ -64,6 +66,15 @@ export const Text = (max = 500, description?: string) =>
 export const Id = Type.String({ minLength: 1, maxLength: 100 });
 /** The `:id` of an address. */
 export const IdParams = Type.Object({ id: Id });
+/** An id, with what it is the id of: the API reference shows the words next to it. */
+export const IdOf = (description: string) => Type.String({ minLength: 1, maxLength: 100, description });
+/** The `:module` of an address: the key of a register. The API reference lists the registers there are under it. */
+export const ModuleParams = Type.Object({ module: IdOf('The key of the register, such as risks') });
+/** The `:module` and `:id` of an address: a record of a register. */
+export const RecordParams = Type.Object({
+  module: IdOf('The key of the register, such as risks'),
+  id: IdOf('The id of the record, or its reference such as RSK-0001'),
+});
 /** The `:token` of a personal link: the link is the secret, so a route that takes it is one for everybody. */
 export const TokenParams = Type.Object({
   token: Type.String({ minLength: 1, maxLength: 100, description: 'The secret part of the personal link' }),
@@ -139,6 +150,12 @@ export const Reference = Type.Object({
     Nullable(Type.Record(Type.String(), Type.Unknown()), 'Without lookup: up to 12 short texts to keep with it'),
   ),
 });
+
+/**
+ * Under `answers`, for the API reference: a shape that `openapi.ts` describes once for all routes, such as `Record`,
+ * the record of a register with the fields of every register.
+ */
+export const shape = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 
 /** Under `answers`, for the API reference: what a route that makes something answers with. */
 export const created = (description = 'Created') => ({ 201: description });
