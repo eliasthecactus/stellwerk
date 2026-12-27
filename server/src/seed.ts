@@ -20,7 +20,7 @@ import {
 } from './services/frameworks.js';
 import { PRESETS, createKpi, runKpi } from './services/kpis.js';
 import { createCampaign } from './services/acknowledgements.js';
-import { cleanDefinition } from './services/workflows.js';
+import { cleanDefinition, type Definition } from './services/workflows.js';
 import { cleanFormFields } from './services/forms.js';
 import { recordDecision } from './services/decisions.js';
 import { migrateDocuments, seedPublish } from './services/documents.js';
@@ -384,12 +384,10 @@ export function seed(): void {
       for (const w of rowsOf<{ id: string; name: string; definition: string }>(
         'SELECT id, name, definition FROM workflows WHERE enabled = 1',
       )) {
-        const def = parse<any>(w.definition, {});
+        const def = parse<Partial<Definition>>(w.definition, {});
         if (
           def?.trigger?.module !== 'policies' ||
-          !(def.steps ?? []).some(
-            (st: any) => st.type === 'set_field' && st.field === 'status' && st.value === 'approved',
-          )
+          !(def.steps ?? []).some((st) => st.type === 'set_field' && st.field === 'status' && st.value === 'approved')
         )
           continue;
         run('UPDATE workflows SET enabled = 0, updated_at = ? WHERE id = ?', now(), w.id);
@@ -640,7 +638,7 @@ export function seed(): void {
         now(),
         now(),
       );
-      const workflows: [string, string, boolean, any][] = [
+      const workflows: [string, string, boolean, Definition][] = [
         [
           'Escalate serious incidents',
           'Creates a triage task when a high or critical incident or accident is reported.',
