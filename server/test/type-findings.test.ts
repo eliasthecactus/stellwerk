@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { setup, type Client } from './helpers.js';
+import { client, setup, type Client } from './helpers.js';
 import { loadUser } from '../src/auth.js';
 import { one, run } from '../src/db.js';
 import { sendNow, setGraphMailEndpoints } from '../src/services/mail.js';
@@ -325,5 +325,63 @@ describe('the preview of a KPI', () => {
     const mixed = await preview(`${base}/mixed`);
     expect(mixed.measures.a.fields).toEqual(['name', 'os.family']);
     expect(mixed.measures.a.sample).toEqual(['alpha', 7, null, ['x', 'y'], { name: 'pc1', os: '{"family":"linux"}' }]);
+  });
+});
+
+describe('something stored that cannot be read any more', () => {
+  it('says so when an own register is changed, instead of failing', async () => {
+    const made = await admin.post('/api/admin/registers', {
+      label: { en: 'Waiver', de: 'Verzicht' },
+      labelPlural: { en: 'Waivers', de: 'Verzichte' },
+      prefix: 'WVR',
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const key = made.body.key as string;
+    // Cut off, and readable but not a definition.
+    for (const stored of ['{"key": "waivers", "label": ', 'null', '"waivers"']) {
+      run('UPDATE custom_registers SET definition = ? WHERE key = ?', stored, key);
+      const r = await admin.patch(`/api/admin/registers/${key}`, { label: { en: 'Waiver', de: 'Ausnahme' } });
+      expect(r.status, JSON.stringify(r.body)).toBe(409);
+      expect(r.body.error).toBe(
+        'The stored definition of the register "waivers" cannot be read, so it cannot be changed.',
+      );
+      // What is there is left as it is.
+      expect(
+        one<{ definition: string }>('SELECT definition FROM custom_registers WHERE key = ?', key)!.definition,
+      ).toBe(stored);
+    }
+  });
+
+  it('says so to somebody who opens, fills in or sends a form whose copy cannot be read', async () => {
+    const form = await admin.post('/api/forms', {
+      name: 'Short questionnaire',
+      fields: [{ key: 'company', type: 'text', label: 'Company', required: true }],
+    });
+    expect(form.status, JSON.stringify(form.body)).toBe(201);
+    const req = await admin.post('/api/form-requests', {
+      formId: form.body.id,
+      recipientName: 'Sam Signer',
+      recipientEmail: 'sam@signer.example',
+    });
+    expect(req.status, JSON.stringify(req.body)).toBe(201);
+    const token = req.body.url.split('/f/')[1];
+    const pub = client(app);
+    expect((await pub.put(`/api/public/forms/${token}`, { answers: { company: 'Signer Ltd' } })).status).toBe(200);
+
+    for (const stored of ['{"name": "Short questionnaire", "fields": [', 'null', '{"name": "Short questionnaire"}']) {
+      run('UPDATE form_requests SET snapshot = ? WHERE id = ?', stored, req.body.id);
+      for (const r of [
+        await pub.get(`/api/public/forms/${token}`),
+        await pub.put(`/api/public/forms/${token}`, { answers: { company: 'Other Ltd' } }),
+        await pub.post(`/api/public/forms/${token}/submit`, { answers: { company: 'Other Ltd' } }),
+      ]) {
+        expect(r.status, JSON.stringify(r.body)).toBe(409);
+        expect(r.body.error).toBe('This form cannot be read any more. Please ask the sender for a new link.');
+      }
+    }
+    // Neither the answers nor the state changed: the form does not count as opened.
+    expect(
+      one<{ status: string; answers: string }>('SELECT status, answers FROM form_requests WHERE id = ?', req.body.id),
+    ).toEqual({ status: 'sent', answers: '{"company":"Signer Ltd"}' });
   });
 });

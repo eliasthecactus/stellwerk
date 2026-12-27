@@ -316,11 +316,16 @@ export function updateRegister(key: string, input: RegisterInput, actor: Actor):
   if (!mod) throw notFound(`Unknown register "${key}"`);
   tx(() => {
     if (mod.custom) {
-      // A stored definition that is not valid JSON gives null here, and reading its statuses below then fails.
+      // The register is known from when the server started. What is stored for it may have been damaged since.
       const stored = parse<ModuleDef | null>(
-        one<{ definition: string }>('SELECT definition FROM custom_registers WHERE key = ?', key)!.definition,
+        one<{ definition: string }>('SELECT definition FROM custom_registers WHERE key = ?', key)?.definition,
         null,
-      )!;
+      );
+      if (!stored || typeof stored !== 'object' || !Array.isArray(stored.statuses))
+        throw new HttpError(
+          409,
+          `The stored definition of the register "${key}" cannot be read, so it cannot be changed.`,
+        );
       const next: ModuleDef = { ...stored };
       if (input.label !== undefined) next.label = label(input.label, 'Name (singular)')!;
       if (input.labelPlural !== undefined) next.labelPlural = label(input.labelPlural, 'Name (plural)')!;
