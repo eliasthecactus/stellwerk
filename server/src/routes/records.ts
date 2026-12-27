@@ -635,10 +635,7 @@ export function registerRecordRoutes(app: App): void {
     return all(
       `SELECT id, module, ref, title, status FROM records WHERE deleted_at IS NULL AND module IN (${mods.map(() => '?').join(',')})
        AND (title LIKE ? ESCAPE '\\' OR ref LIKE ? ESCAPE '\\') AND ${v.sql} ORDER BY updated_at DESC LIMIT 20`,
-      ...mods,
-      like,
-      like,
-      ...v.params,
+      [...mods, like, like, ...v.params],
     );
   });
 
