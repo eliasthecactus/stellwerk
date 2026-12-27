@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { all, run } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { escapeHtml } from '../http.js';
+import type { OutboxRow } from '../rows.js';
 import { getSettings, productName, type Settings } from './settings.js';
 
 const LOGO_CID = 'brand-logo';
@@ -53,6 +54,9 @@ async function sendSmtp(mail: Mail, s: Settings): Promise<void> {
   });
 }
 
+/** The answer of the sign-in: a token, or what went wrong. */
+type TokenAnswer = { access_token?: string; expires_in?: number; error?: string; error_description?: string };
+
 let graphToken: { key: string; token: string; expires: number } | null = null;
 
 /** Exchange Online: sends through Microsoft Graph with an app registration (Mail.Send application permission). */
@@ -70,9 +74,10 @@ async function sendGraph(mail: Mail, s: Settings): Promise<void> {
       }),
       signal: AbortSignal.timeout(15_000),
     });
-    const body: any = await res.json().catch(() => ({}));
+    const body: TokenAnswer = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`Microsoft sign-in failed: ${body.error_description || body.error || res.status}`);
-    graphToken = { key, token: body.access_token, expires: Date.now() + body.expires_in * 1000 };
+    // Taken on trust: without `expires_in` the time is NaN, and the token would be kept until the server restarts.
+    graphToken = { key, token: body.access_token!, expires: Date.now() + body.expires_in! * 1000 };
   }
   const sender = g.sender || s.mail.from;
   const { html, logo } = withLogo(mail, s);
@@ -102,7 +107,7 @@ async function sendGraph(mail: Mail, s: Settings): Promise<void> {
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) {
-    const body: any = await res.json().catch(() => ({}));
+    const body: { error?: { message?: string } } = await res.json().catch(() => ({}));
     throw new Error(`Microsoft Graph sendMail failed: ${body.error?.message || res.status}`);
   }
 }
@@ -165,7 +170,7 @@ export async function processOutbox(): Promise<void> {
   if (s.mail.transport === 'none' && !testSender) return;
   processing = true;
   try {
-    for (const m of all<any>(
+    for (const m of all<OutboxRow>(
       "SELECT * FROM outbox WHERE status = 'queued' AND attempts < 5 ORDER BY created_at LIMIT 20",
     )) {
       try {
@@ -175,10 +180,10 @@ export async function processOutbox(): Promise<void> {
           now(),
           m.id,
         );
-      } catch (err: any) {
+      } catch (err) {
         run(
           "UPDATE outbox SET attempts = attempts + 1, last_error = ?, status = CASE WHEN attempts >= 4 THEN 'failed' ELSE 'queued' END WHERE id = ?",
-          String(err?.message || err).slice(0, 500),
+          String((err as Error | null)?.message || err).slice(0, 500),
           m.id,
         );
       }

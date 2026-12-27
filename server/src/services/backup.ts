@@ -16,6 +16,7 @@ import { config } from '../config.js';
 import { SCHEMA_VERSION, all, db, one, run } from '../db.js';
 import { now, scrypt, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor } from '../http.js';
+import type { BackupScheduleRow } from '../rows.js';
 import { audit } from './audit.js';
 import { getSettings, productName } from './settings.js';
 import { enqueueMail } from './mail.js';
@@ -107,8 +108,10 @@ export function backupLocation() {
     const st = fs.statfsSync(dir);
     free = st.bavail * st.bsize;
     total = st.blocks * st.bsize;
-  } catch (err: any) {
-    error = err.code === 'EROFS' || err.code === 'EACCES' ? 'not writable' : String(err.message);
+  } catch (err) {
+    type Errno = NodeJS.ErrnoException;
+    // prettier-ignore
+    error = (err as Errno).code === 'EROFS' || (err as Errno).code === 'EACCES' ? 'not writable' : String((err as Errno).message);
   }
   return { dir, configured: !!process.env.BACKUP_DIR, writable, sameDevice, free, total, error };
 }
@@ -210,7 +213,7 @@ export async function receiveUpload(source: Readable, originalName: string, acto
   const part = path.join(config.backupDir, `.${name}.part`);
   try {
     await pipeline(source, fs.createWriteStream(part, { mode: 0o600 }));
-    if ((source as any).truncated) throw badRequest('The file is too large');
+    if ((source as Readable & { truncated?: boolean }).truncated) throw badRequest('The file is too large');
     const head = Buffer.alloc(8);
     const fd = fs.openSync(part, 'r');
     fs.readSync(fd, head, 0, 8, 0);
@@ -229,8 +232,11 @@ export async function receiveUpload(source: Readable, originalName: string, acto
 
 // ----- restore -----
 
+/** What is read of `manifest.json` in an archive. The archive may have been uploaded, so nothing in it is certain. */
+type Manifest = { app?: unknown; schema?: unknown; version?: unknown; createdAt?: unknown; secretKey?: unknown };
+
 /** Unpacks and checks an archive into DATA_DIR/_restore. Nothing of the running system changes yet. */
-async function unpack(file: string, password: string): Promise<{ manifest: any; warnings: string[] }> {
+async function unpack(file: string, password: string): Promise<{ manifest: Manifest; warnings: string[] }> {
   const stage = STAGE();
   fs.rmSync(stage, { recursive: true, force: true });
   fs.mkdirSync(stage, { recursive: true });
@@ -280,17 +286,17 @@ async function unpack(file: string, password: string): Promise<{ manifest: any; 
       fs.closeSync(fd);
       await extract(file);
     }
-  } catch (err: any) {
+  } catch (err) {
     fs.rmSync(stage, { recursive: true, force: true });
     if (err instanceof HttpError) throw err;
-    throw badRequest(`The backup cannot be read: ${String(err?.message || err).slice(0, 200)}`);
+    throw badRequest(`The backup cannot be read: ${String((err as Error | null)?.message || err).slice(0, 200)}`);
   }
 
-  const fail = (msg: string): never => {
+  const fail: (msg: string) => never = (msg) => {
     fs.rmSync(stage, { recursive: true, force: true });
     throw badRequest(msg);
   };
-  let manifest: any = null;
+  let manifest: Manifest | null = null;
   try {
     manifest = JSON.parse(fs.readFileSync(path.join(stage, '_backup', 'manifest.json'), 'utf8'));
   } catch {
@@ -345,11 +351,11 @@ export async function restoreBackup(
   if (opts.safetyBackup !== false) {
     try {
       safety = await createBackup('before-restore', actor);
-    } catch (err: any) {
+    } catch (err) {
       fs.rmSync(STAGE(), { recursive: true, force: true });
       throw new HttpError(
         409,
-        `The current state could not be backed up first, so nothing was restored: ${err.message}`,
+        `The current state could not be backed up first, so nothing was restored: ${(err as Error).message}`,
       );
     }
   }
@@ -388,7 +394,7 @@ export function finishRestore(): void {
     fs.rmSync(path.join(config.dataDir, '_before-restore'), { recursive: true, force: true });
     return;
   }
-  let info: any = {};
+  let info: { requestedBy?: unknown; name?: unknown } = {};
   try {
     info = JSON.parse(fs.readFileSync(note, 'utf8'));
   } catch {
@@ -408,10 +414,10 @@ export function finishRestore(): void {
 // ----- schedules -----
 
 const FREQ = ['hourly', 'daily', 'weekly', 'monthly'] as const;
-const view = (r: any): Schedule => ({
+const view = (r: BackupScheduleRow): Schedule => ({
   id: r.id,
   name: r.name,
-  frequency: r.frequency,
+  frequency: r.frequency as Schedule['frequency'],
   time: r.time,
   weekday: r.weekday,
   dayOfMonth: r.day_of_month,
@@ -419,11 +425,12 @@ const view = (r: any): Schedule => ({
   enabled: !!r.enabled,
   nextRunAt: r.next_run_at,
   lastRunAt: r.last_run_at,
-  lastStatus: r.last_status,
+  lastStatus: r.last_status as Schedule['lastStatus'],
   lastError: r.last_error,
   lastFile: r.last_file,
 });
-export const listSchedules = (): Schedule[] => all('SELECT * FROM backup_schedules ORDER BY created_at').map(view);
+export const listSchedules = (): Schedule[] =>
+  all<BackupScheduleRow>('SELECT * FROM backup_schedules ORDER BY created_at').map(view);
 // Through `slug` once more: a name cut off at a hyphen would give "--", which the file name does not keep, and the
 // backups of that schedule would never be found again to remove the oldest.
 const labelOf = (s: { id: string; name: string }) => slug(`${slug(s.name).slice(0, 20)}-${s.id.slice(0, 6)}`);
@@ -458,13 +465,19 @@ export function nextRun(s: Pick<Schedule, 'frequency' | 'time' | 'weekday' | 'da
   return d;
 }
 
-function cleanSchedule(b: any, current?: Schedule) {
+/** The fields of a schedule as somebody sends them. */
+type ScheduleInput = {
+  [K in 'name' | 'frequency' | 'time' | 'weekday' | 'dayOfMonth' | 'keep' | 'enabled']?: unknown;
+};
+
+function cleanSchedule(b: ScheduleInput, current?: Schedule) {
   const name = String(b.name ?? current?.name ?? '')
     .trim()
     .slice(0, 60);
   if (!name) throw badRequest('The schedule needs a name');
   const frequency = String(b.frequency ?? current?.frequency ?? 'daily');
-  if (!FREQ.includes(frequency as any)) throw badRequest(`frequency must be one of ${FREQ.join(', ')}`);
+  if (!FREQ.includes(frequency as Schedule['frequency']))
+    throw badRequest(`frequency must be one of ${FREQ.join(', ')}`);
   const time = String(b.time ?? current?.time ?? '02:00');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw badRequest('The time must look like 02:30');
   const weekday = Number(b.weekday ?? current?.weekday ?? 1),
@@ -558,8 +571,8 @@ export async function runSchedule(id: string, actor: Actor | null = null): Promi
       .filter((f) => f.label === label)
       .slice(s.keep))
       fs.rmSync(path.join(config.backupDir, old.name), { force: true });
-  } catch (err: any) {
-    const message = String(err?.message || err).slice(0, 500);
+  } catch (err) {
+    const message = String((err as Error | null)?.message || err).slice(0, 500);
     run(
       "UPDATE backup_schedules SET last_run_at = ?, last_status = 'failed', last_error = ?, next_run_at = ? WHERE id = ?",
       now(),

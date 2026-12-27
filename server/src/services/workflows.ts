@@ -1,10 +1,11 @@
-import { cleanRequest, exchange, pick, send } from './requests.js';
+import { cleanRequest, exchange, pick, send, type RequestSpec } from './requests.js';
 import { reviewDecided } from './documents.js';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { config } from '../config.js';
 import { moduleMap } from '../modules.js';
-import { badRequest, notFound, forbidden, can, isEmail, systemActor, type AuthUser } from '../http.js';
+import { badRequest, notFound, forbidden, can, isEmail, systemActor, type AuthUser, type HttpError } from '../http.js';
+import type { ApprovalRow, FormRequestRow, WorkflowRow, WorkflowRunRow, WorkflowVersionRow } from '../rows.js';
 import type { WorkflowVersion } from '../shared.js';
 import { audit } from './audit.js';
 import { subscribe, type AppEvent } from './events.js';
@@ -12,7 +13,7 @@ import { enqueueMail } from './mail.js';
 import { membersOf, notify } from './inbox.js';
 import { deputyOf } from './absence.js';
 import { addComment, createRecord, findRecord, linkRecords, updateRecord, type Rec } from './records.js';
-import { createFormRequest } from './forms.js';
+import { createFormRequest, type Snapshot } from './forms.js';
 
 export const TRIGGERS = [
   'record.created',
@@ -43,7 +44,16 @@ export type Trigger = {
   daysBefore?: number;
 };
 export type Condition = { field: string; op: (typeof OPS)[number]; value?: unknown };
-export type Step = { type: (typeof STEP_TYPES)[number]; [k: string]: any };
+/** The steps as `cleanDefinition` writes them. */
+export type Step =
+  | { type: 'create_task'; title: string; description: string; assignee: string; dueInDays: number; priority: string }
+  | { type: 'send_mail'; to: string; subject: string; body: string }
+  | { type: 'set_field'; field: string; value: unknown }
+  | { type: 'approval'; title: string; description: string; approver: string; onRejectStatus: string }
+  | { type: 'send_form'; formId: string; dueInDays: number; message: string }
+  | { type: 'add_comment'; body: string }
+  | { type: 'webhook'; url: string }
+  | { type: 'http_request'; request: RequestSpec; save: { path: string; field: string }[]; failOnError: boolean };
 export type Definition = { trigger: Trigger; conditions: Condition[]; steps: Step[] };
 type Ctx = {
   recordId?: string | null;
@@ -55,38 +65,69 @@ type Ctx = {
 
 const MAX_DEPTH = 3;
 
-export function cleanDefinition(input: any): Definition {
+/** A definition as somebody sends it. Nothing in it is checked yet. */
+type DefinitionInput = {
+  trigger?: {
+    type?: unknown;
+    module?: unknown;
+    toStatus?: unknown;
+    formId?: unknown;
+    field?: unknown;
+    daysBefore?: unknown;
+  } | null;
+  conditions?: unknown;
+  steps?: unknown;
+};
+
+/** A step as somebody sends it. The texts named here are optional and taken as they come: nothing checks that they are text. */
+type StepInput = {
+  type?: unknown;
+  description?: string;
+  assignee?: string;
+  priority?: string;
+  approver?: string;
+  onRejectStatus?: string;
+  message?: string;
+  [k: string]: unknown;
+};
+
+export function cleanDefinition(input: DefinitionInput): Definition {
   const t = input?.trigger;
-  if (!t || !TRIGGERS.includes(t.type)) throw badRequest(`trigger.type must be one of ${TRIGGERS.join(', ')}`);
-  const trigger: Trigger = { type: t.type };
+  if (!t || !TRIGGERS.includes(t.type as Trigger['type']))
+    throw badRequest(`trigger.type must be one of ${TRIGGERS.join(', ')}`);
+  const trigger: Trigger = { type: t.type as Trigger['type'] };
   if (t.type !== 'form.submitted') {
     if (t.type !== 'manual' || t.module) {
-      if (!moduleMap.has(t.module)) throw badRequest('trigger.module is not a known module');
-      trigger.module = t.module;
+      if (!moduleMap.has(t.module as string)) throw badRequest('trigger.module is not a known module');
+      trigger.module = t.module as string;
     }
   }
   if (t.type === 'status_changed' && t.toStatus) {
     if (!moduleMap.get(trigger.module!)!.statuses.some((s) => s.value === t.toStatus))
       throw badRequest('trigger.toStatus is not a status of this module');
-    trigger.toStatus = t.toStatus;
+    trigger.toStatus = t.toStatus as string;
   }
   if (t.type === 'form.submitted' && t.formId) trigger.formId = String(t.formId);
   if (t.type === 'date_reached') {
     const f = moduleMap.get(trigger.module!)!.fields.find((x) => x.key === t.field);
     if (!f || (f.type !== 'date' && f.type !== 'datetime'))
       throw badRequest('trigger.field must be a date field of the module');
-    trigger.field = t.field;
+    trigger.field = t.field as string;
     trigger.daysBefore = Math.max(0, Math.min(365, Number(t.daysBefore) || 0));
   }
-  const conditions: Condition[] = (Array.isArray(input.conditions) ? input.conditions : []).map((c: any, i: number) => {
-    if (typeof c?.field !== 'string' || !c.field) throw badRequest(`conditions[${i}].field is required`);
-    if (!OPS.includes(c.op)) throw badRequest(`conditions[${i}].op must be one of ${OPS.join(', ')}`);
-    return { field: c.field, op: c.op, value: c.value ?? null };
-  });
+  const conditions: Condition[] = (Array.isArray(input.conditions) ? input.conditions : []).map(
+    (c: { field?: unknown; op?: unknown; value?: unknown }, i: number) => {
+      if (typeof c?.field !== 'string' || !c.field) throw badRequest(`conditions[${i}].field is required`);
+      if (!OPS.includes(c.op as Condition['op']))
+        throw badRequest(`conditions[${i}].op must be one of ${OPS.join(', ')}`);
+      return { field: c.field, op: c.op as Condition['op'], value: c.value ?? null };
+    },
+  );
   if (!Array.isArray(input.steps) || !input.steps.length) throw badRequest('A workflow needs at least one step');
   if (input.steps.length > 30) throw badRequest('A workflow can have at most 30 steps');
-  const steps: Step[] = input.steps.map((s: any, i: number) => {
-    if (!STEP_TYPES.includes(s?.type)) throw badRequest(`steps[${i}].type must be one of ${STEP_TYPES.join(', ')}`);
+  const steps: Step[] = input.steps.map((s: StepInput, i: number): Step => {
+    if (!STEP_TYPES.includes(s?.type as Step['type']))
+      throw badRequest(`steps[${i}].type must be one of ${STEP_TYPES.join(', ')}`);
     const need = (k: string) => {
       if (typeof s[k] !== 'string' || !s[k].trim()) throw badRequest(`steps[${i}].${k} is required`);
       return s[k] as string;
@@ -126,8 +167,8 @@ export function cleanDefinition(input: any): Definition {
         const request = cleanRequest(s.request, `steps[${i}]`);
         const save = (Array.isArray(s.save) ? s.save : [])
           .slice(0, 10)
-          .filter((x: any) => x?.field)
-          .map((x: any) => {
+          .filter((x: { field?: unknown } | null) => x?.field)
+          .map((x: { path?: unknown; field?: unknown }) => {
             const field = String(x.field).trim();
             if (!/^[\w.]{1,80}$/.test(field)) throw badRequest(`steps[${i}]: "${field}" is not a field`);
             return {
@@ -145,14 +186,16 @@ export function cleanDefinition(input: any): Definition {
   return { trigger, conditions, steps };
 }
 
-const lookup = (scope: any, path: string): unknown =>
-  path.split('.').reduce((x, k) => (x === null || x === undefined ? undefined : x[k]), scope);
+type Fields = Record<string, unknown>;
+const lookup = (scope: unknown, path: string): unknown =>
+  path.split('.').reduce<unknown>((x, k) => (x === null || x === undefined ? undefined : (x as Fields)[k]), scope);
 
 function fieldValue(scope: { record: Rec | null; answers: Record<string, unknown> }, field: string): unknown {
   if (field.startsWith('answers.')) return scope.answers[field.slice(8)];
   const r = scope.record;
   if (!r) return undefined;
-  if (['title', 'status', 'owner_id', 'ref', 'module'].includes(field)) return (r as any)[field];
+  if (['title', 'status', 'owner_id', 'ref', 'module'].includes(field))
+    return r[field as 'title' | 'status' | 'owner_id' | 'ref' | 'module'];
   return r.data[field.replace(/^data\./, '')];
 }
 
@@ -205,11 +248,11 @@ export const sampleScope = (recordId?: string | null) =>
 
 function scopeOf(ctx: Ctx) {
   const record = ctx.recordId ? findRecord(ctx.recordId) : null;
-  const req = ctx.requestId ? one<any>('SELECT * FROM form_requests WHERE id = ?', ctx.requestId) : null;
+  const req = ctx.requestId ? one<FormRequestRow>('SELECT * FROM form_requests WHERE id = ?', ctx.requestId) : null;
   const answers = parse<Record<string, unknown>>(req?.answers, {});
   const form = req
     ? {
-        name: parse<any>(req.snapshot, {}).name,
+        name: parse<Partial<Snapshot>>(req.snapshot, {}).name,
         recipient: req.recipient_name,
         email: req.recipient_email,
         submittedAt: req.submitted_at,
@@ -363,11 +406,11 @@ async function executeStep(
       const saved: string[] = [];
       if (record && res.ok && step.save?.length) {
         const answer = res.json !== undefined ? res.json : res.text;
-        const patch: any = { data: {} };
+        const patch: { status?: unknown; title?: unknown; data: Record<string, unknown> } = { data: {} };
         for (const s of step.save) {
           const v = pick(answer, s.path);
           const value = v === undefined ? null : typeof v === 'object' && v !== null ? JSON.stringify(v) : v;
-          if (['status', 'title'].includes(s.field)) patch[s.field] = value;
+          if (['status', 'title'].includes(s.field)) patch[s.field as 'status' | 'title'] = value;
           else patch.data[s.field.replace(/^data\./, '')] = value;
           saved.push(s.field);
         }
@@ -439,9 +482,10 @@ function log(runId: string, entry: object): void {
  */
 const RUN_WITH_DEFINITION =
   'SELECT wr.id, wr.status, wr.context, wr.step_index, COALESCE(wr.definition, w.definition) AS definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?';
+type RunWithDefinition = Pick<WorkflowRunRow, 'id' | 'status' | 'context' | 'step_index'> & { definition: string };
 
 async function executeRun(runId: string): Promise<void> {
-  const r = one<any>(RUN_WITH_DEFINITION, runId);
+  const r = one<RunWithDefinition>(RUN_WITH_DEFINITION, runId);
   if (!r || r.status !== 'running') return;
   const def = parse<Definition>(r.definition, { trigger: { type: 'manual' }, conditions: [], steps: [] });
   const ctx = parse<Ctx>(r.context, { depth: 0, trigger: 'manual' });
@@ -453,10 +497,10 @@ async function executeRun(runId: string): Promise<void> {
         run("UPDATE workflow_runs SET status = 'waiting', step_index = ? WHERE id = ?", i, runId);
         return;
       }
-    } catch (err: any) {
-      const message = err?.details
-        ? `${err.message}: ${[].concat(err.details).join('; ')}`
-        : String(err?.message || err);
+    } catch (err) {
+      const message = (err as Partial<HttpError> | null)?.details
+        ? `${(err as HttpError).message}: ${([] as unknown[]).concat((err as HttpError).details).join('; ')}`
+        : String((err as Error | null)?.message || err);
       log(runId, { step: i, type: def.steps[i].type, ok: false, note: message });
       run("UPDATE workflow_runs SET status = 'failed', step_index = ?, finished_at = ? WHERE id = ?", i, now(), runId);
       return;
@@ -505,7 +549,7 @@ export function keepVersion(workflowId: string, savedBy: string | null, note?: s
 }
 
 export function versionsOf(workflowId: string): WorkflowVersion[] {
-  const rows = all<any>(
+  const rows = all<Omit<WorkflowVersionRow, 'workflow_id'>>(
     'SELECT version, name, description, definition, saved_by, saved_at, note FROM workflow_versions WHERE workflow_id = ? ORDER BY version DESC',
     workflowId,
   );
@@ -561,9 +605,9 @@ export async function startRun(workflowId: string, ctx: Ctx): Promise<string> {
 }
 
 function enabledWorkflows(): { id: string; def: Definition }[] {
-  return all<any>('SELECT id, definition FROM workflows WHERE enabled = 1')
-    .map((w) => ({ id: w.id, def: parse<Definition>(w.definition, null as any) }))
-    .filter((w) => w.def);
+  return all<Pick<WorkflowRow, 'id' | 'definition'>>('SELECT id, definition FROM workflows WHERE enabled = 1')
+    .map((w) => ({ id: w.id, def: parse<Definition | null>(w.definition, null) }))
+    .filter((w) => w.def) as { id: string; def: Definition }[];
 }
 
 async function onEvent(e: AppEvent): Promise<void> {
@@ -624,7 +668,10 @@ export async function runDateTriggers(): Promise<void> {
   }
 }
 
-export function canDecide(user: AuthUser, approval: any): boolean {
+export function canDecide(
+  user: AuthUser,
+  approval: Pick<ApprovalRow, 'assignee_user_id' | 'assignee_group_id'>,
+): boolean {
   return (
     can(user, 'workflows.manage') ||
     approval.assignee_user_id === user.id ||
@@ -641,7 +688,7 @@ export async function decideApproval(
   user: AuthUser,
   ip?: string,
 ): Promise<void> {
-  const a = one<any>('SELECT * FROM approvals WHERE id = ?', id);
+  const a = one<ApprovalRow>('SELECT * FROM approvals WHERE id = ?', id);
   if (!a) throw notFound('Approval not found');
   if (a.status !== 'pending') throw badRequest('This approval has already been decided');
   if (!canDecide(user, a)) throw forbidden('This approval is not assigned to you');
@@ -692,7 +739,7 @@ export async function decideApproval(
     return;
   }
   if (!a.run_id) return;
-  const r = one<any>(RUN_WITH_DEFINITION, a.run_id);
+  const r = one<RunWithDefinition>(RUN_WITH_DEFINITION, a.run_id);
   if (!r || r.status !== 'waiting') return;
   log(a.run_id, {
     step: a.step_index,
@@ -701,11 +748,14 @@ export async function decideApproval(
     note: `${decision} by ${user.name}`,
   });
   if (decision === 'approved') {
-    run("UPDATE workflow_runs SET status = 'running', step_index = ? WHERE id = ?", a.step_index + 1, a.run_id);
+    // An approval of a run always has its step. Without one, null + 1 would go on with the second step.
+    run("UPDATE workflow_runs SET status = 'running', step_index = ? WHERE id = ?", a.step_index! + 1, a.run_id);
     await executeRun(a.run_id);
   } else {
     run("UPDATE workflow_runs SET status = 'rejected', finished_at = ? WHERE id = ?", now(), a.run_id);
-    const step = parse<Definition>(r.definition, null as any)?.steps[a.step_index];
+    // The step that asked is an approval. Only a run without a definition of its own can meet another step here.
+    const step = parse<Definition | null>(r.definition, null)?.steps[a.step_index!] as
+      Extract<Step, { type: 'approval' }> | undefined;
     if (step?.onRejectStatus && a.record_id && findRecord(a.record_id)) {
       try {
         updateRecord(a.record_id, { status: step.onRejectStatus }, systemActor, { depth: MAX_DEPTH });
