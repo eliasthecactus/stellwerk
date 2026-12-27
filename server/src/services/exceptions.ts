@@ -20,6 +20,7 @@ import {
   type Viewer,
 } from './records.js';
 import { getSettings } from './settings.js';
+import type { RecordRow } from '../rows.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -150,7 +151,7 @@ function versionOf(r: { id: string; module: string }): Record<string, unknown> {
 }
 function scoreOf(id: string): Record<string, unknown> {
   const r = one<{ data: string }>('SELECT data FROM records WHERE id = ?', id);
-  const d = parse<Record<string, any>>(r?.data, {});
+  const d = parse<{ score?: number; residual_score?: number }>(r?.data, {});
   return { score: d.score ?? null, residual_score: d.residual_score ?? null };
 }
 
@@ -188,7 +189,7 @@ function addMonths(date: string, months: number): string {
 
 /** The exceptions linked to a policy or control with "exempts" that this person may read, those in force first. */
 export function exceptionsFor(recordId: string, viewer: Viewer) {
-  return all<any>(
+  return all<Pick<RecordRow, 'id' | 'ref' | 'title' | 'status'> & { valid_until: string | null }>(
     `SELECT r.id, r.ref, r.title, r.status, json_extract(r.data, '$.valid_until') AS valid_until FROM links l JOIN records r ON r.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END
      WHERE (l.a_id = ? OR l.b_id = ?) AND l.relation = 'exempts' AND r.module = 'exceptions' AND r.deleted_at IS NULL ORDER BY r.status = 'approved' DESC, valid_until`,
     recordId,

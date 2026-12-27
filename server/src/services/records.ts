@@ -5,7 +5,7 @@ import { HttpError, badRequest, can, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
 import { notify } from './inbox.js';
-import type { RecordRow } from '../rows.js';
+import type { LinkRow, RecordRow } from '../rows.js';
 import type { DeletedRecord, EditConflict, RecordVersion } from '../shared.js';
 
 export type { RecordRow } from '../rows.js';
@@ -103,7 +103,7 @@ export function getModule(key: string): ModuleDef {
 }
 
 function hydrate(r: RecordRow & { owner_name?: string | null }): Rec {
-  const { data, deleted_at: _d, owner_name, restricted_to, ...rest } = r as any;
+  const { data, deleted_at: _d, owner_name, restricted_to, ...rest } = r;
   return {
     ...rest,
     restricted_to: restricted_to ? parse<string[]>(restricted_to, []) : null,
@@ -649,7 +649,7 @@ export function linkRecords(aId: string, bId: string, relation: string, actor: A
 }
 
 export function unlink(linkId: string, actor: Actor): void {
-  const l = one<any>('SELECT * FROM links WHERE id = ?', linkId);
+  const l = one<LinkRow>('SELECT * FROM links WHERE id = ?', linkId);
   if (!l) throw notFound('Link not found');
   const a = findRecord(l.a_id),
     b = findRecord(l.b_id);
@@ -675,7 +675,12 @@ export type LinkView = {
 
 export function linksOf(recordId: string, viewer?: Viewer): LinkView[] {
   const v = viewer ? visibleSql(viewer) : { sql: '1 = 1', params: [] };
-  return all<any>(
+  return all<
+    Pick<LinkRow, 'id' | 'relation'> & { direction: 'out' | 'in'; rid: string } & Pick<
+        RecordRow,
+        'module' | 'ref' | 'title' | 'status'
+      >
+  >(
     `SELECT l.id, l.relation, CASE WHEN l.a_id = ? THEN 'out' ELSE 'in' END AS direction,
             r.id AS rid, r.module, r.ref, r.title, r.status
      FROM links l JOIN records r ON r.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END

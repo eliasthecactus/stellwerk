@@ -18,8 +18,9 @@ import { audit } from './audit.js';
 import { decisionsOf, getDecision, recordDecision, revokeDecisions, type Decision } from './decisions.js';
 import { notify, membersOf } from './inbox.js';
 import { d3State, downloadD3, recheckNow, refsOf, type ExternalRef } from './integrations.js';
-import { getModule, getRecord, updateRecord, type Rec } from './records.js';
+import { getModule, getRecord, updateRecord, type Rec, type RecData } from './records.js';
 import { getSettings, type Approvers, type People } from './settings.js';
+import type { ApprovalRow } from '../rows.js';
 
 export type VersionRow = {
   id: string;
@@ -62,17 +63,18 @@ export const sameVersion = (a: unknown, b: unknown) => {
   return n(a) === n(b);
 };
 
-export function controlledModule(key: string): ModuleDef & { controlled: NonNullable<ModuleDef['controlled']> } {
+type ControlledModule = ModuleDef & { controlled: NonNullable<ModuleDef['controlled']> };
+export function controlledModule(key: string): ControlledModule {
   const mod = getModule(key);
   if (!mod.controlled) throw badRequest(`${key} is not a controlled document register`);
-  return mod as any;
+  return mod as ControlledModule;
 }
 
 /**
  * What a version's hash covers. For policies it is the same body as before document control, so the seals of
  * earlier acknowledgements stay valid.
  */
-function bodyOf(mod: ModuleDef, title: string, data: Record<string, any>): Record<string, unknown> {
+function bodyOf(mod: ModuleDef, title: string, data: RecData): Record<string, unknown> {
   const c = mod.controlled!;
   if (mod.key === 'policies')
     return {
@@ -85,14 +87,13 @@ function bodyOf(mod: ModuleDef, title: string, data: Record<string, any>): Recor
     c.contentFields.filter((k) => k !== c.approvedOnField).map((k) => [k, k === 'title' ? title : (data[k] ?? null)]),
   );
 }
-const hashOf = (mod: ModuleDef, title: string, data: Record<string, any>) =>
-  sha256(canonical(bodyOf(mod, title, data)));
+const hashOf = (mod: ModuleDef, title: string, data: RecData) => sha256(canonical(bodyOf(mod, title, data)));
 
 /**
  * The readable text kept with a published version. Policies have a summary and a content field; other controlled
  * registers (continuity plans) get their content fields written out as sections, so a version can be read and compared.
  */
-export function versionText(mod: ModuleDef, data: Record<string, any>): { summary: string; content: string } {
+export function versionText(mod: ModuleDef, data: RecData): { summary: string; content: string } {
   if (mod.key === 'policies') return { summary: String(data.summary ?? ''), content: String(data.content ?? '') };
   const c = mod.controlled!;
   const skip = new Set(['title', c.versionField, c.approvedOnField]);
@@ -126,9 +127,9 @@ const published = (recordId: string) =>
   all<VersionRow>('SELECT * FROM document_versions WHERE record_id = ? ORDER BY created_at DESC, rowid DESC', recordId);
 
 /** The fields of a version as it was approved. For policies the summary and content columns are the text; elsewhere the stored data is, and the columns only show it. */
-function dataOf(mod: ModuleDef, v: VersionRow): Record<string, any> {
+function dataOf(mod: ModuleDef, v: VersionRow): RecData {
   return {
-    ...parse<Record<string, any>>(v.data, {}),
+    ...parse<RecData>(v.data, {}),
     [mod.controlled?.versionField ?? 'version']: v.version,
     ...(mod.key === 'policies' ? { summary: v.summary, content: v.content } : {}),
   };
@@ -246,8 +247,12 @@ export function nextVersions(current: string | null | undefined): { minor: strin
 
 const sourceOf = (recordId: string): ExternalRef | null =>
   refsOf(recordId).find((r) => r.role === 'source' && r.source === 'd3') ?? null;
+type Review = Pick<
+  ApprovalRow,
+  'id' | 'status' | 'comment' | 'created_at' | 'decided_at' | 'assignee_user_id' | 'assignee_group_id'
+> & { assignee: string | null; group_name: string | null; decided_by_name: string | null };
 const reviewsOf = (recordId: string) =>
-  all<any>(
+  all<Review>(
     `SELECT a.id, a.status, a.comment, a.created_at, a.decided_at, a.assignee_user_id, a.assignee_group_id, u.name AS assignee, g.name AS group_name, d.name AS decided_by_name
    FROM approvals a LEFT JOIN users u ON u.id = a.assignee_user_id LEFT JOIN groups g ON g.id = a.assignee_group_id LEFT JOIN users d ON d.id = a.decided_by
    WHERE a.record_id = ? AND a.kind = 'document_review' ORDER BY a.created_at DESC`,
@@ -558,8 +563,8 @@ export async function approveDocument(
     if (s.documents.checkSource) {
       try {
         fresh = await recheckNow(ref.id);
-      } catch (err: any) {
-        problems.push(`d.3 could not be read: ${err?.message ?? err}`);
+      } catch (err) {
+        problems.push(`d.3 could not be read: ${(err as Error | null)?.message ?? err}`);
       }
       if (fresh?.gone_at) problems.push('The source document no longer exists in d.3');
       else if (fresh) {
@@ -588,13 +593,13 @@ export async function approveDocument(
     if (s.documents.freezeSource && !r.gone_at) {
       try {
         frozen = await downloadD3(r.url || r.external_id);
-      } catch (err: any) {
+      } catch (err) {
         if (override.length < 10)
           throw new HttpError(
             409,
-            `The file could not be copied from d.3: ${err?.message ?? err}. Give a reason of at least 10 characters to approve without the copy.`,
+            `The file could not be copied from d.3: ${(err as Error | null)?.message ?? err}. Give a reason of at least 10 characters to approve without the copy.`,
           );
-        source.copy_failed = String(err?.message ?? err);
+        source.copy_failed = String((err as Error | null)?.message ?? err);
       }
     }
   }

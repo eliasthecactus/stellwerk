@@ -44,7 +44,7 @@ export function evidenceReuse(user: AuthUser, onlyId?: string): EvidenceReuse {
   }
   const items: EvidenceUse[] = evidence
     .map((e) => {
-      const data = parse<Record<string, any>>(e.data, {});
+      const data = parse<{ result?: string; collected_on?: string; valid_until?: string }>(e.data, {});
       const mine = [...(proves.get(e.id) ?? [])]
         .map((id) => controls.get(id)!)
         .sort((a, b) => a.ref.localeCompare(b.ref));

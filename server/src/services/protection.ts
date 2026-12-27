@@ -11,8 +11,9 @@ import { all, run, tx } from '../db.js';
 import { can } from '../http.js';
 import { moduleMap } from '../modules.js';
 import { subscribe, type AppEvent } from './events.js';
-import { visibleSql, type Viewer } from './records.js';
+import { visibleSql, type RecData, type Viewer } from './records.js';
 import { getSettings, type Settings } from './settings.js';
+import type { RecordRow } from '../rows.js';
 
 export type Goal = 'c' | 'i' | 'a';
 const GOALS: Goal[] = ['c', 'i', 'a'];
@@ -23,7 +24,7 @@ const DERIVED: Record<Goal, string> = {
   a: 'derived_availability',
 };
 
-type Row = { id: string; module: string; ref: string; title: string; status: string; data: Record<string, any> };
+type Row = { id: string; module: string; ref: string; title: string; status: string; data: RecData };
 export type Source = {
   id: string;
   module: string;
@@ -38,7 +39,7 @@ type Derived = Record<Goal, { level: number | null; sources: Source[] }>;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** The level a BIA asks for availability: the higher of what its criticality and its RTO say. */
-export function biaLevel(d: Record<string, any>, flow: Settings['protectionFlow'], max: number): number | null {
+export function biaLevel(d: RecData, flow: Settings['protectionFlow'], max: number): number | null {
   let level = 0;
   const crit =
     typeof d.criticality === 'string' ? ((flow.criticality as Record<string, number>)[d.criticality] ?? 0) : 0;
@@ -50,7 +51,7 @@ export function biaLevel(d: Record<string, any>, flow: Settings['protectionFlow'
 
 /** What a processing activity asks for: confidentiality from the kind of personal data, integrity as set. */
 export function processingLevels(
-  d: Record<string, any>,
+  d: RecData,
   flow: Settings['protectionFlow'],
   max: number,
 ): Partial<Record<Goal, number>> {
@@ -62,7 +63,7 @@ export function processingLevels(
 }
 
 function load() {
-  const rows = all<any>(
+  const rows = all<Pick<RecordRow, 'id' | 'module' | 'ref' | 'title' | 'status' | 'data'>>(
     `SELECT id, module, ref, title, status, data FROM records WHERE deleted_at IS NULL AND module IN ('assets', 'bia', 'processing_activities', 'risks', 'threats')`,
   ).map((r) => ({ ...r, data: JSON.parse(r.data || '{}') }) as Row);
   const byId = new Map(rows.map((r) => [r.id, r]));

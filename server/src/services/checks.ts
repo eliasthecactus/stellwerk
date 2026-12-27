@@ -7,25 +7,41 @@ import { moduleMap, modules, type Label, type ModuleDef } from '../modules.js';
 import { deadlinesOf } from './deadlines.js';
 import { d3State } from './integrations.js';
 import { sameVersion, versionIntact, type VersionRow } from './documents.js';
-import { visibleSql, type Viewer } from './records.js';
+import { visibleSql, type RecData, type Viewer } from './records.js';
 import { acceptanceIndex, effectiveScore } from './riskAcceptance.js';
 import { changedSinceSignOff } from './privacy.js';
 import { continuityIndex } from './continuity.js';
 import { getSettings } from './settings.js';
+import type { ExternalRefRow, LinkRow, RecordRow } from '../rows.js';
 
 export type Severity = 'high' | 'medium' | 'low';
 export type Finding = { code: string; severity: Severity; message: Label };
-type Row = {
-  id: string;
-  module: string;
-  ref: string;
-  title: string;
-  status: string;
-  owner_id: string | null;
-  data: Record<string, any>;
-  created_at: string;
-  updated_at: string;
+/**
+ * The fields the rules compare, over all registers: a key such as `type` or `kind` means the one of the register the
+ * rule is for. Every other field is only looked at for being empty or for one value. The `!` on some of them stands
+ * for one of two things: `empty` was asked first, or the field may be missing and `includes` then finds nothing.
+ */
+type Fields = RecData & {
+  access_review?: string;
+  collected_on?: string;
+  contract_end?: string;
+  criticality?: string;
+  fdpic_consultation?: string;
+  kind?: string;
+  last_assessment?: string;
+  next_test?: string;
+  relevance?: string;
+  result?: string;
+  risk_level?: string;
+  severity?: string;
+  type?: string;
+  valid_until?: string;
 };
+type StoredRow = Pick<
+  RecordRow,
+  'id' | 'module' | 'ref' | 'title' | 'status' | 'owner_id' | 'data' | 'created_at' | 'updated_at'
+>;
+type Row = Omit<StoredRow, 'data'> & { data: Fields };
 type LinkBrief = { id: string; relation: string; module: string; status: string };
 type RefBrief = {
   source: string;
@@ -88,7 +104,9 @@ export function buildContext(): Ctx {
     if (!links.has(id)) links.set(id, []);
     links.get(id)!.push(l);
   };
-  for (const l of all<any>(
+  for (const l of all<
+    Pick<LinkRow, 'a_id' | 'b_id' | 'relation'> & { am: string; ast: string; bm: string; bst: string }
+  >(
     `SELECT l.a_id, l.b_id, l.relation, a.module AS am, a.status AS ast, b.module AS bm, b.status AS bst FROM links l
      JOIN records a ON a.id = l.a_id JOIN records b ON b.id = l.b_id WHERE a.deleted_at IS NULL AND b.deleted_at IS NULL`,
   )) {
@@ -97,7 +115,9 @@ export function buildContext(): Ctx {
   }
   const ids = (sql: string) => new Set(all<{ id: string }>(sql).map((r) => r.id));
   const refs = new Map<string, RefBrief[]>();
-  for (const r of all<any>('SELECT record_id, source, kind, title, role, gone_at, meta FROM external_refs')) {
+  for (const r of all<Pick<ExternalRefRow, 'record_id' | 'source' | 'kind' | 'title' | 'role' | 'gone_at' | 'meta'>>(
+    'SELECT record_id, source, kind, title, role, gone_at, meta FROM external_refs',
+  )) {
     if (!refs.has(r.record_id)) refs.set(r.record_id, []);
     refs.get(r.record_id)!.push({
       source: r.source,
@@ -265,7 +285,7 @@ const RULES: Record<
       (v) => Number(v) >= c.protectionHigh,
     );
     if (
-      ['quarterly', 'half_yearly', 'yearly'].includes(d.access_review) &&
+      ['quarterly', 'half_yearly', 'yearly'].includes(d.access_review!) &&
       isDay(d.next_access_review) &&
       d.next_access_review < c.today &&
       !c.reviewing.has(r.id)
@@ -278,7 +298,7 @@ const RULES: Record<
       );
     }
     if (
-      ['application', 'service'].includes(d.type) &&
+      ['application', 'service'].includes(d.type!) &&
       Number(d.confidentiality ?? d.derived_confidentiality) >= c.protectionHigh &&
       (empty(d.access_review) || d.access_review === 'none')
     ) {
@@ -399,12 +419,12 @@ const RULES: Record<
       if (empty(d.test_frequency))
         add('control.no_test_plan', 'low', 'No test interval is set.', 'Es ist kein Prüfintervall festgelegt.');
     }
-    if (!empty(d.next_test) && d.next_test < c.today)
+    if (!empty(d.next_test) && d.next_test! < c.today)
       add(
         'control.test_overdue',
         'medium',
         `The test has been due since ${d.next_test}.`,
-        `Die Prüfung ist seit dem ${date(d.next_test)} fällig.`,
+        `Die Prüfung ist seit dem ${date(d.next_test!)} fällig.`,
       );
     if (
       r.status === 'not_started' &&
@@ -456,7 +476,7 @@ const RULES: Record<
         !d.gone &&
         isDay(d.meta.modified) &&
         !empty(r.data.collected_on) &&
-        d.meta.modified.slice(0, 10) > r.data.collected_on,
+        d.meta.modified.slice(0, 10) > r.data.collected_on!,
     );
     if (changed.length)
       add(
@@ -530,7 +550,7 @@ const RULES: Record<
   incidents(r, c, _has, add) {
     const d = r.data;
     const done = ['resolved', 'closed'].includes(r.status);
-    const serious = ['high', 'critical'].includes(d.severity);
+    const serious = ['high', 'critical'].includes(d.severity!);
     if (!done && serious && !r.owner_id)
       add(
         'incident.no_owner',
@@ -571,7 +591,7 @@ const RULES: Record<
   suppliers(r, c, _has, add) {
     const d = r.data;
     if (r.status === 'offboarded') return;
-    const critical = ['high', 'critical'].includes(d.criticality);
+    const critical = ['high', 'critical'].includes(d.criticality!);
     if (empty(d.criticality))
       add('supplier.no_criticality', 'low', 'The criticality is not rated.', 'Die Kritikalität ist nicht bewertet.');
     if (empty(d.last_assessment) && !c.answered.has(r.id))
@@ -583,21 +603,21 @@ const RULES: Record<
       );
     else if (
       !empty(d.last_assessment) &&
-      Date.parse(c.today) - Date.parse(d.last_assessment) > (critical ? 365 : 730) * 86_400_000
+      Date.parse(c.today) - Date.parse(d.last_assessment!) > (critical ? 365 : 730) * 86_400_000
     ) {
       add(
         'supplier.assessment_old',
         'medium',
         `The last assessment dates from ${d.last_assessment}.`,
-        `Die letzte Beurteilung stammt vom ${date(d.last_assessment)}.`,
+        `Die letzte Beurteilung stammt vom ${date(d.last_assessment!)}.`,
       );
     }
-    if (!empty(d.contract_end) && d.contract_end < c.today)
+    if (!empty(d.contract_end) && d.contract_end! < c.today)
       add(
         'supplier.contract_ended',
         'medium',
         `The contract ended on ${d.contract_end}.`,
-        `Der Vertrag ist am ${date(d.contract_end)} abgelaufen.`,
+        `Der Vertrag ist am ${date(d.contract_end!)} abgelaufen.`,
       );
     if (empty(d.contact_email))
       add(
@@ -621,7 +641,7 @@ const RULES: Record<
         'No corrective action is defined.',
         'Es ist keine Korrekturmassnahme festgelegt.',
       );
-    if (['major', 'minor'].includes(d.type) && empty(d.root_cause))
+    if (['major', 'minor'].includes(d.type!) && empty(d.root_cause))
       add(
         'finding.no_cause',
         'low',
@@ -633,7 +653,7 @@ const RULES: Record<
   bia(r, _c, _has, add) {
     const d = r.data;
     if (r.status === 'retired') return;
-    const critical = ['high', 'critical'].includes(d.criticality);
+    const critical = ['high', 'critical'].includes(d.criticality!);
     if (d.objectives_met === 'rto_over_mtd')
       add(
         'bia.rto_over_mtd',
@@ -730,14 +750,14 @@ const RULES: Record<
   bc_exercises(r, _c, has, add) {
     const d = r.data;
     if (r.status !== 'held') return;
-    if (['failed', 'partly'].includes(d.result) && !has('corrective_actions'))
+    if (['failed', 'partly'].includes(d.result!) && !has('corrective_actions'))
       add(
         'exercise.failed_no_action',
         'medium',
         'The exercise did not fully pass, and no corrective action is linked.',
         'Die Übung ist nicht ganz bestanden, und keine Korrekturmassnahme ist verknüpft.',
       );
-    if (['restore', 'failover', 'full', 'real_event'].includes(d.kind) && empty(d.achieved_rto_hours))
+    if (['restore', 'failover', 'full', 'real_event'].includes(d.kind!) && empty(d.achieved_rto_hours))
       add(
         'exercise.no_measurement',
         'low',
@@ -802,7 +822,7 @@ const RULES: Record<
   dpias(r, c, _has, add) {
     const d = r.data;
     if (r.status === 'closed') return;
-    if (d.residual_risk === 'high' && !['submitted', 'answered'].includes(d.fdpic_consultation))
+    if (d.residual_risk === 'high' && !['submitted', 'answered'].includes(d.fdpic_consultation!))
       add(
         'dpia.high_without_consultation',
         'high',
@@ -830,19 +850,19 @@ const RULES: Record<
         'Not linked to the policy, control or vulnerability it is about (relation "exempts").',
         'Nicht mit der Richtlinie, dem Control oder der Schwachstelle verknüpft, um die es geht (Beziehung "nimmt aus").',
       );
-    if (['high', 'critical'].includes(d.risk_level) && !has('risks'))
+    if (['high', 'critical'].includes(d.risk_level!) && !has('risks'))
       add(
         'exception.no_risk',
         'medium',
         'A high-risk exception without a linked risk.',
         'Eine Ausnahme mit hohem Risiko ohne verknüpftes Risiko.',
       );
-    if (r.status === 'approved' && !empty(d.valid_until) && d.valid_until < c.today)
+    if (r.status === 'approved' && !empty(d.valid_until) && d.valid_until! < c.today)
       add(
         'exception.expired_in_use',
         'high',
         `Approved, but ended on ${d.valid_until}.`,
-        `Genehmigt, aber am ${date(d.valid_until)} abgelaufen.`,
+        `Genehmigt, aber am ${date(d.valid_until!)} abgelaufen.`,
       );
     const from = isDay(d.valid_from) ? d.valid_from : r.created_at.slice(0, 10);
     if (isDay(d.valid_until) && monthsBetween(from, d.valid_until) > c.maxExceptionMonths)
@@ -869,7 +889,7 @@ const RULES: Record<
         'It is not described what the ISMS does about it.',
         'Es ist nicht beschrieben, was das ISMS dagegen tut.',
       );
-    if (['high', 'critical'].includes(r.data.relevance) && !has('risks'))
+    if (['high', 'critical'].includes(r.data.relevance!) && !has('risks'))
       add(
         'issue.no_risk',
         'low',
@@ -1056,10 +1076,10 @@ export function checkRow(r: Row, c: Ctx): Finding[] {
   return out.sort((a, b) => rank[a.severity] - rank[b.severity]);
 }
 
-const rowOf = (r: any): Row => ({ ...r, data: parse(r.data, {}) });
+const rowOf = (r: StoredRow): Row => ({ ...r, data: parse<Fields>(r.data, {}) });
 
 export function checkRecord(recordId: string): Finding[] {
-  const r = all<any>(
+  const r = all<StoredRow>(
     'SELECT id, module, ref, title, status, owner_id, data, created_at, updated_at FROM records WHERE id = ? AND deleted_at IS NULL',
     recordId,
   )[0];
@@ -1082,7 +1102,7 @@ export function checkAll(readable: (m: ModuleDef) => boolean, viewer?: Viewer) {
     let n = 0,
       high = 0,
       records = 0;
-    for (const raw of all<any>(
+    for (const raw of all<StoredRow>(
       'SELECT id, module, ref, title, status, owner_id, data, created_at, updated_at FROM records WHERE module = ? AND deleted_at IS NULL AND ' +
         vis.sql +
         ' ORDER BY ref',

@@ -9,6 +9,9 @@ import { validateData, ValidationError, type Field, type ModuleDef } from '../mo
 import { audit } from './audit.js';
 import { canSee, createRecord, findRecord, getModule, updateRecord, type RecordInput } from './records.js';
 
+/** What a row is refused with: `details` lists the issues when the check of the fields found some. */
+type Refusal = { message?: string; details: string[] };
+
 export const MAX_IMPORT_ROWS = 2000;
 /** Columns that are not fields of the register. */
 const CORE = ['ref', 'title', 'status', 'owner'] as const;
@@ -236,8 +239,10 @@ export function importRecords(moduleKey: string, input: ImportInput, user: AuthU
     if (!errors.length) {
       try {
         checkOnly(mod, p.rec, p.target?.data);
-      } catch (e: any) {
-        errors.push(...(Array.isArray(e?.details) ? e.details : [String(e?.message ?? e)]));
+      } catch (e) {
+        errors.push(
+          ...(Array.isArray((e as Refusal)?.details) ? (e as Refusal).details : [String((e as Refusal)?.message ?? e)]),
+        );
       }
     }
     return {
@@ -267,9 +272,11 @@ export function importRecords(moduleKey: string, input: ImportInput, user: AuthU
         } else {
           row.ref = createRecord(mod.key, p.rec, actor, { bulk: true }).ref;
         }
-      } catch (e: any) {
+      } catch (e) {
         row.action = 'error';
-        row.errors.push(...(Array.isArray(e?.details) ? e.details : [String(e?.message ?? e)]));
+        row.errors.push(
+          ...(Array.isArray((e as Refusal)?.details) ? (e as Refusal).details : [String((e as Refusal)?.message ?? e)]),
+        );
       }
     });
     applied = true;
