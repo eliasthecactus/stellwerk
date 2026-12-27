@@ -35,6 +35,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - A workflow run from before version 0.9.3 that still waits for an approval goes on with the steps its workflow had when the run started. Before, it went on with the workflow as it is now, so after a change another step could run than the one that was approved. Where the steps are not known any more, the run fails and its log says why.
 - The preview of a KPI that reads a list of plain texts from an API shows the texts and offers no fields for them. Before, it offered fields named 0, 1, 2 and showed each text letter by letter.
 - A form whose stored copy cannot be read says so to the person who opens, fills in or sends it, and changing an own register whose stored definition cannot be read says so too. Before, both ended in a server error.
+- A search in Tenable no longer fails when Tenable sends an empty row in a list, and the AI chat no longer fails when a provider sends an empty tool call. Such entries are left out.
 
 ## 0.37.2 - 2026-12-26
 

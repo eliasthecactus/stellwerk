@@ -5,8 +5,10 @@ import type { FastifyInstance } from 'fastify';
 import { client, setup, type Client } from './helpers.js';
 import { loadUser } from '../src/auth.js';
 import { one, run } from '../src/db.js';
+import { chatOpenAiCompatibleWith } from '../src/services/ai.js';
 import { sendNow, setGraphMailEndpoints } from '../src/services/mail.js';
 import { Ctx, chartData } from '../src/services/reportData.js';
+import { forgetTenableLists } from '../src/services/tenable.js';
 
 /** What the types showed when the services were typed (pull request #35), each with what went wrong. */
 let app: FastifyInstance;
@@ -24,7 +26,10 @@ const create = async (module: string, title: string, data: object = {}, extra: o
   return r.body;
 };
 
-/** One local server plays the Microsoft sign-in, Microsoft Graph and an API that a KPI reads. */
+const PLUGIN = { plugin_id: 201194, plugin_name: 'OpenSSH < 9.8 RCE (regreSSHion)', severity: 4, vpr_score: 8.4 };
+const HOST = { id: '11111111-1111-4111-8111-111111111111', fqdn: ['web01.corp.example'], ipv4: ['10.0.0.10'] };
+
+/** One local server plays the Microsoft sign-in, Microsoft Graph, Tenable and an API that a KPI reads. */
 function handler(req: http.IncomingMessage, res: http.ServerResponse) {
   const path = new URL(req.url!, base).pathname;
   const json = (status: number, data: unknown) => {
@@ -41,6 +46,11 @@ function handler(req: http.IncomingMessage, res: http.ServerResponse) {
       graphSaw.push(String(req.headers.authorization));
       return json(202, {});
     }
+    // Tenable Vulnerability Management with an empty row in each of its lists.
+    if (path === '/tenable/workbenches/vulnerabilities') return json(200, { vulnerabilities: [null, PLUGIN] });
+    if (path === '/tenable/workbenches/assets') return json(200, { assets: [null, HOST] });
+    if (path === '/tenable/filters/workbenches/vulnerabilities')
+      return json(200, { filters: [null, { name: 'plugin.attributes.cve.raw', operators: ['eq'] }] });
     // An API whose list holds plain texts, and one that mixes them with other things.
     if (path === '/texts') return json(200, { data: ['alpha', 'beta', 'gamma'] });
     if (path === '/mixed')
@@ -383,5 +393,62 @@ describe('something stored that cannot be read any more', () => {
     expect(
       one<{ status: string; answers: string }>('SELECT status, answers FROM form_requests WHERE id = ?', req.body.id),
     ).toEqual({ status: 'sent', answers: '{"company":"Signer Ltd"}' });
+  });
+});
+
+describe('an answer of another system with an empty entry in it', () => {
+  it('leaves an empty row of Tenable out of a search and of a lookup', async () => {
+    forgetTenableLists();
+    const tenable = { enabled: true, product: 'vm', baseUrl: `${base}/tenable`, accessKey: 'ak', secretKey: 'sk' };
+    expect((await admin.put('/api/admin/settings', { integrations: { tenable } })).status).toBe(200);
+    const search = async (kind: string, q: string) => {
+      const r = await admin.get(`/api/integrations/tenable/search?kind=${kind}&q=${encodeURIComponent(q)}`);
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body.items.map((i: any) => i.external_id);
+    };
+    expect(await search('vulnerability', 'openssh')).toEqual(['201194']);
+    expect(await search('vulnerability', 'CVE-2024-6387')).toEqual(['201194']);
+    expect(await search('asset', 'web01')).toEqual([HOST.id]);
+    // By its name an asset is looked up in the same list.
+    const asset = await create('assets', 'Web server', { type: 'hardware' });
+    const linked = await admin.post(`/api/records/assets/${asset.id}/references`, {
+      source: 'tenable',
+      kind: 'asset',
+      lookup: 'web01.corp.example',
+    });
+    expect(linked.status, JSON.stringify(linked.body)).toBe(201);
+    expect(linked.body.external_id).toBe(HOST.id);
+  });
+
+  it('leaves an empty tool call of an AI provider out, and keeps the others', async () => {
+    const send = (async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'Looking it up.',
+                tool_calls: [null, { id: 'c1', function: { name: 'list_modules', arguments: '{}' } }],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )) as typeof fetch;
+    const reply = await chatOpenAiCompatibleWith(
+      send,
+      'system',
+      [{ role: 'user', text: 'Which registers are there?' }],
+      [{ name: 'list_modules', description: 'Lists registers', inputSchema: { type: 'object', properties: {} } }],
+      { provider: 'litellm', model: 'plain', apiKey: 'k', baseUrl: 'https://proxy.example/v1' } as any,
+    );
+    expect(reply.calls).toEqual([{ id: 'c1', name: 'list_modules', args: {} }]);
+    expect(reply.text).toBe('Looking it up.');
+    // What the provider gets back on the next turn has no empty call either.
+    expect(reply.raw).toEqual({
+      role: 'assistant',
+      content: 'Looking it up.',
+      tool_calls: [{ id: 'c1', function: { name: 'list_modules', arguments: '{}' } }],
+    });
   });
 });

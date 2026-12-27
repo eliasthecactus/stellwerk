@@ -136,7 +136,9 @@ const text = (v: unknown, max = 200) =>
   String((Array.isArray(v) ? v[0] : v) ?? '')
     .trim()
     .slice(0, max);
-const rows = <T>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : []);
+/** The list of an answer. An empty entry in it is left out: there is nothing in it to show or to look for. */
+const rows = <T>(v: (T | null | undefined)[] | null | undefined): T[] =>
+  Array.isArray(v) ? v.filter((x): x is T => x !== null && x !== undefined) : [];
 const metaOf = (o: Record<string, unknown>) =>
   Object.fromEntries(
     Object.entries(o)
