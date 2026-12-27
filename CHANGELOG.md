@@ -26,6 +26,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - The definitions of the registers, which the web app reads at every start, travel once: 0.02 MB the first time instead of 0.10 MB, and nothing after that until a register or the risk method changes.
 - Screen readers announce the status and owner lists on a record page by name, and the dates below them as a list. The small grey texts of the top bar, the sidebar, the dashboard and the record page are dark enough to read.
 - Browser tests drive the built application in Chromium and WebKit on every pull request: signing in, records, approvals, the public form, German, the error card and an accessibility scan of three pages.
+- The accessibility scan reads every page, in the light and in the dark theme, and what it found is fixed. Grey text is dark enough to read on all pages, which in the dark theme it was on almost none. Screen readers name the switches of the settings, the cells of the impact table and the fields to copy from. The lists on My work and of the answers to a form are valid lists, and the keyboard reaches the code examples, the outbox and the audit log when they scroll.
 
 ## 0.37.2 - 2026-12-26
 

@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 
 /**
@@ -12,6 +13,19 @@ export const ADMIN = {
     return made;
   },
 };
+
+/**
+ * The key of the test server, which signs the personal links it mails. `e2e/server.mjs` makes the same key from the
+ * same password, so it is new with each run as well and stands nowhere.
+ */
+export const serverKey = (password: string) => createHash('sha256').update(`e2e key ${password}`).digest('hex');
+
+/**
+ * The token of a personal link the server only ever sends by mail, for example `acknowledgement:<recipient id>` for
+ * the page `/a/<token>`. The tests send no mail, so they work the link out the way the server does.
+ */
+export const personalToken = (what: string) =>
+  createHmac('sha256', serverKey(ADMIN.password)).update(what).digest('hex');
 
 /** Where the sessions of the two test users are kept between the set-up and the tests. */
 export const SESSION = { admin: 'e2e/.auth/admin.json', second: 'e2e/.auth/second.json' };
