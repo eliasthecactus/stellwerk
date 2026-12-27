@@ -1,0 +1,196 @@
+# Changelog
+
+What changed in each release of Stellwerk, newest first. The notes of a GitHub release are the section of its version in this file.
+
+Before you upgrade, read the sections between your version and the new one, and see [Upgrading](docs/install/upgrading.md).
+
+## Unreleased
+
+- A page that fails to render no longer blanks the whole application: a card says what happened and offers to reload.
+- Checking a password no longer holds up every other request.
+- Backups are packed and unpacked with tar 8, and no dependency has an open advisory. Backups of earlier versions still restore.
+- Release images carry an SBOM and their provenance, are scanned for known vulnerabilities and are signed. [Security](docs/install/security.md) shows how to verify the signature.
+- A release runs the same checks as every pull request, the container smoke test included. `latest` only moves with a full release.
+- Dependencies, GitHub Actions and the base image are watched for updates and advisories, and pinned to exact versions.
+- `SECURITY.md` says how to report a vulnerability.
+- The README is short and points to the documentation. Its full list of features is a page of the documentation now.
+- This changelog. One command sets the version in all three `package.json` files.
+
+## 0.37.2 - 2026-12-26
+
+- A person picked in a form field is no longer removed again in Safari.
+
+## 0.37.1 - 2026-12-26
+
+- Memberships that come from the identity provider are ticked and locked in the user and group editors.
+
+## 0.37.0 - 2026-12-26
+
+- The AI chat is a permission of its own.
+- Access reviews are apart from training campaigns, each with its own pages.
+- An account without a role sees no Gaps entry, and the dashboard says that a role is missing.
+- German terms were revised.
+
+## 0.36.2 - 2026-12-24
+
+- Fixes for the findings of a review of the whole repository.
+
+## 0.36.1 - 2026-12-22
+
+- A closed navigation section stays closed, and entries are indented under their section.
+
+## 0.36.0 - 2026-12-22
+
+- Review cycle for assets, with reviewers from the users, from Microsoft 365 or entered by hand, and reminders by mail.
+
+## 0.35.0 - 2026-12-21
+
+- The navigation is grouped by area of the ISMS, with pinned entries and a command palette (`Ctrl+K`).
+
+## 0.34.0 - 2026-12-21
+
+- A d.3 document as the evidence of a control test or as the source of a policy.
+- Exceptions to policies and controls, with an approver and an end date.
+- Context and scope: issues, interested parties and obligations.
+- Document control: draft, review, approval and published versions that cannot change.
+- A risk method with own scales, a threat catalogue, and protection needs that flow from processes to assets.
+- Data protection: the register of processing activities and DPIAs.
+- Business continuity: plans, exercises and proven recovery times.
+- Campaigns for training and for access reviews.
+- Vulnerability management, with CVE data from the NVD, CISA KEV and EPSS, and links to Tenable.
+
+## 0.26.3 - 2026-12-21
+
+- Fixes for review findings: access rules, sign-in, restricted records and background jobs.
+
+## 0.26.2 - 2026-12-19
+
+- Ask the ISMS: a better chat, and tools for models that take them only on the Responses API.
+
+## 0.26.1 - 2026-12-19
+
+- Past reports and recurring tasks: three findings of a review fixed.
+
+## 0.26.0 - 2026-12-19
+
+- Frameworks: compare editions and take ratings over.
+
+## 0.25.0 - 2026-12-19
+
+- Management review: decisions become tasks and are carried into the next review.
+
+## 0.24.0 - 2026-12-19
+
+- Suppliers: reassessment cycle.
+
+## 0.23.0 - 2026-12-19
+
+- Evidence reuse: what each piece of evidence proves.
+
+## 0.22.0 - 2026-12-19
+
+- Risks: the score over time.
+
+## 0.21.0 - 2026-12-19
+
+- New registers: objectives, impact analyses, corrective actions and the audit programme.
+
+## 0.20.0 - 2026-12-19
+
+- Audit evidence package: a framework with its controls, evidence and files as one ZIP.
+
+## 0.19.0 - 2026-12-19
+
+- Scheduled reports: a draft appears when a period has ended.
+
+## 0.18.0 - 2026-12-19
+
+- Deputies and absence: somebody decides while a person is away.
+
+## 0.17.0 - 2026-12-19
+
+- Workflows: versions to compare and restore, and failed runs can be retried.
+
+## 0.16.0 - 2026-12-19
+
+- Records: compare an earlier version with today and restore single fields.
+
+## 0.15.0 - 2026-12-19
+
+- Notification centre: a bell for what lands on your desk.
+
+## 0.14.0 - 2026-12-19
+
+- Recurring tasks: a finished task is followed by the next one.
+
+## 0.13.0 - 2026-12-19
+
+- Records: two people editing the same record no longer overwrite each other.
+
+## 0.12.0 - 2026-12-19
+
+- Recycle bin: deleted records can be put back.
+
+## 0.11.1 - 2026-12-19
+
+- Shared answer types between server and web app, visible limits, first tests of the web app.
+
+## 0.11.0 - 2026-12-19
+
+- Dashboard, My work, lists and dialogs reworked for daily use.
+
+## 0.10.0 - 2026-12-19
+
+- Reports: the figures of a past period are those of that time.
+
+## 0.9.3 - 2026-12-19
+
+- Workflows: a run keeps the definition it started with.
+
+## 0.9.2 - 2026-12-19
+
+- Reports: only what was saved is published and exported.
+
+## 0.9.1 - 2026-12-19
+
+- Reminder links, the destination after sign-in, My work, retest dates and load errors.
+
+## 0.9.0 - 2026-12-19
+
+- Import from CSV, reminders, risk acceptance, reporting deadlines and the second factor.
+
+## 0.8.0 - 2026-12-19
+
+- Access rules, the complete Swagger reference and this documentation.
+
+## 0.7.0 - 2026-12-18
+
+- Mails on assignment, deleting forms, and HTTP requests in KPIs and workflows.
+
+## 0.6.0 - 2026-12-18
+
+- Sign-in that asks for the email first, the emergency administrator, backups with restore, and changes by the AI assistant.
+
+## 0.5.0 - 2026-12-18
+
+- HTTPS only, trusted certificates, an own product name and a logo for dark backgrounds.
+
+## 0.4.0 - 2026-12-18
+
+- Reports with a report type editor, and branding.
+
+## 0.3.0 - 2026-12-18
+
+- Evidence, frameworks, acknowledgements, KPIs, the gap check and own registers.
+
+## 0.2.1 - 2026-12-18
+
+- Microsoft Foundry (Azure) as an AI provider.
+
+## 0.2.0 - 2026-12-18
+
+- The AI text assistant, and references to d.3 and TOPdesk.
+
+## 0.1.0 - 2026-12-17
+
+- First version.
