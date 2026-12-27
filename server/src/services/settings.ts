@@ -261,9 +261,10 @@ function merge(base: Node, over: Node): unknown {
   if (Array.isArray(base)) return structuredClone(Array.isArray(over) ? over : base);
   if (typeof base !== 'object' || base === null) return typeof over === typeof base ? over : base;
   const out: Record<string, unknown> = {};
-  // Text or a number where a group of settings belongs is not caught here: `in` throws on it.
+  // Text or a number where a group of settings belongs is not taken, like any other value of the wrong kind.
+  const given = typeof over === 'object' ? over : null;
   for (const k of Object.keys(base))
-    out[k] = over && k in over ? merge(base[k] as Node, over[k] as Node) : structuredClone(base[k]);
+    out[k] = given && k in given ? merge(base[k] as Node, given[k] as Node) : structuredClone(base[k]);
   return out;
 }
 

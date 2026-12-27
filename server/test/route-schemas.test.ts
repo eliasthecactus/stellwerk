@@ -216,6 +216,37 @@ describe('the check of a request against a schema', () => {
     expect(check(either, 'body', { steps: 'none' }).fits).toBe(true);
   });
 
+  it('does not start with objects put together, which would lose what each does not name', () => {
+    const search = Type.Object({ search: Type.Optional(Type.String()) });
+    // Checked without the guard, such a schema fits everything and hands on nothing: each part drops the other's.
+    expect(() => check(Type.Intersect([Paging, search]), 'querystring', {})).toThrow(/POST \/ puts objects together/);
+    expect(() => check(Type.Object({ page: Type.Intersect([Paging, search]) }), 'body', {})).toThrow(
+      /puts objects together/,
+    );
+    // Said as one object, both are there.
+    const one = Type.Object({ ...Paging.properties, ...search.properties });
+    expect(check(one, 'querystring', { limit: '20', search: 'open', more: '1' }).data).toEqual({
+      limit: 20,
+      search: 'open',
+    });
+  });
+
+  it('takes a day only if the calendar has it', () => {
+    const S = Type.Object({
+      day: Type.Optional(IsoDate),
+      until: Type.Optional(Emptyable(IsoDate)),
+      at: Type.Optional(Type.String({ format: 'date-time' })),
+    });
+    for (const day of ['2027-02-30', '2027-04-31', '2027-02-29', '2027-00-10', '2027-06-00'])
+      expect(check(S, 'body', { day }).error, day).toBe('day must be a date (YYYY-MM-DD)');
+    expect(check(S, 'body', { until: '2027-02-30' }).error).toBe('until must be a date (YYYY-MM-DD)');
+    expect(check(S, 'body', { at: '2027-02-30T10:00:00Z' }).error).toBe('at must be a date and time');
+    for (const day of ['2028-02-29', '2027-12-31', '2027-01-01'])
+      expect(check(S, 'body', { day }).fits, day).toBe(true);
+    expect(check(S, 'body', { at: '2028-02-29T23:59:59+01:00' }).fits).toBe(true);
+    expect(check(S, 'body', { at: '2027-06-30T08:15' }).fits).toBe(true);
+  });
+
   it('keeps the headers a schema does not name', () => {
     const headers = { 'x-one': '1', cookie: 'kept' };
     expect(check(Type.Object({ 'x-one': Type.String() }), 'headers', headers).data).toEqual(headers);
