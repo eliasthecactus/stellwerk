@@ -24,7 +24,7 @@ const create = async (module: string, title: string, data: object = {}, extra: o
   return r.body;
 };
 
-/** One local server plays the Microsoft sign-in and Microsoft Graph. */
+/** One local server plays the Microsoft sign-in, Microsoft Graph and an API that a KPI reads. */
 function handler(req: http.IncomingMessage, res: http.ServerResponse) {
   const path = new URL(req.url!, base).pathname;
   const json = (status: number, data: unknown) => {
@@ -41,6 +41,10 @@ function handler(req: http.IncomingMessage, res: http.ServerResponse) {
       graphSaw.push(String(req.headers.authorization));
       return json(202, {});
     }
+    // An API whose list holds plain texts, and one that mixes them with other things.
+    if (path === '/texts') return json(200, { data: ['alpha', 'beta', 'gamma'] });
+    if (path === '/mixed')
+      return json(200, { data: ['alpha', 7, null, ['x', 'y'], { name: 'pc1', os: { family: 'linux' } }] });
     json(404, {});
   });
 }
@@ -287,5 +291,39 @@ describe('an incident', () => {
     );
     expect(await rules(inc.id)).toEqual(['gdpr-breach']);
     expect(await codes(inc.id)).not.toContain('incident.no_owner');
+  });
+});
+
+describe('the preview of a KPI', () => {
+  const preview = async (url: string) => {
+    const r = await admin.post('/api/kpis/test', {
+      definition: {
+        type: 'computed',
+        formula: 'a',
+        measures: [
+          { name: 'a', source: 'http', request: { method: 'GET', url }, itemsPath: 'data', aggregate: 'count' },
+        ],
+      },
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body;
+  };
+
+  it('shows a list of plain texts as the texts, and offers no fields for them', async () => {
+    const texts = await preview(`${base}/texts`);
+    expect(texts.value).toBe(3);
+    expect(texts.measures.a).toEqual({
+      value: 3,
+      matched: 3,
+      total: 3,
+      sample: ['alpha', 'beta', 'gamma'],
+      fields: [],
+    });
+  });
+
+  it('takes the fields from the items that have any', async () => {
+    const mixed = await preview(`${base}/mixed`);
+    expect(mixed.measures.a.fields).toEqual(['name', 'os.family']);
+    expect(mixed.measures.a.sample).toEqual(['alpha', 7, null, ['x', 'y'], { name: 'pc1', os: '{"family":"linux"}' }]);
   });
 });

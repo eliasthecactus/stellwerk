@@ -33,6 +33,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - A figure in a report that shows a number field has the unit and the decimals set on that field. Before, it showed the number without a unit and rounded to a whole number.
 - Mail through Microsoft Graph asks for a new token after 50 minutes when the sign-in does not say how long its token lasts. Before, that token was kept until the server restarted. A sign-in that gives no token is reported as that, and nothing is sent to Graph.
 - A workflow run from before version 0.9.3 that still waits for an approval goes on with the steps its workflow had when the run started. Before, it went on with the workflow as it is now, so after a change another step could run than the one that was approved. Where the steps are not known any more, the run fails and its log says why.
+- The preview of a KPI that reads a list of plain texts from an API shows the texts and offers no fields for them. Before, it offered fields named 0, 1, 2 and showed each text letter by letter.
 
 ## 0.37.2 - 2026-12-26
 
