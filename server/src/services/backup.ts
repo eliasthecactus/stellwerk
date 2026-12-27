@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeWebStream } from 'node:stream/web';
 import Database from 'better-sqlite3';
 import * as tar from 'tar';
 import { config } from '../config.js';
@@ -112,7 +113,8 @@ async function doBackup(label: string, actor: Actor | null): Promise<BackupFile>
     };
     fs.writeFileSync(path.join(work, 'manifest.json'), JSON.stringify(manifest, null, 2));
     const entries = ['_backup', ...['files', 'tls'].filter(has), ...(manifest.secretKey ? ['secret.key'] : [])];
-    const archive = tar.c({ gzip: true, cwd: config.dataDir, portable: true }, entries) as unknown as Readable;
+    // tar hands out a web stream. Encryption and the file below take a Node stream.
+    const archive = Readable.fromWeb(tar.c({ gzip: true, cwd: config.dataDir, portable: true }, entries) as NodeWebStream<Uint8Array>);
     const out = fs.createWriteStream(part, { mode: 0o600 });
     if (password) await pipeline(archive, (src: AsyncIterable<Buffer>) => encrypt(src, password), out);
     else await pipeline(archive, out);
@@ -163,7 +165,8 @@ async function unpack(file: string, password: string): Promise<{ manifest: any; 
   fs.rmSync(stage, { recursive: true, force: true });
   fs.mkdirSync(stage, { recursive: true });
   const allowed = (p: string) => /^(_backup\/(manifest\.json|stellwerk\.db)|files(\/[^/]+)?\/?|tls(\/[^/]+)?\/?|secret\.key)$/.test(p.replace(/^\.\//, ''));
-  const extract = tar.x({ cwd: stage, strict: true, filter: (p: string, entry: any) => allowed(p) && ['File', 'Directory'].includes(entry.type ?? 'File') });
+  // Only plain files and directories at the known places are unpacked: no links, no devices, nothing elsewhere.
+  const extract = (archive: string) => tar.x({ file: archive, cwd: stage, strict: true, filter: (p, entry) => allowed(p) && (entry.type === 'File' || entry.type === 'Directory') });
   try {
     const size = fs.statSync(file).size;
     const head = Buffer.alloc(Math.min(HEAD, size));
@@ -184,11 +187,11 @@ async function unpack(file: string, password: string): Promise<{ manifest: any; 
       } catch {
         throw badRequest('The password is wrong, or the backup was changed or damaged.');
       }
-      await pipeline(fs.createReadStream(plain), extract as any);
+      await extract(plain);
       fs.rmSync(plain, { force: true });
     } else {
       fs.closeSync(fd);
-      await pipeline(fs.createReadStream(file), extract as any);
+      await extract(file);
     }
   } catch (err: any) {
     fs.rmSync(stage, { recursive: true, force: true });
