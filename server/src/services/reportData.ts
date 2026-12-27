@@ -27,10 +27,14 @@ import { checkAll } from './checks.js';
 import { listCampaigns } from './acknowledgements.js';
 import { handlerOf } from './campaigns.js';
 import { assess } from './assurance.js';
+import type { CampaignRow } from './campaigns.js';
+import type { RecData } from './records.js';
+import type { AckCampaignRow, KpiRow, RecordRow } from '../rows.js';
 
 export type Lang = 'en' | 'de';
 export type Period = { start: string; end: string; compareStart: string | null; compareEnd: string | null };
-export type Item = Record<string, any> & {
+/** A record on a day, its fields next to its own columns. Who reads some of the fields names them: `ctx.at<{ due_date?: string }>(…)`. */
+export type Item = RecData & {
   id: string;
   ref: string;
   title: string;
@@ -47,6 +51,13 @@ export const shiftDays = (date: string, days: number) =>
   new Date(Date.parse(date + 'T00:00:00Z') + days * DAY).toISOString().slice(0, 10);
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const endOf = (date: string) => date + 'T23:59:59.999Z';
+
+/** What `Ctx.at` reads of a record. */
+type Read = Pick<RecordRow, 'id' | 'ref' | 'title' | 'status' | 'owner_id' | 'data' | 'created_at' | 'updated_at'> & {
+  restricted: number;
+};
+/** The same with its fields unpacked, while the history is played back on it. */
+type Past = Omit<Read, 'data'> & { data: RecData };
 
 /** One evaluation of a report shares its lookups, since many blocks ask for the same register on the same day. */
 export class Ctx {
@@ -72,13 +83,13 @@ export class Ctx {
   }
 
   /** The records of a register as they were at the end of the given day. */
-  at(module: string, date: string): Item[] {
+  at<D = unknown>(module: string, date: string): (Item & D)[] {
     const key = `${module}|${date}`;
     const hit = this.cache.get(key);
-    if (hit) return hit;
+    if (hit) return hit as (Item & D)[];
     const mod = this.module(module);
     const until = endOf(date);
-    const rows = all<any>(
+    const rows = all<Read>(
       `SELECT r.id, r.ref, r.title, r.restricted_to IS NOT NULL AS restricted, r.status, r.owner_id, r.data, r.created_at, r.updated_at FROM records r
        WHERE r.module = ? AND r.created_at <= ?`,
       module,
@@ -102,8 +113,8 @@ export class Ctx {
       ).map((r) => [r.id, r.deleted_at]),
     );
     const there = (id: string) => (logged.has(id) ? !gone.get(id) : !deletedNow.has(id) || deletedNow.get(id)! > until);
-    const byId = new Map<string, any>(
-      rows.filter((r) => there(r.id)).map((r) => [r.id, { ...r, data: parse<Record<string, any>>(r.data, {}) }]),
+    const byId = new Map<string, Past>(
+      rows.filter((r) => there(r.id)).map((r) => [r.id, { ...r, data: parse<RecData>(r.data, {}) }]),
     );
     if (date < todayStr()) {
       for (const a of all<{ entity_id: string; details: string }>(
@@ -121,7 +132,8 @@ export class Ctx {
           const before = d.full && field in d.full ? d.full[field] : pair?.[0];
           // Long texts are shortened in the log. Those keep today's wording, which matters little for a comparison.
           if (typeof before === 'string' && before.length > 200 && before.endsWith('…')) continue;
-          if (field === 'title' || field === 'status' || field === 'owner_id') r[field] = before;
+          // The log keeps the earlier value of these three as the column had it.
+          if (field === 'title' || field === 'status' || field === 'owner_id') r[field] = before as string;
           else r.data[field] = before;
         }
       }
@@ -147,7 +159,7 @@ export class Ctx {
       .sort((a, b) => a.ref.localeCompare(b.ref));
     if (module === 'controls' && date < todayStr()) items = this.withAssurance(items, date);
     this.cache.set(key, items);
-    return items;
+    return items as (Item & D)[];
   }
 
   /**
@@ -213,7 +225,7 @@ export class Ctx {
   }
 }
 
-function derived(mod: ModuleDef, data: Record<string, any>) {
+function derived(mod: ModuleDef, data: RecData) {
   const d = { ...data };
   try {
     mod.compute?.(d);
@@ -273,15 +285,15 @@ export function cleanMeasures(input: unknown, formula: unknown): { measures: Rep
     formula:
       typeof formula === 'string' && formula.trim()
         ? formula
-        : (list.map((m: any) => m?.name).filter(Boolean)[0] ?? ''),
+        : (list.map((m: { name?: unknown } | null) => m?.name).filter(Boolean)[0] ?? ''),
   });
   if (def.type !== 'computed') throw badRequest('A calculation needs at least one measure');
   return {
     formula: def.formula,
     measures: def.measures.map((m, i) => {
-      const raw: any = list[i] ?? {};
+      const raw: { scope?: unknown; dateField?: unknown; at?: unknown } = list[i] ?? {};
       const extra: Partial<ReportMeasure> = {};
-      if (['period', 'compare'].includes(raw.scope)) extra.scope = raw.scope;
+      if (['period', 'compare'].includes(raw.scope as string)) extra.scope = raw.scope as ReportMeasure['scope'];
       if (typeof raw.dateField === 'string' && /^[\w.]{1,60}$/.test(raw.dateField)) extra.dateField = raw.dateField;
       if (raw.at === 'start') extra.at = 'start';
       return { ...m, ...extra };
@@ -289,7 +301,7 @@ export function cleanMeasures(input: unknown, formula: unknown): { measures: Rep
   };
 }
 
-function aggregate(items: any[], m: Pick<Measure, 'aggregate' | 'field'>): number {
+function aggregate(items: Item[], m: Pick<Measure, 'aggregate' | 'field'>): number {
   if (m.aggregate === 'count' || !AGGREGATES.includes(m.aggregate)) return items.length;
   const vs = items.flatMap((i) => valuesAt(i, m.field ?? '')).filter((v) => v !== null && v !== undefined && v !== '');
   const nums = vs.map(Number).filter(Number.isFinite);
@@ -492,9 +504,13 @@ function policiesOf(ctx: Ctx, controlId: string): string {
     .join('\n');
 }
 
-export function riskMovement(ctx: Ctx, o: { basis?: string; filter?: Cond }) {
+/** A risk in the comparison of two days, with its score on each. */
+type Moved = { ref: string; title: string; from: number | null; to: number | null };
+export type RiskMovement = { added: Moved[]; worsened: Moved[]; improved: Moved[]; closed: Moved[] };
+
+export function riskMovement(ctx: Ctx, o: { basis?: string; filter?: Cond }): RiskMovement {
   if (!ctx.allowed('risks.read')) return { added: [], worsened: [], improved: [], closed: [] };
-  const brief = (r: Item, from: number | null, to: number | null) => ({ ref: r.ref, title: r.title, from, to });
+  const brief = (r: Item, from: number | null, to: number | null): Moved => ({ ref: r.ref, title: r.title, from, to });
   const keep = (r: Item) => !o.filter || matches(r, o.filter);
   const before = new Map(
     ctx
@@ -508,7 +524,7 @@ export function riskMovement(ctx: Ctx, o: { basis?: string; filter?: Cond }) {
       .filter(keep)
       .map((r) => [r.id, r]),
   );
-  const out = { added: [] as any[], worsened: [] as any[], improved: [] as any[], closed: [] as any[] };
+  const out = { added: [] as Moved[], worsened: [] as Moved[], improved: [] as Moved[], closed: [] as Moved[] };
   for (const r of now.values()) {
     const b = before.get(r.id),
       cur = rating(r, o.basis ?? 'residual').s,
@@ -536,8 +552,8 @@ export function kpiRows(ctx: Ctx, o: { ids?: string[]; limit?: number; all?: boo
   if (!ctx.allowed('kpis.read') && !ctx.allowed('kpis.manage')) return [];
   const { end, compareEnd } = ctx.period;
   const rows = o.ids?.length
-    ? o.ids.map((id) => one<any>('SELECT * FROM kpis WHERE id = ?', id)).filter(Boolean)
-    : all<any>('SELECT * FROM kpis WHERE pinned = 1 ORDER BY name');
+    ? (o.ids.map((id) => one<KpiRow>('SELECT * FROM kpis WHERE id = ?', id)).filter(Boolean) as KpiRow[])
+    : all<KpiRow>('SELECT * FROM kpis WHERE pinned = 1 ORDER BY name');
   // A block shows a limited number of KPIs. A figure that counts KPIs looks at all of them.
   return (o.all ? rows : rows.slice(0, Math.min(Math.max(Number(o.limit) || 24, 1), 60))).map((k) => {
     // The 60 latest samples draw the trend line. The value to compare with is looked up on its own, however far back it is.
@@ -556,12 +572,12 @@ export function kpiRows(ctx: Ctx, o: { ids?: string[]; limit?: number; all?: boo
       : null;
     return {
       id: k.id,
-      name: k.name as string,
-      description: k.description as string,
-      unit: k.unit as string,
-      decimals: k.decimals as number,
-      direction: k.direction as string,
-      target: k.target as number | null,
+      name: k.name,
+      description: k.description,
+      unit: k.unit,
+      decimals: k.decimals,
+      direction: k.direction,
+      target: k.target,
       value: latest?.value ?? null,
       previous: before?.value ?? null,
       status: statusOf(k, latest?.value),
@@ -572,20 +588,25 @@ export function kpiRows(ctx: Ctx, o: { ids?: string[]; limit?: number; all?: boo
 
 // ----- record lists and charts -----
 
-export function recordTable(
-  ctx: Ctx,
-  o: {
-    module?: string;
-    scope?: string;
-    dateField?: string;
-    filter?: Cond;
-    ids?: string[] | null;
-    columns?: string[];
-    sort?: string;
-    dir?: string;
-    limit?: number;
-  },
-) {
+export type TableOptions = {
+  module?: string;
+  scope?: string;
+  dateField?: string;
+  filter?: Cond;
+  ids?: string[] | null;
+  columns?: string[];
+  sort?: string;
+  dir?: string;
+  limit?: number;
+};
+export type RecordTable = {
+  module: string;
+  total: number;
+  columns: { key: string; long: boolean; label: string }[];
+  rows: { id: string; ref: string; cells: string[] }[];
+};
+
+export function recordTable(ctx: Ctx, o: TableOptions): RecordTable {
   const mod = ctx.module(String(o.module ?? ''));
   if (!ctx.allowed(`${mod.key}.read`)) return { module: mod.key, columns: [], rows: [], total: 0 };
   let items = o.ids ? ctx.atEnd(mod.key).filter((i) => o.ids!.includes(i.id)) : scoped(ctx, mod.key, o);
@@ -637,6 +658,29 @@ export function recordTable(
   };
 }
 
+/** What the editor sets for a chart. Which of these are there depends on `source`. */
+export type ChartOptions = {
+  source?: string;
+  kpis?: string[];
+  field?: string;
+  labelColumn?: string;
+  valueColumns?: string[];
+  valueLabels?: Record<string, string>;
+  framework?: string;
+  level?: string;
+  module?: string;
+  scope?: string;
+  at?: string;
+  filter?: Cond;
+  dateField?: string;
+  interval?: string;
+  lookback?: number;
+  groupBy?: string;
+  aggregate?: Measure['aggregate'];
+  valueField?: string;
+};
+/** One entry of a list field: the values by the keys of its columns. */
+export type ListRow = Record<string, string | number | null>;
 export type ChartData = { categories: string[]; series: { name: string; values: (number | null)[] }[]; unit?: string };
 
 const monthsBetween = (start: string, end: string, step: number) => {
@@ -668,7 +712,7 @@ const bucketLabel = (key: string, step: number, lang: Lang) => {
   });
 };
 
-export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): ChartData {
+export function chartData(ctx: Ctx, o: ChartOptions, fieldValues: Record<string, unknown>): ChartData {
   const src = String(o.source ?? 'records_group');
   if (src === 'kpis') {
     const rows = kpiRows(ctx, { ids: Array.isArray(o.kpis) ? o.kpis : [] });
@@ -683,10 +727,12 @@ export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): C
     };
   }
   if (src === 'list') {
-    const rows: any[] = Array.isArray(fieldValues[o.field]) ? fieldValues[o.field] : [];
+    // Without a field the lookup finds nothing and the chart stays empty.
+    const rows: ListRow[] = Array.isArray(fieldValues[o.field!]) ? (fieldValues[o.field!] as ListRow[]) : [];
     const cols: string[] = Array.isArray(o.valueColumns) ? o.valueColumns : [];
     return {
-      categories: rows.map((r) => String(r?.[o.labelColumn] ?? '')),
+      // Without a label column the names stay empty.
+      categories: rows.map((r) => String(r?.[o.labelColumn!] ?? '')),
       series: cols.map((c) => ({
         name: String(o.valueLabels?.[c] ?? c),
         values: rows.map((r) => (Number.isFinite(Number(r?.[c])) && r?.[c] !== '' ? Number(r[c]) : null)),
@@ -721,7 +767,7 @@ export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): C
       return `${v.slice(0, 4)}-${String(m - (m % step) + 1).padStart(2, '0')}`;
     };
     const groups = o.groupBy
-      ? [...new Set(items.map((i) => display(mod, o.groupBy, i[o.groupBy], ctx.lang) || '–'))].slice(0, 8)
+      ? [...new Set(items.map((i) => display(mod, o.groupBy!, i[o.groupBy!], ctx.lang) || '–'))].slice(0, 8)
       : [L(mod.labelPlural, ctx.lang)];
     return {
       categories: buckets.map((b) => bucketLabel(b, step, ctx.lang)),
@@ -731,6 +777,7 @@ export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): C
           (b) =>
             items.filter(
               (i) =>
+                // An incident nobody dated passed the filter above by the day it was recorded, but has no value here: no bucket counts it.
                 bucketOf(String(i[field])) === b &&
                 (!o.groupBy || (display(mod, o.groupBy, i[o.groupBy], ctx.lang) || '–') === gname),
             ).length,
@@ -753,7 +800,8 @@ export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): C
       ctx.at(mod.key, endOfBucket(b)).filter((i) => i.open && (!o.filter || matches(i, o.filter))),
     );
     const f = o.groupBy ? mod.fields.find((x) => x.key === o.groupBy) : null;
-    const seen = [...new Set(perBucket.flat().map((i) => String(i[o.groupBy] ?? '')))];
+    // Only used with a grouping. Without one the lookup finds nothing.
+    const seen = [...new Set(perBucket.flat().map((i) => String(i[o.groupBy!] ?? '')))];
     const order = f?.options?.map((x) => x.value) ?? [];
     const keys = o.groupBy
       ? seen
@@ -793,7 +841,8 @@ export function chartData(ctx: Ctx, o: any, fieldValues: Record<string, any>): C
     counts.get(id)!.items.push(i);
   }
   const groups = [...counts.values()].sort((a, b) => a.rank - b.rank || b.items.length - a.items.length).slice(0, 12);
-  const agg = { aggregate: AGGREGATES.includes(o.aggregate) ? o.aggregate : 'count', field: o.valueField } as Pick<
+  // Without a choice, or with one that does not exist, the records are counted.
+  const agg = { aggregate: AGGREGATES.includes(o.aggregate!) ? o.aggregate : 'count', field: o.valueField } as Pick<
     Measure,
     'aggregate' | 'field'
   >;
@@ -856,6 +905,15 @@ export function maturity(ctx: Ctx, o: { framework?: string; level?: string }) {
   };
 }
 
+/** What the report reads of a campaign for acknowledgements. */
+type AckCampaign = Pick<AckCampaignRow, 'id' | 'status' | 'due_date' | 'created_at' | 'closed_at'> & {
+  policy_ref: string;
+  policy_title: string;
+  version: string;
+  /** Never there: the list calls it `version_title`. The title of the document always is, so nothing falls back to it. */
+  title?: string;
+};
+
 export function assuranceData(ctx: Ctx, kind: string) {
   if (kind === 'acknowledgements') {
     if (!ctx.allowed('acknowledgements.read') && !ctx.allowed('acknowledgements.manage')) return { kind, rows: [] };
@@ -877,12 +935,12 @@ export function assuranceData(ctx: Ctx, kind: string) {
     );
     const rows = listCampaigns()
       .filter(
-        (c: any) =>
+        (c: AckCampaign) =>
           c.created_at.slice(0, 10) <= ctx.period.end &&
           (c.status === 'active' || (c.closed_at ?? c.created_at).slice(0, 10) >= ctx.period.start),
       )
       .slice(0, 30)
-      .map((c: any) => {
+      .map((c: AckCampaign) => {
         const total = asked.get(c.id) ?? 0;
         const acknowledged = Math.min(confirmed.get(c.id) ?? 0, total);
         return {
@@ -906,14 +964,14 @@ export function assuranceData(ctx: Ctx, kind: string) {
       asOf: ctx.period.end < todayStr() ? todayStr() : null,
       counts: res.counts,
       rows: res.items
-        .filter((i: any) => i.findings.some((f: any) => f.severity === 'high'))
+        .filter((i) => i.findings.some((f) => f.severity === 'high'))
         .slice(0, 12)
-        .map((i: any) => ({
+        .map((i) => ({
           ref: i.record.ref,
           title: i.record.title,
           text: i.findings
-            .filter((f: any) => f.severity === 'high')
-            .map((f: any) => L(f.message, ctx.lang))
+            .filter((f) => f.severity === 'high')
+            .map((f) => L(f.message, ctx.lang))
             .join(' '),
         })),
     };
@@ -1010,6 +1068,7 @@ export const METRICS: { key: string; label: Label; unit?: string; good: 'up' | '
 
 const pct = (a: number, b: number) => (b ? Math.round((1000 * a) / b) / 10 : null);
 
+type Due = { due_date?: string };
 /** A ready-made figure at the end of the period (`shift` false) or for the time before it. */
 export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
   const p = ctx.period;
@@ -1020,7 +1079,7 @@ export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
       ? { start: p.compareStart, end: p.compareEnd }
       : null
     : { start: p.start, end: p.end };
-  const reg = (m: string) => (day && ctx.allowed(`${m}.read`) ? ctx.at(m, day) : null);
+  const reg = <D = unknown>(m: string) => (day && ctx.allowed(`${m}.read`) ? ctx.at<D>(m, day) : null);
   switch (key) {
     case 'risks_open':
       return reg('risks')?.filter((r) => r.open).length ?? null;
@@ -1045,7 +1104,7 @@ export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
             .filter(
               (r) =>
                 inSpan(r.occurred_at ?? r.created_at, span.start, span.end) &&
-                ['high', 'critical'].includes(r.severity),
+                ['high', 'critical'].includes(r.severity as string),
             ).length
         : null;
     case 'controls_proven': {
@@ -1059,7 +1118,7 @@ export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
     case 'findings_open':
       return reg('findings')?.filter((r) => r.open).length ?? null;
     case 'tasks_overdue':
-      return reg('tasks')?.filter((r) => r.open && r.due_date && r.due_date < day!).length ?? null;
+      return reg<Due>('tasks')?.filter((r) => r.open && r.due_date && r.due_date < day!).length ?? null;
     case 'suppliers_critical':
       return reg('suppliers')?.filter((r) => r.open && r.criticality === 'critical').length ?? null;
     case 'kpis_off_target':
@@ -1069,24 +1128,24 @@ export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
             (k) => k.status === 'bad',
           ).length;
     case 'recovery_proven': {
-      const b = reg('bia')?.filter((r) => r.open && ['high', 'critical'].includes(r.criticality));
+      const b = reg('bia')?.filter((r) => r.open && ['high', 'critical'].includes(r.criticality as string));
       return b ? pct(b.filter((r) => r.recovery_proven === 'proven').length, b.length) : null;
     }
     case 'training_completion': {
-      const t = reg('trainings')?.filter(
+      const t = reg<{ assigned_count?: number | null; completed_count?: number | null }>('trainings')?.filter(
         (r) => r.open && r.mandatory && r.kind !== 'phishing' && typeof r.assigned_count === 'number',
       );
       return t
         ? pct(
             t.reduce((s, r) => s + (r.completed_count ?? 0), 0),
-            t.reduce((s, r) => s + r.assigned_count, 0),
+            t.reduce((s, r) => s + r.assigned_count!, 0),
           )
         : null;
     }
     case 'phishing_click_rate': {
       // Campaigns are not kept as history: the last simulation sent by the day counts.
       if (!day || !(ctx.allowed('campaigns.read') || ctx.allowed('campaigns.manage'))) return null;
-      const c = one<any>(
+      const c = one<CampaignRow>(
         "SELECT * FROM campaigns WHERE kind = 'training' AND json_extract(options, '$.phishing') = 1 AND sent_at IS NOT NULL AND substr(sent_at, 1, 10) <= ? ORDER BY sent_at DESC",
         day,
       );
@@ -1095,27 +1154,27 @@ export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
       return n.sent ? pct(n.clicked, n.sent) : null;
     }
     case 'access_reviews_on_time': {
-      const a = reg('assets')?.filter(
-        (r) => r.open && ['quarterly', 'half_yearly', 'yearly'].includes(r.access_review),
+      const a = reg<{ next_access_review?: string }>('assets')?.filter(
+        (r) => r.open && ['quarterly', 'half_yearly', 'yearly'].includes(r.access_review as string),
       );
       return a ? pct(a.filter((r) => r.next_access_review && r.next_access_review >= day!).length, a.length) : null;
     }
     case 'vulns_open_critical':
       return reg('vulnerabilities')?.filter((r) => r.open && r.severity === 'critical').length ?? null;
     case 'vulns_overdue':
-      return reg('vulnerabilities')?.filter((r) => r.open && r.due_date && r.due_date < day!).length ?? null;
+      return reg<Due>('vulnerabilities')?.filter((r) => r.open && r.due_date && r.due_date < day!).length ?? null;
     case 'vulns_within_sla':
     case 'vulns_mttr': {
       // Fixed in the period: by the fixed date, as the records were at its end.
       if (!span || !ctx.allowed('vulnerabilities.read')) return null;
       const fixed = ctx
-        .at('vulnerabilities', span.end)
+        .at<{ fixed_on?: string; due_date?: string; first_seen?: string }>('vulnerabilities', span.end)
         .filter((r) => r.status === 'fixed' && inSpan(r.fixed_on, span.start, span.end));
       if (key === 'vulns_within_sla')
-        return pct(fixed.filter((r) => r.due_date && r.fixed_on <= r.due_date).length, fixed.length);
+        return pct(fixed.filter((r) => r.due_date && r.fixed_on! <= r.due_date).length, fixed.length);
       const days = fixed
         .filter((r) => isDate(r.first_seen))
-        .map((r) => (Date.parse(r.fixed_on) - Date.parse(r.first_seen)) / DAY)
+        .map((r) => (Date.parse(r.fixed_on!) - Date.parse(r.first_seen!)) / DAY)
         .sort((a, b) => a - b);
       if (!days.length) return null;
       const mid = Math.floor(days.length / 2);
