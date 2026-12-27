@@ -172,7 +172,7 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     const row = one<any>('SELECT password_hash, totp_enabled FROM users WHERE id = ?', u.id);
     if (!row?.password_hash) throw badRequest('This account signs in through single sign-on. The second factor is asked for there.');
     if (row.totp_enabled) throw badRequest('A second factor is set up already. Remove it first.');
-    if (!verifyPassword(String(((req.body || {}) as any).password ?? ''), row.password_hash)) throw badRequest('The password is not correct');
+    if (!(await verifyPassword(String(((req.body || {}) as any).password ?? ''), row.password_hash))) throw badRequest('The password is not correct');
     const secret = newSecret();
     storeSecret(u.id, secret);
     return { secret, uri: otpauthUri(secret, u.email, productName()) };
@@ -196,7 +196,7 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     const row = one<any>('SELECT password_hash, totp_enabled FROM users WHERE id = ?', u.id);
     if (!row?.totp_enabled) { clearTotp(u.id); return { ok: true }; }
     const body = (req.body || {}) as any;
-    if (!verifyPassword(String(body.password ?? ''), row.password_hash)) throw badRequest('The password is not correct');
+    if (!(await verifyPassword(String(body.password ?? ''), row.password_hash))) throw badRequest('The password is not correct');
     if (!verifySecondFactor(u.id, body.code)) throw badRequest('The code is not correct');
     clearTotp(u.id);
     audit({ actor: actorOf(req), action: 'auth.totp_disabled', entityType: 'user', entityId: u.id, summary: u.email });
