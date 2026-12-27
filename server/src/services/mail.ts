@@ -13,7 +13,10 @@ function withLogo(mail: Mail, s: Settings): { html: string; logo: Buffer | null 
   const png = s.branding.mailLogo.replace(/^data:image\/png;base64,/, '');
   if (png) return { html: mail.html, logo: Buffer.from(png, 'base64') };
   // The logo was removed after the mail was queued.
-  return { html: mail.html.replace(LOGO_TAG, escapeHtml((s.general.orgName || productName()).toUpperCase())), logo: null };
+  return {
+    html: mail.html.replace(LOGO_TAG, escapeHtml((s.general.orgName || productName()).toUpperCase())),
+    logo: null,
+  };
 }
 
 export type Mail = { to: string; subject: string; text: string; html: string };
@@ -21,18 +24,33 @@ type Sender = (mail: Mail, settings: Settings) => Promise<void>;
 
 let testSender: Sender | null = null;
 /** Lets tests capture outgoing mail instead of sending it. */
-export const setTestSender = (fn: Sender | null) => { testSender = fn; };
+export const setTestSender = (fn: Sender | null) => {
+  testSender = fn;
+};
 
 async function sendSmtp(mail: Mail, s: Settings): Promise<void> {
   const c = s.mail.smtp;
   const transport = nodemailer.createTransport({
-    host: c.host, port: c.port, secure: c.security === 'tls',
-    requireTLS: c.security === 'starttls', ignoreTLS: c.security === 'none',
+    host: c.host,
+    port: c.port,
+    secure: c.security === 'tls',
+    requireTLS: c.security === 'starttls',
+    ignoreTLS: c.security === 'none',
     auth: c.user ? { user: c.user, pass: c.password } : undefined,
-    connectionTimeout: 15_000, socketTimeout: 30_000,
+    connectionTimeout: 15_000,
+    socketTimeout: 30_000,
   });
   const { html, logo } = withLogo(mail, s);
-  await transport.sendMail({ from: s.mail.from, to: mail.to, subject: mail.subject, text: mail.text, html, attachments: logo ? [{ filename: 'logo.png', content: logo, contentType: 'image/png', cid: LOGO_CID, contentDisposition: 'inline' }] : [] });
+  await transport.sendMail({
+    from: s.mail.from,
+    to: mail.to,
+    subject: mail.subject,
+    text: mail.text,
+    html,
+    attachments: logo
+      ? [{ filename: 'logo.png', content: logo, contentType: 'image/png', cid: LOGO_CID, contentDisposition: 'inline' }]
+      : [],
+  });
 }
 
 let graphToken: { key: string; token: string; expires: number } | null = null;
@@ -44,7 +62,12 @@ async function sendGraph(mail: Mail, s: Settings): Promise<void> {
   if (!graphToken || graphToken.key !== key || graphToken.expires < Date.now() + 60_000) {
     const res = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(g.tenantId)}/oauth2/v2.0/token`, {
       method: 'POST',
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: g.clientId, client_secret: g.clientSecret, scope: 'https://graph.microsoft.com/.default' }),
+      body: new URLSearchParams({
+        grant_type: 'client_credentials',
+        client_id: g.clientId,
+        client_secret: g.clientSecret,
+        scope: 'https://graph.microsoft.com/.default',
+      }),
       signal: AbortSignal.timeout(15_000),
     });
     const body: any = await res.json().catch(() => ({}));
@@ -58,8 +81,21 @@ async function sendGraph(mail: Mail, s: Settings): Promise<void> {
     headers: { authorization: `Bearer ${graphToken.token}`, 'content-type': 'application/json' },
     body: JSON.stringify({
       message: {
-        subject: mail.subject, body: { contentType: 'HTML', content: html }, toRecipients: [{ emailAddress: { address: mail.to } }],
-        attachments: logo ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'logo.png', contentType: 'image/png', contentBytes: logo.toString('base64'), isInline: true, contentId: LOGO_CID }] : [],
+        subject: mail.subject,
+        body: { contentType: 'HTML', content: html },
+        toRecipients: [{ emailAddress: { address: mail.to } }],
+        attachments: logo
+          ? [
+              {
+                '@odata.type': '#microsoft.graph.fileAttachment',
+                name: 'logo.png',
+                contentType: 'image/png',
+                contentBytes: logo.toString('base64'),
+                isInline: true,
+                contentId: LOGO_CID,
+              },
+            ]
+          : [],
       },
       saveToSentItems: false,
     }),
@@ -79,14 +115,20 @@ export async function sendNow(mail: Mail): Promise<void> {
   throw new Error('Mail is not configured');
 }
 
-export function renderMail(opts: { subject: string; body: string; action?: { label: string; url: string } }): { text: string; html: string } {
+export function renderMail(opts: { subject: string; body: string; action?: { label: string; url: string } }): {
+  text: string;
+  html: string;
+} {
   const s = getSettings();
   const org = s.general.orgName || productName();
   const accent = s.branding.accent || '#4f46e5';
   const head = s.branding.mailLogo
     ? `<img src="cid:${LOGO_CID}" alt="${escapeHtml(org)}" height="36" style="height:36px;max-width:220px;display:block;border:0">`
     : escapeHtml(org.toUpperCase());
-  const paragraphs = opts.body.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const paragraphs = opts.body
+    .split(/\n{2,}/)
+    .map((p) => `<p style="margin:0 0 14px">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+    .join('');
   const button = opts.action
     ? `<p style="margin:22px 0"><a href="${escapeHtml(opts.action.url)}" style="background:${accent};color:#fff;text-decoration:none;padding:11px 18px;border-radius:8px;font-weight:600;display:inline-block">${escapeHtml(opts.action.label)}</a></p>`
     : '';
@@ -104,7 +146,16 @@ export function renderMail(opts: { subject: string; body: string; action?: { lab
 export function enqueueMail(to: string, subject: string, body: string, action?: { label: string; url: string }): void {
   if (!to) return;
   const { text, html } = renderMail({ subject, body, action });
-  run('INSERT INTO outbox (id, recipient, subject, html, text, status, created_at) VALUES (?,?,?,?,?,?,?)', uuid(), to, subject, html, text, 'queued', now());
+  run(
+    'INSERT INTO outbox (id, recipient, subject, html, text, status, created_at) VALUES (?,?,?,?,?,?,?)',
+    uuid(),
+    to,
+    subject,
+    html,
+    text,
+    'queued',
+    now(),
+  );
 }
 
 let processing = false;
@@ -114,12 +165,22 @@ export async function processOutbox(): Promise<void> {
   if (s.mail.transport === 'none' && !testSender) return;
   processing = true;
   try {
-    for (const m of all<any>("SELECT * FROM outbox WHERE status = 'queued' AND attempts < 5 ORDER BY created_at LIMIT 20")) {
+    for (const m of all<any>(
+      "SELECT * FROM outbox WHERE status = 'queued' AND attempts < 5 ORDER BY created_at LIMIT 20",
+    )) {
       try {
         await sendNow({ to: m.recipient, subject: m.subject, text: m.text, html: m.html });
-        run("UPDATE outbox SET status = 'sent', sent_at = ?, attempts = attempts + 1, last_error = NULL WHERE id = ?", now(), m.id);
+        run(
+          "UPDATE outbox SET status = 'sent', sent_at = ?, attempts = attempts + 1, last_error = NULL WHERE id = ?",
+          now(),
+          m.id,
+        );
       } catch (err: any) {
-        run("UPDATE outbox SET attempts = attempts + 1, last_error = ?, status = CASE WHEN attempts >= 4 THEN 'failed' ELSE 'queued' END WHERE id = ?", String(err?.message || err).slice(0, 500), m.id);
+        run(
+          "UPDATE outbox SET attempts = attempts + 1, last_error = ?, status = CASE WHEN attempts >= 4 THEN 'failed' ELSE 'queued' END WHERE id = ?",
+          String(err?.message || err).slice(0, 500),
+          m.id,
+        );
       }
     }
   } finally {

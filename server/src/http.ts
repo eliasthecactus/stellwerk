@@ -1,20 +1,33 @@
 import type { FastifyRequest } from 'fastify';
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string, public details?: unknown) { super(message); }
+  constructor(
+    public status: number,
+    message: string,
+    public details?: unknown,
+  ) {
+    super(message);
+  }
 }
 export const badRequest = (m: string, d?: unknown) => new HttpError(400, m, d);
 export const notFound = (m = 'Not found') => new HttpError(404, m);
 export const forbidden = (m = 'You do not have permission to do this') => new HttpError(403, m);
 
 export type AuthUser = {
-  id: string; email: string; name: string; locale: string | null;
-  permissions: string[]; groups: string[]; via: 'session' | 'token';
+  id: string;
+  email: string;
+  name: string;
+  locale: string | null;
+  permissions: string[];
+  groups: string[];
+  via: 'session' | 'token';
 };
 export type Actor = { id: string | null; label: string; ip?: string };
 
 declare module 'fastify' {
-  interface FastifyRequest { user: AuthUser | null }
+  interface FastifyRequest {
+    user: AuthUser | null;
+  }
 }
 
 export function can(user: Pick<AuthUser, 'permissions'> | null | undefined, perm: string): boolean {
@@ -41,10 +54,18 @@ export function need(req: FastifyRequest, ...perms: string[]): AuthUser {
 export const pathOf = (req: FastifyRequest): string => req.routeOptions.url ?? decodedPath(req.url);
 export function decodedPath(url: string): string {
   const raw = url.split(/[?#]/)[0];
-  try { return decodeURI(raw); } catch { return raw; }
+  try {
+    return decodeURI(raw);
+  } catch {
+    return raw;
+  }
 }
 
-export const actorOf = (req: FastifyRequest): Actor => ({ id: req.user?.id ?? null, label: req.user?.name ?? 'anonymous', ip: req.ip });
+export const actorOf = (req: FastifyRequest): Actor => ({
+  id: req.user?.id ?? null,
+  label: req.user?.name ?? 'anonymous',
+  ip: req.ip,
+});
 export const systemActor: Actor = { id: null, label: 'Workflow engine' };
 
 export function str(v: unknown, field: string, opts: { max?: number; optional?: boolean } = {}): string {
@@ -60,4 +81,5 @@ export function str(v: unknown, field: string, opts: { max?: number; optional?: 
 }
 
 export const isEmail = (s: unknown): s is string => typeof s === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
-export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+export const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

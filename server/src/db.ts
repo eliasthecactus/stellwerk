@@ -16,7 +16,11 @@ export const tx = <T>(fn: () => T): T => db.transaction(fn)();
 export const txImmediate = <T>(fn: () => T): T => db.transaction(fn).immediate();
 export const parse = <T = any>(s: string | null | undefined, fallback: T): T => {
   if (!s) return fallback;
-  try { return JSON.parse(s) as T; } catch { return fallback; }
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
 };
 
 const migrations: string[] = [

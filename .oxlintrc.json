@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // The linter reads types (oxlint-tsgolint, built on the TypeScript 7 compiler this project uses).
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "jsx-a11y"],
+  "options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
+  // An error stops CI. A warning is known debt: shown in the editor and by `npm run lint:all`.
+  "categories": { "correctness": "error" },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    // An async function as an event handler in JSX is fine: React ignores what a handler returns.
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }],
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "no-unused-vars": "error",
+
+    // Debt, to become errors folder by folder as the types arrive (db rows, web answers, request schemas).
+    "typescript/no-explicit-any": "warn",
+    "typescript/no-base-to-string": "warn",
+    "typescript/restrict-template-expressions": "warn",
+    "typescript/no-redundant-type-constituents": "warn",
+
+    // Debt in the web app: each finding needs a change to an effect or to the markup, not a mechanical fix.
+    "react/set-state-in-effect": "warn",
+    "react/purity": "warn",
+    "react/refs": "warn",
+    "react/static-components": "warn",
+    "react/immutability": "warn",
+    "jsx-a11y/control-has-associated-label": "warn",
+    "jsx-a11y/prefer-tag-over-role": "warn",
+    "jsx-a11y/click-events-have-key-events": "warn",
+    "jsx-a11y/no-static-element-interactions": "warn",
+    "jsx-a11y/no-noninteractive-element-interactions": "warn",
+    "jsx-a11y/interactive-supports-focus": "warn",
+    "jsx-a11y/anchor-is-valid": "warn",
+
+    // Dialogs put the cursor into their first field on purpose.
+    "jsx-a11y/no-autofocus": "off",
+    // Control characters in a pattern are meant here: these patterns refuse them in paths and file names.
+    "no-control-regex": "off",
+    // The comparison of record versions answers with a field named "then" (the earlier value): data, never a function.
+    "unicorn/no-thenable": "off"
+  },
+  "overrides": [
+    {
+      // Tests read answers of any shape and compare them.
+      "files": ["**/*.test.ts", "**/*.test.tsx", "server/test/**"],
+      "rules": { "typescript/no-explicit-any": "off", "typescript/require-array-sort-compare": "off" }
+    }
+  ],
+  "ignorePatterns": ["**/dist/**", "docs/.vitepress/**", "data/**"]
+}

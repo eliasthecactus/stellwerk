@@ -21,9 +21,27 @@ export function registerContextRoutes(app: FastifyInstance): void {
     const user = need(req, 'bc_plans.read');
     const plan = readable(req, (req.params as any).id, 'bc_plans');
     if (!can(user, 'bc_exercises.read')) return [];
-    return linksOf(plan.id, user).filter((l) => l.record.module === 'bc_exercises' && l.relation === 'tests')
-      .flatMap((l) => { try { return [readable(req, l.record.id, 'bc_exercises')]; } catch { return []; } })
-      .map((x) => ({ id: x.id, ref: x.ref, title: x.title, status: x.status, kind: x.data.kind ?? null, planned_for: x.data.planned_for ?? null, held_on: x.data.held_on ?? null, result: x.data.result ?? null, achieved_rto_hours: x.data.achieved_rto_hours ?? null, achieved_rpo_hours: x.data.achieved_rpo_hours ?? null }))
+    return linksOf(plan.id, user)
+      .filter((l) => l.record.module === 'bc_exercises' && l.relation === 'tests')
+      .flatMap((l) => {
+        try {
+          return [readable(req, l.record.id, 'bc_exercises')];
+        } catch {
+          return [];
+        }
+      })
+      .map((x) => ({
+        id: x.id,
+        ref: x.ref,
+        title: x.title,
+        status: x.status,
+        kind: x.data.kind ?? null,
+        planned_for: x.data.planned_for ?? null,
+        held_on: x.data.held_on ?? null,
+        result: x.data.result ?? null,
+        achieved_rto_hours: x.data.achieved_rto_hours ?? null,
+        achieved_rpo_hours: x.data.achieved_rpo_hours ?? null,
+      }))
       .sort((a, b) => String(b.held_on ?? b.planned_for ?? '').localeCompare(String(a.held_on ?? a.planned_for ?? '')));
   });
   /** Plans or records an exercise of this plan in one step: the exercise is created and linked with "tests". */
@@ -31,9 +49,19 @@ export function registerContextRoutes(app: FastifyInstance): void {
     need(req, 'bc_exercises.create');
     const plan = readable(req, (req.params as any).id, 'bc_plans');
     const b = (req.body ?? {}) as any;
-    if (b.status !== undefined && !['planned', 'held'].includes(b.status)) throw badRequest('status must be planned or held');
+    if (b.status !== undefined && !['planned', 'held'].includes(b.status))
+      throw badRequest('status must be planned or held');
     const actor = actorOf(req);
-    const ex = createRecord('bc_exercises', { title: b.title || `Exercise of ${plan.ref}`, status: b.status ?? 'planned', owner_id: b.owner_id ?? plan.owner_id ?? undefined, data: b.data ?? {} }, actor);
+    const ex = createRecord(
+      'bc_exercises',
+      {
+        title: b.title || `Exercise of ${plan.ref}`,
+        status: b.status ?? 'planned',
+        owner_id: b.owner_id ?? plan.owner_id ?? undefined,
+        data: b.data ?? {},
+      },
+      actor,
+    );
     linkRecords(ex.id, plan.id, 'tests', actor);
     reply.code(201);
     return ex;
@@ -58,7 +86,9 @@ export function registerContextRoutes(app: FastifyInstance): void {
     return protectionOf(readable(req, (req.params as any).id, 'assets').id, user);
   });
 
-  app.get('/api/exceptions/:id/approval', async (req) => exceptionState(readable(req, (req.params as any).id, 'exceptions').id, authed(req)));
+  app.get('/api/exceptions/:id/approval', async (req) =>
+    exceptionState(readable(req, (req.params as any).id, 'exceptions').id, authed(req)),
+  );
   app.post('/api/exceptions/:id/decision', async (req) => {
     const rec = readable(req, (req.params as any).id, 'exceptions');
     return decideException(rec.id, (req.body || {}) as any, authed(req), actorOf(req));
@@ -80,6 +110,12 @@ export function registerContextRoutes(app: FastifyInstance): void {
     need(req, 'frameworks.read', 'frameworks.manage');
     return obligationCoverage(readable(req, (req.params as any).id, 'obligations').id);
   });
-  app.get('/api/obligations/starter', async (req) => { need(req, 'obligations.read'); return { checked: STARTER_CHECKED, items: STARTER_OBLIGATIONS }; });
-  app.post('/api/obligations/starter', async (req) => { need(req, 'obligations.create'); return importStarter(actorOf(req)); });
+  app.get('/api/obligations/starter', async (req) => {
+    need(req, 'obligations.read');
+    return { checked: STARTER_CHECKED, items: STARTER_OBLIGATIONS };
+  });
+  app.post('/api/obligations/starter', async (req) => {
+    need(req, 'obligations.create');
+    return importStarter(actorOf(req));
+  });
 }

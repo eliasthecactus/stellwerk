@@ -4,22 +4,48 @@ import type { FastifyInstance } from 'fastify';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
 import { audit } from '../services/audit.js';
 import { AI_ACTIONS, aiStatus, assist, testAi, type AiAction } from '../services/ai.js';
-import { addRef, getRef, integrationStatus, refreshRefs, refsOf, removeRef, searchExternal, setRefRole, testIntegration } from '../services/integrations.js';
-import { getModule, getRecord, linksOf, type Rec } from '../services/records.js';
+import {
+  addRef,
+  getRef,
+  integrationStatus,
+  refreshRefs,
+  refsOf,
+  removeRef,
+  searchExternal,
+  setRefRole,
+  testIntegration,
+} from '../services/integrations.js';
+import { getModule, linksOf, type Rec } from '../services/records.js';
 import { getSettings } from '../services/settings.js';
 import { chatAllowed } from '../services/knowledge.js';
 import { testTenable } from '../services/tenable.js';
 import { readable } from './records.js';
 
 const clip = (v: unknown, max = 1500): string => {
-  const s = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  const s =
+    v === null || v === undefined
+      ? ''
+      : Array.isArray(v)
+        ? v.join(', ')
+        : typeof v === 'object'
+          ? JSON.stringify(v)
+          : String(v);
   return s.length > max ? s.slice(0, max) + ' …' : s;
 };
 
 /** What the model gets to know about the record: its other fields, and the titles of linked records the user may read. */
-export function recordContext(user: AuthUser, moduleKey: string, field: string, rec: Rec | null, draft: { title?: unknown; status?: unknown; data?: unknown }): string {
+export function recordContext(
+  user: AuthUser,
+  moduleKey: string,
+  field: string,
+  rec: Rec | null,
+  draft: { title?: unknown; status?: unknown; data?: unknown },
+): string {
   const m = getModule(moduleKey);
-  const data: Record<string, unknown> = { ...(rec?.data ?? {}), ...(draft.data && typeof draft.data === 'object' ? (draft.data as object) : {}) };
+  const data: Record<string, unknown> = {
+    ...rec?.data,
+    ...(draft.data && typeof draft.data === 'object' ? (draft.data as object) : {}),
+  };
   const lines = [`Register: ${m.label.en}`];
   if (rec) lines.push(`Reference: ${rec.ref}`);
   const title = clip(draft.title ?? rec?.title, 300);
@@ -30,19 +56,27 @@ export function recordContext(user: AuthUser, moduleKey: string, field: string, 
     if (f.key === field) continue;
     const raw = data[f.key];
     if (raw === undefined || raw === null || raw === '' || (Array.isArray(raw) && !raw.length)) continue;
-    const shown = f.options && !Array.isArray(raw) ? f.options.find((o) => o.value === raw)?.label.en ?? raw : raw;
+    const shown = f.options && !Array.isArray(raw) ? (f.options.find((o) => o.value === raw)?.label.en ?? raw) : raw;
     lines.push(`${f.label.en}: ${clip(shown)}`);
   }
   if (rec) {
-    const links = linksOf(rec.id, user).filter((l) => can(user, `${l.record.module}.read`)).slice(0, 20);
-    if (links.length) lines.push('Linked records:', ...links.map((l) => `- ${l.record.ref} (${l.record.module}, ${l.relation}): ${clip(l.record.title, 200)}`));
+    const links = linksOf(rec.id, user)
+      .filter((l) => can(user, `${l.record.module}.read`))
+      .slice(0, 20);
+    if (links.length)
+      lines.push(
+        'Linked records:',
+        ...links.map((l) => `- ${l.record.ref} (${l.record.module}, ${l.relation}): ${clip(l.record.title, 200)}`),
+      );
     const refs = refsOf(rec.id).slice(0, 20);
-    if (refs.length) lines.push('External references:', ...refs.map((r) => `- ${r.source} ${r.kind}: ${clip(r.title, 200)}`));
+    if (refs.length)
+      lines.push('External references:', ...refs.map((r) => `- ${r.source} ${r.kind}: ${clip(r.title, 200)}`));
   }
   return lines.join('\n');
 }
 
-export const canEditSomething = (user: AuthUser) => user.permissions.some((p) => p === '*' || p.endsWith('.*') || p.endsWith('.update'));
+export const canEditSomething = (user: AuthUser) =>
+  user.permissions.some((p) => p === '*' || p.endsWith('.*') || p.endsWith('.update'));
 
 export function registerIntegrationRoutes(app: FastifyInstance): void {
   /** What is switched on, so the interface knows which buttons to show. Carries no addresses or secrets. */
@@ -52,7 +86,11 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
     const s = getSettings();
     const context = ai.enabled && s.ai.shareContext;
     // `chat` is what the navigation goes by: the chat is set up and switched on for this person.
-    return { ai: { enabled: ai.enabled, actions: AI_ACTIONS, context, chat: context && chatAllowed(user) }, ...integrationStatus(), m365: { enabled: s.integrations.m365.enabled && !!s.integrations.m365.tenantId } };
+    return {
+      ai: { enabled: ai.enabled, actions: AI_ACTIONS, context, chat: context && chatAllowed(user) },
+      ...integrationStatus(),
+      m365: { enabled: s.integrations.m365.enabled && !!s.integrations.m365.tenantId },
+    };
   });
 
   app.get('/api/integrations/:source/search', async (req) => {
@@ -85,10 +123,14 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
   });
 
   /** Reads the referenced d.3 documents and TOPdesk objects again and returns the references, with the copy kept here for what is gone. */
-  app.post('/api/records/:module/:id/references/refresh', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
-    const { module, id } = req.params as { module: string; id: string };
-    return refreshRefs(readable(req, id, module).id);
-  });
+  app.post(
+    '/api/records/:module/:id/references/refresh',
+    { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (req) => {
+      const { module, id } = req.params as { module: string; id: string };
+      return refreshRefs(readable(req, id, module).id);
+    },
+  );
 
   /** Marks a d.3 document on a policy as the file the policy is kept in, or takes the mark away. */
   app.put('/api/references/:id/role', async (req) => {
@@ -122,7 +164,14 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
       const field = typeof body.field === 'string' ? body.field : '';
       const rec = typeof body.recordId === 'string' && body.recordId ? readable(req, body.recordId, m.key) : null;
       fieldLabel = m.fields.find((f) => f.key === field)?.label.en ?? (field === 'title' ? 'Title' : fieldLabel);
-      if (getSettings().ai.shareContext) context = recordContext(user, m.key, field, rec, body.draft && typeof body.draft === 'object' ? body.draft : {});
+      if (getSettings().ai.shareContext)
+        context = recordContext(
+          user,
+          m.key,
+          field,
+          rec,
+          body.draft && typeof body.draft === 'object' ? body.draft : {},
+        );
     }
     if (body.text !== undefined && typeof body.text !== 'string') throw badRequest('text must be text');
     return assist({ action, text: body.text ?? '', instruction: body.instruction, fieldLabel, context });
@@ -136,8 +185,14 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
   app.post('/api/admin/settings/test-integration', async (req) => {
     need(req, 'admin.settings');
     const source = String((req.body as any)?.source ?? '');
-    const res = source === 'm365' ? await testM365() : source === 'tenable' ? await testTenable() : await testIntegration(source);
-    audit({ actor: actorOf(req), action: 'integration.tested', entityType: 'settings', summary: String((req.body as any)?.source) });
+    const res =
+      source === 'm365' ? await testM365() : source === 'tenable' ? await testTenable() : await testIntegration(source);
+    audit({
+      actor: actorOf(req),
+      action: 'integration.tested',
+      entityType: 'settings',
+      summary: String((req.body as any)?.source),
+    });
     return res;
   });
 }

@@ -28,7 +28,15 @@ import { ReportTypeEditor } from './pages/ReportTypeEditor';
 import { EvidenceReuse } from './pages/EvidenceReuse';
 import { FrameworkCompare } from './pages/FrameworkCompare';
 import { RecycleBin } from './pages/RecycleBin';
-import { AccessReviews, CampaignPage, MyTraining, OldCampaignAddress, PublicCampaign, ReviewPage, TrainingCampaigns } from './pages/Campaigns';
+import {
+  AccessReviews,
+  CampaignPage,
+  MyTraining,
+  OldCampaignAddress,
+  PublicCampaign,
+  ReviewPage,
+  TrainingCampaigns,
+} from './pages/Campaigns';
 
 // The documentation and its Markdown renderer are loaded when someone opens it.
 const Docs = lazy(() => import('./pages/Docs'));
@@ -36,7 +44,10 @@ const Docs = lazy(() => import('./pages/Docs'));
 /** Opens a record by its reference, for example /r/RSK-0003. Answers of the AI link here. */
 function ByReference() {
   const ref = useLocation().pathname.split('/').pop() ?? '';
-  const { data } = useQuery({ queryKey: ['search', ref], queryFn: () => api<any[]>(`/api/search?q=${encodeURIComponent(ref)}`) });
+  const { data } = useQuery({
+    queryKey: ['search', ref],
+    queryFn: () => api<any[]>(`/api/search?q=${encodeURIComponent(ref)}`),
+  });
   if (!data) return <Spinner />;
   const hit = data.find((r) => r.ref === ref);
   return hit ? <Navigate to={`/m/${hit.module}/${hit.id}`} replace /> : <Empty title={t('Page not found')} />;
@@ -48,17 +59,40 @@ function RecordPage() {
   return <RecordDetail key={`${module}/${id}`} />;
 }
 
-export type AuthConfig = { version: string; orgName: string; branding: Branding; locale: Locale; localEnabled: boolean; oidc: { enabled: boolean; buttonLabel: string } };
+export type AuthConfig = {
+  version: string;
+  orgName: string;
+  branding: Branding;
+  locale: Locale;
+  localEnabled: boolean;
+  oidc: { enabled: boolean; buttonLabel: string };
+};
 
 function Shell({ cfg }: { cfg: AuthConfig }) {
   const loc = useLocation();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/api/me') });
   const meta = useQuery({ queryKey: ['meta'], queryFn: () => api<Meta>('/api/meta'), enabled: !!me.data });
-  const directory = useQuery({ queryKey: ['directory'], queryFn: () => api<Directory>('/api/directory'), enabled: !!me.data });
+  const directory = useQuery({
+    queryKey: ['directory'],
+    queryFn: () => api<Directory>('/api/directory'),
+    enabled: !!me.data,
+  });
   const locale = (me.data?.locale as Locale) || cfg.locale || 'en';
   setLocale(locale);
-  const state = useMemo(() => (me.data && meta.data && directory.data ? { me: me.data, meta: meta.data, directory: directory.data, orgName: cfg.orgName, branding: cfg.branding } : null), [me.data, meta.data, directory.data, cfg.orgName, cfg.branding]);
-  if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to={loc.pathname === '/' ? '/login' : `/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
+  const state = useMemo(
+    () =>
+      me.data && meta.data && directory.data
+        ? { me: me.data, meta: meta.data, directory: directory.data, orgName: cfg.orgName, branding: cfg.branding }
+        : null,
+    [me.data, meta.data, directory.data, cfg.orgName, cfg.branding],
+  );
+  if (me.error instanceof ApiError && me.error.status === 401)
+    return (
+      <Navigate
+        to={loc.pathname === '/' ? '/login' : `/login?next=${encodeURIComponent(loc.pathname + loc.search)}`}
+        replace
+      />
+    );
   if (!state) return <Spinner />;
   return (
     <AppCtx.Provider value={state} key={locale}>
@@ -110,7 +144,14 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
           <Route path="/admin/audit" element={<AdminAudit />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/developers" element={<Developers />} />
-          <Route path="/docs/*" element={<Suspense fallback={<Spinner />}><Docs /></Suspense>} />
+          <Route
+            path="/docs/*"
+            element={
+              <Suspense fallback={<Spinner />}>
+                <Docs />
+              </Suspense>
+            }
+          />
           <Route path="*" element={<Empty title={t('Page not found')} />} />
         </Routes>
       </Layout>
@@ -120,11 +161,25 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
 
 export function App() {
   const loc = useLocation();
-  const isPublicForm = loc.pathname.startsWith('/f/') || loc.pathname.startsWith('/a/') || loc.pathname.startsWith('/c/');
+  const isPublicForm =
+    loc.pathname.startsWith('/f/') || loc.pathname.startsWith('/a/') || loc.pathname.startsWith('/c/');
   const cfg = useQuery({ queryKey: ['auth-config'], queryFn: () => api<AuthConfig>('/api/auth/config') });
-  useEffect(() => { applyBranding(cfg.data?.branding); }, [cfg.data?.branding?.accent, cfg.data?.branding?.name]);
-  if (isPublicForm) return <Routes><Route path="/f/:token" element={<PublicForm />} /><Route path="/a/:token" element={<PublicAcknowledgement />} /><Route path="/c/:token" element={<PublicCampaign />} /></Routes>;
+  // Only the name and the accent are applied; the branding object itself is a new one after every fetch.
+  useEffect(() => {
+    applyBranding(cfg.data?.branding);
+  }, [cfg.data?.branding?.accent, cfg.data?.branding?.name]); // oxlint-disable-line react/exhaustive-deps
+  if (isPublicForm)
+    return (
+      <Routes>
+        <Route path="/f/:token" element={<PublicForm />} />
+        <Route path="/a/:token" element={<PublicAcknowledgement />} />
+        <Route path="/c/:token" element={<PublicCampaign />} />
+      </Routes>
+    );
   if (!cfg.data) return <Spinner />;
-  if (loc.pathname === '/login') { setLocale(cfg.data.locale); return <Login cfg={cfg.data} />; }
+  if (loc.pathname === '/login') {
+    setLocale(cfg.data.locale);
+    return <Login cfg={cfg.data} />;
+  }
   return <Shell cfg={cfg.data} />;
 }

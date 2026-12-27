@@ -7,6 +7,18 @@ describe('where to go after signing in', () => {
     expect(safeNext('/work')).toBe('/work');
   });
   it('never leaves the application', () => {
-    for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', 'javascript:alert(1)', '/login?next=/x', '/api/auth/logout', '/a\nb', null, undefined, '']) expect(safeNext(bad)).toBe('/');
+    for (const bad of [
+      '//evil.example',
+      '/\\evil.example',
+      'https://evil.example',
+      'javascript:alert(1)',
+      '/login?next=/x',
+      '/api/auth/logout',
+      '/a\nb',
+      null,
+      undefined,
+      '',
+    ])
+      expect(safeNext(bad)).toBe('/');
   });
 });

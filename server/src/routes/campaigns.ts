@@ -2,25 +2,66 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { actorOf, authed, badRequest, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { all } from '../db.js';
 import {
-  KINDS, byToken, campaignDetail, campaignVisible, closeCampaign, createCampaign, csvOf, deleteCampaign, extendCampaign, getCampaign, handlerOf, itemsOf, listCampaigns, mayManageKind,
-  mayReadKind, mine, remind, removeItem, sendCampaign, updateCampaign, type Kind,
+  KINDS,
+  byToken,
+  campaignDetail,
+  campaignVisible,
+  closeCampaign,
+  createCampaign,
+  csvOf,
+  deleteCampaign,
+  extendCampaign,
+  getCampaign,
+  handlerOf,
+  listCampaigns,
+  mayManageKind,
+  mayReadKind,
+  mine,
+  remind,
+  removeItem,
+  sendCampaign,
+  updateCampaign,
+  type Kind,
 } from '../services/campaigns.js';
 import {
-  defenderSimulations, followUp, importCompletions, importDefender, mayDeclare, recordCompletions, selfDeclare, trainingRecord, trainingView,
+  defenderSimulations,
+  followUp,
+  importCompletions,
+  importDefender,
+  mayDeclare,
+  recordCompletions,
+  selfDeclare,
+  trainingRecord,
+  trainingView,
 } from '../services/training.js';
-import { assetsOf, decide, decideSession, keepRemaining, loadAccounts, loadCsvAccounts, myReview, reviewView } from '../services/accessReviews.js';
+import {
+  assetsOf,
+  decide,
+  decideSession,
+  keepRemaining,
+  loadAccounts,
+  loadCsvAccounts,
+  myReview,
+  reviewView,
+} from '../services/accessReviews.js';
 import { readable } from './records.js';
 
 const meta = (req: FastifyRequest) => ({ ip: req.ip, userAgent: String(req.headers['user-agent'] || '') });
 type Level = 'read' | 'manage';
-const csv = (reply: any, name: string, body: string) => { reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="${name}.csv"`); return body; };
+const csv = (reply: any, name: string, body: string) => {
+  reply
+    .header('content-type', 'text/csv; charset=utf-8')
+    .header('content-disposition', `attachment; filename="${name}.csv"`);
+  return body;
+};
 
 /**
  * Training campaigns and access reviews. Each kind has its own permissions: campaigns.read and campaigns.manage for
  * training campaigns, access_reviews.read and access_reviews.manage for access reviews.
  */
 export function registerCampaignRoutes(app: FastifyInstance): void {
-  const may = (user: AuthUser, kind: string, level: Level) => (level === 'manage' ? mayManageKind(user, kind) : mayReadKind(user, kind));
+  const may = (user: AuthUser, kind: string, level: Level) =>
+    level === 'manage' ? mayManageKind(user, kind) : mayReadKind(user, kind);
   /**
    * The campaign of the address, for somebody who holds the permission of its kind. Without a right on any kind
    * nothing is looked up; a campaign about records the person may not read does not exist for them.
@@ -45,9 +86,14 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
     // Without a kind, the list holds the kinds this person may read.
     const kinds = KINDS.filter((k) => mayReadKind(user, k));
     if (!kinds.length) throw forbidden();
-    if (q.kind) { handlerOf(q.kind); if (!kinds.includes(q.kind as Kind)) throw forbidden(); }
+    if (q.kind) {
+      handlerOf(q.kind);
+      if (!kinds.includes(q.kind as Kind)) throw forbidden();
+    }
     if (q.recordId) readable(req, q.recordId);
-    return listCampaigns({ kind: q.kind || undefined, recordId: q.recordId || undefined }, user).filter((c) => kinds.includes(c.kind));
+    return listCampaigns({ kind: q.kind || undefined, recordId: q.recordId || undefined }, user).filter((c) =>
+      kinds.includes(c.kind),
+    );
   });
   app.post('/api/campaigns', async (req, reply) => {
     const user = authed(req);
@@ -74,7 +120,10 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
   });
 
   // ----- defender (before /:id) -----
-  app.get('/api/campaigns/defender/simulations', async (req) => { manageTraining(req); return defenderSimulations(); });
+  app.get('/api/campaigns/defender/simulations', async (req) => {
+    manageTraining(req);
+    return defenderSimulations();
+  });
 
   app.get('/api/campaigns/:id', async (req) => {
     const c = campaign(req);
@@ -83,9 +132,22 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
   app.get('/api/campaigns/:id/export.csv', async (req, reply) => {
     const c = campaign(req);
     const d = campaignDetail(c.id, mayManageKind(authed(req), c.kind));
-    const keys = [...new Set(d.items.flatMap((i) => Object.keys(i)).filter((k) => !['id', 'user_id', 'asset', 'reviewer', 'task', 'escalated', 'previous'].includes(k)))];
-    const rows = d.items.map((i: any) => [...(d.kind === 'access_review' ? [i.asset?.ref, i.reviewer?.email, i.task?.ref, i.task?.status] : []), ...keys.map((k) => i[k])]);
-    return csv(reply, 'campaign', csvOf([...(d.kind === 'access_review' ? ['system', 'reviewer', 'task', 'task_status'] : []), ...keys], rows));
+    const keys = [
+      ...new Set(
+        d.items
+          .flatMap((i) => Object.keys(i))
+          .filter((k) => !['id', 'user_id', 'asset', 'reviewer', 'task', 'escalated', 'previous'].includes(k)),
+      ),
+    ];
+    const rows = d.items.map((i: any) => [
+      ...(d.kind === 'access_review' ? [i.asset?.ref, i.reviewer?.email, i.task?.ref, i.task?.status] : []),
+      ...keys.map((k) => i[k]),
+    ]);
+    return csv(
+      reply,
+      'campaign',
+      csvOf([...(d.kind === 'access_review' ? ['system', 'reviewer', 'task', 'task_status'] : []), ...keys], rows),
+    );
   });
   app.patch('/api/campaigns/:id', async (req) => {
     const id = managed(req);
@@ -93,16 +155,25 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
     for (const a of Array.isArray(b.options?.assets) ? b.options.assets : []) readable(req, String(a), 'assets');
     return updateCampaign(id, b, actorOf(req));
   });
-  app.delete('/api/campaigns/:id', async (req) => { deleteCampaign(managed(req), actorOf(req)); return { ok: true }; });
+  app.delete('/api/campaigns/:id', async (req) => {
+    deleteCampaign(managed(req), actorOf(req));
+    return { ok: true };
+  });
   app.post('/api/campaigns/:id/send', async (req) => sendCampaign(managed(req), actorOf(req)));
   app.post('/api/campaigns/:id/remind', async (req) => {
     const id = managed(req);
     const t = (req.body as any)?.targetId;
     return remind(id, typeof t === 'string' && t ? t : null, actorOf(req));
   });
-  app.post('/api/campaigns/:id/close', async (req) => closeCampaign(managed(req), actorOf(req), (req.body as any)?.force === true));
-  app.post('/api/campaigns/:id/people', async (req) => extendCampaign(managed(req), (req.body || {}) as any, actorOf(req)));
-  app.delete('/api/campaigns/:id/items/:iid', async (req) => removeItem(managed(req), (req.params as any).iid, actorOf(req)));
+  app.post('/api/campaigns/:id/close', async (req) =>
+    closeCampaign(managed(req), actorOf(req), (req.body as any)?.force === true),
+  );
+  app.post('/api/campaigns/:id/people', async (req) =>
+    extendCampaign(managed(req), (req.body || {}) as any, actorOf(req)),
+  );
+  app.delete('/api/campaigns/:id/items/:iid', async (req) =>
+    removeItem(managed(req), (req.params as any).iid, actorOf(req)),
+  );
 
   // ----- training -----
   /** A trainer's list, or a learning platform that pushes completions: [{email, completed_on, score, passed, status}]. */
@@ -110,7 +181,12 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
     const id = managed(req);
     const b = (req.body || {}) as any;
     const source = ['trainer', 'lms', 'api'].includes(b.source) ? b.source : 'trainer';
-    return recordCompletions(id, b.items, { source, actor: actorOf(req), addMissing: b.addMissing === true, dryRun: b.dryRun === true });
+    return recordCompletions(id, b.items, {
+      source,
+      actor: actorOf(req),
+      addMissing: b.addMissing === true,
+      dryRun: b.dryRun === true,
+    });
   });
   /** CSV: completions of a training, results of a phishing simulation, or the accounts of an access review. */
   app.post('/api/campaigns/:id/import', async (req) => {
@@ -119,7 +195,9 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
     if (c.kind === 'access_review') return loadCsvAccounts(c.id, b.csv, actorOf(req));
     return importCompletions(c.id, b, actorOf(req));
   });
-  app.post('/api/campaigns/:id/defender', async (req) => importDefender(managed(req), (req.body as any)?.simulationId, actorOf(req)));
+  app.post('/api/campaigns/:id/defender', async (req) =>
+    importDefender(managed(req), (req.body as any)?.simulationId, actorOf(req)),
+  );
   app.post('/api/campaigns/:id/follow-up', async (req, reply) => {
     const user = manageTraining(req);
     const id = managed(req);
@@ -136,10 +214,16 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
     return loadAccounts(c.id, (req.body || {}) as any, actorOf(req));
   });
   app.get('/api/campaigns/:id/review', async (req) => myReview(own(req), authed(req)));
-  app.post('/api/campaigns/:id/review', async (req) => decideSession(own(req), authed(req), (req.body as any)?.decisions, meta(req)));
+  app.post('/api/campaigns/:id/review', async (req) =>
+    decideSession(own(req), authed(req), (req.body as any)?.decisions, meta(req)),
+  );
   app.post('/api/campaigns/:id/review/keep-remaining', async (req) => {
     const user = authed(req);
-    const ids = all<{ id: string }>('SELECT id FROM campaign_reviewers WHERE campaign_id = ? AND user_id = ?', own(req), user.id).map((r) => r.id);
+    const ids = all<{ id: string }>(
+      'SELECT id FROM campaign_reviewers WHERE campaign_id = ? AND user_id = ?',
+      own(req),
+      user.id,
+    ).map((r) => r.id);
     if (!ids.length) throw forbidden();
     return keepRemaining(own(req), ids, { user_id: user.id, name: user.name, method: 'session', ...meta(req) });
   });
@@ -172,5 +256,4 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
     if (b.keepRemaining === true) return keepRemaining(t.campaign.id, [t.reviewer.id], by);
     return decide(t.campaign.id, [t.reviewer.id], b.decisions, by);
   });
-
 }

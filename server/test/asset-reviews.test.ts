@@ -10,8 +10,15 @@ import { nextAssetReview, startAssetReviews } from '../src/services/assetReviews
 import { settle } from '../src/services/events.js';
 import { setGraphEndpoints } from '../src/services/kpis.js';
 
-const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const mails = (to: string) => all<{ subject: string }>('SELECT subject FROM outbox WHERE recipient = ? ORDER BY created_at', to).map((m) => m.subject);
+const day = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const mails = (to: string) =>
+  all<{ subject: string }>('SELECT subject FROM outbox WHERE recipient = ? ORDER BY created_at', to).map(
+    (m) => m.subject,
+  );
 
 describe('asset review cycle', () => {
   let app: FastifyInstance;
@@ -22,11 +29,20 @@ describe('asset review cycle', () => {
     ({ app, admin } = await setup());
     mock = http.createServer((req, res) => {
       const url = new URL(req.url!, 'http://x');
-      const json = (code: number, body: object) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+      const json = (code: number, body: object) => {
+        res.writeHead(code, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(body));
+      };
       if (url.pathname.endsWith('/oauth2/v2.0/token')) return json(200, { access_token: 't', expires_in: 3600 });
       if (url.pathname === '/graph/v1.0/users') {
         searches.push(url.searchParams.get('$search') ?? '');
-        return json(200, { value: [{ displayName: 'Meier, Anna', mail: 'Anna.Meier@x.example' }, { displayName: 'No Mailbox', mail: null, userPrincipalName: 'nomail@x.example' }], '@odata.nextLink': `http://${req.headers.host}/graph/v1.0/users?page=2` });
+        return json(200, {
+          value: [
+            { displayName: 'Meier, Anna', mail: 'Anna.Meier@x.example' },
+            { displayName: 'No Mailbox', mail: null, userPrincipalName: 'nomail@x.example' },
+          ],
+          '@odata.nextLink': `http://${req.headers.host}/graph/v1.0/users?page=2`,
+        });
       }
       return json(404, {});
     });
@@ -34,10 +50,17 @@ describe('asset review cycle', () => {
     const base = `http://127.0.0.1:${(mock.address() as AddressInfo).port}`;
     setGraphEndpoints(`${base}/graph`, `${base}/login`);
   });
-  afterAll(async () => { setGraphEndpoints(null, null); await shutdown(app); await new Promise((r) => mock.close(r)); });
+  afterAll(async () => {
+    setGraphEndpoints(null, null);
+    await shutdown(app);
+    await new Promise((r) => mock.close(r));
+  });
 
   it('keeps people as names with addresses', () => {
-    expect(parsePeople('Meier, Anna <Anna@x.example>; bob@x.example\n bob@x.example ')).toEqual([{ name: 'Meier, Anna', email: 'anna@x.example' }, { name: '', email: 'bob@x.example' }]);
+    expect(parsePeople('Meier, Anna <Anna@x.example>; bob@x.example\n bob@x.example ')).toEqual([
+      { name: 'Meier, Anna', email: 'anna@x.example' },
+      { name: '', email: 'bob@x.example' },
+    ]);
     expect(formatPeople([{ name: 'A; <B>', email: 'a@x.example' }])).toBe('A   B <a@x.example>');
     expect(nextAssetReview('2026-01-31', 'monthly', '2026-02-10')).toBe('2026-02-28');
     expect(nextAssetReview(null, 'none')).toBeNull();
@@ -49,7 +72,11 @@ describe('asset review cycle', () => {
     expect(local.items).toEqual([{ name: 'Contributor', email: 'anna.local@test.example', source: 'user' }]);
     expect(searches).toHaveLength(0);
 
-    await admin.put('/api/admin/settings', { integrations: { m365: { enabled: true, tenantId: 'tenant-1', clientId: 'client-1', clientSecret: 'graph-secret' } } });
+    await admin.put('/api/admin/settings', {
+      integrations: {
+        m365: { enabled: true, tenantId: 'tenant-1', clientId: 'client-1', clientSecret: 'graph-secret' },
+      },
+    });
     const both = (await admin.get(`/api/people/search?q=${encodeURIComponent('an"na')}`)).body;
     // Only the first page is read, and a quote cannot leave the search term.
     expect(searches).toEqual(['"displayName:an na" OR "mail:an na" OR "userPrincipalName:an na"']);
@@ -63,11 +90,26 @@ describe('asset review cycle', () => {
 
   it('starts a review, reminds the reviewers and moves the date on when the task is done', async () => {
     const me = (await admin.get('/api/me')).body;
-    expect((await admin.post('/api/records/assets', { title: 'Bad', data: { type: 'application', reviewers: 'not an address' } })).status).toBe(400);
-    const asset = (await admin.post('/api/records/assets', {
-      title: 'Payroll system', owner_id: me.id,
-      data: { type: 'application', review_cycle: 'yearly', reviewers: 'Meier, Anna <Anna.Meier@x.example>; anna.local@test.example', review_reminders: true },
-    })).body;
+    expect(
+      (
+        await admin.post('/api/records/assets', {
+          title: 'Bad',
+          data: { type: 'application', reviewers: 'not an address' },
+        })
+      ).status,
+    ).toBe(400);
+    const asset = (
+      await admin.post('/api/records/assets', {
+        title: 'Payroll system',
+        owner_id: me.id,
+        data: {
+          type: 'application',
+          review_cycle: 'yearly',
+          reviewers: 'Meier, Anna <Anna.Meier@x.example>; anna.local@test.example',
+          review_reminders: true,
+        },
+      })
+    ).body;
     expect(asset.data.reviewers).toBe('Meier, Anna <anna.meier@x.example>; anna.local@test.example');
     const url = `/api/records/assets/${asset.id}`;
     await settle();
@@ -78,7 +120,8 @@ describe('asset review cycle', () => {
     await admin.patch(url, { data: { review_date: day(20) } });
     expect(startAssetReviews()).toBe(1);
     expect(startAssetReviews()).toBe(0);
-    const tasks = async () => (await admin.get(url)).body.links.filter((l: any) => l.record.module === 'tasks').map((l: any) => l.record);
+    const tasks = async () =>
+      (await admin.get(url)).body.links.filter((l: any) => l.record.module === 'tasks').map((l: any) => l.record);
     const [task] = await tasks();
     expect(task.title).toBe('Review asset: Payroll system');
     const full = (await admin.get(`/api/records/tasks/${task.id}`)).body;
@@ -94,7 +137,11 @@ describe('asset review cycle', () => {
     expect(mails('anna.meier@x.example')).toHaveLength(2);
     startAssetReviews();
     startAssetReviews();
-    expect(mails('anna.meier@x.example')).toEqual([`Review due: ${asset.ref} Payroll system`, `Review due: ${asset.ref} Payroll system`, `Review overdue: ${asset.ref} Payroll system`]);
+    expect(mails('anna.meier@x.example')).toEqual([
+      `Review due: ${asset.ref} Payroll system`,
+      `Review due: ${asset.ref} Payroll system`,
+      `Review overdue: ${asset.ref} Payroll system`,
+    ]);
 
     const second = (await tasks()).find((t: any) => t.id !== task.id);
     await admin.patch(`/api/records/tasks/${second.id}`, { status: 'done' });

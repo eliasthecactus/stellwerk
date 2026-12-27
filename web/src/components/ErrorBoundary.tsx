@@ -12,13 +12,21 @@ export function isChunkLoadError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const { name, message } = error as { name?: unknown; message?: unknown };
   if (name === 'ChunkLoadError') return true;
-  return typeof message === 'string'
-    && /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(message);
+  return (
+    typeof message === 'string' &&
+    /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(
+      message,
+    )
+  );
 }
 
 function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message ? `${error.name}: ${error.message}` : error.name;
-  try { return String(error); } catch { return ''; }
+  try {
+    return String(error);
+  } catch {
+    return '';
+  }
 }
 
 type Props = {
@@ -58,23 +66,39 @@ export class ErrorBoundary extends Component<Props, State> {
     const outdated = isChunkLoadError(caught.error);
     const message = messageOf(caught.error);
     return (
-      <div className={this.props.screen ? 'flex min-h-screen items-center justify-center p-4' : 'flex justify-center px-4 py-10'}>
+      <div
+        className={
+          this.props.screen ? 'flex min-h-screen items-center justify-center p-4' : 'flex justify-center px-4 py-10'
+        }
+      >
         <section role="alert" className="card w-full max-w-lg p-6">
-          <h1 className="text-base font-semibold">{t(outdated ? 'A new version was installed' : 'Something went wrong')}</h1>
+          <h1 className="text-base font-semibold">
+            {t(outdated ? 'A new version was installed' : 'Something went wrong')}
+          </h1>
           <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
-            {t(outdated
-              ? 'This page belongs to the previous version and can no longer be loaded. Reload the page to continue.'
-              : 'This page could not be displayed. Reloading it usually helps.')}
+            {t(
+              outdated
+                ? 'This page belongs to the previous version and can no longer be loaded. Reload the page to continue.'
+                : 'This page could not be displayed. Reloading it usually helps.',
+            )}
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button variant="primary" icon={<RotateCw className="size-4" />} onClick={() => window.location.reload()}>{t('Reload the page')}</Button>
+            <Button variant="primary" icon={<RotateCw className="size-4" />} onClick={() => window.location.reload()}>
+              {t('Reload the page')}
+            </Button>
             {/* A plain link: it loads the application anew, which also works where no router is left to ask. */}
-            {window.location.pathname !== '/' && <a href="/" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">{t('Go to the dashboard')}</a>}
+            {window.location.pathname !== '/' && (
+              <a href="/" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">
+                {t('Go to the dashboard')}
+              </a>
+            )}
           </div>
           {message && (
             <details className="mt-5 text-xs text-zinc-500">
               <summary className="cursor-pointer select-none">{t('Technical details')}</summary>
-              <pre className="mt-2 max-h-60 overflow-auto rounded-lg bg-zinc-50 p-3 font-mono break-words whitespace-pre-wrap dark:bg-zinc-800/60">{message}</pre>
+              <pre className="mt-2 max-h-60 overflow-auto rounded-lg bg-zinc-50 p-3 font-mono break-words whitespace-pre-wrap dark:bg-zinc-800/60">
+                {message}
+              </pre>
             </details>
           )}
         </section>

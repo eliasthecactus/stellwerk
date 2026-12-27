@@ -15,6 +15,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - `SECURITY.md` says how to report a vulnerability.
 - The README is short and points to the documentation. Its full list of features is a page of the documentation now.
 - This changelog. One command sets the version in all three `package.json` files.
+- The code is linted with type information (Oxlint) and formatted (Prettier), and continuous integration checks both.
 
 ## 0.37.2 - 2026-12-26
 

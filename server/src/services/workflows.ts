@@ -14,15 +14,44 @@ import { deputyOf } from './absence.js';
 import { addComment, createRecord, findRecord, linkRecords, updateRecord, type Rec } from './records.js';
 import { createFormRequest } from './forms.js';
 
-export const TRIGGERS = ['record.created', 'record.updated', 'status_changed', 'form.submitted', 'date_reached', 'manual'] as const;
-export const STEP_TYPES = ['create_task', 'send_mail', 'set_field', 'approval', 'send_form', 'add_comment', 'webhook', 'http_request'] as const;
+export const TRIGGERS = [
+  'record.created',
+  'record.updated',
+  'status_changed',
+  'form.submitted',
+  'date_reached',
+  'manual',
+] as const;
+export const STEP_TYPES = [
+  'create_task',
+  'send_mail',
+  'set_field',
+  'approval',
+  'send_form',
+  'add_comment',
+  'webhook',
+  'http_request',
+] as const;
 export const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'empty', 'not_empty'] as const;
 
-export type Trigger = { type: (typeof TRIGGERS)[number]; module?: string; toStatus?: string; formId?: string; field?: string; daysBefore?: number };
+export type Trigger = {
+  type: (typeof TRIGGERS)[number];
+  module?: string;
+  toStatus?: string;
+  formId?: string;
+  field?: string;
+  daysBefore?: number;
+};
 export type Condition = { field: string; op: (typeof OPS)[number]; value?: unknown };
 export type Step = { type: (typeof STEP_TYPES)[number]; [k: string]: any };
 export type Definition = { trigger: Trigger; conditions: Condition[]; steps: Step[] };
-type Ctx = { recordId?: string | null; requestId?: string | null; depth: number; trigger: string; startedBy?: string | null };
+type Ctx = {
+  recordId?: string | null;
+  requestId?: string | null;
+  depth: number;
+  trigger: string;
+  startedBy?: string | null;
+};
 
 const MAX_DEPTH = 3;
 
@@ -37,13 +66,15 @@ export function cleanDefinition(input: any): Definition {
     }
   }
   if (t.type === 'status_changed' && t.toStatus) {
-    if (!moduleMap.get(trigger.module!)!.statuses.some((s) => s.value === t.toStatus)) throw badRequest('trigger.toStatus is not a status of this module');
+    if (!moduleMap.get(trigger.module!)!.statuses.some((s) => s.value === t.toStatus))
+      throw badRequest('trigger.toStatus is not a status of this module');
     trigger.toStatus = t.toStatus;
   }
   if (t.type === 'form.submitted' && t.formId) trigger.formId = String(t.formId);
   if (t.type === 'date_reached') {
     const f = moduleMap.get(trigger.module!)!.fields.find((x) => x.key === t.field);
-    if (!f || (f.type !== 'date' && f.type !== 'datetime')) throw badRequest('trigger.field must be a date field of the module');
+    if (!f || (f.type !== 'date' && f.type !== 'datetime'))
+      throw badRequest('trigger.field must be a date field of the module');
     trigger.field = t.field;
     trigger.daysBefore = Math.max(0, Math.min(365, Number(t.daysBefore) || 0));
   }
@@ -56,14 +87,36 @@ export function cleanDefinition(input: any): Definition {
   if (input.steps.length > 30) throw badRequest('A workflow can have at most 30 steps');
   const steps: Step[] = input.steps.map((s: any, i: number) => {
     if (!STEP_TYPES.includes(s?.type)) throw badRequest(`steps[${i}].type must be one of ${STEP_TYPES.join(', ')}`);
-    const need = (k: string) => { if (typeof s[k] !== 'string' || !s[k].trim()) throw badRequest(`steps[${i}].${k} is required`); return s[k] as string; };
+    const need = (k: string) => {
+      if (typeof s[k] !== 'string' || !s[k].trim()) throw badRequest(`steps[${i}].${k} is required`);
+      return s[k] as string;
+    };
     switch (s.type) {
-      case 'create_task': return { type: s.type, title: need('title'), description: s.description || '', assignee: s.assignee || 'owner', dueInDays: Number(s.dueInDays) || 0, priority: s.priority || 'medium' };
-      case 'send_mail': return { type: s.type, to: need('to'), subject: need('subject'), body: need('body') };
-      case 'set_field': return { type: s.type, field: need('field'), value: s.value ?? null };
-      case 'approval': return { type: s.type, title: need('title'), description: s.description || '', approver: s.approver || 'owner', onRejectStatus: s.onRejectStatus || '' };
-      case 'send_form': return { type: s.type, formId: need('formId'), dueInDays: Number(s.dueInDays) || 0, message: s.message || '' };
-      case 'add_comment': return { type: s.type, body: need('body') };
+      case 'create_task':
+        return {
+          type: s.type,
+          title: need('title'),
+          description: s.description || '',
+          assignee: s.assignee || 'owner',
+          dueInDays: Number(s.dueInDays) || 0,
+          priority: s.priority || 'medium',
+        };
+      case 'send_mail':
+        return { type: s.type, to: need('to'), subject: need('subject'), body: need('body') };
+      case 'set_field':
+        return { type: s.type, field: need('field'), value: s.value ?? null };
+      case 'approval':
+        return {
+          type: s.type,
+          title: need('title'),
+          description: s.description || '',
+          approver: s.approver || 'owner',
+          onRejectStatus: s.onRejectStatus || '',
+        };
+      case 'send_form':
+        return { type: s.type, formId: need('formId'), dueInDays: Number(s.dueInDays) || 0, message: s.message || '' };
+      case 'add_comment':
+        return { type: s.type, body: need('body') };
       case 'webhook': {
         const url = need('url');
         if (!/^https?:\/\//i.test(url)) throw badRequest(`steps[${i}].url must be an http(s) URL`);
@@ -71,11 +124,19 @@ export function cleanDefinition(input: any): Definition {
       }
       case 'http_request': {
         const request = cleanRequest(s.request, `steps[${i}]`);
-        const save = (Array.isArray(s.save) ? s.save : []).slice(0, 10).filter((x: any) => x?.field).map((x: any) => {
-          const field = String(x.field).trim();
-          if (!/^[\w.]{1,80}$/.test(field)) throw badRequest(`steps[${i}]: "${field}" is not a field`);
-          return { path: String(x.path ?? '').trim().slice(0, 200), field };
-        });
+        const save = (Array.isArray(s.save) ? s.save : [])
+          .slice(0, 10)
+          .filter((x: any) => x?.field)
+          .map((x: any) => {
+            const field = String(x.field).trim();
+            if (!/^[\w.]{1,80}$/.test(field)) throw badRequest(`steps[${i}]: "${field}" is not a field`);
+            return {
+              path: String(x.path ?? '')
+                .trim()
+                .slice(0, 200),
+              field,
+            };
+          });
         return { type: s.type, request, save, failOnError: s.failOnError !== false };
       }
     }
@@ -84,7 +145,8 @@ export function cleanDefinition(input: any): Definition {
   return { trigger, conditions, steps };
 }
 
-const lookup = (scope: any, path: string): unknown => path.split('.').reduce((x, k) => (x === null || x === undefined ? undefined : x[k]), scope);
+const lookup = (scope: any, path: string): unknown =>
+  path.split('.').reduce((x, k) => (x === null || x === undefined ? undefined : x[k]), scope);
 
 function fieldValue(scope: { record: Rec | null; answers: Record<string, unknown> }, field: string): unknown {
   if (field.startsWith('answers.')) return scope.answers[field.slice(8)];
@@ -98,38 +160,61 @@ const DAY = /^\d{4}-\d{2}-\d{2}/;
 /** Below zero, zero or above: numbers by their value, dates by the day. Anything else has no order, and no comparison holds. */
 function order(a: unknown, b: unknown): number {
   const [s, t] = [String(a), String(b)];
-  if (!DAY.test(s) || !DAY.test(t)) return (typeof a === 'number' ? a : Number(a)) - (typeof b === 'number' ? b : Number(b));
+  if (!DAY.test(s) || !DAY.test(t))
+    return (typeof a === 'number' ? a : Number(a)) - (typeof b === 'number' ? b : Number(b));
   // A date against a date with a time is compared by the day.
   const n = Math.min(s.length, t.length);
   return s.slice(0, n) < t.slice(0, n) ? -1 : s.slice(0, n) > t.slice(0, n) ? 1 : 0;
 }
 
-export function matches(conditions: Condition[], scope: { record: Rec | null; answers: Record<string, unknown> }): boolean {
+export function matches(
+  conditions: Condition[],
+  scope: { record: Rec | null; answers: Record<string, unknown> },
+): boolean {
   return conditions.every((c) => {
     const v = fieldValue(scope, c.field);
     const empty = v === null || v === undefined || v === '';
     switch (c.op) {
-      case 'empty': return empty;
-      case 'not_empty': return !empty;
-      case 'eq': return String(v ?? '') === String(c.value ?? '');
-      case 'ne': return String(v ?? '') !== String(c.value ?? '');
-      case 'contains': return String(v ?? '').toLowerCase().includes(String(c.value ?? '').toLowerCase());
-      case 'gt': return !empty && order(v, c.value) > 0;
-      case 'gte': return !empty && order(v, c.value) >= 0;
-      case 'lt': return !empty && order(v, c.value) < 0;
-      case 'lte': return !empty && order(v, c.value) <= 0;
+      case 'empty':
+        return empty;
+      case 'not_empty':
+        return !empty;
+      case 'eq':
+        return String(v ?? '') === String(c.value ?? '');
+      case 'ne':
+        return String(v ?? '') !== String(c.value ?? '');
+      case 'contains':
+        return String(v ?? '')
+          .toLowerCase()
+          .includes(String(c.value ?? '').toLowerCase());
+      case 'gt':
+        return !empty && order(v, c.value) > 0;
+      case 'gte':
+        return !empty && order(v, c.value) >= 0;
+      case 'lt':
+        return !empty && order(v, c.value) < 0;
+      case 'lte':
+        return !empty && order(v, c.value) <= 0;
     }
   });
 }
 
 /** The placeholders of a workflow for one record, for the test button in the editor. */
-export const sampleScope = (recordId?: string | null) => scopeOf({ recordId: recordId || null, depth: 0, trigger: 'test' });
+export const sampleScope = (recordId?: string | null) =>
+  scopeOf({ recordId: recordId || null, depth: 0, trigger: 'test' });
 
 function scopeOf(ctx: Ctx) {
   const record = ctx.recordId ? findRecord(ctx.recordId) : null;
   const req = ctx.requestId ? one<any>('SELECT * FROM form_requests WHERE id = ?', ctx.requestId) : null;
   const answers = parse<Record<string, unknown>>(req?.answers, {});
-  const form = req ? { name: parse<any>(req.snapshot, {}).name, recipient: req.recipient_name, email: req.recipient_email, submittedAt: req.submitted_at } : null;
+  const form = req
+    ? {
+        name: parse<any>(req.snapshot, {}).name,
+        recipient: req.recipient_name,
+        email: req.recipient_email,
+        submittedAt: req.submitted_at,
+      }
+    : null;
   const url = record ? `${config.baseUrl}/m/${record.module}/${record.id}` : config.baseUrl;
   return { record, answers, form, url, today: new Date().toISOString().slice(0, 10) };
 }
@@ -157,12 +242,20 @@ function userEmail(id: string | null | undefined): string[] {
 /** Resolves a recipient expression: owner, creator, supplier, user:<id>, group:<id> or a plain address. */
 function recipients(to: string, record: Rec | null): string[] {
   const out = new Set<string>();
-  for (const part of to.split(/[,;]/).map((s) => s.trim()).filter(Boolean)) {
+  for (const part of to
+    .split(/[,;]/)
+    .map((s) => s.trim())
+    .filter(Boolean)) {
     if (part === 'owner') userEmail(record?.owner_id).forEach((e) => out.add(e));
     else if (part === 'creator') userEmail(record?.created_by).forEach((e) => out.add(e));
-    else if (part === 'supplier') { if (isEmail(record?.data.contact_email)) out.add(record!.data.contact_email); }
-    else if (part.startsWith('user:')) userEmail(part.slice(5)).forEach((e) => out.add(e));
-    else if (part.startsWith('group:')) all<{ email: string }>('SELECT u.email FROM group_members gm JOIN users u ON u.id = gm.user_id WHERE gm.group_id = ? AND u.active = 1', part.slice(6)).forEach((u) => out.add(u.email));
+    else if (part === 'supplier') {
+      if (isEmail(record?.data.contact_email)) out.add(record!.data.contact_email);
+    } else if (part.startsWith('user:')) userEmail(part.slice(5)).forEach((e) => out.add(e));
+    else if (part.startsWith('group:'))
+      all<{ email: string }>(
+        'SELECT u.email FROM group_members gm JOIN users u ON u.id = gm.user_id WHERE gm.group_id = ? AND u.active = 1',
+        part.slice(6),
+      ).forEach((u) => out.add(u.email));
     else if (isEmail(part)) out.add(part);
   }
   return [...out];
@@ -177,30 +270,53 @@ function resolveUser(expr: string, record: Rec | null): string | null {
 
 const addDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): Promise<{ wait?: boolean; note: string }> {
+async function executeStep(
+  step: Step,
+  ctx: Ctx,
+  runId: string,
+  index: number,
+): Promise<{ wait?: boolean; note: string }> {
   const scope = scopeOf(ctx);
   const { record } = scope;
   const opts = { depth: ctx.depth + 1 };
   switch (step.type) {
     case 'create_task': {
-      const task = createRecord('tasks', {
-        title: render(step.title, scope), owner_id: resolveUser(step.assignee, record),
-        data: { description: render(step.description || '', scope), priority: step.priority, due_date: step.dueInDays ? addDays(step.dueInDays) : null },
-        // The task names the record it is about, so it is seen by the same people.
-        restricted_to: record?.restricted_to ?? null,
-      }, systemActor, opts);
+      const task = createRecord(
+        'tasks',
+        {
+          title: render(step.title, scope),
+          owner_id: resolveUser(step.assignee, record),
+          data: {
+            description: render(step.description || '', scope),
+            priority: step.priority,
+            due_date: step.dueInDays ? addDays(step.dueInDays) : null,
+          },
+          // The task names the record it is about, so it is seen by the same people.
+          restricted_to: record?.restricted_to ?? null,
+        },
+        systemActor,
+        opts,
+      );
       if (record) linkRecords(task.id, record.id, 'related', systemActor);
       return { note: `Created task ${task.ref}` };
     }
     case 'send_mail': {
       const to = recipients(step.to, record);
-      for (const addr of to) enqueueMail(addr, render(step.subject, scope), render(step.body, scope), record ? { label: `Open ${record.ref}`, url: scope.url } : undefined);
+      for (const addr of to)
+        enqueueMail(
+          addr,
+          render(step.subject, scope),
+          render(step.body, scope),
+          record ? { label: `Open ${record.ref}`, url: scope.url } : undefined,
+        );
       return { note: to.length ? `Queued mail to ${to.join(', ')}` : 'No recipients found, no mail sent' };
     }
     case 'set_field': {
       if (!record) return { note: 'No record in context, skipped' };
       const value = typeof step.value === 'string' ? render(step.value, scope) : step.value;
-      const patch = ['status', 'title', 'owner_id'].includes(step.field) ? { [step.field]: value } : { data: { [step.field]: value } };
+      const patch = ['status', 'title', 'owner_id'].includes(step.field)
+        ? { [step.field]: value }
+        : { data: { [step.field]: value } };
       updateRecord(record.id, patch, systemActor, opts);
       return { note: `Set ${step.field} to ${JSON.stringify(value)}` };
     }
@@ -210,25 +326,42 @@ async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): 
       return { note: 'Added comment' };
     }
     case 'send_form': {
-      const r = createFormRequest({ formId: step.formId, recordId: record?.id, dueDate: step.dueInDays ? addDays(step.dueInDays) : null, message: render(step.message || '', scope) }, systemActor);
+      const r = createFormRequest(
+        {
+          formId: step.formId,
+          recordId: record?.id,
+          dueDate: step.dueInDays ? addDays(step.dueInDays) : null,
+          message: render(step.message || '', scope),
+        },
+        systemActor,
+      );
       return { note: `Sent form request ${r.id}` };
     }
     case 'webhook': {
       let target: URL;
-      try { target = new URL(step.url); } catch { throw new Error('The webhook address is not a valid URL'); }
+      try {
+        target = new URL(step.url);
+      } catch {
+        throw new Error('The webhook address is not a valid URL');
+      }
       if (!/^https?:$/.test(target.protocol)) throw new Error('Only http and https addresses can be called');
       await checkHost(target);
       const res = await fetch(target, {
-        method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'Stellwerk' },
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'user-agent': 'Stellwerk' },
         body: JSON.stringify({ event: ctx.trigger, record, answers: scope.answers, form: scope.form, url: scope.url }),
-        signal: AbortSignal.timeout(10_000), redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+        redirect: 'error',
       });
       if (!res.ok) throw new Error(`Webhook answered with status ${res.status}`);
       return { note: `Webhook delivered (${res.status})` };
     }
     case 'http_request': {
       const res = await send(step.request, (s, mode) => render(s, scope, mode));
-      if (!res.ok && step.failOnError !== false) throw new Error(`${step.request.method} ${res.url} answered with status ${res.status}: ${res.text.slice(0, 200)}`);
+      if (!res.ok && step.failOnError !== false)
+        throw new Error(
+          `${step.request.method} ${res.url} answered with status ${res.status}: ${res.text.slice(0, 200)}`,
+        );
       const saved: string[] = [];
       if (record && res.ok && step.save?.length) {
         const answer = res.json !== undefined ? res.json : res.text;
@@ -236,27 +369,59 @@ async function executeStep(step: Step, ctx: Ctx, runId: string, index: number): 
         for (const s of step.save) {
           const v = pick(answer, s.path);
           const value = v === undefined ? null : typeof v === 'object' && v !== null ? JSON.stringify(v) : v;
-          if (['status', 'title'].includes(s.field)) patch[s.field] = value; else patch.data[s.field.replace(/^data\./, '')] = value;
+          if (['status', 'title'].includes(s.field)) patch[s.field] = value;
+          else patch.data[s.field.replace(/^data\./, '')] = value;
           saved.push(s.field);
         }
         updateRecord(record.id, patch, systemActor, opts);
       }
-      return { note: `${step.request.method} ${res.url} answered ${res.status}${saved.length ? `, saved ${saved.join(', ')}` : ''}` };
+      return {
+        note: `${step.request.method} ${res.url} answered ${res.status}${saved.length ? `, saved ${saved.join(', ')}` : ''}`,
+      };
     }
     case 'approval': {
       const approver = String(step.approver);
       const userId = resolveUser(approver, record);
-      const groupId = approver.startsWith('group:') && one('SELECT 1 FROM groups WHERE id = ?', approver.slice(6)) ? approver.slice(6) : null;
-      if (!userId && !groupId) throw new Error('Approval step has no approver (record has no owner, or the user or group no longer exists)');
+      const groupId =
+        approver.startsWith('group:') && one('SELECT 1 FROM groups WHERE id = ?', approver.slice(6))
+          ? approver.slice(6)
+          : null;
+      if (!userId && !groupId)
+        throw new Error('Approval step has no approver (record has no owner, or the user or group no longer exists)');
       const id = uuid();
       const title = render(step.title, scope);
-      run('INSERT INTO approvals (id, run_id, step_index, record_id, title, description, assignee_user_id, assignee_group_id, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-        id, runId, index, record?.id ?? null, title, render(step.description || '', scope), userId, groupId, 'pending', now());
+      run(
+        'INSERT INTO approvals (id, run_id, step_index, record_id, title, description, assignee_user_id, assignee_group_id, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        id,
+        runId,
+        index,
+        record?.id ?? null,
+        title,
+        render(step.description || '', scope),
+        userId,
+        groupId,
+        'pending',
+        now(),
+      );
       // Somebody who is away is still asked, and so is their deputy, who can decide in their place.
       const deputy = deputyOf(userId);
-      const to = userId ? [...userEmail(userId), ...(deputy ? [deputy.email] : [])] : recipients(`group:${groupId}`, record);
-      for (const addr of to) enqueueMail(addr, `Approval requested: ${title}`, `Your decision is requested${record ? ` for ${record.ref} ${record.title}` : ''}.`, { label: 'Review and decide', url: `${config.baseUrl}/work` });
-      notify(userId ? [userId, deputy?.id] : membersOf(groupId!), { kind: 'approval', title, ref: record?.ref, link: '/work', recordId: record?.id });
+      const to = userId
+        ? [...userEmail(userId), ...(deputy ? [deputy.email] : [])]
+        : recipients(`group:${groupId}`, record);
+      for (const addr of to)
+        enqueueMail(
+          addr,
+          `Approval requested: ${title}`,
+          `Your decision is requested${record ? ` for ${record.ref} ${record.title}` : ''}.`,
+          { label: 'Review and decide', url: `${config.baseUrl}/work` },
+        );
+      notify(userId ? [userId, deputy?.id] : membersOf(groupId!), {
+        kind: 'approval',
+        title,
+        ref: record?.ref,
+        link: '/work',
+        recordId: record?.id,
+      });
       return { wait: true, note: `Waiting for approval "${title}"` };
     }
   }
@@ -274,7 +439,8 @@ function log(runId: string, entry: object): void {
  * A run follows the definition it started with: editing a workflow while somebody still has to decide an approval
  * must not repeat, skip or swap the steps that come after. Changes apply to new runs.
  */
-const RUN_WITH_DEFINITION = 'SELECT wr.id, wr.status, wr.context, wr.step_index, COALESCE(wr.definition, w.definition) AS definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?';
+const RUN_WITH_DEFINITION =
+  'SELECT wr.id, wr.status, wr.context, wr.step_index, COALESCE(wr.definition, w.definition) AS definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?';
 
 async function executeRun(runId: string): Promise<void> {
   const r = one<any>(RUN_WITH_DEFINITION, runId);
@@ -290,42 +456,82 @@ async function executeRun(runId: string): Promise<void> {
         return;
       }
     } catch (err: any) {
-      const message = err?.details ? `${err.message}: ${[].concat(err.details).join('; ')}` : String(err?.message || err);
+      const message = err?.details
+        ? `${err.message}: ${[].concat(err.details).join('; ')}`
+        : String(err?.message || err);
       log(runId, { step: i, type: def.steps[i].type, ok: false, note: message });
       run("UPDATE workflow_runs SET status = 'failed', step_index = ?, finished_at = ? WHERE id = ?", i, now(), runId);
       return;
     }
   }
-  run("UPDATE workflow_runs SET status = 'completed', step_index = ?, finished_at = ? WHERE id = ?", def.steps.length, now(), runId);
+  run(
+    "UPDATE workflow_runs SET status = 'completed', step_index = ?, finished_at = ? WHERE id = ?",
+    def.steps.length,
+    now(),
+    runId,
+  );
 }
 
 // ----- versions -----
 
-export const currentVersion = (workflowId: string): number => one<{ v: number }>('SELECT COALESCE(MAX(version), 0) AS v FROM workflow_versions WHERE workflow_id = ?', workflowId)!.v;
+export const currentVersion = (workflowId: string): number =>
+  one<{ v: number }>('SELECT COALESCE(MAX(version), 0) AS v FROM workflow_versions WHERE workflow_id = ?', workflowId)!
+    .v;
 
 /** Keeps the state of a workflow as its next version, unless nothing that a version holds has changed. */
 export function keepVersion(workflowId: string, savedBy: string | null, note?: string): number {
-  const w = one<{ name: string; description: string; definition: string }>('SELECT name, description, definition FROM workflows WHERE id = ?', workflowId);
+  const w = one<{ name: string; description: string; definition: string }>(
+    'SELECT name, description, definition FROM workflows WHERE id = ?',
+    workflowId,
+  );
   if (!w) return 0;
-  const last = one<{ version: number; name: string; description: string; definition: string }>('SELECT version, name, description, definition FROM workflow_versions WHERE workflow_id = ? ORDER BY version DESC LIMIT 1', workflowId);
-  if (last && last.name === w.name && last.description === w.description && last.definition === w.definition) return last.version;
+  const last = one<{ version: number; name: string; description: string; definition: string }>(
+    'SELECT version, name, description, definition FROM workflow_versions WHERE workflow_id = ? ORDER BY version DESC LIMIT 1',
+    workflowId,
+  );
+  if (last && last.name === w.name && last.description === w.description && last.definition === w.definition)
+    return last.version;
   const version = (last?.version ?? 0) + 1;
-  run('INSERT INTO workflow_versions (workflow_id, version, name, description, definition, saved_by, saved_at, note) VALUES (?,?,?,?,?,?,?,?)', workflowId, version, w.name, w.description, w.definition, savedBy, now(), note ?? null);
+  run(
+    'INSERT INTO workflow_versions (workflow_id, version, name, description, definition, saved_by, saved_at, note) VALUES (?,?,?,?,?,?,?,?)',
+    workflowId,
+    version,
+    w.name,
+    w.description,
+    w.definition,
+    savedBy,
+    now(),
+    note ?? null,
+  );
   return version;
 }
 
 export function versionsOf(workflowId: string): WorkflowVersion[] {
-  const rows = all<any>('SELECT version, name, description, definition, saved_by, saved_at, note FROM workflow_versions WHERE workflow_id = ? ORDER BY version DESC', workflowId);
+  const rows = all<any>(
+    'SELECT version, name, description, definition, saved_by, saved_at, note FROM workflow_versions WHERE workflow_id = ? ORDER BY version DESC',
+    workflowId,
+  );
   return rows.map((v, i) => ({ ...v, definition: parse(v.definition, {}), current: i === 0 }));
 }
 
 /** Makes an earlier version the current one again. It becomes a new version, so nothing in between is lost. Running runs keep theirs. */
 export function revertTo(workflowId: string, version: number, savedBy: string | null): number {
-  const v = one<{ name: string; description: string; definition: string }>('SELECT name, description, definition FROM workflow_versions WHERE workflow_id = ? AND version = ?', workflowId, version);
+  const v = one<{ name: string; description: string; definition: string }>(
+    'SELECT name, description, definition FROM workflow_versions WHERE workflow_id = ? AND version = ?',
+    workflowId,
+    version,
+  );
   if (!v) throw notFound('This workflow has no such version');
   // Registers, fields and people may have changed since: the old definition is checked like a new one.
   const def = JSON.stringify(cleanDefinition(parse(v.definition, {})));
-  run('UPDATE workflows SET name = ?, description = ?, definition = ?, updated_at = ? WHERE id = ?', v.name, v.description, def, now(), workflowId);
+  run(
+    'UPDATE workflows SET name = ?, description = ?, definition = ?, updated_at = ? WHERE id = ?',
+    v.name,
+    v.description,
+    def,
+    now(),
+    workflowId,
+  );
   return keepVersion(workflowId, savedBy, `Version ${version} restored`);
 }
 
@@ -344,13 +550,22 @@ export async function retryRun(runId: string, by: string): Promise<void> {
 
 export async function startRun(workflowId: string, ctx: Ctx): Promise<string> {
   const id = uuid();
-  run("INSERT INTO workflow_runs (id, workflow_id, status, context, step_index, log, started_at, definition, workflow_version) SELECT ?, id, 'running', ?, 0, '[]', ?, definition, ? FROM workflows WHERE id = ?", id, JSON.stringify(ctx), now(), currentVersion(workflowId) || null, workflowId);
+  run(
+    "INSERT INTO workflow_runs (id, workflow_id, status, context, step_index, log, started_at, definition, workflow_version) SELECT ?, id, 'running', ?, 0, '[]', ?, definition, ? FROM workflows WHERE id = ?",
+    id,
+    JSON.stringify(ctx),
+    now(),
+    currentVersion(workflowId) || null,
+    workflowId,
+  );
   await executeRun(id);
   return id;
 }
 
 function enabledWorkflows(): { id: string; def: Definition }[] {
-  return all<any>('SELECT id, definition FROM workflows WHERE enabled = 1').map((w) => ({ id: w.id, def: parse<Definition>(w.definition, null as any) })).filter((w) => w.def);
+  return all<any>('SELECT id, definition FROM workflows WHERE enabled = 1')
+    .map((w) => ({ id: w.id, def: parse<Definition>(w.definition, null as any) }))
+    .filter((w) => w.def);
 }
 
 async function onEvent(e: AppEvent): Promise<void> {
@@ -361,21 +576,30 @@ async function onEvent(e: AppEvent): Promise<void> {
     if (e.type === 'form.submitted') hit = t.type === 'form.submitted' && (!t.formId || t.formId === e.formId);
     else if (t.module === e.record.module) {
       if (e.type === 'record.created') hit = t.type === 'record.created';
-      else hit = t.type === 'record.updated' || (t.type === 'status_changed' && 'status' in e.changes && (!t.toStatus || t.toStatus === e.record.status));
+      else
+        hit =
+          t.type === 'record.updated' ||
+          (t.type === 'status_changed' && 'status' in e.changes && (!t.toStatus || t.toStatus === e.record.status));
     }
     if (!hit) continue;
-    const ctx: Ctx = { recordId: e.record?.id ?? null, requestId: e.type === 'form.submitted' ? e.requestId : null, depth: e.depth, trigger: e.type };
+    const ctx: Ctx = {
+      recordId: e.record?.id ?? null,
+      requestId: e.type === 'form.submitted' ? e.requestId : null,
+      depth: e.depth,
+      trigger: e.type,
+    };
     const scope = scopeOf(ctx);
     if (!matches(def.conditions, scope)) continue;
     await startRun(id, ctx);
   }
 }
 
-export function initWorkflows(): void { subscribe(onEvent); }
+export function initWorkflows(): void {
+  subscribe(onEvent);
+}
 
 /** Starts runs for "date reached" triggers. Each workflow fires once per record and date value. */
 export async function runDateTriggers(): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10);
   for (const { id, def } of enabledWorkflows()) {
     const t = def.trigger;
     if (t.type !== 'date_reached' || !t.module || !t.field) continue;
@@ -384,46 +608,100 @@ export async function runDateTriggers(): Promise<void> {
     if (!mod) continue;
     const rows = all<{ id: string; d: string }>(
       `SELECT id, substr(json_extract(data, '$.${t.field}'), 1, 10) AS d FROM records WHERE module = ? AND deleted_at IS NULL AND json_extract(data, '$.${t.field}') IS NOT NULL
-       AND status NOT IN (${mod.closedStatuses.map(() => '?').join(',') || "''"})`, t.module, ...mod.closedStatuses);
+       AND status NOT IN (${mod.closedStatuses.map(() => '?').join(',') || "''"})`,
+      t.module,
+      ...mod.closedStatuses,
+    );
     for (const row of rows) {
       if (!row.d || row.d > limit) continue;
       const key = `${t.field}:${row.d}`;
-      if (one('SELECT 1 FROM workflow_fired WHERE workflow_id = ? AND record_id = ? AND key = ?', id, row.id, key)) continue;
+      if (one('SELECT 1 FROM workflow_fired WHERE workflow_id = ? AND record_id = ? AND key = ?', id, row.id, key))
+        continue;
       const ctx: Ctx = { recordId: row.id, depth: 0, trigger: 'date_reached' };
       // Marked as fired only when it fires: a record that meets the conditions later, with the date still reached, starts then.
       if (!matches(def.conditions, scopeOf(ctx))) continue;
       run('INSERT INTO workflow_fired (workflow_id, record_id, key) VALUES (?,?,?)', id, row.id, key);
       await startRun(id, ctx);
     }
-    void today;
   }
 }
 
 export function canDecide(user: AuthUser, approval: any): boolean {
-  return can(user, 'workflows.manage') || approval.assignee_user_id === user.id || (!!approval.assignee_group_id && user.groups.includes(approval.assignee_group_id))
+  return (
+    can(user, 'workflows.manage') ||
+    approval.assignee_user_id === user.id ||
+    (!!approval.assignee_group_id && user.groups.includes(approval.assignee_group_id)) ||
     // The deputy of somebody who is away decides in their place.
-    || (!!approval.assignee_user_id && deputyOf(approval.assignee_user_id)?.id === user.id);
+    (!!approval.assignee_user_id && deputyOf(approval.assignee_user_id)?.id === user.id)
+  );
 }
 
-export async function decideApproval(id: string, decision: 'approved' | 'rejected', comment: string, user: AuthUser, ip?: string): Promise<void> {
+export async function decideApproval(
+  id: string,
+  decision: 'approved' | 'rejected',
+  comment: string,
+  user: AuthUser,
+  ip?: string,
+): Promise<void> {
   const a = one<any>('SELECT * FROM approvals WHERE id = ?', id);
   if (!a) throw notFound('Approval not found');
   if (a.status !== 'pending') throw badRequest('This approval has already been decided');
   if (!canDecide(user, a)) throw forbidden('This approval is not assigned to you');
-  run('UPDATE approvals SET status = ?, decided_by = ?, decided_at = ?, comment = ? WHERE id = ?', decision, user.id, now(), comment.slice(0, 5000), id);
-  audit({ actor: { id: user.id, label: user.name, ip }, action: `approval.${decision}`, entityType: 'approval', entityId: id, summary: a.title, details: { comment, record: a.record_id } });
+  run(
+    'UPDATE approvals SET status = ?, decided_by = ?, decided_at = ?, comment = ? WHERE id = ?',
+    decision,
+    user.id,
+    now(),
+    comment.slice(0, 5000),
+    id,
+  );
+  audit({
+    actor: { id: user.id, label: user.name, ip },
+    action: `approval.${decision}`,
+    entityType: 'approval',
+    entityId: id,
+    summary: a.title,
+    details: { comment, record: a.record_id },
+  });
   // The owner of the record learns how it was decided.
-  const about = a.record_id ? one<{ id: string; module: string; ref: string; owner_id: string | null }>('SELECT id, module, ref, owner_id FROM records WHERE id = ? AND deleted_at IS NULL', a.record_id) : null;
-  if (about) notify([about.owner_id], { kind: decision, title: a.title, ref: about.ref, link: `/m/${about.module}/${about.id}`, recordId: about.id, actorId: user.id });
+  const about = a.record_id
+    ? one<{ id: string; module: string; ref: string; owner_id: string | null }>(
+        'SELECT id, module, ref, owner_id FROM records WHERE id = ? AND deleted_at IS NULL',
+        a.record_id,
+      )
+    : null;
+  if (about)
+    notify([about.owner_id], {
+      kind: decision,
+      title: a.title,
+      ref: about.ref,
+      link: `/m/${about.module}/${about.id}`,
+      recordId: about.id,
+      actorId: user.id,
+    });
   if (a.record_id && findRecord(a.record_id)) {
-    run('INSERT INTO comments (id, record_id, user_id, body, created_at) VALUES (?,?,?,?,?)', uuid(), a.record_id, user.id,
-      `${decision === 'approved' ? 'Approved' : 'Rejected'}: ${a.title}${comment ? `\n\n${comment}` : ''}`, now());
+    run(
+      'INSERT INTO comments (id, record_id, user_id, body, created_at) VALUES (?,?,?,?,?)',
+      uuid(),
+      a.record_id,
+      user.id,
+      `${decision === 'approved' ? 'Approved' : 'Rejected'}: ${a.title}${comment ? `\n\n${comment}` : ''}`,
+      now(),
+    );
   }
-  if (a.kind === 'document_review') { reviewDecided(a, decision, comment, user); return; }
+  if (a.kind === 'document_review') {
+    reviewDecided(a, decision, comment, user);
+    return;
+  }
   if (!a.run_id) return;
   const r = one<any>(RUN_WITH_DEFINITION, a.run_id);
   if (!r || r.status !== 'waiting') return;
-  log(a.run_id, { step: a.step_index, type: 'approval', ok: decision === 'approved', note: `${decision} by ${user.name}` });
+  log(a.run_id, {
+    step: a.step_index,
+    type: 'approval',
+    ok: decision === 'approved',
+    note: `${decision} by ${user.name}`,
+  });
   if (decision === 'approved') {
     run("UPDATE workflow_runs SET status = 'running', step_index = ? WHERE id = ?", a.step_index + 1, a.run_id);
     await executeRun(a.run_id);
@@ -431,7 +709,11 @@ export async function decideApproval(id: string, decision: 'approved' | 'rejecte
     run("UPDATE workflow_runs SET status = 'rejected', finished_at = ? WHERE id = ?", now(), a.run_id);
     const step = parse<Definition>(r.definition, null as any)?.steps[a.step_index];
     if (step?.onRejectStatus && a.record_id && findRecord(a.record_id)) {
-      try { updateRecord(a.record_id, { status: step.onRejectStatus }, systemActor, { depth: MAX_DEPTH }); } catch { /* status no longer valid */ }
+      try {
+        updateRecord(a.record_id, { status: step.onRejectStatus }, systemActor, { depth: MAX_DEPTH });
+      } catch {
+        /* status no longer valid */
+      }
     }
   }
 }

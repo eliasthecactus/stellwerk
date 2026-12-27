@@ -12,7 +12,16 @@ import { acceptRisk, acceptancesOf, revokeAcceptance } from '../services/riskAcc
 import { applyControlSuggestions, controlSuggestions } from '../services/threats.js';
 import { getSettings, productName } from '../services/settings.js';
 import type { RiskHistory } from '../shared.js';
-import { clearTotp, matchStep, newRecoveryCodes, newSecret, otpauthUri, pendingSecret, storeSecret, verifySecondFactor } from '../services/totp.js';
+import {
+  clearTotp,
+  matchStep,
+  newRecoveryCodes,
+  newSecret,
+  otpauthUri,
+  pendingSecret,
+  storeSecret,
+  verifySecondFactor,
+} from '../services/totp.js';
 import { readable } from './records.js';
 
 const VIEW_KEYS = ['search', 'status', 'owner', 'open', 'sort', 'order'] as const;
@@ -31,12 +40,16 @@ export function registerExtraRoutes(app: FastifyInstance): void {
   });
 
   // ----- import -----
-  app.post('/api/records/:module/import', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
-    const { module } = req.params as { module: string };
-    getModule(module);
-    const user = need(req, `${module}.create`, `${module}.update`);
-    return importRecords(module, (req.body || {}) as any, user, actorOf(req));
-  });
+  app.post(
+    '/api/records/:module/import',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req) => {
+      const { module } = req.params as { module: string };
+      getModule(module);
+      const user = need(req, `${module}.create`, `${module}.update`);
+      return importRecords(module, (req.body || {}) as any, user, actorOf(req));
+    },
+  );
 
   // ----- bulk edit -----
   app.post('/api/records/:module/bulk', async (req) => {
@@ -44,27 +57,41 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     getModule(module);
     const user = authed(req);
     const body = (req.body || {}) as any;
-    if (!Array.isArray(body.ids) || !body.ids.length || body.ids.some((i: unknown) => typeof i !== 'string')) throw badRequest('ids: a list of record ids or references is required');
+    if (!Array.isArray(body.ids) || !body.ids.length || body.ids.some((i: unknown) => typeof i !== 'string'))
+      throw badRequest('ids: a list of record ids or references is required');
     if (body.ids.length > 500) throw badRequest('At most 500 records at once');
     const remove = body.delete === true;
     if (!can(user, remove ? `${module}.delete` : `${module}.update`)) throw forbidden();
     const set = (body.set && typeof body.set === 'object' ? body.set : {}) as Record<string, unknown>;
     const patch: Record<string, unknown> = {};
     for (const k of ['status', 'owner_id', 'data', 'restricted_to']) if (set[k] !== undefined) patch[k] = set[k];
-    if (!remove && !Object.keys(patch).length) throw badRequest('set: give status, owner_id, restricted_to or data, or delete: true');
+    if (!remove && !Object.keys(patch).length)
+      throw badRequest('set: give status, owner_id, restricted_to or data, or delete: true');
     const actor = actorOf(req);
     const results: { id: string; ref: string | null; ok: boolean; error?: string }[] = [];
-    for (const id of [...new Set(body.ids as string[])]) {
+    for (const id of new Set(body.ids as string[])) {
       try {
         const rec = readable(req, id, module);
-        if (remove) deleteRecord(rec.id, actor); else updateRecord(rec.id, patch, actor, { bulk: true });
+        if (remove) deleteRecord(rec.id, actor);
+        else updateRecord(rec.id, patch, actor, { bulk: true });
         results.push({ id: rec.id, ref: rec.ref, ok: true });
       } catch (e: any) {
-        results.push({ id, ref: null, ok: false, error: [e?.message, ...(Array.isArray(e?.details) ? e.details : [])].filter(Boolean).join(': ') });
+        results.push({
+          id,
+          ref: null,
+          ok: false,
+          error: [e?.message, ...(Array.isArray(e?.details) ? e.details : [])].filter(Boolean).join(': '),
+        });
       }
     }
     const done = results.filter((r) => r.ok).length;
-    audit({ actor, action: remove ? 'records.bulk_deleted' : 'records.bulk_updated', entityType: module, summary: `${done} of ${results.length} records`, details: { set: remove ? undefined : patch } });
+    audit({
+      actor,
+      action: remove ? 'records.bulk_deleted' : 'records.bulk_updated',
+      entityType: module,
+      summary: `${done} of ${results.length} records`,
+      details: { set: remove ? undefined : patch },
+    });
     return { done, failed: results.length - done, results };
   });
 
@@ -73,8 +100,18 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     const user = authed(req);
     const module = String((req.query as any).module ?? '');
     getModule(module);
-    return all<any>('SELECT v.id, v.name, v.query, v.shared, v.user_id, u.name AS owner FROM saved_views v LEFT JOIN users u ON u.id = v.user_id WHERE v.module = ? AND (v.user_id = ? OR v.shared = 1) ORDER BY v.name COLLATE NOCASE', module, user.id)
-      .map((v) => ({ id: v.id, name: v.name, query: parse(v.query, {}), shared: !!v.shared, mine: v.user_id === user.id, owner: v.owner }));
+    return all<any>(
+      'SELECT v.id, v.name, v.query, v.shared, v.user_id, u.name AS owner FROM saved_views v LEFT JOIN users u ON u.id = v.user_id WHERE v.module = ? AND (v.user_id = ? OR v.shared = 1) ORDER BY v.name COLLATE NOCASE',
+      module,
+      user.id,
+    ).map((v) => ({
+      id: v.id,
+      name: v.name,
+      query: parse(v.query, {}),
+      shared: !!v.shared,
+      mine: v.user_id === user.id,
+      owner: v.owner,
+    }));
   });
 
   app.post('/api/views', async (req, reply) => {
@@ -86,14 +123,35 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     const name = str(body.name, 'name', { max: 80 });
     const q = (body.query && typeof body.query === 'object' ? body.query : {}) as Record<string, unknown>;
     const query: Record<string, unknown> = {};
-    for (const k of VIEW_KEYS) if (typeof q[k] === 'string' && q[k] !== '') query[k] = (q[k] as string).slice(0, 300); else if (k === 'open' && q[k] === true) query[k] = true;
-    if (q.filters && typeof q.filters === 'object') query.filters = Object.fromEntries(Object.entries(q.filters as object).filter(([k, v]) => /^\w{1,60}$/.test(k) && typeof v === 'string' && v !== '').slice(0, 20));
+    for (const k of VIEW_KEYS)
+      if (typeof q[k] === 'string' && q[k] !== '') query[k] = (q[k] as string).slice(0, 300);
+      else if (k === 'open' && q[k] === true) query[k] = true;
+    if (q.filters && typeof q.filters === 'object')
+      query.filters = Object.fromEntries(
+        Object.entries(q.filters as object)
+          .filter(([k, v]) => /^\w{1,60}$/.test(k) && typeof v === 'string' && v !== '')
+          .slice(0, 20),
+      );
     // A view everybody sees is for people who look after the register.
     const shared = body.shared === true;
-    if (shared && !can(user, `${module}.update`)) throw forbidden('Only people who may edit this register can share a view');
-    if (one<{ n: number }>('SELECT COUNT(*) AS n FROM saved_views WHERE user_id = ? AND module = ?', user.id, module)!.n >= 50) throw badRequest('At most 50 views per register');
+    if (shared && !can(user, `${module}.update`))
+      throw forbidden('Only people who may edit this register can share a view');
+    if (
+      one<{ n: number }>('SELECT COUNT(*) AS n FROM saved_views WHERE user_id = ? AND module = ?', user.id, module)!
+        .n >= 50
+    )
+      throw badRequest('At most 50 views per register');
     const id = uuid();
-    run('INSERT INTO saved_views (id, user_id, module, name, query, shared, created_at) VALUES (?,?,?,?,?,?,?)', id, user.id, module, name, JSON.stringify(query), shared ? 1 : 0, now());
+    run(
+      'INSERT INTO saved_views (id, user_id, module, name, query, shared, created_at) VALUES (?,?,?,?,?,?,?)',
+      id,
+      user.id,
+      module,
+      name,
+      JSON.stringify(query),
+      shared ? 1 : 0,
+      now(),
+    );
     reply.code(201);
     return { id, name, query, shared, mine: true, owner: user.name };
   });
@@ -126,12 +184,23 @@ export function registerExtraRoutes(app: FastifyInstance): void {
   app.get('/api/risks/:id/score-history', async (req): Promise<RiskHistory> => {
     const rec = readable(req, (req.params as any).id, 'risks');
     const num = (v: unknown) => (typeof v === 'number' ? v : null);
-    const changes = all<{ ts: string; actor: string; details: string }>("SELECT ts, actor, details FROM audit_log WHERE entity_id = ? AND action = 'record.updated' ORDER BY seq", rec.id)
-      .map((a) => ({ ts: a.ts, actor: a.actor, c: parse<{ changes?: Record<string, [unknown, unknown]> }>(a.details, {}).changes ?? {} }))
+    const changes = all<{ ts: string; actor: string; details: string }>(
+      "SELECT ts, actor, details FROM audit_log WHERE entity_id = ? AND action = 'record.updated' ORDER BY seq",
+      rec.id,
+    )
+      .map((a) => ({
+        ts: a.ts,
+        actor: a.actor,
+        c: parse<{ changes?: Record<string, [unknown, unknown]> }>(a.details, {}).changes ?? {},
+      }))
       .filter((a) => a.c.score || a.c.residual_score);
     // The values at creation are the ones before the first change of each score, or today's when it never changed.
-    const first = (key: 'score' | 'residual_score') => { const a = changes.find((x) => x.c[key]); return num(a ? a.c[key][0] : rec.data[key]); };
-    let score = first('score'), residual = first('residual_score');
+    const first = (key: 'score' | 'residual_score') => {
+      const a = changes.find((x) => x.c[key]);
+      return num(a ? a.c[key][0] : rec.data[key]);
+    };
+    let score = first('score'),
+      residual = first('residual_score');
     const points: RiskHistory['points'] = [{ ts: rec.created_at, actor: null, score, residual }];
     for (const a of changes) {
       if (a.c.score) score = num(a.c.score[1]);
@@ -156,7 +225,9 @@ export function registerExtraRoutes(app: FastifyInstance): void {
   });
 
   // ----- reporting deadlines of incidents -----
-  app.get('/api/incidents/:id/deadlines', async (req) => deadlinesOf(readable(req, (req.params as any).id, 'incidents')));
+  app.get('/api/incidents/:id/deadlines', async (req) =>
+    deadlinesOf(readable(req, (req.params as any).id, 'incidents')),
+  );
   app.put('/api/incidents/:id/deadlines/:rule', async (req) => {
     need(req, 'incidents.update');
     const { id, rule } = req.params as { id: string; rule: string };
@@ -164,15 +235,21 @@ export function registerExtraRoutes(app: FastifyInstance): void {
   });
 
   // ----- second factor -----
-  const sessionOnly = (req: any) => { const u = authed(req); if (u.via !== 'session') throw new HttpError(403, 'The second factor can only be managed in the browser'); return u; };
+  const sessionOnly = (req: any) => {
+    const u = authed(req);
+    if (u.via !== 'session') throw new HttpError(403, 'The second factor can only be managed in the browser');
+    return u;
+  };
   const limit = { config: { rateLimit: { max: 10, timeWindow: '5 minutes' } } };
 
   app.post('/api/me/totp/setup', limit, async (req) => {
     const u = sessionOnly(req);
     const row = one<any>('SELECT password_hash, totp_enabled FROM users WHERE id = ?', u.id);
-    if (!row?.password_hash) throw badRequest('This account signs in through single sign-on. The second factor is asked for there.');
+    if (!row?.password_hash)
+      throw badRequest('This account signs in through single sign-on. The second factor is asked for there.');
     if (row.totp_enabled) throw badRequest('A second factor is set up already. Remove it first.');
-    if (!(await verifyPassword(String(((req.body || {}) as any).password ?? ''), row.password_hash))) throw badRequest('The password is not correct');
+    if (!(await verifyPassword(String(((req.body || {}) as any).password ?? ''), row.password_hash)))
+      throw badRequest('The password is not correct');
     const secret = newSecret();
     storeSecret(u.id, secret);
     return { secret, uri: otpauthUri(secret, u.email, productName()) };
@@ -186,7 +263,12 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     const step = matchStep(secret, String(((req.body || {}) as any).code ?? ''));
     if (step === null) throw badRequest('The code is not correct. Check the time on your phone and try the next code.');
     const codes = newRecoveryCodes();
-    run('UPDATE users SET totp_enabled = 1, totp_recovery = ?, totp_last_step = ? WHERE id = ?', JSON.stringify(codes.hashed), step, u.id);
+    run(
+      'UPDATE users SET totp_enabled = 1, totp_recovery = ?, totp_last_step = ? WHERE id = ?',
+      JSON.stringify(codes.hashed),
+      step,
+      u.id,
+    );
     audit({ actor: actorOf(req), action: 'auth.totp_enabled', entityType: 'user', entityId: u.id, summary: u.email });
     return { recoveryCodes: codes.plain };
   });
@@ -194,9 +276,13 @@ export function registerExtraRoutes(app: FastifyInstance): void {
   app.post('/api/me/totp/disable', limit, async (req) => {
     const u = sessionOnly(req);
     const row = one<any>('SELECT password_hash, totp_enabled FROM users WHERE id = ?', u.id);
-    if (!row?.totp_enabled) { clearTotp(u.id); return { ok: true }; }
+    if (!row?.totp_enabled) {
+      clearTotp(u.id);
+      return { ok: true };
+    }
     const body = (req.body || {}) as any;
-    if (!(await verifyPassword(String(body.password ?? ''), row.password_hash))) throw badRequest('The password is not correct');
+    if (!(await verifyPassword(String(body.password ?? ''), row.password_hash)))
+      throw badRequest('The password is not correct');
     if (!verifySecondFactor(u.id, body.code)) throw badRequest('The code is not correct');
     clearTotp(u.id);
     audit({ actor: actorOf(req), action: 'auth.totp_disabled', entityType: 'user', entityId: u.id, summary: u.email });
@@ -208,11 +294,17 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     need(req, 'admin.users');
     const target = one<any>('SELECT id, email FROM users WHERE id = ?', (req.params as any).id);
     if (!target) throw notFound('User not found');
-    if (target.email === config.adminEmail) throw forbidden('The second factor of the emergency administrator is reset on the command line (reset-admin)');
+    if (target.email === config.adminEmail)
+      throw forbidden('The second factor of the emergency administrator is reset on the command line (reset-admin)');
     clearTotp(target.id);
     run('DELETE FROM sessions WHERE user_id = ?', target.id);
-    audit({ actor: actorOf(req), action: 'auth.totp_reset', entityType: 'user', entityId: target.id, summary: target.email });
+    audit({
+      actor: actorOf(req),
+      action: 'auth.totp_reset',
+      entityType: 'user',
+      entityId: target.id,
+      summary: target.email,
+    });
     return { ok: true };
   });
-
 }
