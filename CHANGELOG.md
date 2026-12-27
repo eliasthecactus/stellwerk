@@ -93,6 +93,11 @@ Before you upgrade, read the sections between your version and the new one, and 
 - Submitting, approving, revising, retiring and confirming refuse a body that is a list or text. Before, it was read as an empty one: the document was submitted, approved with the number of its draft, or confirmed for a year.
 - Retiring a document without a reason answers `reason is required`, and with a number as reason `reason must be text`. A reason of fewer than five characters is refused in the words it had.
 - The API reference describes for document control what each property is, what leaving it out means, the parameters of every route and what approving answers with.
+- Continuity, data protection, exceptions and obligations say in their schema what they take: the exercise of a continuity plan, the sign-off of a DPIA, the decision on an exception and the reads next to them. A value of the wrong kind is refused with a message that names it, such as `reason must be text`, before anything is recorded. What an exercise, a sign-off and a decision need, Stellwerk goes on saying in its own words.
+- The reason of a sign-off and of a decision is text. A number or a list in its place was left out without a word: the DPIA was signed off and the exception approved, sealed without the reason. A body that is a list or text signed a DPIA off: it was read as an empty one.
+- An exercise with 0 or `false` as its title is refused. Before, it was recorded under the name of its plan. A title or an owner of the wrong kind is named as such, where the answer was `title is required` or `owner_id: unknown user`.
+- The decision on an exception answers `outcome is required` or `outcome must be one of approved, rejected`, and says so before it says that the caller may not decide or that the exception is decided already. The status of an exercise answers `status must be one of planned, held`. Both said the same in other words.
+- The API reference describes what an exercise, a sign-off and a decision take and what leaving a part out means, says for each of these routes what its id is the id of, and 201 for a new exercise and a renewed exception.
 
 ## 0.37.2 - 2026-12-26
 
