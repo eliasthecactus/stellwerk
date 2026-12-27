@@ -110,8 +110,10 @@ export function backupLocation() {
     total = st.blocks * st.bsize;
   } catch (err) {
     type Errno = NodeJS.ErrnoException;
-    // prettier-ignore
-    error = (err as Errno).code === 'EROFS' || (err as Errno).code === 'EACCES' ? 'not writable' : String((err as Errno).message);
+    error =
+      (err as Errno).code === 'EROFS' || (err as Errno).code === 'EACCES'
+        ? 'not writable'
+        : String((err as Errno).message);
   }
   return { dir, configured: !!process.env.BACKUP_DIR, writable, sameDevice, free, total, error };
 }

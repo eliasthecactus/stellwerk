@@ -1,4 +1,4 @@
-import { cleanRequest, exchange, pick, send, type RequestSpec } from './requests.js';
+import { cleanRequest, exchange, pick, send, type RequestInput, type RequestSpec } from './requests.js';
 import { reviewDecided } from './documents.js';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
@@ -164,7 +164,8 @@ export function cleanDefinition(input: DefinitionInput): Definition {
         return { type: s.type, url };
       }
       case 'http_request': {
-        const request = cleanRequest(s.request, `steps[${i}]`);
+        // Whether it is a request at all is for `cleanRequest` to say.
+        const request = cleanRequest(s.request as RequestInput | undefined, `steps[${i}]`);
         const save = (Array.isArray(s.save) ? s.save : [])
           .slice(0, 10)
           .filter((x: { field?: unknown } | null) => x?.field)
