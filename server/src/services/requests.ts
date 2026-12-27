@@ -15,6 +15,7 @@ import { all, one, parse, run } from '../db.js';
 import { decrypt, encrypt, now, uuid } from '../crypto.js';
 import { HttpError, badRequest, noTrailingSlash, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
+import type { HttpConnectionRow } from '../rows.js';
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 export const BODY_TYPES = ['json', 'form', 'text', 'none'] as const;
@@ -38,6 +39,28 @@ export type Connection = {
   // Only set on the server side. The API shows whether a secret is stored, never the secret.
   secret?: { token?: string; username?: string; password?: string; headerName?: string; headerValue?: string };
 };
+type Secret = NonNullable<Connection['secret']>;
+type SecretKey = 'token' | 'password' | 'headerValue';
+/** What a request sends as a connection or a request, before it is checked. */
+export type ConnectionInput = {
+  name?: unknown;
+  baseUrl?: unknown;
+  authType?: unknown;
+  headers?: unknown;
+  token?: unknown;
+  username?: unknown;
+  password?: unknown;
+  headerName?: unknown;
+  headerValue?: unknown;
+};
+export type RequestInput = {
+  connection?: unknown;
+  method?: unknown;
+  url?: unknown;
+  headers?: unknown;
+  body?: unknown;
+  bodyType?: unknown;
+};
 export type Response = {
   status: number;
   ok: boolean;
@@ -56,19 +79,19 @@ const FORBIDDEN_HEADERS = new Set(['host', 'content-length', 'connection', 'tran
 
 // ----- connections -----
 
-const view = (r: any, withSecret = false): Connection => ({
+const view = (r: HttpConnectionRow, withSecret = false): Connection => ({
   id: r.id,
   name: r.name,
   baseUrl: r.base_url,
-  authType: r.auth_type,
+  authType: r.auth_type as Connection['authType'],
   headers: parse<Header[]>(r.headers, []),
   ...(withSecret ? { secret: r.secret ? JSON.parse(decrypt(r.secret)) : {} } : {}),
 });
 
 /** For administrators: everything but the secret, plus which parts of it are stored. */
 export function listConnections() {
-  return all<any>('SELECT * FROM http_connections ORDER BY name').map((r) => {
-    const secret = r.secret ? JSON.parse(decrypt(r.secret)) : {};
+  return all<HttpConnectionRow>('SELECT * FROM http_connections ORDER BY name').map((r) => {
+    const secret: Secret = r.secret ? JSON.parse(decrypt(r.secret)) : {};
     return {
       ...view(r),
       username: secret.username ?? '',
@@ -79,14 +102,16 @@ export function listConnections() {
 }
 /** For people who build KPIs and workflows: names and addresses only. */
 export const connectionChoices = () =>
-  all<any>('SELECT id, name, base_url FROM http_connections ORDER BY name').map((r) => ({
+  all<Pick<HttpConnectionRow, 'id' | 'name' | 'base_url'>>(
+    'SELECT id, name, base_url FROM http_connections ORDER BY name',
+  ).map((r) => ({
     id: r.id,
     name: r.name,
     baseUrl: r.base_url,
   }));
 
 function connection(idOrName: string): Connection {
-  const r = one<any>('SELECT * FROM http_connections WHERE id = ? OR name = ?', idOrName, idOrName);
+  const r = one<HttpConnectionRow>('SELECT * FROM http_connections WHERE id = ? OR name = ?', idOrName, idOrName);
   if (!r) throw badRequest(`There is no HTTP connection "${idOrName}"`);
   return view(r, true);
 }
@@ -96,8 +121,8 @@ function cleanHeaders(input: unknown, where: string): Header[] {
   if (!Array.isArray(input)) throw badRequest(`${where}: headers must be a list`);
   if (input.length > 30) throw badRequest(`${where}: at most 30 headers`);
   return input
-    .filter((h: any) => h && String(h.name ?? '').trim())
-    .map((h: any) => {
+    .filter((h: { name?: unknown } | null) => h && String(h.name ?? '').trim())
+    .map((h: { name?: unknown; value?: unknown }) => {
       const name = String(h.name).trim();
       if (!HEADER.test(name)) throw badRequest(`${where}: "${name.slice(0, 50)}" is not a valid header name`);
       if (FORBIDDEN_HEADERS.has(name.toLowerCase()))
@@ -122,8 +147,8 @@ function cleanBaseUrl(v: unknown): string {
   return s;
 }
 
-export function saveConnection(id: string | null, b: any, actor: Actor) {
-  const current = id ? one<any>('SELECT * FROM http_connections WHERE id = ?', id) : null;
+export function saveConnection(id: string | null, b: ConnectionInput | null | undefined, actor: Actor) {
+  const current = id ? one<HttpConnectionRow>('SELECT * FROM http_connections WHERE id = ?', id) : null;
   if (id && !current) throw notFound('Connection not found');
   const name = String(b?.name ?? current?.name ?? '')
     .trim()
@@ -133,11 +158,12 @@ export function saveConnection(id: string | null, b: any, actor: Actor) {
     throw badRequest(`A connection named "${name}" exists already`);
   const baseUrl = cleanBaseUrl(b?.baseUrl ?? current?.base_url);
   const authType = String(b?.authType ?? current?.auth_type ?? 'none');
-  if (!AUTH_TYPES.includes(authType as any)) throw badRequest(`authType must be one of ${AUTH_TYPES.join(', ')}`);
+  if (!AUTH_TYPES.includes(authType as Connection['authType']))
+    throw badRequest(`authType must be one of ${AUTH_TYPES.join(', ')}`);
   const headers = cleanHeaders(b?.headers ?? (current ? parse(current.headers, []) : []), 'Connection');
-  const old = current?.secret ? JSON.parse(decrypt(current.secret)) : {};
+  const old: Secret = current?.secret ? JSON.parse(decrypt(current.secret)) : {};
   // An empty secret field keeps the stored value, as with the other secrets in the settings.
-  const keep = (k: string) => (typeof b?.[k] === 'string' && b[k] !== '' ? String(b[k]) : (old[k] ?? ''));
+  const keep = (k: SecretKey) => (typeof b?.[k] === 'string' && b[k] !== '' ? String(b[k]) : (old[k] ?? ''));
   const secret: Connection['secret'] =
     authType === 'bearer'
       ? { token: keep('token') }
@@ -187,7 +213,7 @@ export function saveConnection(id: string | null, b: any, actor: Actor) {
 }
 
 export function deleteConnection(id: string, actor: Actor): void {
-  const c = one<any>('SELECT name FROM http_connections WHERE id = ?', id);
+  const c = one<Pick<HttpConnectionRow, 'name'>>('SELECT name FROM http_connections WHERE id = ?', id);
   if (!c) throw notFound('Connection not found');
   run('DELETE FROM http_connections WHERE id = ?', id);
   audit({ actor, action: 'http-connection.deleted', entityType: 'settings', entityId: id, summary: c.name });
@@ -195,10 +221,11 @@ export function deleteConnection(id: string, actor: Actor): void {
 
 // ----- requests -----
 
-export function cleanRequest(input: any, where = 'Request'): RequestSpec {
+export function cleanRequest(input: RequestInput | null | undefined, where = 'Request'): RequestSpec {
   if (!input || typeof input !== 'object') throw badRequest(`${where}: the request is missing`);
   const method = String(input.method ?? 'GET').toUpperCase();
-  if (!METHODS.includes(method as any)) throw badRequest(`${where}: method must be one of ${METHODS.join(', ')}`);
+  if (!METHODS.includes(method as RequestSpec['method']))
+    throw badRequest(`${where}: method must be one of ${METHODS.join(', ')}`);
   const connectionId = input.connection ? String(input.connection) : '';
   if (connectionId && !one('SELECT 1 FROM http_connections WHERE id = ?', connectionId))
     throw badRequest(`${where}: the HTTP connection no longer exists`);
@@ -208,8 +235,8 @@ export function cleanRequest(input: any, where = 'Request'): RequestSpec {
   // Without a connection the URL must be complete; it may contain placeholders that are filled in later.
   if (!connectionId && !/^https?:\/\/[^\s/]/i.test(url) && !url.startsWith('{{'))
     throw badRequest(`${where}: the URL must start with https:// or http://`);
-  const bodyType = BODY_TYPES.includes(input.bodyType)
-    ? input.bodyType
+  const bodyType = BODY_TYPES.includes(input.bodyType as RequestSpec['bodyType'])
+    ? (input.bodyType as RequestSpec['bodyType'])
     : method === 'GET' || method === 'DELETE'
       ? 'none'
       : 'json';
@@ -339,7 +366,7 @@ export async function exchange(
   await checkHost(target);
   const signal = AbortSignal.timeout(init.timeout);
   const secure = target.protocol === 'https:';
-  const failure = (err: any) =>
+  const failure = (err: NodeJS.ErrnoException | null | undefined) =>
     err instanceof HttpError
       ? err
       : new HttpError(
@@ -351,7 +378,7 @@ export async function exchange(
   return new Promise<Answer>((resolve, reject) => {
     const fail = (err: unknown) => {
       req.destroy();
-      reject(failure(err));
+      reject(failure(err as NodeJS.ErrnoException));
     };
     const req = (secure ? https : http).request(
       target,
@@ -486,21 +513,24 @@ export async function send(spec: RequestSpec, fill: Fill = plain, urlOverride?: 
   };
 }
 
+/** A step on the way through an answer. It may also be a plain value, such as a text. */
+type Step = { [key: string]: Step } | null | undefined;
+
 /** Reads a value from an answer by a dotted path: data.items, value.0.id, or empty for the whole answer. */
 export function pick(value: unknown, path: string | undefined): unknown {
   if (!path) return value;
   return path
     .split('.')
     .filter(Boolean)
-    .reduce<any>(
+    .reduce<Step>(
       (x, k) => (x === null || x === undefined ? undefined : Array.isArray(x) && /^\d+$/.test(k) ? x[Number(k)] : x[k]),
-      value,
+      value as Step,
     );
 }
 
 /** The items of an answer, for KPIs: the list at `itemsPath`, or the answer itself. Follows `nextPath` for pages. */
-export async function fetchItems(spec: RequestSpec, itemsPath?: string, nextPath?: string): Promise<any[]> {
-  const items: any[] = [];
+export async function fetchItems(spec: RequestSpec, itemsPath?: string, nextPath?: string): Promise<unknown[]> {
+  const items: unknown[] = [];
   let res = await send(spec);
   for (let page = 0; ; page++) {
     if (!res.ok)
@@ -530,7 +560,7 @@ export async function fetchItems(spec: RequestSpec, itemsPath?: string, nextPath
 
 /** For the test button in the editors: the answer, shortened. */
 export async function tryRequest(input: unknown, fill?: Fill) {
-  const spec = cleanRequest(input);
+  const spec = cleanRequest(input as RequestInput);
   const r = await send(spec, fill);
   return {
     status: r.status,
