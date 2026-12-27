@@ -8,6 +8,7 @@
  *   docker exec -it stellwerk node server/dist/cli.js access-off
  */
 import { restorePending } from './restore-boot.js';
+import type { UserRow } from './rows.js';
 
 const [command, ...args] = process.argv.slice(2);
 const option = (name: string) => {
@@ -65,7 +66,7 @@ async function main(): Promise<number> {
       out('The password needs at least 10 characters.');
       return 1;
     }
-    let user = one<any>('SELECT * FROM users WHERE email = ?', config.adminEmail);
+    let user = one<UserRow>('SELECT * FROM users WHERE email = ?', config.adminEmail);
     if (!user) {
       run(
         "INSERT INTO users (id, email, name, active, source, created_at, updated_at) VALUES (?,?,?,1,'local',?,?)",
@@ -75,7 +76,8 @@ async function main(): Promise<number> {
         now(),
         now(),
       );
-      user = one<any>('SELECT * FROM users WHERE email = ?', config.adminEmail);
+      // It was written a line above.
+      user = one<UserRow>('SELECT * FROM users WHERE email = ?', config.adminEmail)!;
     }
     run(
       "UPDATE users SET password_hash = ?, active = 1, totp_secret = NULL, totp_enabled = 0, totp_recovery = '[]', totp_last_step = 0, updated_at = ? WHERE id = ?",

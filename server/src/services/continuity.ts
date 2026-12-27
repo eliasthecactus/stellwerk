@@ -11,7 +11,8 @@ import { all, run, tx } from '../db.js';
 import { systemActor } from '../http.js';
 import { addDays, addMonths, recordEvidence, today } from './assurance.js';
 import { subscribe, type AppEvent } from './events.js';
-import { createRecord, getRecord, linkRecords, mayRead, type Viewer } from './records.js';
+import { createRecord, getRecord, linkRecords, mayRead, type RecData, type Viewer } from './records.js';
+import type { RecordRow } from '../rows.js';
 
 type Row = {
   id: string;
@@ -20,19 +21,19 @@ type Row = {
   title: string;
   status: string;
   owner_id: string | null;
-  data: Record<string, any>;
+  data: RecData;
 };
 export type Verdict = 'proven' | 'not_met' | 'outdated' | 'untested' | 'no_plan';
 
 const MONTHS: Record<string, number> = { half_yearly: 6, yearly: 12, two_years: 24 };
-export const monthsOfPlan = (p: { data: Record<string, any> }) => MONTHS[String(p.data.exercise_frequency)] ?? 12;
+export const monthsOfPlan = (p: { data: RecData }) => MONTHS[String(p.data.exercise_frequency)] ?? 12;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 /** The day an exercise was held. Without a date the day it was recorded counts. */
 const heldOn = (x: Row & { created_at?: string }) =>
   typeof x.data.held_on === 'string' ? x.data.held_on : (x.created_at ?? '').slice(0, 10);
 
 function load() {
-  const rows = all<any>(
+  const rows = all<Pick<RecordRow, 'id' | 'module' | 'ref' | 'title' | 'status' | 'owner_id' | 'data' | 'created_at'>>(
     `SELECT id, module, ref, title, status, owner_id, data, created_at FROM records WHERE deleted_at IS NULL AND module IN ('bia', 'bc_plans', 'bc_exercises')`,
   ).map((r) => ({ ...r, data: JSON.parse(r.data || '{}') }) as Row & { created_at: string });
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -279,7 +280,7 @@ const RESULT: Record<string, string> = { passed: 'pass', partly: 'partial', fail
  * findings or failed, valid for the exercise frequency of the plan. Once per exercise and control.
  */
 export function exerciseEvidence(exerciseId: string): number {
-  const ex = all<any>(
+  const ex = all<{ id: string }>(
     "SELECT id FROM records WHERE id = ? AND module = 'bc_exercises' AND deleted_at IS NULL AND status = 'held'",
     exerciseId,
   )[0];

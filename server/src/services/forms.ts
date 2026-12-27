@@ -2,6 +2,7 @@ import { one, run, parse } from '../db.js';
 import { canonical, hmac, now, randomToken, sha256, uuid } from '../crypto.js';
 import { config } from '../config.js';
 import { badRequest, notFound, HttpError, isEmail, type Actor } from '../http.js';
+import type { FormRequestRow, FormRow } from '../rows.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
 import { enqueueMail } from './mail.js';
@@ -36,13 +37,15 @@ export type Snapshot = {
   fields: FormField[];
   require_signature: boolean;
 };
+/** A signature as it is stored with the answers. The seal covers its name, time, address and the hash of the image. */
+type Signature = { name: string; image: string; imageHash: string; signedAt: string; ip: string; userAgent: string };
 
 export function cleanFormFields(input: unknown): FormField[] {
   if (!Array.isArray(input)) throw badRequest('fields must be a list');
   if (input.length > 200) throw badRequest('A form can have at most 200 fields');
   const seen = new Set<string>();
-  return input.map((raw: any, i) => {
-    const type = raw?.type;
+  return input.map((raw: { [K in keyof FormField]?: unknown }, i) => {
+    const type = raw?.type as FormField['type'];
     if (!FORM_FIELD_TYPES.includes(type))
       throw badRequest(`fields[${i}].type must be one of ${FORM_FIELD_TYPES.join(', ')}`);
     const label = typeof raw.label === 'string' ? raw.label.trim().slice(0, 500) : '';
@@ -119,7 +122,7 @@ export function cleanAnswers(fields: FormField[], input: unknown, final: boolean
 }
 
 export function getForm(id: string) {
-  const f = one<any>('SELECT * FROM forms WHERE id = ?', id);
+  const f = one<FormRow>('SELECT * FROM forms WHERE id = ?', id);
   if (!f) throw notFound('Form not found');
   return {
     ...f,
@@ -143,7 +146,7 @@ export type RequestInput = {
 export function createFormRequest(input: RequestInput, actor: Actor, viewer?: Viewer) {
   const form = getForm(input.formId);
   if (!form.active) throw badRequest('This form is archived');
-  const record = input.recordId ? getRecord(input.recordId) : null;
+  const record = input.recordId ? getRecord<{ contact_email?: string; contact_name?: string }>(input.recordId) : null;
   // Its contact would become the recipient and its title would show in the list of requests.
   if (record && viewer && !mayRead(viewer, record.id)) throw notFound('Record not found');
   const email = (input.recipientEmail || record?.data.contact_email || '').trim();
@@ -196,7 +199,7 @@ export function createFormRequest(input: RequestInput, actor: Actor, viewer?: Vi
 }
 
 function byToken(token: string) {
-  const r = one<any>('SELECT * FROM form_requests WHERE token_hash = ?', sha256(token || ''));
+  const r = one<FormRequestRow>('SELECT * FROM form_requests WHERE token_hash = ?', sha256(token || ''));
   if (!r) throw notFound('This link is not valid');
   if (r.status === 'revoked') throw new HttpError(410, 'This link has been withdrawn');
   return r;
@@ -208,10 +211,10 @@ export function publicView(token: string) {
     run("UPDATE form_requests SET status = 'opened', opened_at = ? WHERE id = ?", now(), r.id);
     r.status = 'opened';
   }
-  const signature = parse<any>(r.signature, null);
+  const signature = parse<Signature | null>(r.signature, null);
   return {
     status: r.status,
-    form: parse<Snapshot>(r.snapshot, null as any),
+    form: parse<Snapshot | null>(r.snapshot, null),
     answers: parse(r.answers, {}),
     recipientName: r.recipient_name,
     message: r.message,
@@ -227,7 +230,8 @@ export function publicView(token: string) {
 export function saveDraft(token: string, answers: unknown): void {
   const r = byToken(token);
   if (r.status === 'submitted') throw new HttpError(409, 'This form has already been submitted');
-  const snapshot = parse<Snapshot>(r.snapshot, null as any);
+  // A copy of the form that cannot be read would throw on `fields` below.
+  const snapshot = parse<Snapshot | null>(r.snapshot, null)!;
   run(
     'UPDATE form_requests SET answers = ? WHERE id = ?',
     JSON.stringify(cleanAnswers(snapshot.fields, answers, false)),
@@ -242,7 +246,7 @@ export function sealOf(r: {
   signature: string | null;
   submitted_at: string;
 }): string {
-  const sig = parse<any>(r.signature, null);
+  const sig = parse<Signature | null>(r.signature, null);
   return hmac(
     canonical({
       id: r.id,
@@ -261,10 +265,11 @@ export function submitForm(
 ) {
   const r = byToken(token);
   if (r.status === 'submitted') throw new HttpError(409, 'This form has already been submitted');
-  const snapshot = parse<Snapshot>(r.snapshot, null as any);
+  // A copy of the form that cannot be read would throw on `fields` below.
+  const snapshot = parse<Snapshot | null>(r.snapshot, null)!;
   const answers = cleanAnswers(snapshot.fields, body.answers, true);
   const ts = now();
-  let signature: any = null;
+  let signature: Signature | null = null;
   if (snapshot.require_signature) {
     const name = typeof body.signature?.name === 'string' ? body.signature.name.trim().slice(0, 200) : '';
     const image = typeof body.signature?.image === 'string' ? body.signature.image : '';
@@ -323,12 +328,19 @@ export function submitForm(
 
 /** Internal view of a request, including a check that the stored answers still match the seal. */
 export function requestDetail(id: string) {
-  const r = one<any>(
+  const r = one<
+    FormRequestRow & {
+      form_name: string;
+      record_ref: string | null;
+      record_title: string | null;
+      record_module: string | null;
+    }
+  >(
     'SELECT fr.*, f.name AS form_name, rec.ref AS record_ref, rec.title AS record_title, rec.module AS record_module FROM form_requests fr JOIN forms f ON f.id = fr.form_id LEFT JOIN records rec ON rec.id = fr.record_id WHERE fr.id = ?',
     id,
   );
   if (!r) throw notFound('Form request not found');
-  const signature = parse<any>(r.signature, null);
+  const signature = parse<Signature | null>(r.signature, null);
   return {
     id: r.id,
     formId: r.form_id,
@@ -342,10 +354,11 @@ export function requestDetail(id: string) {
     openedAt: r.opened_at,
     submittedAt: r.submitted_at,
     record: r.record_id ? { id: r.record_id, ref: r.record_ref, title: r.record_title, module: r.record_module } : null,
-    form: parse<Snapshot>(r.snapshot, null as any),
+    form: parse<Snapshot | null>(r.snapshot, null),
     answers: parse(r.answers, {}),
     signature,
     seal: r.seal,
-    sealValid: r.status === 'submitted' ? sealOf(r) === r.seal : null,
+    // What was submitted has the time of it: both are written together.
+    sealValid: r.status === 'submitted' ? sealOf(r as typeof r & { submitted_at: string }) === r.seal : null,
   };
 }

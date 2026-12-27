@@ -128,6 +128,24 @@ async function completeAnthropic(system: string, user: string, ai: Settings['ai'
   }
 }
 
+/**
+ * What is read of an answer on either OpenAI-compatible API: `choices` on chat completions, `output` and `status` on
+ * the Responses API. `error` is a plain text at some providers, which is why its message is only ever tried.
+ */
+type ProviderAnswer = {
+  error?: { message?: unknown } | null;
+  choices?: { message?: ProviderMessage; finish_reason?: unknown }[];
+  output?: ResponseItem[];
+  status?: unknown;
+};
+type ProviderMessage = {
+  content?: unknown;
+  tool_calls?: { id?: unknown; function?: { name?: unknown; arguments?: unknown } }[];
+};
+type ResponseItem = { type?: unknown; content?: unknown; call_id?: unknown; name?: unknown; arguments?: unknown };
+/** One part of a content that comes as a list. */
+type ContentPart = { text?: unknown } | null;
+
 async function completeOpenAiCompatible(system: string, user: string, ai: Settings['ai']): Promise<string> {
   const foundry = ai.provider === 'foundry';
   const base = foundry ? `${ai.baseUrl}/openai/v1` : ai.baseUrl || OPENAI_BASE[ai.provider];
@@ -151,14 +169,16 @@ async function completeOpenAiCompatible(system: string, user: string, ai: Settin
       }),
       signal: AbortSignal.timeout(120_000),
     });
-  } catch (err: any) {
+  } catch (err) {
     throw new HttpError(
       502,
-      err?.name === 'TimeoutError' ? 'The AI provider did not answer in time' : 'The AI provider could not be reached',
+      (err as Error)?.name === 'TimeoutError'
+        ? 'The AI provider did not answer in time'
+        : 'The AI provider could not be reached',
     );
   }
   const raw = await res.text();
-  let body: any = null;
+  let body: ProviderAnswer | null = null;
   try {
     body = JSON.parse(raw);
   } catch {
@@ -177,7 +197,7 @@ async function completeOpenAiCompatible(system: string, user: string, ai: Settin
     typeof content === 'string'
       ? content
       : Array.isArray(content)
-        ? content.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('')
+        ? content.map((p: ContentPart) => (typeof p?.text === 'string' ? p.text : '')).join('')
         : '';
   if (body?.choices?.[0]?.finish_reason === 'length')
     throw new HttpError(422, 'The text is too long for one answer. Try a shorter passage.');
@@ -331,7 +351,7 @@ const toolsViaResponses = new Set<string>();
 export const wantsResponsesApi = (status: number, detail: string) =>
   status === 400 && /\/responses/i.test(detail) && /tool|function/i.test(detail);
 
-type Sent = { res: Response; rawText: string; body: any };
+type Sent = { res: Response; rawText: string; body: ProviderAnswer | null };
 const detailOf = (r: Sent) => {
   const d = r.body?.error?.message || r.body?.error || r.rawText;
   return String(typeof d === 'string' ? d : JSON.stringify(d));
@@ -351,14 +371,16 @@ async function postJson(send: typeof fetch, url: string, ai: Settings['ai'], pay
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(180_000),
     });
-  } catch (err: any) {
+  } catch (err) {
     throw new HttpError(
       502,
-      err?.name === 'TimeoutError' ? 'The AI provider did not answer in time' : 'The AI provider could not be reached',
+      (err as Error)?.name === 'TimeoutError'
+        ? 'The AI provider did not answer in time'
+        : 'The AI provider could not be reached',
     );
   }
   const rawText = await res.text();
-  let body: any = null;
+  let body: ProviderAnswer | null = null;
   try {
     body = JSON.parse(rawText);
   } catch {
@@ -383,7 +405,7 @@ const textOf = (content: unknown): string =>
   typeof content === 'string'
     ? content
     : Array.isArray(content)
-      ? content.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('')
+      ? content.map((p: ContentPart) => (typeof p?.text === 'string' ? p.text : '')).join('')
       : '';
 const argsOf = (json: unknown): Record<string, unknown> => {
   try {
@@ -393,7 +415,7 @@ const argsOf = (json: unknown): Record<string, unknown> => {
   }
 };
 /** An assistant turn is kept as the provider gave it. The two APIs give different shapes; a turn from the Responses API is a list of items. */
-const isResponsesTurn = (raw: unknown): raw is any[] => Array.isArray(raw);
+const isResponsesTurn = (raw: unknown): raw is ResponseItem[] => Array.isArray(raw);
 
 async function chatOpenAiCompatible(
   system: string,
@@ -406,7 +428,7 @@ async function chatOpenAiCompatible(
   if (!base) throw new HttpError(400, 'The AI connection has no address');
   const key = `${base}|${ai.model}`;
   if (toolsViaResponses.has(key)) return chatResponses(base, system, turns, tools, ai, send);
-  const messages: any[] = [{ role: 'system', content: system }];
+  const messages: unknown[] = [{ role: 'system', content: system }];
   for (const t of turns) {
     if (t.role === 'user') messages.push({ role: 'user', content: t.text });
     else if (t.role === 'assistant') {
@@ -448,7 +470,7 @@ async function chatOpenAiCompatible(
     refused(answer, ai);
   }
   const msg = answer.body?.choices?.[0]?.message ?? {};
-  const calls: ToolCall[] = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).map((c: any) => ({
+  const calls: ToolCall[] = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).map((c) => ({
     id: String(c.id),
     name: String(c?.function?.name ?? ''),
     args: argsOf(c?.function?.arguments),
@@ -473,7 +495,7 @@ async function chatResponses(
   ai: Settings['ai'],
   send: typeof fetch,
 ): Promise<ChatReply> {
-  const input: any[] = [];
+  const input: unknown[] = [];
   for (const t of turns) {
     if (t.role === 'user') input.push({ role: 'user', content: t.text });
     else if (t.role === 'assistant') {
@@ -506,7 +528,7 @@ async function chatResponses(
     })),
   });
   if (!answer.res.ok) refused(answer, ai);
-  const output: any[] = Array.isArray(answer.body?.output) ? answer.body.output : [];
+  const output = Array.isArray(answer.body?.output) ? answer.body.output : [];
   const text = output
     .filter((o) => o?.type === 'message')
     .map((o) => textOf(o.content))

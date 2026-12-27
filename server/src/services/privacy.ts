@@ -47,7 +47,7 @@ export function changedSinceSignOff(
 
 function scoreOf(id: string) {
   const r = one<{ data: string }>('SELECT data FROM records WHERE id = ?', id);
-  const d = parse<Record<string, any>>(r?.data, {});
+  const d = parse<{ score?: number; residual_score?: number }>(r?.data, {});
   return { score: d.score ?? null, residual_score: d.residual_score ?? null };
 }
 

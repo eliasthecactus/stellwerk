@@ -11,7 +11,7 @@ import { HttpError, badRequest, can, notFound, type AuthUser } from '../http.js'
 import { tools } from '../mcp.js';
 import { canSee, getRecord } from './records.js';
 import { aiStatus, chatWithTools, type ChatTurn, type ToolResult } from './ai.js';
-import { ask, ismsDigest, requireChat, requireChatAccess } from './knowledge.js';
+import { ask, ismsDigest, requireChat, requireChatAccess, type Turn } from './knowledge.js';
 import { getSettings } from './settings.js';
 
 export type Proposal = {
@@ -45,7 +45,8 @@ const TITLES: Record<string, string> = {
   run_workflow: 'Run workflow',
   send_form: 'Send form',
 };
-const isReadOnly = (name: string) => !!(tools.find((t) => t.name === name)?.annotations as any)?.readOnlyHint;
+const isReadOnly = (name: string) =>
+  !!(tools.find((t) => t.name === name)?.annotations as { readOnlyHint?: boolean } | undefined)?.readOnlyHint;
 
 const SYSTEM = (
   org: string,
@@ -132,7 +133,7 @@ async function handleCalls(
         let text = JSON.stringify(r);
         if (text.length > RESULT_LIMIT) text = `${text.slice(0, RESULT_LIMIT)}… (cut off, ask for less)`;
         results.push({ id: c.id, name: c.name, content: text });
-      } catch (err: any) {
+      } catch (err) {
         if (!(err instanceof HttpError)) throw err;
         results.push({ id: c.id, name: c.name, content: err.message, isError: true });
       }
@@ -170,14 +171,14 @@ export async function chat(
   if (q.length > 4000) throw badRequest('The question is too long');
   cleanup();
   const history = (Array.isArray(body.history) ? body.history : [])
-    .filter((t: any) => (t?.role === 'user' || t?.role === 'assistant') && typeof t.text === 'string')
+    .filter(
+      (t: { role?: unknown; text?: unknown } | null): t is Turn =>
+        (t?.role === 'user' || t?.role === 'assistant') && typeof t.text === 'string',
+    )
     .slice(-8);
-  const digest = ismsDigest(
-    user,
-    [q, ...history.filter((t: any) => t.role === 'user').map((t: any) => t.text)].join(' '),
-  );
+  const digest = ismsDigest(user, [q, ...history.filter((t) => t.role === 'user').map((t) => t.text)].join(' '));
   const conversation = history.length
-    ? `<conversation>\n${history.map((t: any) => `${t.role === 'user' ? 'Person' : 'Assistant'}: ${String(t.text).slice(0, 4000)}`).join('\n')}\n</conversation>\n\n`
+    ? `<conversation>\n${history.map((t) => `${t.role === 'user' ? 'Person' : 'Assistant'}: ${String(t.text).slice(0, 4000)}`).join('\n')}\n</conversation>\n\n`
     : '';
   const turns: ChatTurn[] = [{ role: 'user', text: `<isms>\n${digest}\n</isms>\n\n${conversation}${q}` }];
   const defs = tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
@@ -206,7 +207,10 @@ export async function applyProposal(user: AuthUser, id: unknown, ip?: string) {
   proposals.delete(p.id);
   const tool = tools.find((t) => t.name === p.tool)!;
   try {
-    const result: any = await tool.run(p.args, user, { id: user.id, label: `${user.name} (via AI assistant)`, ip });
+    // What a tool returns is its own business. The ones that change a record name its ref and url.
+    type Applied = { ref?: string; url?: unknown } | null | undefined;
+    const result = await (tool.run(p.args, user, { id: user.id, label: `${user.name} (via AI assistant)`, ip }) as
+      Applied | Promise<Applied>);
     const url = typeof result?.url === 'string' ? result.url.replace(config.baseUrl, '') : (p.target?.url ?? null);
     return { ok: true, ref: result?.ref ?? null, url };
   } catch (err) {

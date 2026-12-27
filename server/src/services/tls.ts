@@ -15,7 +15,7 @@ import { config } from '../config.js';
 import { badRequest, HttpError } from '../http.js';
 import { pemBlocks } from './certificates.js';
 
-x509.cryptoProvider.set(webcrypto as any);
+x509.cryptoProvider.set(webcrypto as Crypto);
 
 type Source = 'self-signed' | 'uploaded' | 'files';
 type State = { source: Exclude<Source, 'files'>; hosts?: string[] };
@@ -171,8 +171,8 @@ export function startCertificateRenewal(
         apply({ ...(await makeSelfSigned()), source: 'self-signed' });
         log.info('Self-signed TLS certificate renewed');
       }
-    } catch (err: any) {
-      log.error(`TLS certificate check failed: ${err?.message || err}`);
+    } catch (err) {
+      log.error(`TLS certificate check failed: ${(err as Error | null)?.message || err}`);
     }
   };
   const timer = setInterval(() => {
@@ -339,8 +339,8 @@ export function installCertificate(input: { certificate?: unknown; key?: unknown
   const keyOut = key.export({ type: 'pkcs8', format: 'pem' }).toString();
   try {
     tls.createSecureContext({ cert: certPem, key: keyOut });
-  } catch (e: any) {
-    throw badRequest(`The certificate cannot be used: ${e.message}`);
+  } catch (e) {
+    throw badRequest(`The certificate cannot be used: ${(e as Error).message}`);
   }
   write('server.key', keyOut, true);
   write('server.crt', certPem);

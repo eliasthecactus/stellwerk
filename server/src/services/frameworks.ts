@@ -19,6 +19,7 @@ import {
   type CatalogueLevel,
 } from '../catalogue.js';
 import { audit } from './audit.js';
+import type { FrameworkSnapshotRow, RequirementRow } from '../rows.js';
 import type { EditionComparison, EditionRow, EditionSide } from '../shared.js';
 
 type FrameworkRow = {
@@ -111,7 +112,7 @@ function getRow(idOrKey: string): FrameworkRow {
 
 function controlsByRequirement(frameworkId: string): Map<string, ControlBrief[]> {
   const map = new Map<string, ControlBrief[]>();
-  for (const r of all<any>(
+  for (const r of all<ControlBrief & { requirement_id: string }>(
     `SELECT rc.requirement_id, c.id, c.ref, c.title, c.status, json_extract(c.data, '$.assurance') AS assurance
      FROM requirement_controls rc JOIN requirements q ON q.id = rc.requirement_id JOIN records c ON c.id = rc.control_id
      WHERE q.framework_id = ? AND c.deleted_at IS NULL ORDER BY c.ref`,
@@ -134,7 +135,7 @@ export function coverageOf(controls: ControlBrief[]): Coverage {
 }
 
 /** Puts ratings back to what they were at `until`, by undoing every later assessment in reverse order. */
-function ratingsAsOf(rows: any[], until: string): void {
+function ratingsAsOf(rows: RequirementRow[], until: string): void {
   const byId = new Map(rows.map((r) => [r.id, r]));
   for (const a of all<{ entity_id: string; details: string }>(
     "SELECT entity_id, details FROM audit_log WHERE entity_type = 'requirement' AND action = 'requirement.assessed' AND ts > ? ORDER BY seq DESC",
@@ -143,13 +144,14 @@ function ratingsAsOf(rows: any[], until: string): void {
     const r = byId.get(a.entity_id);
     if (!r) continue;
     const changes = parse<{ changes?: Record<string, [unknown, unknown]> }>(a.details, {}).changes ?? {};
-    for (const k of ['maturity', 'target', 'applicable'] as const) if (changes[k]) r[k] = changes[k][0];
+    // The log holds what the column held: a number, and for `maturity` and `target` also null.
+    for (const k of ['maturity', 'target', 'applicable'] as const) if (changes[k]) r[k] = changes[k][0] as number;
   }
 }
 
 function load(f: FrameworkRow, until?: string) {
   const controls = controlsByRequirement(f.id);
-  const rows = all<any>('SELECT * FROM requirements WHERE framework_id = ? ORDER BY position', f.id);
+  const rows = all<RequirementRow>('SELECT * FROM requirements WHERE framework_id = ? ORDER BY position', f.id);
   if (until) ratingsAsOf(rows, until);
   const requirements = rows.map((r) => {
     const mapped = controls.get(r.id) ?? [];
@@ -162,12 +164,12 @@ function load(f: FrameworkRow, until?: string) {
       text: (parse<{ text?: string }>(r.description, {}).text ?? null) as string | null,
       suggest: parse<string[]>(r.suggest, []),
       applicable: !!r.applicable,
-      maturity: r.maturity as number | null,
+      maturity: r.maturity,
       target: target as number | null,
-      ownTarget: r.target as number | null,
-      note: r.note as string,
-      assessedAt: r.assessed_at as string | null,
-      assessedBy: r.assessed_by as string | null,
+      ownTarget: r.target,
+      note: r.note,
+      assessedAt: r.assessed_at,
+      assessedBy: r.assessed_by,
       controls: mapped,
       coverage: coverageOf(mapped),
       gap: r.applicable && target !== null && r.maturity !== null ? round(Math.max(0, target - r.maturity)) : null,
@@ -226,7 +228,7 @@ export function getFramework(idOrKey: string, until?: string) {
   const f = getRow(idOrKey);
   return {
     ...load(f, until),
-    snapshots: all<any>(
+    snapshots: all<Pick<FrameworkSnapshotRow, 'id' | 'taken_at' | 'label' | 'average' | 'target' | 'data'>>(
       'SELECT id, taken_at, label, average, target, data FROM framework_snapshots WHERE framework_id = ? ORDER BY taken_at',
       f.id,
     ).map((s) => ({ ...s, data: parse(s.data, {}) })),
@@ -234,7 +236,7 @@ export function getFramework(idOrKey: string, until?: string) {
 }
 
 function getRequirement(frameworkId: string, idOrCode: string) {
-  const r = one<any>(
+  const r = one<RequirementRow>(
     'SELECT * FROM requirements WHERE framework_id = ? AND (id = ? OR code = ?)',
     frameworkId,
     idOrCode,
@@ -255,7 +257,7 @@ export function assessRequirement(frameworkId: string, requirementId: string, in
   if (input.maturity !== undefined) {
     if (input.maturity !== null && !values.includes(input.maturity as number))
       throw badRequest(`maturity must be one of ${values.join(', ')} or null`);
-    next.maturity = input.maturity;
+    next.maturity = input.maturity as number | null;
   }
   if (input.target !== undefined) {
     if (input.target !== null && (typeof input.target !== 'number' || input.target < 0 || input.target > max))
@@ -384,6 +386,10 @@ export type FrameworkInput = {
   requirements?: unknown;
 };
 
+type RequirementInput = { code?: unknown; title?: unknown; group?: unknown };
+/** A level may also come as plain text, which has neither property and is then the name in both languages. */
+type LevelInput = { en?: unknown; de?: unknown };
+
 /** An own catalogue, for example customer requirements or an internal standard. */
 export function createFramework(input: FrameworkInput, actor: Actor) {
   const name = typeof input.name === 'string' ? input.name.trim().slice(0, 120) : '';
@@ -394,7 +400,7 @@ export function createFramework(input: FrameworkInput, actor: Actor) {
   const key = `custom-${uuid().slice(0, 8)}`;
   const groups: CatalogueGroup[] = [];
   const seen = new Set<string>();
-  const requirements = input.requirements.map((raw: any, i: number) => {
+  const requirements = input.requirements.map((raw: RequirementInput | null, i: number) => {
     const code = String(raw?.code ?? '')
       .trim()
       .slice(0, 40);
@@ -412,7 +418,7 @@ export function createFramework(input: FrameworkInput, actor: Actor) {
   });
   const scale =
     Array.isArray(input.scale) && input.scale.length >= 2 && input.scale.length <= 10
-      ? input.scale.map((l: any, i: number) => ({
+      ? input.scale.map((l: LevelInput | null, i: number) => ({
           value: i,
           label: { en: String(l?.en ?? l).slice(0, 60), de: String(l?.de ?? l?.en ?? l).slice(0, 60) },
         }))
@@ -633,8 +639,11 @@ export function carryOver(toId: string, fromId: string, actor: Actor): { ratings
   return { ratings, controls };
 }
 
+/** A requirement with the framework it belongs to. */
+type RequirementBrief = Pick<RequirementRow, 'id' | 'code' | 'title' | 'framework_id'> & { framework: string };
+
 export function requirementsOfControl(controlId: string) {
-  return all<any>(
+  return all<RequirementBrief & Pick<RequirementRow, 'maturity'> & { framework_key: string }>(
     `SELECT q.id, q.code, q.title, q.maturity, f.id AS framework_id, f.key AS framework_key, f.name AS framework FROM requirement_controls rc
      JOIN requirements q ON q.id = rc.requirement_id JOIN frameworks f ON f.id = q.framework_id WHERE rc.control_id = ? ORDER BY f.position, q.position`,
     controlId,
@@ -670,7 +679,7 @@ export function setControlRequirements(controlId: string, requirementIds: unknow
 
 /** A flat list of all requirements, for pickers. */
 export function requirementIndex() {
-  return all<any>(
+  return all<RequirementBrief>(
     'SELECT q.id, q.code, q.title, f.id AS framework_id, f.name AS framework FROM requirements q JOIN frameworks f ON f.id = q.framework_id ORDER BY f.position, q.position',
   ).map((r) => ({ ...r, title: parse<Label>(r.title, { en: r.title, de: r.title }) }));
 }

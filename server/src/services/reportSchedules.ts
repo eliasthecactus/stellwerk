@@ -6,6 +6,7 @@
 import { all, one, run } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { badRequest, notFound, type Actor } from '../http.js';
+import type { ReportScheduleRow } from '../rows.js';
 import type { ReportSchedule } from '../shared.js';
 import { audit } from './audit.js';
 import { notify } from './inbox.js';
@@ -72,22 +73,23 @@ export function lastPeriod(
   return { start, end, label };
 }
 
-type Row = {
-  id: string;
-  type_id: string;
-  title: string;
-  language: string;
-  cadence: Cadence;
-  copy_previous: number;
-  enabled: number;
-  last_period_end: string | null;
-  created_by: string | null;
-  created_at: string;
+type Row = ReportScheduleRow & { cadence: Cadence };
+/** A schedule as `SELECT` below reads it. */
+type Listed = Row & { type_name: string; owner: string | null; last_report_id: string | null };
+/** What a request asks for. Nothing in it is checked before `clean`. */
+export type ScheduleInput = {
+  typeId?: unknown;
+  title?: unknown;
+  language?: unknown;
+  cadence?: unknown;
+  copyPrevious?: unknown;
+  enabled?: unknown;
+  startNow?: unknown;
 };
 const localDay = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-const view = (r: Row & { type_name: string; owner: string | null; last_report_id: string | null }): ReportSchedule => ({
+const view = (r: Listed): ReportSchedule => ({
   id: r.id,
   typeId: r.type_id,
   typeName: r.type_name,
@@ -113,9 +115,9 @@ const SELECT = `SELECT s.*, t.name AS type_name, u.name AS owner,
   (SELECT r.id FROM reports r WHERE r.schedule_id = s.id ORDER BY r.period_end DESC LIMIT 1) AS last_report_id
   FROM report_schedules s JOIN report_types t ON t.id = s.type_id LEFT JOIN users u ON u.id = s.created_by`;
 
-export const listSchedules = (): ReportSchedule[] => all<any>(`${SELECT} ORDER BY t.name, s.created_at`).map(view);
+export const listSchedules = (): ReportSchedule[] => all<Listed>(`${SELECT} ORDER BY t.name, s.created_at`).map(view);
 
-function clean(input: any, before?: Row) {
+function clean(input: ScheduleInput, before?: Row) {
   const typeId = input.typeId !== undefined ? String(input.typeId) : (before?.type_id ?? '');
   if (!one('SELECT 1 AS x FROM report_types WHERE id = ?', typeId)) throw badRequest('typeId must be a report type');
   const cadence = (input.cadence ?? before?.cadence) as Cadence;
@@ -133,7 +135,7 @@ function clean(input: any, before?: Row) {
   };
 }
 
-export function createSchedule(input: any, actor: Actor): ReportSchedule {
+export function createSchedule(input: ScheduleInput, actor: Actor): ReportSchedule {
   const c = clean(input || {});
   const id = uuid();
   // The period that has just ended counts as done: the first draft comes when the running period ends.
@@ -160,10 +162,10 @@ export function createSchedule(input: any, actor: Actor): ReportSchedule {
     summary: `${c.title} (${c.cadence})`,
   });
   if (input?.startNow) runDueReports();
-  return view(one<any>(`${SELECT} WHERE s.id = ?`, id)!);
+  return view(one<Listed>(`${SELECT} WHERE s.id = ?`, id)!);
 }
 
-export function updateSchedule(id: string, input: any, actor: Actor): ReportSchedule {
+export function updateSchedule(id: string, input: ScheduleInput, actor: Actor): ReportSchedule {
   const before = one<Row>('SELECT * FROM report_schedules WHERE id = ?', id);
   if (!before) throw notFound('Schedule not found');
   const c = clean(input || {}, before);
@@ -191,7 +193,7 @@ export function updateSchedule(id: string, input: any, actor: Actor): ReportSche
     entityId: id,
     summary: `${c.title} (${c.cadence})`,
   });
-  return view(one<any>(`${SELECT} WHERE s.id = ?`, id)!);
+  return view(one<Listed>(`${SELECT} WHERE s.id = ?`, id)!);
 }
 
 export function deleteSchedule(id: string, actor: Actor): void {

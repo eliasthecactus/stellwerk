@@ -16,6 +16,7 @@ import { accessReviewSummary } from './services/accessReviews.js';
 import { applyControlSuggestions, controlSuggestions } from './services/threats.js';
 import { currentVersion, documentState, submitForReview } from './services/documents.js';
 import { all, one, parse } from './db.js';
+import type { ApprovalRow, WorkflowRow, WorkflowRunRow } from './rows.js';
 import { config } from './config.js';
 import { productName } from './services/settings.js';
 import { modules } from './modules.js';
@@ -942,7 +943,7 @@ export const tools: Tool[] = [
       const registers = visible.map((m) => ({
         module: m.key,
         byStatus: Object.fromEntries(
-          all<any>(
+          all<{ status: string; n: number }>(
             'SELECT status, COUNT(*) AS n FROM records WHERE module = ? AND deleted_at IS NULL GROUP BY status',
             m.key,
           ).map((r) => [r.status, r.n]),
@@ -1015,7 +1016,7 @@ export const tools: Tool[] = [
     annotations: { readOnlyHint: true },
     run: (_a, user) => ({
       tasks: listRecords('tasks', { owner: user.id, open: true, limit: 100 }).items.map(brief),
-      approvals: all<any>(
+      approvals: all<Pick<ApprovalRow, 'id' | 'title' | 'description' | 'created_at'>>(
         `SELECT id, title, description, created_at FROM approvals WHERE status = 'pending' AND (assignee_user_id = ? OR assignee_group_id IN (${user.groups.map(() => '?').join(',') || "''"}))`,
         user.id,
         ...user.groups,
@@ -1029,7 +1030,9 @@ export const tools: Tool[] = [
     annotations: { readOnlyHint: true },
     run: (_a, user) => {
       if (!can(user, 'workflows.read') && !can(user, 'workflows.manage')) throw forbidden();
-      return all<any>('SELECT id, name, description, enabled, definition FROM workflows ORDER BY name').map((w) => ({
+      return all<Pick<WorkflowRow, 'id' | 'name' | 'description' | 'enabled' | 'definition'>>(
+        'SELECT id, name, description, enabled, definition FROM workflows ORDER BY name',
+      ).map((w) => ({
         ...w,
         enabled: !!w.enabled,
         definition: parse(w.definition, {}),
@@ -1053,7 +1056,11 @@ export const tools: Tool[] = [
         trigger: 'manual',
         startedBy: user.id,
       });
-      const r = one<any>('SELECT status, log FROM workflow_runs WHERE id = ?', runId);
+      // The run was written by the call above.
+      const r = one<Pick<WorkflowRunRow, 'status' | 'log'>>(
+        'SELECT status, log FROM workflow_runs WHERE id = ?',
+        runId,
+      )!;
       return { runId, status: r.status, log: parse(r.log, []) };
     },
   },

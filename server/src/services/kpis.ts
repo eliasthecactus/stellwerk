@@ -10,7 +10,8 @@ import { moduleMap, type Label } from '../modules.js';
 import { audit } from './audit.js';
 import { getJson, topdeskConfig, topdeskHeaders } from './integrations.js';
 import { getSettings } from './settings.js';
-import { cleanRequest, connectionChoices, fetchItems, type RequestSpec } from './requests.js';
+import { cleanRequest, connectionChoices, fetchItems, type RequestInput, type RequestSpec } from './requests.js';
+import type { KpiRow, KpiValueRow, RecordRow } from '../rows.js';
 
 // ----- definition -----
 
@@ -62,16 +63,47 @@ export const FREQUENCIES: Record<string, number> = {
   monthly: 30 * 86_400_000,
 };
 
+/** An item of a source as it was fetched: free-form JSON. What a filter or a field names in it may be of any kind, or missing. */
+export type Item = Record<string, unknown>;
+
+/** What a request sends as a filter or a definition, before it is checked. */
+export type CondInput = {
+  all?: unknown;
+  any?: unknown;
+  not?: unknown;
+  field?: unknown;
+  op?: unknown;
+  value?: unknown;
+};
+type Aggregate = Measure['aggregate'];
+type MeasureInput = {
+  name?: unknown;
+  source?: unknown;
+  aggregate?: unknown;
+  field?: unknown;
+  // Before the filter is checked, only whether its lists are empty is looked at.
+  filter?: (CondInput & { all?: { length?: unknown }; any?: { length?: unknown } }) | null;
+  template?: unknown;
+  archived?: unknown;
+  query?: unknown;
+  path?: unknown;
+  module?: unknown;
+  request?: unknown;
+  itemsPath?: unknown;
+  nextPath?: unknown;
+};
+export type DefinitionInput = { type?: unknown; measures?: unknown; formula?: unknown };
+
 const FIELD = /^[\w@$][\w@$ .\-/:]{0,119}$/;
 
-export function cleanCond(c: any, depth = 0): Cond {
+export function cleanCond(c: CondInput | null | undefined, depth = 0): Cond {
   if (!c || typeof c !== 'object' || depth > 6) throw badRequest('A filter is nested too deeply or is not valid');
-  if (Array.isArray(c.all)) return { all: c.all.slice(0, 50).map((x: any) => cleanCond(x, depth + 1)) };
-  if (Array.isArray(c.any)) return { any: c.any.slice(0, 50).map((x: any) => cleanCond(x, depth + 1)) };
-  if (c.not) return { not: cleanCond(c.not, depth + 1) };
+  if (Array.isArray(c.all)) return { all: c.all.slice(0, 50).map((x: CondInput) => cleanCond(x, depth + 1)) };
+  if (Array.isArray(c.any)) return { any: c.any.slice(0, 50).map((x: CondInput) => cleanCond(x, depth + 1)) };
+  if (c.not) return { not: cleanCond(c.not as CondInput, depth + 1) };
   if (typeof c.field !== 'string' || !FIELD.test(c.field.trim()))
     throw badRequest('A filter condition needs a field name');
-  if (!OPS.includes(c.op)) throw badRequest(`A filter operator must be one of ${OPS.join(', ')}`);
+  if (!OPS.includes(c.op as Op)) throw badRequest(`A filter operator must be one of ${OPS.join(', ')}`);
   const value = Array.isArray(c.value)
     ? c.value.slice(0, 200).map((v: unknown) => String(v).slice(0, 300))
     : c.value === undefined || c.value === null
@@ -81,23 +113,25 @@ export function cleanCond(c: any, depth = 0): Cond {
         : c.value;
   return {
     field: c.field.trim(),
-    op: c.op,
+    op: c.op as Op,
     ...(value !== undefined ? { value: typeof value === 'string' ? value.slice(0, 500) : value } : {}),
   };
 }
 
-export function cleanDefinition(input: any): Definition {
+export function cleanDefinition(input: DefinitionInput | null | undefined): Definition {
   if (!input || input.type !== 'computed') return { type: 'manual' };
   if (!Array.isArray(input.measures) || !input.measures.length)
     throw badRequest('A computed KPI needs at least one measure');
   if (input.measures.length > 8) throw badRequest('A KPI can have at most 8 measures');
-  const measures: Measure[] = input.measures.map((m: any, i: number) => {
+  // An entry may also be null or no object at all. The check of the source turns that away.
+  const measures: Measure[] = input.measures.map((m: MeasureInput, i: number) => {
     const name = String(m?.name ?? String.fromCharCode(97 + i)).trim();
     if (!/^[a-z][a-z0-9_]{0,19}$/.test(name))
       throw badRequest('A measure name starts with a lower-case letter and has only letters, digits and underscores');
-    if (!SOURCES.includes(m?.source)) throw badRequest(`${name}: source must be one of ${SOURCES.join(', ')}`);
-    const aggregate = AGGREGATES.includes(m?.aggregate) ? m.aggregate : 'count';
-    const out: Measure = { name, source: m.source, aggregate };
+    if (!SOURCES.includes(m?.source as Measure['source']))
+      throw badRequest(`${name}: source must be one of ${SOURCES.join(', ')}`);
+    const aggregate = AGGREGATES.includes(m?.aggregate as Aggregate) ? (m.aggregate as Aggregate) : 'count';
+    const out: Measure = { name, source: m.source as Measure['source'], aggregate };
     if (aggregate !== 'count') {
       if (typeof m.field !== 'string' || !FIELD.test(m.field.trim()))
         throw badRequest(`${name}: ${aggregate} needs a field`);
@@ -121,7 +155,7 @@ export function cleanDefinition(input: any): Definition {
         throw badRequest(`${name}: the Graph path must start with /v1.0/ or /beta/`);
     }
     if (m.source === 'http') {
-      out.request = cleanRequest(m.request, name);
+      out.request = cleanRequest(m.request as RequestInput, name);
       const path = (v: unknown) =>
         String(v ?? '')
           .trim()
@@ -220,20 +254,22 @@ export function evaluateFormula(formula: string, vars: Record<string, number>): 
 
 // ----- filter -----
 
+/** What can stand in one place of an item. */
+type Value = Item | unknown[] | string | number | boolean | null | undefined;
 /** A value as people would write it: the name of a drop-down option or person, not the object around it. */
-const scalar = (v: any): unknown =>
+const scalar = (v: Value): unknown =>
   v && typeof v === 'object' && !Array.isArray(v)
     ? (v.name ?? v.displayName ?? v.text ?? v.value ?? v.id ?? JSON.stringify(v))
     : v;
 
 /** Reads a dotted path. A list on the way yields the values of all its entries. */
-export function valuesAt(item: any, path: string): unknown[] {
-  let current: any[] = [item];
+export function valuesAt(item: unknown, path: string): unknown[] {
+  let current: unknown[] = [item];
   const direct = item && typeof item === 'object' && path in item;
   for (const seg of direct ? [path] : path.split('.')) {
     current = current
       .flatMap((c) => (Array.isArray(c) ? c : [c]))
-      .map((c) => (c && typeof c === 'object' ? c[seg] : undefined));
+      .map((c) => (c && typeof c === 'object' ? (c as Item)[seg] : undefined));
   }
   return current.flatMap((c) => (Array.isArray(c) ? c : [c])).map(scalar);
 }
@@ -252,7 +288,7 @@ function compare(a: unknown, b: unknown): number | null {
 }
 const list = (v: unknown) => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(text).filter(Boolean);
 
-export function matches(item: any, c: Cond | undefined): boolean {
+export function matches(item: unknown, c: Cond | undefined): boolean {
   if (!c) return true;
   if ('all' in c) return c.all.every((x) => matches(item, x));
   if ('any' in c) return c.any.some((x) => matches(item, x));
@@ -320,13 +356,17 @@ const MAX_ITEMS = 200_000;
 
 async function topdeskTemplates(): Promise<{ id: string; name: string }[]> {
   const c = topdeskConfig();
-  const body = await getJson('TOPdesk', `${c.baseUrl}/tas/api/assetmgmt/templates`, topdeskHeaders(c));
+  const body = await getJson<{ dataSet?: unknown }>(
+    'TOPdesk',
+    `${c.baseUrl}/tas/api/assetmgmt/templates`,
+    topdeskHeaders(c),
+  );
   return (Array.isArray(body?.dataSet) ? body.dataSet : [])
-    .filter((t: any) => t?.id)
-    .map((t: any) => ({ id: String(t.id), name: String(t.text ?? t.name ?? t.id) }));
+    .filter((t: Item | null) => t?.id)
+    .map((t: Item) => ({ id: String(t.id), name: String(t.text ?? t.name ?? t.id) }));
 }
 
-async function topdeskAssets(template: string, archived: boolean, fields: string[]): Promise<any[]> {
+async function topdeskAssets(template: string, archived: boolean, fields: string[]): Promise<Item[]> {
   const c = topdeskConfig();
   const h = topdeskHeaders(c);
   let templateId = '';
@@ -344,7 +384,7 @@ async function topdeskAssets(template: string, archived: boolean, fields: string
     templateId = hit.id;
   }
   const names = [...new Set(['name', ...fields.map((f) => f.split('.')[0])])];
-  const items = new Map<string, any>();
+  const items = new Map<string, Item>();
   for (const arch of archived ? [false, true] : [false]) {
     let previous = '';
     // The list ends with an empty page. A short page does not end it, because TOPdesk may cap the page size.
@@ -356,8 +396,8 @@ async function topdeskAssets(template: string, archived: boolean, fields: string
         pageSize: '100',
         fields: names.join(','),
       });
-      const body = await getJson('TOPdesk', `${c.baseUrl}/tas/api/assetmgmt/assets?${q}`, h);
-      const page: any[] = Array.isArray(body?.dataSet) ? body.dataSet : [];
+      const body = await getJson<{ dataSet?: unknown }>('TOPdesk', `${c.baseUrl}/tas/api/assetmgmt/assets?${q}`, h);
+      const page: Item[] = Array.isArray(body?.dataSet) ? body.dataSet : [];
       if (!page.length) break;
       const ids = page.map((p) => String(p.id ?? p.unid ?? p.name)).join(',');
       if (ids === previous || pages > 2000)
@@ -372,14 +412,14 @@ async function topdeskAssets(template: string, archived: boolean, fields: string
   return [...items.values()];
 }
 
-async function topdeskIncidents(query: string): Promise<any[]> {
+async function topdeskIncidents(query: string): Promise<Item[]> {
   const c = topdeskConfig();
   const h = topdeskHeaders(c);
-  const items: any[] = [];
+  const items: Item[] = [];
   for (let start = 0; ;) {
     const q = new URLSearchParams({ pageStart: String(start), pageSize: '1000', ...(query ? { query } : {}) });
     const body = await getJson('TOPdesk', `${c.baseUrl}/tas/api/incidents?${q}`, h);
-    const page: any[] = Array.isArray(body) ? body : [];
+    const page: Item[] = Array.isArray(body) ? body : [];
     items.push(...page);
     if (page.length < 1000) break;
     start += page.length;
@@ -389,6 +429,7 @@ async function topdeskIncidents(query: string): Promise<any[]> {
   return items;
 }
 
+type TokenAnswer = { access_token?: string; expires_in?: number | string; error?: string; error_description?: string };
 let graphToken: { key: string; token: string; expires: number } | null = null;
 
 export async function graphAccessToken(): Promise<string> {
@@ -412,7 +453,7 @@ export async function graphAccessToken(): Promise<string> {
   } catch {
     throw new HttpError(502, 'Microsoft sign-in could not be reached');
   }
-  const body: any = await res.json().catch(() => ({}));
+  const body: TokenAnswer = await res.json().catch(() => ({}));
   if (!res.ok || !body.access_token)
     throw new HttpError(
       502,
@@ -433,14 +474,22 @@ export const setGraphEndpoints = (base: string | null, login: string | null) => 
   graphToken = null;
 };
 
-/** All items of a Graph list, page after page. Also used by training (attack simulations) and access reviews. */
-export async function graphItems(path: string, purpose = 'a KPI', opts: { pages?: number } = {}): Promise<any[]> {
+/**
+ * All items of a Graph list, page after page. Also used by training (attack simulations) and access reviews.
+ * A caller that knows what the list holds names it, as in `graphItems<GraphMember>(…)`. As with a row in `one<T>()`,
+ * that is what the caller expects of Graph, not something that is checked here.
+ */
+export async function graphItems<T = Item>(
+  path: string,
+  purpose = 'a KPI',
+  opts: { pages?: number } = {},
+): Promise<T[]> {
   const token = await graphAccessToken();
   const headers = { accept: 'application/json', authorization: `Bearer ${token}`, ConsistencyLevel: 'eventual' };
-  const items: any[] = [];
+  const items: Item[] = [];
   let url: string | null = graphBase + path;
   for (let pages = 0; url; pages++) {
-    const body: any = await getJson('Microsoft Graph', url, headers);
+    const body: Item | null = await getJson<Item>('Microsoft Graph', url, headers);
     if (Array.isArray(body?.value)) items.push(...body.value);
     else if (body) items.push(body);
     const next: unknown = body?.['@odata.nextLink'];
@@ -454,13 +503,15 @@ export async function graphItems(path: string, purpose = 'a KPI', opts: { pages?
         `Microsoft Graph returned too many items for ${purpose}. Narrow the request with $filter.`,
       );
   }
-  return items;
+  return items as T[];
 }
 
-function recordItems(module: string): any[] {
+function recordItems(module: string): Item[] {
   const mod = moduleMap.get(module);
   if (!mod) throw badRequest(`Unknown register "${module}"`);
-  return all<any>(
+  return all<
+    Pick<RecordRow, 'ref' | 'title' | 'status' | 'data' | 'created_at' | 'updated_at'> & { owner: string | null }
+  >(
     'SELECT r.ref, r.title, r.status, r.data, r.created_at, r.updated_at, u.name AS owner FROM records r LEFT JOIN users u ON u.id = r.owner_id WHERE r.module = ? AND r.deleted_at IS NULL',
     module,
   ).map((r) => ({
@@ -477,12 +528,14 @@ function recordItems(module: string): any[] {
 
 // ----- evaluation -----
 
-export type MeasureResult = { value: number; matched: number; total: number; sample: any[]; fields: string[] };
+export type MeasureResult = { value: number; matched: number; total: number; sample: Item[]; fields: string[] };
 
-function fieldNames(items: any[]): string[] {
+// A list from an HTTP source may hold plain texts. Object.entries then takes them apart, so the fields are 0, 1, 2 and
+// so on, here and in `trim`.
+function fieldNames(items: unknown[]): string[] {
   const out = new Set<string>();
-  const walk = (o: any, prefix: string, depth: number) => {
-    for (const [k, v] of Object.entries(o ?? {})) {
+  const walk = (o: unknown, prefix: string, depth: number) => {
+    for (const [k, v] of Object.entries((o as Item | null) ?? {})) {
       const p = prefix ? `${prefix}.${k}` : k;
       if (k.startsWith('@odata')) continue;
       if (v && typeof v === 'object' && !Array.isArray(v) && depth < 2 && !('name' in v || 'displayName' in v))
@@ -494,22 +547,22 @@ function fieldNames(items: any[]): string[] {
   return [...out].sort().slice(0, 300);
 }
 
-const trim = (item: any) =>
+const trim = (item: unknown) =>
   Object.fromEntries(
-    Object.entries(item ?? {})
+    Object.entries((item as Item | null) ?? {})
       .filter(([k]) => !k.startsWith('@odata'))
       .slice(0, 40)
       .map(([k, v]) => [
         k,
-        typeof v === 'string' ? v.slice(0, 200) : Array.isArray(v) ? v.slice(0, 5).map(scalar) : scalar(v),
+        typeof v === 'string' ? v.slice(0, 200) : Array.isArray(v) ? v.slice(0, 5).map(scalar) : scalar(v as Value),
       ]),
   );
 
 export async function evaluate(def: Definition): Promise<{ value: number; measures: Record<string, MeasureResult> }> {
   if (def.type !== 'computed') throw badRequest('This KPI is recorded by hand');
-  const cache = new Map<string, Promise<any[]>>();
+  const cache = new Map<string, Promise<unknown[]>>();
   const wanted = (pred: (m: Measure) => boolean) => [...new Set(def.measures.filter(pred).flatMap(fieldsUsed))];
-  const fetchFor = (m: Measure): Promise<any[]> => {
+  const fetchFor = (m: Measure): Promise<unknown[]> => {
     const key = JSON.stringify([
       m.source,
       m.template,
@@ -591,7 +644,9 @@ export function statusOf(
   return 'bad';
 }
 
-function shape(k: any, trend = 30) {
+type Listed = KpiRow & { owner_name: string | null };
+
+function shape(k: Listed, trend = 30) {
   const values = all<{ ts: string; value: number }>(
     'SELECT ts, value FROM kpi_values WHERE kpi_id = ? ORDER BY ts DESC LIMIT ?',
     k.id,
@@ -625,22 +680,28 @@ function shape(k: any, trend = 30) {
 }
 const SELECT = 'SELECT k.*, u.name AS owner_name FROM kpis k LEFT JOIN users u ON u.id = k.owner_id';
 
-export const listKpis = () => all<any>(`${SELECT} ORDER BY k.pinned DESC, k.name`).map((k) => shape(k));
+export const listKpis = () => all<Listed>(`${SELECT} ORDER BY k.pinned DESC, k.name`).map((k) => shape(k));
 
 function getRow(id: string) {
-  const k = one<any>(`${SELECT} WHERE k.id = ?`, id);
+  const k = one<Listed>(`${SELECT} WHERE k.id = ?`, id);
   if (!k) throw notFound('KPI not found');
   return k;
 }
+
+/** How a computed value came about. A value recorded by hand has none of it. */
+type ValueDetails = {
+  formula?: string;
+  measures?: Record<string, Pick<MeasureResult, 'value' | 'matched' | 'total'>>;
+};
 
 export function getKpi(id: string) {
   const k = getRow(id);
   return {
     ...shape(k, 400),
-    values: all<any>(
+    values: all<Omit<KpiValueRow, 'kpi_id' | 'created_at'>>(
       'SELECT v.id, v.ts, v.value, v.note, v.source, v.details, u.name AS created_by FROM kpi_values v LEFT JOIN users u ON u.id = v.created_by WHERE v.kpi_id = ? ORDER BY v.ts DESC LIMIT 500',
       id,
-    ).map((v) => ({ ...v, details: parse(v.details, {}) })),
+    ).map((v) => ({ ...v, details: parse<ValueDetails>(v.details, {}) })),
   };
 }
 
@@ -659,7 +720,7 @@ export type KpiInput = {
   enabled?: unknown;
 };
 
-function clean(input: KpiInput, before?: any) {
+function clean(input: KpiInput, before?: KpiRow) {
   const num = (v: unknown, what: string) => {
     if (v === null || v === '' || v === undefined) return null;
     const n = Number(v);
@@ -676,7 +737,7 @@ function clean(input: KpiInput, before?: any) {
   const definition =
     input.definition === undefined
       ? parse<Definition>(before?.definition, { type: 'manual' })
-      : cleanDefinition(input.definition);
+      : cleanDefinition(input.definition as DefinitionInput);
   let frequency = input.frequency === undefined ? (before?.frequency ?? 'manual') : String(input.frequency);
   if (!(frequency in FREQUENCIES)) throw badRequest(`frequency must be one of ${Object.keys(FREQUENCIES).join(', ')}`);
   if (definition.type === 'manual') frequency = 'manual';
@@ -805,7 +866,7 @@ export function addValue(id: string, input: { value?: unknown; date?: unknown; n
 
 export function deleteValue(id: string, valueId: string, actor: Actor) {
   const k = getRow(id);
-  const v = one<any>('SELECT * FROM kpi_values WHERE id = ? AND kpi_id = ?', valueId, id);
+  const v = one<KpiValueRow>('SELECT * FROM kpi_values WHERE id = ? AND kpi_id = ?', valueId, id);
   if (!v) throw notFound('Value not found');
   run('DELETE FROM kpi_values WHERE id = ?', valueId);
   audit({
@@ -844,11 +905,11 @@ export async function runKpi(id: string, actor: Actor = systemActor) {
       now(),
     );
     run('UPDATE kpis SET last_run_at = ?, last_error = NULL WHERE id = ?', now(), id);
-  } catch (err: any) {
+  } catch (err) {
     run(
       'UPDATE kpis SET last_run_at = ?, last_error = ? WHERE id = ?',
       now(),
-      String(err?.message || err).slice(0, 500),
+      String((err as Error | null)?.message || err).slice(0, 500),
       id,
     );
     if (actor !== systemActor) throw err;
@@ -857,7 +918,9 @@ export async function runKpi(id: string, actor: Actor = systemActor) {
 }
 
 export async function runDueKpis(): Promise<void> {
-  for (const k of all<any>("SELECT id, frequency, last_run_at FROM kpis WHERE enabled = 1 AND frequency != 'manual'")) {
+  for (const k of all<Pick<KpiRow, 'id' | 'frequency' | 'last_run_at'>>(
+    "SELECT id, frequency, last_run_at FROM kpis WHERE enabled = 1 AND frequency != 'manual'",
+  )) {
     const every = FREQUENCIES[k.frequency];
     if (!every || (k.last_run_at && Date.parse(k.last_run_at) + every > Date.now())) continue;
     await runKpi(k.id).catch(() => undefined);

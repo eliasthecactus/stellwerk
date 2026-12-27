@@ -57,6 +57,8 @@ The linter is [Oxlint](https://oxc.rs/docs/guide/usage/linter) with type informa
 | Error | Stops continuous integration. `npm run lint` shows only these. |
 | Warning | Known debt, listed in the configuration with its reason. `npm run lint:all` shows these too, and so does an editor with the Oxc extension. |
 
+`any` is such a debt. It is a warning in general and an error where the code is free of it: `server/src/services` and `server/src/db.ts`. The routes and the web app follow.
+
 A promise that is started and left alone on purpose is marked with `void`, as in `void qc.invalidateQueries(...)`. To switch a rule off for one line, write the reason next to it:
 
 ```ts
@@ -130,6 +132,7 @@ The integrations (Microsoft 365, d.3, TOPdesk, Tenable) and mail are not exercis
 | --- | --- |
 | `server/` | The API: Fastify, SQLite, TypeScript |
 | `server/src/modules.ts` | The registers. Validation, the API description, the MCP tools and the screens are derived from this file, so a new field or register is a change in one place. |
+| `server/src/db.ts`, `server/src/rows.ts` | The database: the tables with their migrations, and the type of a row of each table, written from the tables |
 | `server/src/routes/` | HTTP routes by topic |
 | `server/src/services/` | The logic behind them |
 | `server/src/openapi.ts` | The OpenAPI description. A test fails when a route is missing from it. |
@@ -142,6 +145,25 @@ The integrations (Microsoft 365, d.3, TOPdesk, Tenable) and mail are not exercis
 | `web/src/pages/` | One file per page or group of pages |
 | `web/src/components/` | What more than one page shows |
 | `docs/` | This documentation |
+
+### Reading the database
+
+`one<T>()` and `all<T>()` in `server/src/db.ts` return what a query selects, and the caller says what that is. Without a type the result is `unknown`, and nothing can be read from it.
+
+- A whole row has the type of its table from `server/src/rows.ts`: `one<UserRow>('SELECT * FROM users WHERE id = ?', id)`.
+- Some columns, a join or a count are built from those types: `Pick<UserRow, 'id' | 'name'>`, `KpiRow & { owner_name: string | null }`, `{ n: number }`. A column that comes through a `LEFT JOIN` may be `null`.
+- A column that holds JSON is text in the row. `parse<T>()` reads it, and `T` names what is inside.
+- The fields of a record are of no known type, because a register defines them at run time. A caller names the fields it reads: `getRecord<{ valid_until?: string }>(id)`.
+
+These types say what the code expects. Nothing compares them with the database when a row is read, so a type is as right as the query it was written for.
+
+`rows.ts` is written by a program, not by hand. After a migration that adds, removes or changes a column, write it again:
+
+```sh
+npm run rows -w server
+```
+
+The test `server/test/rows.test.ts` builds the types from the tables as the migrations leave them and fails when the file differs, so a run that was forgotten shows in the checks.
 
 ### Adding an API route
 

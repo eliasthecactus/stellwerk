@@ -4,6 +4,7 @@ import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { getSettings } from './settings.js';
 import { lookupTenable, searchTenable } from './tenable.js';
+import type { ExternalRefRow } from '../rows.js';
 
 /**
  * References from records to objects in other systems: documents in d.velop documents (d.3, cloud tenant or
@@ -73,19 +74,20 @@ function checkSource(source: string, kind: string): asserts source is Source {
     throw badRequest(`kind must be one of ${s.kinds.map((k) => k.key).join(', ')} for ${source}`);
 }
 
-export async function getJson(
+/** Null: the other system answered that there is nothing. `T` is what the caller expects of the answer, it is not checked. */
+export async function getJson<T = unknown>(
   name: string,
   url: string,
   headers: Record<string, string>,
   opts: { allow?: number[] } = {},
-): Promise<any> {
+): Promise<T | null> {
   let res: Response;
   try {
     res = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(20_000) });
-  } catch (err: any) {
+  } catch (err) {
     throw new HttpError(
       502,
-      err?.name === 'TimeoutError' ? `${name} did not answer in time` : `${name} could not be reached`,
+      (err as Error)?.name === 'TimeoutError' ? `${name} did not answer in time` : `${name} could not be reached`,
     );
   }
   if (res.status === 204 || opts.allow?.includes(res.status)) return null;
@@ -94,7 +96,7 @@ export async function getJson(
   const raw = await res.text();
   if (!res.ok) throw new HttpError(502, `${name} answered with an error (${res.status}): ${raw.slice(0, 200)}`);
   try {
-    return JSON.parse(raw);
+    return JSON.parse(raw) as T;
   } catch {
     throw new HttpError(502, `${name} did not answer with JSON. Check the address.`);
   }
@@ -102,6 +104,13 @@ export async function getJson(
 
 // ----- d.velop documents (d.3) -----
 // The DMS app API is the same for a cloud tenant (https://<tenant>.d-velop.cloud) and for on-premises d.3one.
+
+type D3Document = {
+  id?: unknown;
+  sourceProperties?: ({ key?: unknown; value?: unknown } | null)[];
+  sourceCategories?: unknown[];
+  _links?: { mainblobcontent?: { href?: unknown } };
+};
 
 function d3Config() {
   const c = getSettings().integrations.d3;
@@ -115,8 +124,12 @@ const d3Headers = (apiKey: string) => ({
 
 async function d3Repositories(): Promise<{ id: string; name: string }[]> {
   const c = d3Config();
-  const body = await getJson('d.3', `${c.baseUrl}/dms/r`, d3Headers(c.apiKey));
-  return (Array.isArray(body?.repositories) ? body.repositories : []).map((r: any) => ({
+  const body = await getJson<{ repositories?: { id?: unknown; name?: unknown }[] }>(
+    'd.3',
+    `${c.baseUrl}/dms/r`,
+    d3Headers(c.apiKey),
+  );
+  return (Array.isArray(body?.repositories) ? body.repositories : []).map((r) => ({
     id: String(r.id),
     name: String(r.name ?? r.id),
   }));
@@ -133,7 +146,7 @@ async function d3Repository(): Promise<string> {
   return repos[0].id;
 }
 
-function d3Item(repo: string, o: any): ExternalItem {
+function d3Item(repo: string, o: D3Document): ExternalItem {
   const props: Record<string, string> = {};
   for (const p of Array.isArray(o?.sourceProperties) ? o.sourceProperties : [])
     if (p?.key && p.value !== undefined && p.value !== null && p.value !== '') props[String(p.key)] = String(p.value);
@@ -165,12 +178,12 @@ async function d3Search(q: string): Promise<ExternalItem[]> {
   const c = d3Config();
   const repo = await d3Repository();
   const params = new URLSearchParams({ sourceid: `/dms/r/${repo}/source`, fulltext: q, page: '1', pagesize: '20' });
-  const body = await getJson(
+  const body = await getJson<{ items?: D3Document[] }>(
     'd.3',
     `${c.baseUrl}/dms/r/${encodeURIComponent(repo)}/srm?${params}`,
     d3Headers(c.apiKey),
   );
-  return (Array.isArray(body?.items) ? body.items : []).filter((o: any) => o?.id).map((o: any) => d3Item(repo, o));
+  return (Array.isArray(body?.items) ? body.items : []).filter((o) => o?.id).map((o) => d3Item(repo, o));
 }
 
 /**
@@ -206,7 +219,7 @@ async function d3Lookup(idOrUrl: string): Promise<ExternalItem | null> {
   if (!/^[\w.-]{1,100}$/.test(id)) throw badRequest('That does not look like a d.3 document id or link');
   if (!/^[\w.-]{1,100}$/.test(repo)) throw badRequest('That does not look like a d.3 link');
   const params = new URLSearchParams({ sourceid: `/dms/r/${repo}/source` });
-  const body = await getJson(
+  const body = await getJson<D3Document>(
     'd.3',
     `${c.baseUrl}/dms/r/${encodeURIComponent(repo)}/o2m/${encodeURIComponent(id)}?${params}`,
     d3Headers(c.apiKey),
@@ -226,7 +239,7 @@ export async function downloadD3(idOrUrl: string): Promise<{ buf: Buffer; filena
   const id = m ? decodeURIComponent(m[2]) : idOrUrl.trim();
   if (!/^[\w.-]{1,100}$/.test(id) || !/^[\w.-]{1,100}$/.test(repo))
     throw badRequest('That does not look like a d.3 document');
-  const doc = await getJson(
+  const doc = await getJson<D3Document>(
     'd.3',
     `${c.baseUrl}/dms/r/${encodeURIComponent(repo)}/o2m/${encodeURIComponent(id)}?${new URLSearchParams({ sourceid: `/dms/r/${repo}/source` })}`,
     d3Headers(c.apiKey),
@@ -245,10 +258,10 @@ export async function downloadD3(idOrUrl: string): Promise<{ buf: Buffer; filena
       redirect: 'error',
       signal: AbortSignal.timeout(60_000),
     });
-  } catch (err: any) {
+  } catch (err) {
     throw new HttpError(
       502,
-      err?.name === 'TimeoutError' ? 'd.3 did not send the file in time' : 'd.3 could not be reached',
+      (err as Error)?.name === 'TimeoutError' ? 'd.3 did not send the file in time' : 'd.3 could not be reached',
     );
   }
   if (!res.ok) throw new HttpError(502, `d.3 did not send the file (${res.status})`);
@@ -285,6 +298,28 @@ export async function downloadD3(idOrUrl: string): Promise<{ buf: Buffer; filena
 // ----- TOPdesk -----
 // Same access as TopFeed uses: operator login and application password (Basic auth), asset management API and incident API.
 
+type TopdeskAsset = {
+  id?: unknown;
+  unid?: unknown;
+  '@type'?: unknown;
+  type?: unknown;
+  '@status'?: unknown;
+  archived?: unknown;
+  name?: unknown;
+  text?: unknown;
+};
+type TopdeskIncident = {
+  id?: unknown;
+  number?: unknown;
+  processingStatus?: { name?: unknown } | null;
+  caller?: { dynamicName?: unknown } | null;
+  operator?: { name?: unknown } | null;
+  category?: { name?: unknown } | null;
+  creationDate?: unknown;
+  closed?: unknown;
+  briefDescription?: unknown;
+};
+
 export function topdeskConfig() {
   const c = getSettings().integrations.topdesk;
   if (!c.enabled || !c.baseUrl) throw new HttpError(409, 'The TOPdesk connection is not set up');
@@ -295,7 +330,7 @@ export const topdeskHeaders = (c: { username: string; password: string }) => ({
   authorization: 'Basic ' + Buffer.from(`${c.username}:${c.password}`, 'utf8').toString('base64'),
 });
 
-function topdeskAsset(base: string, o: any): ExternalItem {
+function topdeskAsset(base: string, o: TopdeskAsset): ExternalItem {
   const id = String(o.id ?? o.unid);
   const meta: Record<string, string> = {};
   if (o['@type'] || o.type) meta.type = String(o['@type'] ?? o.type).slice(0, 200);
@@ -311,7 +346,7 @@ function topdeskAsset(base: string, o: any): ExternalItem {
   };
 }
 
-function topdeskIncident(base: string, o: any): ExternalItem {
+function topdeskIncident(base: string, o: TopdeskIncident): ExternalItem {
   const id = String(o.id);
   const number = String(o.number ?? '');
   const meta: Record<string, string> = {};
@@ -342,7 +377,7 @@ const fiql = (v: string) => `'${v.replace(/[\\']/g, (c) => '\\' + c)}'`;
 
 async function topdeskIncidentByNumber(q: string): Promise<ExternalItem | null> {
   const c = topdeskConfig();
-  const o = await getJson(
+  const o = await getJson<TopdeskIncident>(
     'TOPdesk',
     `${c.baseUrl}/tas/api/incidents/number/${encodeURIComponent(q.trim())}`,
     topdeskHeaders(c),
@@ -356,10 +391,14 @@ async function topdeskSearch(kind: string, q: string): Promise<ExternalItem[]> {
   const h = topdeskHeaders(c);
   if (kind === 'asset') {
     const params = new URLSearchParams({ nameFragment: q, fields: 'name', pageSize: '20' });
-    const body = await getJson('TOPdesk', `${c.baseUrl}/tas/api/assetmgmt/assets?${params}`, h);
+    const body = await getJson<{ dataSet?: TopdeskAsset[] }>(
+      'TOPdesk',
+      `${c.baseUrl}/tas/api/assetmgmt/assets?${params}`,
+      h,
+    );
     return (Array.isArray(body?.dataSet) ? body.dataSet : [])
-      .filter((o: any) => o?.id || o?.unid)
-      .map((o: any) => topdeskAsset(c.baseUrl, o));
+      .filter((o) => o?.id || o?.unid)
+      .map((o) => topdeskAsset(c.baseUrl, o));
   }
   const found: ExternalItem[] = [];
   if (looksLikeIncidentNumber(q)) {
@@ -369,7 +408,7 @@ async function topdeskSearch(kind: string, q: string): Promise<ExternalItem[]> {
   // FIQL knows "starts with" for text, not "contains".
   const query = looksLikeIncidentNumber(q) ? `number=sw=${fiql(q.trim())}` : `briefDescription=sw=${fiql(q)}`;
   const params = new URLSearchParams({ pageSize: '20', sort: 'creationDate:desc', query });
-  const body = await getJson('TOPdesk', `${c.baseUrl}/tas/api/incidents?${params}`, h);
+  const body = await getJson<TopdeskIncident[]>('TOPdesk', `${c.baseUrl}/tas/api/incidents?${params}`, h);
   for (const o of Array.isArray(body) ? body : [])
     if (o?.id && !found.some((f) => f.external_id === String(o.id))) found.push(topdeskIncident(c.baseUrl, o));
   return found;
@@ -381,15 +420,25 @@ async function topdeskLookup(kind: string, idOrUrl: string): Promise<ExternalIte
   const unid = /[?&]unid=([0-9a-f-]{36})/i.exec(idOrUrl)?.[1] ?? idOrUrl.trim();
   if (kind === 'incident') {
     if (!isUuid(unid)) return topdeskIncidentByNumber(unid);
-    const o = await getJson('TOPdesk', `${c.baseUrl}/tas/api/incidents/id/${encodeURIComponent(unid)}`, h, {
-      allow: [404],
-    });
+    const o = await getJson<TopdeskIncident>(
+      'TOPdesk',
+      `${c.baseUrl}/tas/api/incidents/id/${encodeURIComponent(unid)}`,
+      h,
+      {
+        allow: [404],
+      },
+    );
     return o?.id ? topdeskIncident(c.baseUrl, o) : null;
   }
   if (isUuid(unid)) {
-    const o = await getJson('TOPdesk', `${c.baseUrl}/tas/api/assetmgmt/assets/${encodeURIComponent(unid)}`, h, {
-      allow: [404],
-    });
+    const o = await getJson<TopdeskAsset & { data?: TopdeskAsset }>(
+      'TOPdesk',
+      `${c.baseUrl}/tas/api/assetmgmt/assets/${encodeURIComponent(unid)}`,
+      h,
+      {
+        allow: [404],
+      },
+    );
     const data = o?.data ?? o;
     return data?.unid || data?.id ? topdeskAsset(c.baseUrl, { ...data, id: data.unid ?? data.id }) : null;
   }
@@ -431,16 +480,18 @@ export async function testIntegration(source: string): Promise<{ ok: true; messa
   }
   if (source === 'topdesk') {
     const c = topdeskConfig();
-    const v = await getJson('TOPdesk', `${c.baseUrl}/tas/api/version`, topdeskHeaders(c));
+    const v = await getJson<{ version?: unknown }>('TOPdesk', `${c.baseUrl}/tas/api/version`, topdeskHeaders(c));
     return { ok: true, message: `Connected to TOPdesk${v?.version ? ` (API ${v.version})` : ''}.` };
   }
   throw badRequest('Unknown integration');
 }
 
-const refView = (r: any): ExternalRef => ({ ...r, meta: parse(r.meta, {}) });
+/** A stored reference with the details still as text. */
+type RefRow = Omit<ExternalRef, 'meta'> & Pick<ExternalRefRow, 'meta'>;
+const refView = (r: RefRow): ExternalRef => ({ ...r, meta: parse<ExternalItem['meta']>(r.meta, {}) });
 
 export function refsOf(recordId: string): ExternalRef[] {
-  return all<any>(
+  return all<RefRow>(
     'SELECT r.id, r.record_id, r.source, r.kind, r.external_id, r.title, r.url, r.meta, r.role, r.created_at, r.seen_at, r.gone_at, u.name AS created_by_name FROM external_refs r LEFT JOIN users u ON u.id = r.created_by WHERE r.record_id = ? ORDER BY r.source, r.kind, r.title COLLATE NOCASE',
     recordId,
   ).map(refView);
@@ -612,7 +663,7 @@ export async function resolveRef(input: RefInput): Promise<ExternalItem> {
 
 /** Stores a reference that `resolveRef` produced. Synchronous, so it can follow other writes without a gap. */
 export function insertRef(recordId: string, item: ExternalItem, actor: Actor): ExternalRef {
-  const existing = one<any>(
+  const existing = one<Pick<ExternalRefRow, 'id'>>(
     'SELECT id FROM external_refs WHERE record_id = ? AND source = ? AND kind = ? AND external_id = ?',
     recordId,
     item.source,
@@ -681,7 +732,7 @@ export function setRefRole(id: string, role: unknown, actor: Actor): ExternalRef
 }
 
 export function getRef(id: string): ExternalRef {
-  const r = one<any>('SELECT r.*, NULL AS created_by_name FROM external_refs r WHERE r.id = ?', id);
+  const r = one<ExternalRefRow & RefRow>('SELECT r.*, NULL AS created_by_name FROM external_refs r WHERE r.id = ?', id);
   if (!r) throw notFound('Reference not found');
   return refView(r);
 }
