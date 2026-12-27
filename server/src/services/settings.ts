@@ -1,6 +1,6 @@
 import { all, run, parse } from '../db.js';
 import { encrypt, decrypt } from '../crypto.js';
-import { HttpError } from '../http.js';
+import { HttpError, isEmail, noTrailingSlash } from '../http.js';
 import { accessDefaults, normalizeAccess, type Access } from './acl.js';
 import type { RiskMethod, ScaleLevel } from '../shared.js';
 import { DEFAULT_METHOD, DEFAULT_PROTECTION } from './riskDefaults.js';
@@ -241,6 +241,8 @@ const SECRET_PATHS = [
   'vulnerabilities.feeds.nvd.apiKey',
 ];
 export const MASK = '********';
+/** No address is longer. A browser takes about this many characters. */
+const MAX_ADDRESS = 2000;
 const LOGO = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 
 const get = (o: any, path: string) => path.split('.').reduce((x, k) => x?.[k], o);
@@ -309,13 +311,21 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   next.risk.protection = current.risk.protection;
   next.access = normalizeAccess(next.access);
   for (const p of SECRET_PATHS) if (get(next, p) === MASK) set(next, p, get(current, p));
-  // The Tenable keys only ever go to the address they were entered for: a new address needs them entered again.
   const ten = next.integrations.tenable,
     tenWas = current.integrations.tenable;
-  ten.baseUrl = String(ten.baseUrl ?? '')
-    .trim()
-    .replace(/\/+$/, '')
-    .replace(/\/(rest|vulns|tio)(\/.*)?$/i, '');
+  // Before anything reads them: the patterns that tidy an address are only quick on a text of the length of one.
+  for (const [name, v] of [
+    ['single sign-on', next.auth.oidc.issuer],
+    ['AI', next.ai.baseUrl],
+    ['d.3', next.integrations.d3.baseUrl],
+    ['TOPdesk', next.integrations.topdesk.baseUrl],
+    ['Tenable', ten.baseUrl],
+  ]) {
+    if (String(v ?? '').length > MAX_ADDRESS)
+      throw new HttpError(400, `The ${name} address may have at most ${MAX_ADDRESS} characters`);
+  }
+  // The Tenable keys only ever go to the address they were entered for: a new address needs them entered again.
+  ten.baseUrl = noTrailingSlash(String(ten.baseUrl ?? '').trim()).replace(/\/(rest|vulns|tio)(\/.*)?$/i, '');
   if (ten.baseUrl !== tenWas.baseUrl || ten.product !== tenWas.product) {
     if (
       (patch as any)?.integrations?.tenable?.accessKey === MASK ||
@@ -350,13 +360,13 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
     )
   )
     next.branding.mailLogo = '';
-  next.auth.oidc.issuer = next.auth.oidc.issuer.trim().replace(/\/+$/, '');
+  next.auth.oidc.issuer = noTrailingSlash(next.auth.oidc.issuer.trim());
   next.backup.notify = next.backup.notify
     .split(/[\s,;]+/)
     .map((m) => m.trim().toLowerCase())
     .filter(Boolean)
     .join(', ');
-  if (next.backup.notify.split(', ').some((m) => m && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)))
+  if (next.backup.notify.split(', ').some((m) => m && !isEmail(m)))
     throw new HttpError(400, 'The addresses for backup failures must be email addresses');
   if (next.backup.password && next.backup.password.length < 12)
     throw new HttpError(400, 'The backup password needs at least 12 characters');
@@ -373,7 +383,7 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
     if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d))
       throw new HttpError(400, `"${d}" is not a domain name`);
   if (!AI_PROVIDERS.includes(next.ai.provider)) next.ai.provider = 'none';
-  const url = (v: string) => v.trim().replace(/\/+$/, '');
+  const url = (v: string) => noTrailingSlash(v.trim());
   next.ai.baseUrl = url(next.ai.baseUrl);
   next.ai.model = next.ai.model.trim();
   if (!['auto', 'openai', 'anthropic'].includes(next.ai.foundryApi)) next.ai.foundryApi = 'auto';
@@ -431,7 +441,7 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   next.privacy.advisorEmail = String(next.privacy.advisorEmail ?? '')
     .trim()
     .slice(0, 200);
-  if (next.privacy.advisorEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.privacy.advisorEmail))
+  if (next.privacy.advisorEmail && !isEmail(next.privacy.advisorEmail))
     throw new HttpError(400, 'The address of the data protection advisor must be an email address');
   const threshold = Number(next.training.completionThreshold);
   if (!Number.isInteger(threshold) || threshold < 1 || threshold > 100)

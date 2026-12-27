@@ -1,4 +1,5 @@
 import { one } from './db.js';
+import { isEmail } from './http.js';
 
 /**
  * Module registry. Every ISMS register (risks, incidents, suppliers, ...) is described here once.
@@ -109,7 +110,6 @@ const REVIEW_CYCLES = [
   ['yearly', 'Every year', 'Jährlich'],
   ['two_years', 'Every two years', 'Alle zwei Jahre'],
 ];
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const RECURRENCE_OPTIONS = [
   ['weekly', 'Weekly', 'Wöchentlich'],
   ['monthly', 'Monthly', 'Monatlich'],
@@ -355,7 +355,7 @@ const builtin: ModuleDef[] = [
     ],
     validate: (d) =>
       parsePeople(d.reviewers)
-        .filter((x) => !EMAIL.test(x.email))
+        .filter((x) => !isEmail(x.email))
         .map((x) => `reviewers: "${x.email}" is not an email address`),
     compute: (d) => {
       if (typeof d.reviewers === 'string') d.reviewers = formatPeople(parsePeople(d.reviewers)) || null;
@@ -2500,8 +2500,7 @@ export function validateData(
         else out[f.key] = v;
         break;
       case 'email':
-        if (typeof v !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))
-          issues.push(`${f.key}: must be an email address`);
+        if (!isEmail(v)) issues.push(`${f.key}: must be an email address`);
         else out[f.key] = v.trim();
         break;
       case 'url':

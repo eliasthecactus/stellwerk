@@ -19,7 +19,7 @@ Choose *Add connection* and fill in:
 | Field | Meaning |
 | --- | --- |
 | *Name* | How the connection is called in the editors, for example "Jira". Must be unique, at most 80 characters. |
-| *Base address* | A full address that starts with `https://` or `http://`, for example `https://jira.example.ch/rest/api/2`. Requests add their path to it. A trailing slash is removed. User name and password inside the address are refused. |
+| *Base address* | A full address that starts with `https://` or `http://`, for example `https://jira.example.ch/rest/api/2`. Requests add their path to it. A trailing slash is removed. User name and password inside the address are refused. At most 2,000 characters. |
 | *Authentication* | See below. |
 | *Headers for every request* | Headers sent with each request of this connection, for example `Accept: application/json`. At most 30. |
 

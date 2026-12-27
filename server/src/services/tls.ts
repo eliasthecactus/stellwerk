@@ -13,6 +13,7 @@ import tls from 'node:tls';
 import * as x509 from '@peculiar/x509';
 import { config } from '../config.js';
 import { badRequest, HttpError } from '../http.js';
+import { pemBlocks } from './certificates.js';
 
 x509.cryptoProvider.set(webcrypto as any);
 
@@ -293,8 +294,8 @@ export function installCertificate(input: { certificate?: unknown; key?: unknown
   locked();
   const text = String(input.certificate ?? '');
   if (/PRIVATE KEY-----/.test(text) && !input.key) throw badRequest('Upload the key separately, in the key field.');
-  const blocks = text.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
-  if (!blocks?.length) throw badRequest('This is not a certificate in PEM format (-----BEGIN CERTIFICATE-----).');
+  const blocks = pemBlocks(text);
+  if (!blocks.length) throw badRequest('This is not a certificate in PEM format (-----BEGIN CERTIFICATE-----).');
   const fromRequest = !input.key;
   const keyPem = fromRequest ? read('pending.key') : String(input.key);
   if (!keyPem)

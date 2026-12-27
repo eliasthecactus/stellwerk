@@ -9,7 +9,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { all, one, parse, run } from '../db.js';
 import { decrypt, encrypt, now, uuid } from '../crypto.js';
-import { HttpError, badRequest, notFound, type Actor } from '../http.js';
+import { HttpError, badRequest, noTrailingSlash, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
@@ -105,9 +105,8 @@ function cleanHeaders(input: unknown, where: string): Header[] {
 }
 
 function cleanBaseUrl(v: unknown): string {
-  const s = String(v ?? '')
-    .trim()
-    .replace(/\/+$/, '');
+  const s = noTrailingSlash(String(v ?? '').trim());
+  if (s.length > 2000) throw badRequest('The address may have at most 2000 characters');
   let u: URL;
   try {
     u = new URL(s);

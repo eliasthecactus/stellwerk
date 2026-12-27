@@ -49,12 +49,16 @@ export const plusYear = (d: string) => `${Number(d.slice(0, 4)) + 1}${d.slice(4)
 
 /** Version numbers count as the same when they differ only in a leading "v" or "version" or in trailing ".0". */
 export const sameVersion = (a: unknown, b: unknown) => {
-  const n = (v: unknown) =>
-    String(v ?? '')
+  const n = (v: unknown) => {
+    const s = String(v ?? '')
       .trim()
       .toLowerCase()
-      .replace(/^v(ersion)?\s*/, '')
-      .replace(/(\.0)+$/, '');
+      .replace(/^v(ersion)?\s*/, '');
+    // Counted from the end. `replace(/(\.0)+$/, '')` starts over at every ".0" of a long run of them.
+    let end = s.length;
+    while (end >= 2 && s.startsWith('.0', end - 2)) end -= 2;
+    return s.slice(0, end);
+  };
   return n(a) === n(b);
 };
 
