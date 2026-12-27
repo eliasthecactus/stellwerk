@@ -9,6 +9,7 @@ import { cx } from './ui';
 import { Logo, productName } from '../branding';
 import { Icons, activeEntry, buildNav, iconFor, readKept, writeKept, type NavEntry } from '../nav';
 import { CommandPalette } from './CommandPalette';
+import { ErrorBoundary } from './ErrorBoundary';
 import { useIntegrations } from './AiAssist';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -208,7 +209,8 @@ export function Layout({ children }: { children: ReactNode }) {
             <UserMenu entries={nav.account} onLogout={logout} />
           </div>
         </header>
-        <main className={wide ? 'min-w-0 flex-1' : 'mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8'}>{children}</main>
+        {/* A page that fails to render leaves the sidebar and the header in place, and going to another page clears the error. */}
+        <main className={wide ? 'min-w-0 flex-1' : 'mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8'}><ErrorBoundary resetKey={pathname + search}>{children}</ErrorBoundary></main>
       </div>
       {palette && <CommandPalette pages={palettePages} create={nav.create} onClose={() => setPalette(false)} />}
     </div>

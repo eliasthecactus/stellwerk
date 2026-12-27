@@ -1311,4 +1311,10 @@ export const more: Record<string, string> = {
   'Create a token in your profile and send it as bearer token. The OpenAPI document is at': 'Erstellen Sie in Ihrem Profil ein Token und senden Sie es als Bearer-Token. Das OpenAPI-Dokument liegt unter',
   'The API reference (Swagger) lists every operation and lets you try calls with your session or a token.': 'Die API-Referenz (Swagger) listet jede Operation auf und lässt Sie Aufrufe mit Ihrer Sitzung oder einem Token ausprobieren.',
   'Streamable HTTP endpoint for MCP clients such as Claude. The assistant acts with the permissions of the token owner, and every change is in the audit log.': 'Streamable-HTTP-Endpunkt für MCP-Clients wie Claude. Der Assistent handelt mit den Berechtigungen der Person, der das Token gehört, und jede Änderung steht im Audit-Log.',
+  // a page that failed to render
+  'Something went wrong': 'Etwas ist schiefgelaufen',
+  'This page could not be displayed. Reloading it usually helps.': 'Diese Seite konnte nicht angezeigt werden. Meist hilft es, sie neu zu laden.',
+  'A new version was installed': 'Eine neue Version wurde installiert',
+  'This page belongs to the previous version and can no longer be loaded. Reload the page to continue.': 'Diese Seite gehört zur vorherigen Version und kann nicht mehr geladen werden. Laden Sie die Seite neu, um weiterzuarbeiten.',
+  'Reload the page': 'Seite neu laden', 'Go to the dashboard': 'Zum Dashboard', 'Technical details': 'Technische Details',
 };

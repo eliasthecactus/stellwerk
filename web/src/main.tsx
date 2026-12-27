@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import './index.css';
 import { App } from './App';
 import { ToastProvider } from './components/ui';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 try {
   const saved = localStorage.getItem('theme');
@@ -17,7 +18,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
       <BrowserRouter>
-        <ToastProvider><App /></ToastProvider>
+        {/* The pages inside the layout have a boundary of their own. This one is for the rest: the sign-in page, the public pages and the layout itself. */}
+        <ToastProvider><ErrorBoundary screen><App /></ErrorBoundary></ToastProvider>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
