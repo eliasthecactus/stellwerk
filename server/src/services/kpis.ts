@@ -177,8 +177,9 @@ export function evaluateFormula(formula: string, vars: Record<string, number>): 
     if (/^\d/.test(t)) return Number(t);
     if (/^[a-z]/.test(t)) {
       if (tokens[i] === '(') {
+        // Asked by its own name only: every object also answers to "constructor" and the like.
+        if (!Object.hasOwn(FUNCTIONS, t)) throw badRequest(`The formula uses an unknown function "${t}"`);
         const fn = FUNCTIONS[t];
-        if (!fn) throw badRequest(`The formula uses an unknown function "${t}"`);
         i++;
         const args: number[] = [];
         if (tokens[i] !== ')') {
@@ -189,7 +190,7 @@ export function evaluateFormula(formula: string, vars: Record<string, number>): 
         if (tokens[i++] !== ')') fail();
         return fn(...args);
       }
-      if (!(t in vars)) throw badRequest(`The formula uses "${t}", which is not a measure`);
+      if (!Object.hasOwn(vars, t)) throw badRequest(`The formula uses "${t}", which is not a measure`);
       return vars[t];
     }
     return fail();

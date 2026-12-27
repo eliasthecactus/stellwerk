@@ -20,6 +20,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - Addresses in the settings and the base address of an HTTP connection may have at most 2,000 characters.
 - Requests of workflows and KPIs check for link-local and metadata addresses on the address the connection is made to, so a name that changes its answer in between no longer gets around the check. The metadata address of Google Cloud over IPv6 and the platform address of Azure are refused too.
 - Such a request to a port of another protocol, or with user name and password in its address, is refused with a message that says so. A webhook step that cannot reach its address names the reason.
+- A KPI formula or a SCIM filter that uses a name such as `constructor` is refused with the usual message.
 - The web app opens faster: a page is fetched when somebody opens it, no longer all of them at the start. The first download is 0.74 MB of scripts instead of 1.18 MB. After an update a browser fetches 0.44 MB of that again: the libraries are in a file of their own that stays in its cache.
 
 ## 0.37.2 - 2026-12-26

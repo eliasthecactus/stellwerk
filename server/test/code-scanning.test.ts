@@ -11,11 +11,12 @@ import type { AddressInfo } from 'node:net';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { setup, type Client } from './helpers.js';
+import { client, setup, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { isEmail, noTrailingSlash } from '../src/http.js';
 import { pemBlocks } from '../src/services/certificates.js';
 import { sameVersion } from '../src/services/documents.js';
+import { evaluateFormula } from '../src/services/kpis.js';
 import { checkHost, send, type RequestSpec } from '../src/services/requests.js';
 
 let app: FastifyInstance;
@@ -306,5 +307,53 @@ describe('requests to addresses that people enter', () => {
   it('still refuses the ports of other protocols, and says so', async () => {
     await expect(send(get('http://127.0.0.1:25/'))).rejects.toThrow('Port 25 is not for HTTP and cannot be called');
     await expect(send(get('http://127.0.0.1:6667/'))).rejects.toThrow('Port 6667 is not for HTTP and cannot be called');
+  });
+});
+
+describe('names that every object has', () => {
+  // A table of names written as an object also answers to "constructor", "toString" and the like.
+  const INHERITED = ['constructor', 'tostring', 'valueof', 'hasownproperty', '__proto__'];
+
+  it('knows no function and no measure of a formula by such a name', () => {
+    expect(() => evaluateFormula('constructor(1)', { a: 1 })).toThrow(
+      'The formula uses an unknown function "constructor"',
+    );
+    expect(() => evaluateFormula('a + constructor', { a: 1 })).toThrow(
+      'The formula uses "constructor", which is not a measure',
+    );
+    expect(() => evaluateFormula('a + valueof', { a: 1 })).toThrow(
+      'The formula uses "valueof", which is not a measure',
+    );
+    // A measure may still be called that, and the functions are the ones there were.
+    expect(evaluateFormula('constructor * 2', { constructor: 4 })).toBe(8);
+    expect(evaluateFormula('max(a, 2) + a', { a: 1 })).toBe(3);
+  });
+
+  it('refuses such a formula when a KPI is tried out', async () => {
+    const tryOut = (formula: string) =>
+      admin.post('/api/kpis/test', {
+        definition: { type: 'computed', formula, measures: [{ name: 'a', source: 'records', module: 'risks' }] },
+      });
+    const fn = await tryOut('constructor(a)');
+    expect(fn.status).toBe(400);
+    expect(fn.body.error).toBe('The formula uses an unknown function "constructor"');
+    const name = await tryOut('a + constructor');
+    expect(name.status).toBe(400);
+    expect(name.body.error).toBe('The formula uses "constructor", which is not a measure');
+    expect((await tryOut('a + 1')).status).toBe(200);
+  });
+
+  it('says that a SCIM filter by such a name is not supported', async () => {
+    await admin.put('/api/admin/settings', { scim: { enabled: true } });
+    const token = (await admin.post('/api/admin/scim-tokens', { name: 'Directory' })).body.token;
+    const scim = client(app, { authorization: `Bearer ${token}` });
+    for (const name of INHERITED) {
+      for (const list of ['Users', 'Groups']) {
+        const res = await scim.get(`/scim/v2/${list}?filter=` + encodeURIComponent(`${name} eq "x"`));
+        expect(res.status, `${list} ${name}`).toBe(400);
+        expect(res.body.detail).toBe(`Filtering by ${name} is not supported`);
+      }
+    }
+    expect((await scim.get('/scim/v2/Users?filter=' + encodeURIComponent('userName eq "x"'))).status).toBe(200);
   });
 });
