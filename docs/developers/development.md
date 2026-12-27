@@ -135,7 +135,8 @@ The integrations (Microsoft 365, d.3, TOPdesk, Tenable) and mail are not exercis
 | `server/src/db.ts`, `server/src/rows.ts` | The database: the tables with their migrations, and the type of a row of each table, written from the tables |
 | `server/src/routes/` | HTTP routes by topic |
 | `server/src/services/` | The logic behind them |
-| `server/src/openapi.ts` | The OpenAPI description. A test fails when a route is missing from it. |
+| `server/src/schemas.ts`, `server/src/validation.ts` | What a route expects: the pieces of a schema that more than one route uses, and the check of a request against the schema of its route |
+| `server/src/openapi.ts` | The OpenAPI description: written from the schemas of the routes that have one, and by hand for the others. A test fails when a route is missing from it. |
 | `server/src/mcp.ts` | The MCP endpoint and its tools |
 | `server/src/access.ts`, `server/src/services/acl.ts` | The access rules: the request hook, and the rule logic |
 | `server/test/` | Tests |
@@ -168,8 +169,39 @@ The test `server/test/rows.test.ts` builds the types from the tables as the migr
 ### Adding an API route
 
 1. Add the route in `server/src/routes/`, with the permission check (`need(req, 'permission')`).
-2. Describe it in `server/src/openapi.ts`. The test `server/test/openapi.test.ts` compares the description with the registered routes in both directions.
+2. Say in its `schema` what it takes. The schema is written with [TypeBox](https://github.com/sinclairzx81/typebox), and the pieces more than one route uses are in `server/src/schemas.ts`.
 3. Add a test.
+
+```ts
+const NewView = Type.Object({
+  module: Type.String({ description: 'The key of the register' }),
+  name: Text(80),
+  shared: Type.Optional(Type.Boolean()),
+});
+
+app.post('/api/views', { schema: { summary: 'Save a list view', body: NewView } }, async (req) => {
+  const user = authed(req);
+  const name = req.body.name.trim(); // text, checked, and typed from the schema
+});
+```
+
+The schema is the one place that says what the route takes:
+
+- The server checks every request against it before the handler runs, and answers 400 with a message that names the field: `name is required`, `shared must be true or false`. The words are those of `server/src/validation.ts`.
+- `req.body`, `req.query` and `req.params` have the types of `body`, `querystring` and `params`. No cast is needed.
+- The API reference is written from it: `summary` is the line the route is listed under, a `description` of a property is shown next to it, and `tags` names the group if the one worked out from the address does not fit. Nothing is added to `server/src/openapi.ts`.
+
+What to know when writing one:
+
+- A property the schema does not name is dropped before the handler sees the request. It is not refused, so a client that sends more keeps working.
+- A body is taken as it was sent: `5` is not text. In a query and in an address everything arrives as text, so there `Type.Integer()` reads `20` as a number.
+- Somebody who is not signed in gets 401 before the request is checked. A route for everybody says `security: []` in its schema.
+- A permission that depends on what was sent, such as the register named in the body, is still checked in the handler, after the schema.
+- `Text(max)` is text that must be there. Cutting off the spaces around it is the handler's part (`trim()`), which a schema cannot do. `Nullable(...)` is for a field the web app sends as `null` when somebody emptied it.
+- A format (`email`, `date`, `date-time`) is defined in `server/src/validation.ts`. One that is not defined there stops the server at its start.
+- Answers get no schema. The server would drop every property of an answer that the schema does not name, without a word.
+
+Most routes do not have a schema yet and are described by hand in `server/src/openapi.ts`. When you give one a schema, take its entry out there. The test `server/test/openapi.test.ts` compares the description with the registered routes in both directions, fails when a route is described in both places, and counts the routes with a body that no schema checks: that number may only fall.
 
 ### Adding a page
 

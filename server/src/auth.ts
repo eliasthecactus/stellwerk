@@ -317,6 +317,14 @@ export function registerAuth(app: FastifyInstance): void {
   app.addHook('onRequest', async (req) => {
     authenticate(req);
   });
+  // A route whose schema names what it takes has its request checked before its handler runs. Somebody who is not
+  // signed in is told that first, and learns nothing about what the route expects. A route for everybody says so in
+  // its schema: `security: []`.
+  app.addHook('preValidation', async (req) => {
+    const schema = req.routeOptions.schema;
+    if (!schema || !(schema.body || schema.querystring || schema.params || schema.headers)) return;
+    if (!(Array.isArray(schema.security) && !schema.security.length)) authed(req);
+  });
 
   app.get('/api/auth/config', async () => {
     const s = getSettings();

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { setup, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
+import { buildOpenApi } from '../src/openapi.js';
 
 describe('API description', () => {
   let app: FastifyInstance;
@@ -54,6 +55,58 @@ describe('API description', () => {
       }
     }
     expect(Object.keys(spec.components.securitySchemes)).toEqual(['bearer', 'session']);
+  });
+
+  const operations = (spec: any) =>
+    Object.entries<any>(spec.paths).flatMap(([path, item]) =>
+      METHODS.filter((m) => item[m]).map((m) => ({ key: `${m} ${path}`, op: item[m] })),
+    );
+
+  it('describes a route in one place: in its schema, or by hand', () => {
+    // Without the routes, the description holds what is written by hand.
+    const byHand = new Set(operations(buildOpenApi([])).map((o) => o.key));
+    const twice = app.routeList
+      .filter((r) => r.schema?.summary && byHand.has(`${r.method.toLowerCase()} ${braces(r.url)}`))
+      .map((r) => `${r.method} ${r.url}`);
+    expect(twice, 'take the entry by hand out of openapi.ts').toEqual([]);
+  });
+
+  it('writes the description of a route from its schema', async () => {
+    const spec = (await admin.get('/api/openapi.json')).body;
+    const list = spec.paths['/api/views'].get;
+    expect(list).toMatchObject({ tags: ['Records'], summary: expect.stringContaining('Saved list views') });
+    expect(list.parameters).toEqual([
+      {
+        name: 'module',
+        in: 'query',
+        required: true,
+        description: 'The key of the register',
+        schema: { type: 'string' },
+      },
+    ]);
+    const body = spec.paths['/api/views'].post.requestBody.content['application/json'].schema;
+    expect(body.required).toEqual(['module', 'name']);
+    expect(body.properties.name).toMatchObject({ type: 'string', minLength: 1, maxLength: 80 });
+    expect(body.properties.query.properties.order).toEqual({
+      anyOf: [
+        { type: 'string', const: 'asc' },
+        { type: 'string', const: 'desc' },
+      ],
+    });
+    expect(spec.paths['/api/views/{id}'].delete.parameters).toEqual([
+      { name: 'id', in: 'path', required: true, schema: { type: 'string', minLength: 1, maxLength: 100 } },
+    ]);
+    // The interactive reference shows the same.
+    const live = JSON.parse((await app.inject({ method: 'GET', url: '/api/docs/json' })).body);
+    expect(live.paths['/api/views']).toEqual(spec.paths['/api/views']);
+  });
+
+  it('has fewer routes with a body that no schema checks, never more', () => {
+    // Every route that takes a body and has no schema yet is still described by hand. When a route moves to a schema,
+    // this number falls: lower it here. It must never rise. It ends at the routes that take a file, which a schema
+    // does not check.
+    const unchecked = operations(buildOpenApi([])).filter((o) => o.op.requestBody).length;
+    expect(unchecked).toBe(112);
   });
 
   it('serves the interactive reference, with registers added later', async () => {
