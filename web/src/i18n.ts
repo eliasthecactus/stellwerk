@@ -72,7 +72,9 @@ const de: Record<string, string> = {
   'Record': 'Eintrag', 'Archive': 'Archivieren', 'Archived': 'Archiviert', 'Notes': 'Notizen', 'Page not found': 'Seite nicht gefunden',
 };
 
-export const t = (s: string): string => (current === 'de' ? de[s] ?? more[s] ?? s : s);
+/** The German text for an English one, or undefined when there is none. The test in i18n.test.ts asks for every text. */
+export const german = (s: string): string | undefined => de[s] ?? more[s];
+export const t = (s: string): string => (current === 'de' ? german(s) ?? s : s);
 export const L = (label: Label | undefined | null): string => (label ? label[current] || label.en : '');
 
 export const fmtDate = (s: string | null | undefined): string => {
