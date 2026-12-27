@@ -30,6 +30,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - A route of the API can say in one place what it takes. The server then checks every request against it, and the API reference is written from it. The saved list views are the first to do so; the other routes follow.
 - Saving a list view with a value of the wrong kind, such as a number as its name, is refused with a message that names the field. Before, such a value was ignored without a word. Asking for the list views without naming a register answers 400 instead of 404.
 - A report chart of incidents over time by the date of the incident counts an incident without that date in the month it was recorded. Before, no month counted it.
+- A figure in a report that shows a number field has the unit and the decimals set on that field. Before, it showed the number without a unit and rounded to a whole number.
 
 ## 0.37.2 - 2026-12-26
 

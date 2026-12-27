@@ -39,4 +39,36 @@ describe('reports', () => {
     await create('incidents', 'Undated incident', { type: 'other', severity: 'low', description: 'x' });
     expect(thisMonth()).toBe(Number(before) + 1);
   });
+
+  it('shows a number field in a figure with the unit and the decimals of the field', async () => {
+    const type = await admin.post('/api/report-types', {
+      name: 'Budget',
+      definition: {
+        format: 'slide',
+        fields: [{ key: 'budget', label: 'Budget', type: 'number', unit: 'CHF', decimals: 2 }],
+        pages: [
+          {
+            title: 'One',
+            blocks: [
+              { id: 'tile', type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { source: 'field', field: 'budget' } },
+            ],
+          },
+        ],
+      },
+    });
+    expect(type.status, JSON.stringify(type.body)).toBe(201);
+    expect(type.body.definition.fields[0]).toMatchObject({ unit: 'CHF', decimals: 2 });
+    const report = await admin.post('/api/reports', {
+      typeId: type.body.id,
+      title: 'Budget',
+      language: 'en',
+      period: { start: day(-30), end: day(0) },
+    });
+    expect(report.status, JSON.stringify(report.body)).toBe(201);
+    expect((await admin.patch(`/api/reports/${report.body.id}`, { values: { budget: 1250.5 } })).status).toBe(200);
+    const data = (await admin.get(`/api/reports/${report.body.id}`)).body.data;
+    expect(data.blocks.tile).toMatchObject({ value: 1250.5, unit: 'CHF', decimals: 2, label: 'Budget' });
+    // A block that shows the field itself gets them too.
+    expect(data.fields.budget).toEqual({ type: 'number', label: 'Budget', value: 1250.5, unit: 'CHF', decimals: 2 });
+  });
 });
