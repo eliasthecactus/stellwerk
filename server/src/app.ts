@@ -80,7 +80,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     // A parameter given twice counts once, with its last value. No route takes lists, and all of them expect text.
     routerOptions: { querystringParser: (s: string) => Object.fromEntries(new URLSearchParams(s)) },
     https,
-  } as any) as unknown as FastifyInstance;
+  });
 
   // Every route that gets registered, so the API description can be checked for completeness.
   const routes: { method: string; url: string }[] = [];
