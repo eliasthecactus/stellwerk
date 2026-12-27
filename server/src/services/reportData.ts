@@ -777,8 +777,8 @@ export function chartData(ctx: Ctx, o: ChartOptions, fieldValues: Record<string,
           (b) =>
             items.filter(
               (i) =>
-                // An incident nobody dated passed the filter above by the day it was recorded, but has no value here: no bucket counts it.
-                bucketOf(String(i[field])) === b &&
+                // The month of the date the filter above went by: an incident nobody dated counts in the month it was recorded.
+                bucketOf(String(dateOf(i, field))) === b &&
                 (!o.groupBy || (display(mod, o.groupBy, i[o.groupBy], ctx.lang) || '–') === gname),
             ).length,
         ),

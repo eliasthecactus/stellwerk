@@ -29,6 +29,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - The services of the server say what they read from the database: the type of a row of every table is written from the tables, and `any` is gone from the services. Nothing changes in what the application does.
 - A route of the API can say in one place what it takes. The server then checks every request against it, and the API reference is written from it. The saved list views are the first to do so; the other routes follow.
 - Saving a list view with a value of the wrong kind, such as a number as its name, is refused with a message that names the field. Before, such a value was ignored without a word. Asking for the list views without naming a register answers 400 instead of 404.
+- A report chart of incidents over time by the date of the incident counts an incident without that date in the month it was recorded. Before, no month counted it.
 
 ## 0.37.2 - 2026-12-26
 
