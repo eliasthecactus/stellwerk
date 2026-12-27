@@ -19,7 +19,8 @@ import { audit } from './audit.js';
 import { catalogOf, cvesIn, feedsOn, lookupCve, nvdQueue, refreshEpss, refreshKev } from './cve.js';
 import { subscribe, type AppEvent } from './events.js';
 import { MAX_IMPORT_ROWS, parseCsv } from './import.js';
-import { createRecord, getRecord, linkRecords, mayRead, updateRecord, visibleSql, type Viewer } from './records.js';
+import { createRecord, getRecord, linkRecords, mayRead, updateRecord, visibleSql } from './records.js';
+import type { RecData, RecordRow, Viewer } from './records.js';
 import { getSettings } from './settings.js';
 
 export const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
@@ -59,7 +60,7 @@ type VulnRow = {
   status: string;
   owner_id: string | null;
   created_at: string;
-  data: Record<string, any>;
+  data: RecData;
 };
 
 // ----- host mapping -----
@@ -182,7 +183,8 @@ export function deadline(input: {
 }): string {
   const s = getSettings().vulnerabilities.sla;
   const base = s.from === 'first_seen' && isDay(input.firstSeen) ? input.firstSeen : input.createdAt.slice(0, 10);
-  let days = (s as any)[String(input.severity)] ?? s.medium;
+  // Without a severity, or with one the rules do not know, there is no such entry.
+  let days = s[String(input.severity) as Severity] ?? s.medium;
   if (input.kev) days = Math.min(days, s.kevDays);
   if (input.internet) days = Math.max(1, Math.ceil(days * s.internetFacingFactor));
   const due = addDays(base, days);
@@ -191,16 +193,17 @@ export function deadline(input: {
 
 /** Computes the fields of these records (or all) again from findings, catalogue and rules, and stores what changed. */
 export function refreshVulnerabilities(ids?: string[]): number {
-  const rows = (
+  type Row = Pick<RecordRow, 'id' | 'ref' | 'title' | 'status' | 'owner_id' | 'created_at' | 'data'>;
+  const rows: VulnRow[] = (
     ids?.length
-      ? all<any>(
+      ? all<Row>(
           `SELECT id, ref, title, status, owner_id, created_at, data FROM records WHERE module = 'vulnerabilities' AND deleted_at IS NULL AND id IN (${ids.map(() => '?').join(',')})`,
           ...ids,
         )
-      : all<any>(
+      : all<Row>(
           "SELECT id, ref, title, status, owner_id, created_at, data FROM records WHERE module = 'vulnerabilities' AND deleted_at IS NULL",
         )
-  ).map((r) => ({ ...r, data: parse<Record<string, any>>(r.data, {}) }) as VulnRow);
+  ).map((r) => ({ ...r, data: parse<RecData>(r.data, {}) }));
   let changed = 0;
   tx(() => {
     for (const r of rows) {
@@ -380,7 +383,7 @@ export function addFinding(recordId: string, input: FindingInput, actor: Actor):
 function findingWithRecord(id: string): FindingRow & { record: VulnRow } {
   const f = one<FindingRow>('SELECT * FROM vuln_findings WHERE id = ?', id);
   if (!f || !f.record_id) throw notFound('Finding not found');
-  return { ...f, record: getRecord(f.record_id, 'vulnerabilities') as unknown as VulnRow };
+  return { ...f, record: getRecord(f.record_id, 'vulnerabilities') };
 }
 
 /** Marks a host fixed or open again. */
@@ -486,7 +489,14 @@ export async function intelOf(recordId: string) {
 /** For the asset page: the vulnerability records that affect it, and its open findings. */
 export function assetVulnerabilities(assetId: string, viewer: Viewer) {
   const vis = visibleSql(viewer, 'r');
-  const records = all<any>(
+  const records = all<
+    Pick<RecordRow, 'id' | 'ref' | 'title' | 'status'> & {
+      severity: string | null;
+      due_date: string | null;
+      kev: number | null;
+      hosts: number;
+    }
+  >(
     `SELECT r.id, r.ref, r.title, r.status, json_extract(r.data, '$.severity') AS severity, json_extract(r.data, '$.due_date') AS due_date, json_extract(r.data, '$.kev') AS kev,
        (SELECT COUNT(*) FROM vuln_findings f WHERE f.record_id = r.id AND f.asset_record_id = ? AND f.state != 'fixed') AS hosts
      FROM records r WHERE r.module = 'vulnerabilities' AND r.deleted_at IS NULL AND ${vis.sql} AND (
@@ -553,18 +563,20 @@ export function createAssetForHost(
 /** Figures for the dashboard, the MCP tools and reports, over the records the viewer may see. */
 export function vulnerabilitySummary(viewer: Viewer) {
   const vis = visibleSql(viewer, 'r');
-  const rows = all<any>(
+  type Dates = { first_seen?: string | null; fixed_on?: string | null; due_date?: string | null };
+  const rows = all<Pick<RecordRow, 'id' | 'status' | 'data'>>(
     `SELECT r.id, r.status, r.data FROM records r WHERE r.module = 'vulnerabilities' AND r.deleted_at IS NULL AND ${vis.sql}`,
     ...vis.params,
-  ).map((r) => ({ status: r.status as string, d: parse<Record<string, any>>(r.data, {}) }));
+  ).map((r) => ({ status: r.status, d: parse<RecData & Dates>(r.data, {}) }));
   const day = today();
   const open = rows.filter((r) => !CLOSED.includes(r.status));
   const bySeverity = Object.fromEntries(SEVERITIES.map((s) => [s, open.filter((r) => r.d.severity === s).length]));
   const since = addDays(day, -90);
   const fixed = rows.filter((r) => r.status === 'fixed' && isDay(r.d.fixed_on) && r.d.fixed_on >= since);
+  // Every record in `fixed` has a day in fixed_on, which the compiler does not carry over from the filter.
   const days = fixed
     .filter((r) => isDay(r.d.first_seen))
-    .map((r) => (Date.parse(r.d.fixed_on) - Date.parse(r.d.first_seen)) / 86_400_000)
+    .map((r) => (Date.parse(r.d.fixed_on!) - Date.parse(r.d.first_seen!)) / 86_400_000)
     .sort((a, b) => a - b);
   return {
     open: open.length,
@@ -576,7 +588,7 @@ export function vulnerabilitySummary(viewer: Viewer) {
     fixedLast90: fixed.length,
     withinSlaLast90: fixed.length
       ? Math.round(
-          (1000 * fixed.filter((r) => isDay(r.d.due_date) && r.d.fixed_on <= r.d.due_date).length) / fixed.length,
+          (1000 * fixed.filter((r) => isDay(r.d.due_date) && r.d.fixed_on! <= r.d.due_date).length) / fixed.length,
         ) / 10
       : null,
     medianDaysToFix: days.length
@@ -760,8 +772,8 @@ export function importFindings(
           protocol: cell(r, 'protocol'),
           first_seen: dayFrom(cell(r, 'first_seen')) ?? undefined,
         });
-      } catch (err: any) {
-        lines.push({ ...base, action: 'error', note: err.message });
+      } catch (err) {
+        lines.push({ ...base, action: 'error', note: (err as Error).message });
         return;
       }
     }

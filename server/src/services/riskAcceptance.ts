@@ -7,14 +7,15 @@ import { all, one, parse, run, tx } from '../db.js';
 import { canonical, hmac, now, safeEqual, uuid } from '../crypto.js';
 import { badRequest, notFound, type Actor, type AuthUser } from '../http.js';
 import { audit } from './audit.js';
-import { getRecord, updateRecord, visibleSql, type Viewer } from './records.js';
+import { getRecord, updateRecord, visibleSql, type RecData, type Viewer } from './records.js';
 import { getSettings } from './settings.js';
+import type { RecordRow } from '../rows.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const seal = (statement: string) => hmac('risk-acceptance:' + statement);
 
 /** The score that counts: after treatment if it was rated, before treatment otherwise. */
-export const effectiveScore = (d: Record<string, any>): number | null =>
+export const effectiveScore = (d: RecData): number | null =>
   typeof d.residual_score === 'number' ? d.residual_score : typeof d.score === 'number' ? d.score : null;
 
 type Row = {
@@ -169,13 +170,15 @@ export function acceptanceIndex(): Map<string, { current: (score: number | null)
   );
 }
 
+type RiskAbove = Pick<RecordRow, 'id' | 'ref' | 'title' | 'status'> & { score: number | null; accepted: boolean };
+
 /** Open risks above the appetite, the highest first, with whether each is accepted. */
 export function appetiteSummary(viewer?: Viewer) {
   const appetite = getSettings().risk.appetite;
-  if (!appetite) return { appetite: 0, above: [] as any[], unaccepted: 0 };
+  if (!appetite) return { appetite: 0, above: [] as RiskAbove[], unaccepted: 0 };
   const v = viewer ? visibleSql(viewer) : { sql: '1 = 1', params: [] };
   const index = acceptanceIndex();
-  const above = all<any>(
+  const above = all<Pick<RecordRow, 'id' | 'ref' | 'title' | 'status' | 'data'>>(
     `SELECT r.id, r.ref, r.title, r.status, r.data FROM records r WHERE r.module = 'risks' AND r.deleted_at IS NULL AND r.status != 'closed' AND ${v.sql}`,
     ...v.params,
   )

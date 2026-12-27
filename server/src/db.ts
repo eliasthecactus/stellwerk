@@ -8,13 +8,13 @@ db.pragma('busy_timeout = 5000');
 db.pragma('synchronous = NORMAL');
 
 type P = unknown[];
-export const all = <T = any>(sql: string, ...p: P): T[] => db.prepare(sql).all(...p) as T[];
-export const one = <T = any>(sql: string, ...p: P): T | undefined => db.prepare(sql).get(...p) as T | undefined;
+export const all = <T = unknown>(sql: string, ...p: P): T[] => db.prepare(sql).all(...p) as T[];
+export const one = <T = unknown>(sql: string, ...p: P): T | undefined => db.prepare(sql).get(...p) as T | undefined;
 export const run = (sql: string, ...p: P) => db.prepare(sql).run(...p);
 export const tx = <T>(fn: () => T): T => db.transaction(fn)();
 /** Takes the write lock before reading, so what is read still holds when it is written. Inside a transaction it is a savepoint. */
 export const txImmediate = <T>(fn: () => T): T => db.transaction(fn).immediate();
-export const parse = <T = any>(s: string | null | undefined, fallback: T): T => {
+export const parse = <T = unknown>(s: string | null | undefined, fallback: T): T => {
   if (!s) return fallback;
   try {
     return JSON.parse(s) as T;

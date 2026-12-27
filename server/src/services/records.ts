@@ -5,24 +5,19 @@ import { HttpError, badRequest, can, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
 import { notify } from './inbox.js';
+import type { LinkRow, RecordRow } from '../rows.js';
 import type { DeletedRecord, EditConflict, RecordVersion } from '../shared.js';
 
-export type RecordRow = {
-  id: string;
-  module: string;
-  ref: string;
-  title: string;
-  status: string;
-  owner_id: string | null;
-  data: string;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-  deleted_at: string | null;
-  restricted_to: string | null;
-};
-export type Rec = Omit<RecordRow, 'data' | 'deleted_at' | 'restricted_to'> & {
-  data: Record<string, any>;
+export type { RecordRow } from '../rows.js';
+/** The fields of a record. Which ones there are is the business of its register, so here they are of no known type. */
+export type RecData = Record<string, unknown>;
+/**
+ * A record with its fields unpacked. A caller that reads some of the fields names them with their types, as in
+ * `getRecord<{ valid_until?: string }>(id)`. Like the type of a row in `one<T>()`, that is what the caller expects of
+ * the register, not something that is checked when the record is read. Every other field stays of no known type.
+ */
+export type Rec<D = unknown> = Omit<RecordRow, 'data' | 'deleted_at' | 'restricted_to'> & {
+  data: RecData & D;
   owner: { id: string; name: string } | null;
   /** Ids of the groups that may see the record besides its owner and creator. Null: everyone who may read the register. */
   restricted_to: string[] | null;
@@ -108,7 +103,7 @@ export function getModule(key: string): ModuleDef {
 }
 
 function hydrate(r: RecordRow & { owner_name?: string | null }): Rec {
-  const { data, deleted_at: _d, owner_name, restricted_to, ...rest } = r as any;
+  const { data, deleted_at: _d, owner_name, restricted_to, ...rest } = r;
   return {
     ...rest,
     restricted_to: restricted_to ? parse<string[]>(restricted_to, []) : null,
@@ -119,17 +114,17 @@ function hydrate(r: RecordRow & { owner_name?: string | null }): Rec {
 
 const SELECT = 'SELECT r.*, u.name AS owner_name FROM records r LEFT JOIN users u ON u.id = r.owner_id';
 
-export function findRecord(idOrRef: string): Rec | null {
+export function findRecord<D = unknown>(idOrRef: string): Rec<D> | null {
   const r = one<RecordRow>(
     `${SELECT} WHERE (r.id = ? OR r.ref = ?) AND r.deleted_at IS NULL`,
     idOrRef,
     idOrRef.toUpperCase(),
   );
-  return r ? hydrate(r) : null;
+  return r ? (hydrate(r) as Rec<D>) : null;
 }
 
-export function getRecord(idOrRef: string, module?: string): Rec {
-  const r = findRecord(idOrRef);
+export function getRecord<D = unknown>(idOrRef: string, module?: string): Rec<D> {
+  const r = findRecord<D>(idOrRef);
   if (!r || (module && r.module !== module)) throw notFound('Record not found');
   return r;
 }
@@ -654,7 +649,7 @@ export function linkRecords(aId: string, bId: string, relation: string, actor: A
 }
 
 export function unlink(linkId: string, actor: Actor): void {
-  const l = one<any>('SELECT * FROM links WHERE id = ?', linkId);
+  const l = one<LinkRow>('SELECT * FROM links WHERE id = ?', linkId);
   if (!l) throw notFound('Link not found');
   const a = findRecord(l.a_id),
     b = findRecord(l.b_id);
@@ -680,7 +675,12 @@ export type LinkView = {
 
 export function linksOf(recordId: string, viewer?: Viewer): LinkView[] {
   const v = viewer ? visibleSql(viewer) : { sql: '1 = 1', params: [] };
-  return all<any>(
+  return all<
+    Pick<LinkRow, 'id' | 'relation'> & { direction: 'out' | 'in'; rid: string } & Pick<
+        RecordRow,
+        'module' | 'ref' | 'title' | 'status'
+      >
+  >(
     `SELECT l.id, l.relation, CASE WHEN l.a_id = ? THEN 'out' ELSE 'in' END AS direction,
             r.id AS rid, r.module, r.ref, r.title, r.status
      FROM links l JOIN records r ON r.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END

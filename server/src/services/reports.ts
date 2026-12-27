@@ -9,6 +9,7 @@ import { all, one, parse, run, tx } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor, type AuthUser } from '../http.js';
 import { audit } from './audit.js';
+import type { ReportRow as StoredReport, ReportTypeRow } from '../rows.js';
 import type { RiskMethod } from '../shared.js';
 import { getSettings, productName } from './settings.js';
 import { aiStatus, complete } from './ai.js';
@@ -29,10 +30,18 @@ import {
   riskMovement,
   riskRows,
   shiftDays,
+  type ChartData,
+  type ChartOptions,
   type Lang,
+  type ListRow,
   type Period,
+  type RecordTable,
   type ReportMeasure,
+  type RiskMovement,
+  type RiskRow,
+  type TableOptions,
 } from './reportData.js';
+import type { Cond } from './kpis.js';
 import { BUILTIN_TYPES } from '../reportTypes.js';
 
 export type Txt = string | Label;
@@ -82,13 +91,31 @@ export type FieldDef = {
   options?: string[];
   columns?: Column[];
   module?: string;
-  filter?: any;
+  filter?: Cond;
   limit?: number;
   measures?: ReportMeasure[];
   formula?: string;
   unit?: string;
   decimals?: number;
 };
+/**
+ * What the editor sets for a block. Which of these are there depends on the type of the block. Only the filter, the
+ * calculation and the image are checked when a layout is saved, the rest is copied as it came.
+ */
+export type BlockOptions = ChartOptions &
+  TableOptions & {
+    text?: Txt;
+    src?: string;
+    metric?: string;
+    measures?: ReportMeasure[];
+    formula?: string;
+    compare?: boolean;
+    unit?: string;
+    decimals?: number;
+    good?: 'up' | 'down';
+    basis?: string;
+    kind?: string;
+  };
 export type Block = {
   id: string;
   type: (typeof BLOCK_TYPES)[number];
@@ -97,7 +124,7 @@ export type Block = {
   w: number;
   h: number;
   title?: Txt;
-  options: Record<string, any>;
+  options: BlockOptions;
 };
 export type Page = { id: string; title: Txt; hideIfEmpty?: boolean; blocks: Block[] };
 export type Definition = {
@@ -110,11 +137,45 @@ export type Definition = {
 
 // ----- cleaning what the editor sends -----
 
+type ColType = Column['type'];
+type ColumnInput = { key?: unknown; label?: unknown; type?: unknown; options?: unknown };
+type FieldInput = ColumnInput & {
+  help?: unknown;
+  columns?: unknown;
+  module?: unknown;
+  filter?: unknown;
+  limit?: unknown;
+  measures?: unknown;
+  formula?: unknown;
+  unit?: unknown;
+  decimals?: unknown;
+};
+type BlockInput = {
+  id?: unknown;
+  type?: unknown;
+  x?: unknown;
+  y?: unknown;
+  w?: unknown;
+  h?: unknown;
+  title?: unknown;
+  options?: unknown;
+};
+type PageInput = { id?: unknown; title?: unknown; hideIfEmpty?: unknown; blocks?: unknown };
+/** A layout as it arrives, before `cleanDefinition` has looked at it. */
+export type DefinitionInput = {
+  format?: unknown;
+  fields?: unknown;
+  pages?: unknown;
+  header?: { logo?: unknown; title?: unknown } | null;
+  footer?: { text?: unknown; pageNumbers?: unknown; period?: unknown } | null;
+};
+
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const IMAGE = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+type Texts = { en?: unknown; de?: unknown };
 const txt = (v: unknown, max = 300): Txt => {
   if (v && typeof v === 'object' && !Array.isArray(v))
-    return { en: String((v as any).en ?? '').slice(0, max), de: String((v as any).de ?? '').slice(0, max) };
+    return { en: String((v as Texts).en ?? '').slice(0, max), de: String((v as Texts).de ?? '').slice(0, max) };
   return typeof v === 'string' ? v.slice(0, max) : '';
 };
 const int = (v: unknown, min: number, max: number, fallback: number) =>
@@ -127,8 +188,9 @@ const tryCond = (v: unknown) => {
   }
 };
 
+type Plain = null | boolean | number | string | Plain[] | { [key: string]: Plain };
 /** Copies plain data with limits, so a definition cannot carry code-like or oversized content. */
-function plain(v: unknown, depth = 0): any {
+function plain(v: unknown, depth = 0): Plain {
   if (v === null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return v;
   if (typeof v === 'string') return v.length > 600_000 ? v.slice(0, 600_000) : v;
   if (depth > 8) return null;
@@ -143,8 +205,8 @@ function plain(v: unknown, depth = 0): any {
   return null;
 }
 
-function cleanOptions(type: string, input: unknown): Record<string, any> {
-  const o: Record<string, any> = plain(input && typeof input === 'object' ? input : {}) ?? {};
+function cleanOptions(type: string, input: unknown): BlockOptions {
+  const o = (plain(input && typeof input === 'object' ? input : {}) as BlockOptions | null) ?? {};
   if ('filter' in o) {
     const c = tryCond(o.filter);
     if (c) o.filter = c;
@@ -155,8 +217,8 @@ function cleanOptions(type: string, input: unknown): Record<string, any> {
       const c = cleanMeasures(o.measures, o.formula);
       o.measures = c.measures;
       o.formula = c.formula;
-    } catch (e: any) {
-      throw badRequest(`A figure block has an invalid calculation: ${e.message}`);
+    } catch (e) {
+      throw badRequest(`A figure block has an invalid calculation: ${(e as Error).message}`);
     }
   }
   if (type === 'image' && o.src && !(typeof o.src === 'string' && IMAGE.test(o.src) && o.src.length < 600_000))
@@ -164,11 +226,11 @@ function cleanOptions(type: string, input: unknown): Record<string, any> {
   return o;
 }
 
-function cleanField(f: any): FieldDef {
+function cleanField(f: FieldInput | null): FieldDef {
   if (!f || typeof f.key !== 'string' || !KEY.test(f.key))
     throw badRequest('A field needs a key of lower-case letters, digits and underscores, starting with a letter');
-  if (!FIELD_TYPES.includes(f.type)) throw badRequest(`Field "${f.key}" has an unknown type`);
-  const out: FieldDef = { key: f.key, label: txt(f.label, 120) || f.key, type: f.type };
+  if (!FIELD_TYPES.includes(f.type as FieldDef['type'])) throw badRequest(`Field "${f.key}" has an unknown type`);
+  const out: FieldDef = { key: f.key, label: txt(f.label, 120) || f.key, type: f.type as FieldDef['type'] };
   if (f.help) out.help = txt(f.help, 400);
   if (f.type === 'choice')
     out.options = (Array.isArray(f.options) ? f.options : [])
@@ -176,10 +238,10 @@ function cleanField(f: any): FieldDef {
       .filter(Boolean)
       .slice(0, 50);
   if (f.type === 'list') {
-    out.columns = (Array.isArray(f.columns) ? f.columns : []).slice(0, 8).map((c: any) => {
+    out.columns = (Array.isArray(f.columns) ? f.columns : []).slice(0, 8).map((c: ColumnInput | null) => {
       if (!c || typeof c.key !== 'string' || !KEY.test(c.key))
         throw badRequest(`A column of the list "${f.key}" needs a valid key`);
-      const type = ['text', 'longtext', 'number', 'choice'].includes(c.type) ? c.type : 'text';
+      const type = ['text', 'longtext', 'number', 'choice'].includes(c.type as string) ? (c.type as ColType) : 'text';
       return {
         key: c.key,
         label: txt(c.label, 80) || c.key,
@@ -213,30 +275,30 @@ function cleanField(f: any): FieldDef {
   return out;
 }
 
-export function cleanDefinition(input: any): Definition {
+export function cleanDefinition(input: DefinitionInput | null | undefined): Definition {
   if (!input || typeof input !== 'object') throw badRequest('The report type has no layout');
-  const format: Format = input.format in FORMATS ? input.format : 'slide';
+  const format: Format = (input.format as string) in FORMATS ? (input.format as Format) : 'slide';
   const rows = FORMATS[format].rows;
   const fields = (Array.isArray(input.fields) ? input.fields : []).slice(0, 60).map(cleanField);
   if (new Set(fields.map((f: FieldDef) => f.key)).size !== fields.length)
     throw badRequest('Two fields have the same key');
-  const pages: Page[] = (Array.isArray(input.pages) ? input.pages : []).slice(0, 60).map((p: any) => ({
+  const pages: Page[] = (Array.isArray(input.pages) ? input.pages : []).slice(0, 60).map((p: PageInput | null) => ({
     id: typeof p?.id === 'string' && p.id ? p.id.slice(0, 40) : uuid().slice(0, 8),
     title: txt(p?.title, 160),
     hideIfEmpty: !!p?.hideIfEmpty,
-    blocks: (Array.isArray(p?.blocks) ? p.blocks : []).slice(0, 40).map((b: any) => {
-      if (!BLOCK_TYPES.includes(b?.type)) throw badRequest(`Unknown block "${b?.type}"`);
+    blocks: (Array.isArray(p?.blocks) ? p.blocks : []).slice(0, 40).map((b: BlockInput) => {
+      if (!BLOCK_TYPES.includes(b?.type as Block['type'])) throw badRequest(`Unknown block "${b?.type}"`);
       const w = int(b.w, 1, 12, 6),
         h = int(b.h, 1, rows, 2);
       return {
         id: typeof b.id === 'string' && b.id ? b.id.slice(0, 40) : uuid().slice(0, 8),
-        type: b.type,
+        type: b.type as Block['type'],
         x: int(b.x, 0, 12 - w, 0),
         y: int(b.y, 0, rows - h, 0),
         w,
         h,
         title: txt(b.title, 160),
-        options: cleanOptions(b.type, b.options),
+        options: cleanOptions(b.type as Block['type'], b.options),
       };
     }),
   }));
@@ -266,21 +328,82 @@ const fmtDate = (v: string, lang: Lang) => {
 export const periodLabel = (p: Period, lang: Lang) =>
   `${fmtDate(p.start, lang)} ${lang === 'de' ? 'bis' : 'to'} ${fmtDate(p.end, lang)}`;
 
+/** The value of a field of a report. Which one it is depends on the type of the field. */
+export type FieldValue = string | number | boolean | null | string[] | ListRow[];
+/** What an author filled in, by the key of the field. */
+export type Values = Record<string, FieldValue>;
+
+type CalcField = {
+  type: 'calc';
+  label: string;
+  value: number | null;
+  previous: number | null;
+  unit: string;
+  decimals: number;
+  error?: string;
+};
+type Selected = {
+  type: 'records';
+  label: string;
+  module?: string;
+  chosen: boolean;
+  ids: string[];
+  table: RecordTable;
+};
+type TextField = { type: 'text' | 'longtext' | 'date' | 'choice'; label: string; value: string | null };
+/** A field with its value, as the pages show it. */
+export type ResolvedField =
+  | CalcField
+  | Selected
+  | {
+      type: 'list';
+      label: string;
+      columns: { key: string; label: string; type: Column['type'] }[];
+      rows: ListRow[];
+    }
+  | TextField
+  | { type: 'number'; label: string; value: number | null }
+  | { type: 'boolean'; label: string; value: boolean };
+
+/** The data of a block. Which one it is depends on the type of the block. */
+export type BlockData =
+  | { text: string }
+  | { src: string }
+  | Record<string, never>
+  | ResolvedField
+  | { type: 'missing' }
+  | {
+      value: number | null;
+      previous: number | null;
+      unit: string;
+      decimals: number;
+      good: 'up' | 'down';
+      label?: string;
+    }
+  | ChartData
+  | { basis: string; rows: RiskRow[] }
+  | RiskMovement
+  | { rows: ReturnType<typeof kpiRows> }
+  | RecordTable
+  | ReturnType<typeof maturity>
+  | ReturnType<typeof assuranceData>
+  | { error: string };
+
 export type Resolved = {
   period: Period;
   periodLabel: string;
   language: Lang;
   title: string;
   org: string;
-  fields: Record<string, any>;
-  blocks: Record<string, any>;
+  fields: Record<string, ResolvedField>;
+  blocks: Record<string, BlockData>;
   texts: { pages: Record<string, string>; blocks: Record<string, string>; footer: string };
   denied: string[];
   /** The risk method when the report was made: heat maps and bands of a published report keep it. */
   scale: RiskMethod;
 };
 
-function cleanValue(f: FieldDef, v: unknown): any {
+function cleanValue(f: FieldDef, v: unknown): FieldValue {
   switch (f.type) {
     case 'text':
       return typeof v === 'string' ? v.slice(0, 500) : '';
@@ -295,7 +418,7 @@ function cleanValue(f: FieldDef, v: unknown): any {
     case 'boolean':
       return v === true;
     case 'list':
-      return (Array.isArray(v) ? v : []).slice(0, 200).map((row: any) =>
+      return (Array.isArray(v) ? v : []).slice(0, 200).map((row: Record<string, unknown> | null) =>
         Object.fromEntries(
           (f.columns ?? []).map((c) => {
             const x = row?.[c.key];
@@ -319,7 +442,7 @@ function cleanValue(f: FieldDef, v: unknown): any {
   }
 }
 
-export function cleanValues(def: Definition, input: unknown): Record<string, any> {
+export function cleanValues(def: Definition, input: unknown): Values {
   const src = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   return Object.fromEntries(
     def.fields.filter((f) => f.type !== 'calc' && f.key in src).map((f) => [f.key, cleanValue(f, src[f.key])]),
@@ -329,15 +452,15 @@ export function cleanValues(def: Definition, input: unknown): Record<string, any
 export async function resolve(
   def: Definition,
   period: Period,
-  values: Record<string, any>,
+  values: Values,
   lang: Lang,
   user: AuthUser,
   title: string,
 ): Promise<Resolved> {
   const ctx = new Ctx(period, lang, user);
   const org = getSettings().general.orgName || productName();
-  const fields: Record<string, any> = {};
-  const raw: Record<string, any> = {};
+  const fields: Record<string, ResolvedField> = {};
+  const raw: Values = {};
   for (const f of def.fields) {
     const label = tx_(f.label, lang);
     if (f.type === 'calc') {
@@ -347,14 +470,14 @@ export async function resolve(
       try {
         value = await calculate(ctx, f.measures ?? [], f.formula ?? '');
         previous = period.compareStart ? await calculate(ctx, f.measures ?? [], f.formula ?? '', true) : null;
-      } catch (e: any) {
-        error = e?.message ?? 'failed';
+      } catch (e) {
+        error = (e as Error | undefined)?.message ?? 'failed';
       }
       fields[f.key] = { type: 'calc', label, value, previous, unit: f.unit ?? '', decimals: f.decimals ?? 0, error };
       raw[f.key] = value;
     } else if (f.type === 'records') {
-      const ids: string[] | null = Array.isArray(values[f.key]) ? values[f.key] : null;
-      let table = { module: f.module ?? '', columns: [] as any[], rows: [] as any[], total: 0 };
+      const ids: string[] | null = Array.isArray(values[f.key]) ? (values[f.key] as string[]) : null;
+      let table: RecordTable = { module: f.module ?? '', columns: [], rows: [], total: 0 };
       try {
         table = recordTable(ctx, {
           module: f.module,
@@ -374,7 +497,7 @@ export async function resolve(
         ids: table.rows.map((r) => r.id),
         table,
       };
-      raw[f.key] = fields[f.key].ids;
+      raw[f.key] = (fields[f.key] as Selected).ids;
     } else {
       const value = f.key in values ? cleanValue(f, values[f.key]) : cleanValue(f, undefined);
       fields[f.key] =
@@ -383,9 +506,9 @@ export async function resolve(
               type: 'list',
               label,
               columns: (f.columns ?? []).map((c) => ({ key: c.key, label: tx_(c.label, lang), type: c.type })),
-              rows: value,
+              rows: value as ListRow[],
             }
-          : { type: f.type, label, value };
+          : ({ type: f.type, label, value } as ResolvedField);
       raw[f.key] = value;
     }
   }
@@ -407,15 +530,16 @@ export async function resolve(
       return scalar(k) ?? m;
     });
 
-  const blocks: Record<string, any> = {};
+  const blocks: Record<string, BlockData> = {};
   const texts = {
     pages: {} as Record<string, string>,
     blocks: {} as Record<string, string>,
     footer: fill(tx_(def.footer.text, lang)),
   };
-  const riskIds = (o: any): string[] | null =>
-    o.source === 'field' && fields[o.field]?.type === 'records' && fields[o.field].module === 'risks'
-      ? fields[o.field].ids
+  // A block that names no field finds none, here and below.
+  const riskIds = (o: BlockOptions): string[] | null =>
+    o.source === 'field' && fields[o.field!]?.type === 'records' && (fields[o.field!] as Selected).module === 'risks'
+      ? (fields[o.field!] as Selected).ids
       : null;
   for (const page of def.pages) {
     texts.pages[page.id] = fill(tx_(page.title, lang));
@@ -438,7 +562,7 @@ export async function resolve(
             blocks[b.id] = {};
             break;
           case 'field':
-            blocks[b.id] = fields[o.field] ?? { type: 'missing' };
+            blocks[b.id] = fields[o.field!] ?? { type: 'missing' };
             break;
           case 'stat': {
             const m = METRICS.find((x) => x.key === o.metric);
@@ -449,8 +573,9 @@ export async function resolve(
               if (o.compare !== false && period.compareStart)
                 previous = await calculate(ctx, o.measures ?? [], o.formula ?? '', true);
             } else if (o.source === 'field') {
-              value = fields[o.field]?.value ?? null;
-              previous = fields[o.field]?.previous ?? null;
+              // The editor offers numbers and calculations. Only a calculation has a comparison, a unit and decimals here.
+              value = (fields[o.field!] as Partial<CalcField> | undefined)?.value ?? null;
+              previous = (fields[o.field!] as Partial<CalcField> | undefined)?.previous ?? null;
             } else {
               value = metric(ctx, m?.key ?? 'risks_open', false);
               if (o.compare !== false && period.compareStart) previous = metric(ctx, m?.key ?? 'risks_open', true);
@@ -460,16 +585,16 @@ export async function resolve(
               previous,
               unit:
                 o.source === 'field'
-                  ? (fields[o.field]?.unit ?? '')
+                  ? ((fields[o.field!] as Partial<CalcField> | undefined)?.unit ?? '')
                   : o.source === 'calc'
                     ? (o.unit ?? '')
                     : (m?.unit ?? ''),
               decimals:
                 o.source === 'field'
-                  ? (fields[o.field]?.decimals ?? 0)
+                  ? ((fields[o.field!] as Partial<CalcField> | undefined)?.decimals ?? 0)
                   : int(o.decimals, 0, 4, m?.unit === '%' || m?.key === 'maturity' ? 1 : 0),
               good: o.good ?? m?.good ?? 'up',
-              label: texts.blocks[b.id] || (o.source === 'field' ? fields[o.field]?.label : m ? m.label[lang] : ''),
+              label: texts.blocks[b.id] || (o.source === 'field' ? fields[o.field!]?.label : m ? m.label[lang] : ''),
             };
             break;
           }
@@ -504,7 +629,7 @@ export async function resolve(
             blocks[b.id] = assuranceData(ctx, String(o.kind ?? 'controls'));
             break;
         }
-      } catch (e: any) {
+      } catch (e) {
         blocks[b.id] = { error: e instanceof HttpError ? e.message : 'This block could not be filled.' };
       }
     }
@@ -525,17 +650,14 @@ export async function resolve(
 
 // ----- report types -----
 
-type TypeRow = {
-  id: string;
-  key: string | null;
-  name: string;
-  description: string;
-  builtin: number;
-  definition: string;
-  created_at: string;
-  updated_at: string;
+/** What a request asks for. */
+export type TypeInput = {
+  name?: unknown;
+  description?: unknown;
+  definition?: DefinitionInput | null;
+  format?: unknown;
 };
-const typeView = (r: TypeRow, full = true) => {
+const typeView = (r: ReportTypeRow, full = true) => {
   const def = parse<Definition>(r.definition, cleanDefinition({}));
   return {
     id: r.id,
@@ -552,17 +674,17 @@ const typeView = (r: TypeRow, full = true) => {
   };
 };
 
-function typeRow(id: string): TypeRow {
-  const r = one<TypeRow>('SELECT * FROM report_types WHERE id = ? OR key = ?', id, id);
+function typeRow(id: string): ReportTypeRow {
+  const r = one<ReportTypeRow>('SELECT * FROM report_types WHERE id = ? OR key = ?', id, id);
   if (!r) throw notFound('Report type not found');
   return r;
 }
 
 export const listTypes = () =>
-  all<TypeRow>('SELECT * FROM report_types ORDER BY builtin DESC, name').map((r) => typeView(r, false));
+  all<ReportTypeRow>('SELECT * FROM report_types ORDER BY builtin DESC, name').map((r) => typeView(r, false));
 export const getType = (id: string) => typeView(typeRow(id));
 
-export function createType(input: any, actor: Actor) {
+export function createType(input: TypeInput, actor: Actor) {
   const name = String(input?.name ?? '')
     .trim()
     .slice(0, 120);
@@ -583,7 +705,7 @@ export function createType(input: any, actor: Actor) {
   return getType(id);
 }
 
-export function updateType(id: string, input: any, actor: Actor) {
+export function updateType(id: string, input: TypeInput, actor: Actor) {
   const row = typeRow(id);
   if (row.builtin)
     throw new HttpError(409, 'A built-in report type cannot be changed. Duplicate it and change the copy.');
@@ -652,23 +774,36 @@ export function seedReportTypes(): void {
 
 // ----- reports -----
 
-type ReportRow = {
-  id: string;
-  type_id: string;
-  title: string;
-  language: Lang;
-  period_start: string;
-  period_end: string;
-  compare_start: string | null;
-  compare_end: string | null;
-  status: 'draft' | 'published';
-  field_values: string;
-  snapshot: string | null;
-  created_by_name: string;
-  created_at: string;
-  updated_at: string;
-  published_at: string | null;
-  published_by: string | null;
+type ReportRow = StoredReport & { language: Lang; status: 'draft' | 'published' };
+type ListedReport = Pick<
+  ReportRow,
+  | 'id'
+  | 'type_id'
+  | 'title'
+  | 'language'
+  | 'period_start'
+  | 'period_end'
+  | 'status'
+  | 'created_by_name'
+  | 'updated_at'
+  | 'published_at'
+> & { type_name: string };
+
+export type PeriodInput = {
+  start?: unknown;
+  end?: unknown;
+  compare?: unknown;
+  compareStart?: unknown;
+  compareEnd?: unknown;
+};
+/** What a request asks for. The period of a new report may also stand next to the other properties. */
+export type ReportInput = PeriodInput & {
+  typeId?: unknown;
+  title?: unknown;
+  language?: unknown;
+  period?: PeriodInput | null;
+  copyFrom?: unknown;
+  values?: unknown;
 };
 
 function reportRow(id: string): ReportRow {
@@ -683,7 +818,7 @@ const periodOf = (r: ReportRow): Period => ({
   compareEnd: r.compare_end,
 });
 
-export function cleanPeriod(input: any): Period {
+export function cleanPeriod(input: PeriodInput): Period {
   if (!isDate(input?.start) || !isDate(input?.end))
     throw badRequest('A report needs a start and an end date (YYYY-MM-DD)');
   if (input.end < input.start) throw badRequest('The end date is before the start date');
@@ -704,7 +839,7 @@ export function cleanPeriod(input: any): Period {
 }
 
 export function listReports() {
-  return all<any>(
+  return all<ListedReport>(
     'SELECT r.id, r.type_id, t.name AS type_name, r.title, r.language, r.period_start, r.period_end, r.status, r.created_by_name, r.updated_at, r.published_at FROM reports r JOIN report_types t ON t.id = r.type_id ORDER BY r.period_end DESC, r.updated_at DESC LIMIT 500',
   );
 }
@@ -728,10 +863,11 @@ export async function getReport(id: string, user: AuthUser) {
   };
   if (r.status === 'published' && r.snapshot) {
     const snap = parse<{ definition: Definition; data: Resolved } | null>(r.snapshot, null);
-    if (snap) return { ...base, values: parse(r.field_values, {}), definition: snap.definition, data: snap.data };
+    if (snap)
+      return { ...base, values: parse<Values>(r.field_values, {}), definition: snap.definition, data: snap.data };
   }
   const definition = parse<Definition>(type.definition, cleanDefinition({}));
-  const values = parse<Record<string, any>>(r.field_values, {});
+  const values = parse<Values>(r.field_values, {});
   return {
     ...base,
     values,
@@ -740,7 +876,7 @@ export async function getReport(id: string, user: AuthUser) {
   };
 }
 
-export function createReport(input: any, actor: Actor) {
+export function createReport(input: ReportInput, actor: Actor) {
   const type = typeRow(String(input?.typeId ?? ''));
   const title = String(input?.title ?? '')
     .trim()
@@ -748,7 +884,7 @@ export function createReport(input: any, actor: Actor) {
   if (!title) throw badRequest('title is required');
   const p = cleanPeriod(input.period ?? input);
   const def = parse<Definition>(type.definition, cleanDefinition({}));
-  let values: Record<string, any> = {};
+  let values: Values = {};
   if (input.copyFrom) {
     // Texts and lists carry over as a starting point. Selections of records do not, so the new period picks its own.
     const prev = reportRow(String(input.copyFrom));
@@ -784,7 +920,7 @@ export function createReport(input: any, actor: Actor) {
   return { id };
 }
 
-export function updateReport(id: string, input: any, actor: Actor) {
+export function updateReport(id: string, input: ReportInput, actor: Actor) {
   const r = reportRow(id);
   if (r.status === 'published') throw new HttpError(409, 'A published report cannot be changed. Reopen it first.');
   const type = typeRow(r.type_id);
@@ -794,10 +930,11 @@ export function updateReport(id: string, input: any, actor: Actor) {
   const p = input.period ? cleanPeriod(input.period) : periodOf(r);
   const values =
     input.values !== undefined
-      ? { ...parse<Record<string, any>>(r.field_values, {}), ...cleanValues(def, input.values) }
-      : parse<Record<string, any>>(r.field_values, {});
+      ? { ...parse<Values>(r.field_values, {}), ...cleanValues(def, input.values) }
+      : parse<Values>(r.field_values, {});
   // null means "back to the automatic selection" for a record field.
-  if (input.values) for (const [k, v] of Object.entries(input.values)) if (v === null) delete values[k];
+  if (input.values)
+    for (const [k, v] of Object.entries(input.values as Record<string, unknown>)) if (v === null) delete values[k];
   run(
     'UPDATE reports SET title = ?, language = ?, period_start = ?, period_end = ?, compare_start = ?, compare_end = ?, field_values = ?, updated_at = ? WHERE id = ?',
     title,
@@ -906,7 +1043,7 @@ export async function draftField(
   );
   // The report's own data is the context: what the reader will see next to this text.
   const material = Object.entries(report.data.blocks)
-    .filter(([, d]) => d && !d.error && !('src' in d))
+    .filter(([, d]) => d && !(d as { error?: string }).error && !('src' in d))
     .map(
       ([bid, d]) =>
         `### ${titles.get(bid) ?? bid}\n${JSON.stringify(d, (k, v) => (k === 'series' && Array.isArray(v) && v.length > 12 ? v.slice(-12) : k === 'id' ? undefined : v)).slice(0, 5000)}`,
@@ -914,8 +1051,8 @@ export async function draftField(
     .join('\n\n')
     .slice(0, 60_000);
   const others = Object.entries(report.data.fields)
-    .filter(([k, f]: [string, any]) => k !== field.key && typeof f.value === 'string' && f.value)
-    .map(([, f]: [string, any]) => `${f.label}: ${String(f.value).slice(0, 1500)}`)
+    .filter(([k, f]) => k !== field.key && typeof (f as TextField).value === 'string' && (f as TextField).value)
+    .map(([, f]) => `${f.label}: ${String((f as TextField).value).slice(0, 1500)}`)
     .join('\n');
   const text = await complete(
     DRAFT_SYSTEM(report.data.org),

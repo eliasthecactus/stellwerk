@@ -30,13 +30,16 @@ const headers = (c: Config): Record<string, string> =>
     ? { 'X-ApiKeys': `accessKey=${c.accessKey};secretKey=${c.secretKey};`, accept: 'application/json' }
     : { 'x-apikey': `accesskey=${c.accessKey}; secretkey=${c.secretKey};`, accept: 'application/json' };
 
-/** One call to Tenable. The keys only go to the configured address. With `missing`, these answers mean "not there". */
-async function call(
+/** How Security Center reports a failure, with a status of 200. */
+type ScError = { error_code?: unknown; error_msg?: unknown };
+
+/** One call to Tenable. The keys only go to the configured address. With `missing`, these answers mean "not there". `T` is what the caller reads of the answer. */
+async function call<T>(
   c: Config,
   method: 'GET' | 'POST',
   path: string,
   opts: { body?: unknown; missing?: number[] } = {},
-): Promise<any> {
+): Promise<T | null> {
   const name = PRODUCT_NAME[c.product];
   const url = new URL(noTrailingSlash(c.baseUrl) + path);
   await checkHost(url);
@@ -50,10 +53,10 @@ async function call(
       // oxlint-disable-next-line unicorn/no-invalid-fetch-options -- a body is only ever passed together with POST
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
-  } catch (err: any) {
+  } catch (err) {
     throw new HttpError(
       502,
-      err?.name === 'TimeoutError' ? `${name} did not answer in time` : `${name} could not be reached`,
+      (err as Error)?.name === 'TimeoutError' ? `${name} did not answer in time` : `${name} could not be reached`,
     );
   }
   if (opts.missing?.includes(res.status)) {
@@ -70,7 +73,7 @@ async function call(
     throw new HttpError(502, `${name} has too many requests at the moment. Try again in a minute.`);
   const raw = await res.text();
   if (!res.ok) throw new HttpError(502, `${name} answered with an error (${res.status}): ${raw.slice(0, 200)}`);
-  let json: any;
+  let json: (T & ScError) | null;
   try {
     json = raw ? JSON.parse(raw) : null;
   } catch {
@@ -89,11 +92,11 @@ async function call(
 export async function testTenable(): Promise<{ ok: true; message: string }> {
   const c = tenableConfig();
   if (c.product === 'sc') {
-    const u = (await call(c, 'GET', '/rest/currentUser'))?.response ?? {};
+    const u = (await call<ScUser>(c, 'GET', '/rest/currentUser'))?.response ?? {};
     const who = [u.username, u.role?.name ? `(${u.role.name})` : ''].filter(Boolean).join(' ');
     return { ok: true, message: `Connected to Tenable Security Center${who ? ` as ${who}` : ''}.` };
   }
-  const s = await call(c, 'GET', '/session', { missing: [404] });
+  const s = await call<{ username?: unknown; email?: unknown }>(c, 'GET', '/session', { missing: [404] });
   if (s)
     return {
       ok: true,
@@ -106,11 +109,34 @@ export async function testTenable(): Promise<{ ok: true; message: string }> {
 
 // ----- what Tenable sends, as references -----
 
+// What is read of the rows of the two products. The values go through text() and Number(), whatever they are.
+type VmFinding = { plugin_id?: unknown; plugin_name?: unknown; severity?: unknown; vpr_score?: unknown };
+type VmAsset = {
+  id?: unknown;
+  fqdn?: unknown;
+  hostname?: unknown;
+  netbios_name?: unknown;
+  agent_name?: unknown;
+  ipv4?: unknown;
+  ipv6?: unknown;
+  operating_system?: unknown;
+};
+type VmFilters = { filters?: { name?: unknown; operators?: unknown[] }[] };
+/** A row of the workbench: a plugin or an asset, depending on the list that was asked for. */
+type VmRow = VmFinding & VmAsset;
+type ScFinding = { pluginID?: unknown; pluginName?: unknown; name?: unknown; severity?: unknown; vprScore?: unknown };
+type ScAsset = { ip?: unknown; dnsName?: unknown; netbiosName?: unknown; repository?: { id?: unknown } | null };
+type ScUser = { response?: { username?: unknown; role?: { name?: unknown } } };
+/** One plugin, asked for by its number. */
+type ScInfo = { response?: { id?: unknown; name?: unknown; riskFactor?: unknown; vprScore?: unknown } };
+/** A row of an analysis: a plugin (sumid) or a host (sumip). */
+type ScRow = ScFinding & ScAsset;
+
 const text = (v: unknown, max = 200) =>
   String((Array.isArray(v) ? v[0] : v) ?? '')
     .trim()
     .slice(0, max);
-const rows = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+const rows = <T>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : []);
 const metaOf = (o: Record<string, unknown>) =>
   Object.fromEntries(
     Object.entries(o)
@@ -119,8 +145,8 @@ const metaOf = (o: Record<string, unknown>) =>
   );
 const SEVERITY = ['info', 'low', 'medium', 'high', 'critical'];
 /** A number (0 to 4), an object of Security Center, or a word: "None" is what a plugin calls informational. */
-const severityOf = (v: any): string => {
-  const s = text(v?.id ?? v).toLowerCase();
+const severityOf = (v: unknown): string => {
+  const s = text((v as { id?: unknown } | null | undefined)?.id ?? v).toLowerCase();
   return SEVERITY[Number(s || NaN)] ?? (s === 'none' ? 'info' : SEVERITY.includes(s) ? s : '');
 };
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -145,14 +171,14 @@ const assetItem = (c: Config, id: string, o: { name: string; ip: string; os?: un
   url: c.baseUrl,
   meta: metaOf({ ip: o.name ? o.ip : '', os: o.os }),
 });
-const vmAsset = (c: Config, a: any) =>
+const vmAsset = (c: Config, a: VmAsset) =>
   assetItem(c, text(a.id).toLowerCase(), {
     name: text(a.fqdn, 255) || text(a.hostname, 255) || text(a.netbios_name, 255) || text(a.agent_name, 255),
     ip: text(a.ipv4) || text(a.ipv6),
     os: a.operating_system,
   });
 /** Security Center knows a host by its address within a repository. */
-const scAsset = (c: Config, a: any) =>
+const scAsset = (c: Config, a: ScAsset) =>
   assetItem(c, `${text(a.repository?.id) || '0'}/${text(a.ip)}`, {
     name: text(a.dnsName, 255) || text(a.netbiosName, 255),
     ip: text(a.ip),
@@ -164,17 +190,18 @@ const scAsset = (c: Config, a: any) =>
  * The lists of the workbench, kept in memory for five minutes. Its text filters mind upper and lower case and it has
  * no paging, so a search looks through the list here instead of asking Tenable on every pause in typing.
  */
-const lists = new Map<string, { at: number; rows: Promise<any[]> }>();
+const lists = new Map<string, { at: number; rows: Promise<VmRow[]> }>();
 const LIST_MS = 5 * 60_000;
 function vmList(
   c: Config,
   what: 'vulnerabilities' | 'assets',
   filter?: { name: string; quality: string; value: string },
-): Promise<any[]> {
+): Promise<VmRow[]> {
   const params = filter
     ? `?${new URLSearchParams({ 'filter.0.filter': filter.name, 'filter.0.quality': filter.quality, 'filter.0.value': filter.value })}`
     : '';
-  const read = () => call(c, 'GET', `/workbenches/${what}${params}`).then((b) => rows(b?.[what]));
+  const read = () =>
+    call<{ [list in typeof what]?: VmRow[] }>(c, 'GET', `/workbenches/${what}${params}`).then((b) => rows(b?.[what]));
   if (filter) return read();
   const key = [c.baseUrl, c.accessKey, what].join('|');
   const known = lists.get(key);
@@ -195,7 +222,7 @@ export function forgetTenableLists(): void {
 
 /** The filter for CVEs, by the name this tenant gives it. */
 async function vmCveFilter(c: Config): Promise<{ name: string; quality: string }> {
-  const f = rows((await call(c, 'GET', '/filters/workbenches/vulnerabilities'))?.filters).find((x) =>
+  const f = rows((await call<VmFilters>(c, 'GET', '/filters/workbenches/vulnerabilities'))?.filters).find((x) =>
     /(^|\.)cve(\.raw)?$/i.test(text(x?.name)),
   );
   if (!f)
@@ -205,14 +232,19 @@ async function vmCveFilter(c: Config): Promise<{ name: string; quality: string }
 }
 
 async function vmPlugin(c: Config, id: string): Promise<ExternalItem | null> {
-  const p = await call(c, 'GET', `/plugins/plugin/${id}`, { missing: [404] });
+  const p = await call<{
+    id?: unknown;
+    name?: unknown;
+    attributes?: { attribute_name?: unknown; attribute_value?: unknown }[];
+    vpr?: { score?: unknown } | null;
+  }>(c, 'GET', `/plugins/plugin/${id}`, { missing: [404] });
   if (!p?.id) return null;
   const attr = (n: string) => rows(p.attributes).find((a) => a?.attribute_name === n)?.attribute_value;
   return pluginItem(p.id, p.name, attr('risk_factor'), p.vpr?.score);
 }
 
-const vmPluginRow = (v: any) => pluginItem(v.plugin_id, v.plugin_name, v.severity, v.vpr_score);
-const assetText = (a: any) =>
+const vmPluginRow = (v: VmFinding) => pluginItem(v.plugin_id, v.plugin_name, v.severity, v.vpr_score);
+const assetText = (a: VmAsset) =>
   [a.id, a.fqdn, a.hostname, a.netbios_name, a.agent_name, a.ipv4, a.ipv6]
     .flat()
     .filter(Boolean)
@@ -254,7 +286,12 @@ async function vmSearch(c: Config, kind: string, q: string): Promise<ExternalIte
 
 async function vmAssetLookup(c: Config, id: string): Promise<ExternalItem | null> {
   if (isUuid(id)) {
-    const a = await call(c, 'GET', `/assets/${id.toLowerCase()}`, { missing: [404] });
+    const a = await call<VmAsset & { deleted_at?: unknown; terminated_at?: unknown }>(
+      c,
+      'GET',
+      `/assets/${id.toLowerCase()}`,
+      { missing: [404] },
+    );
     return a?.id && !a.deleted_at && !a.terminated_at ? vmAsset(c, a) : null;
   }
   const wanted = id.toLowerCase();
@@ -270,8 +307,8 @@ async function scAnalysis(
   filterName: string,
   value: string,
   count = MAX_RESULTS,
-): Promise<any[]> {
-  const res = await call(c, 'POST', '/rest/analysis', {
+): Promise<ScRow[]> {
+  const res = await call<{ response?: { results?: ScRow[] } }>(c, 'POST', '/rest/analysis', {
     body: {
       type: 'vuln',
       sourceType: 'cumulative',
@@ -289,7 +326,7 @@ async function scAnalysis(
 }
 
 async function scPlugin(c: Config, id: string): Promise<ExternalItem | null> {
-  const p = (await call(c, 'GET', `/rest/plugin/${id}?fields=id,name,riskFactor,vprScore`, { missing: [404] }))
+  const p = (await call<ScInfo>(c, 'GET', `/rest/plugin/${id}?fields=id,name,riskFactor,vprScore`, { missing: [404] }))
     ?.response;
   return p?.id && p.name ? pluginItem(p.id, p.name, p.riskFactor, p.vprScore) : null;
 }

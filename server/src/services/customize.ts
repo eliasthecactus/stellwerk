@@ -100,8 +100,10 @@ export const slug = (s: string, max = 40) =>
     .replace(/_+$/, '');
 
 function label(v: unknown, what: string, optional = false): Label | undefined {
-  const en = typeof v === 'string' ? v : typeof (v as any)?.en === 'string' ? (v as any).en : '';
-  const de = typeof v === 'string' ? v : typeof (v as any)?.de === 'string' ? (v as any).de : '';
+  const en =
+    typeof v === 'string' ? v : typeof (v as { en?: unknown } | null)?.en === 'string' ? (v as { en: string }).en : '';
+  const de =
+    typeof v === 'string' ? v : typeof (v as { de?: unknown } | null)?.de === 'string' ? (v as { de: string }).de : '';
   const a = en.trim().slice(0, 200),
     b = de.trim().slice(0, 200);
   if (!a && !b) {
@@ -314,10 +316,11 @@ export function updateRegister(key: string, input: RegisterInput, actor: Actor):
   if (!mod) throw notFound(`Unknown register "${key}"`);
   tx(() => {
     if (mod.custom) {
-      const stored = parse<ModuleDef>(
+      // A stored definition that is not valid JSON gives null here, and reading its statuses below then fails.
+      const stored = parse<ModuleDef | null>(
         one<{ definition: string }>('SELECT definition FROM custom_registers WHERE key = ?', key)!.definition,
-        null as any,
-      );
+        null,
+      )!;
       const next: ModuleDef = { ...stored };
       if (input.label !== undefined) next.label = label(input.label, 'Name (singular)')!;
       if (input.labelPlural !== undefined) next.labelPlural = label(input.labelPlural, 'Name (plural)')!;
@@ -346,7 +349,7 @@ export function updateRegister(key: string, input: RegisterInput, actor: Actor):
       run('UPDATE custom_registers SET definition = ? WHERE key = ?', JSON.stringify({ ...next, fields: [] }), key);
     } else if (
       ['label', 'labelPlural', 'description', 'icon', 'area', 'group', 'statuses'].some(
-        (k) => (input as any)[k] !== undefined,
+        (k) => (input as Record<string, unknown>)[k] !== undefined,
       )
     ) {
       throw badRequest('Only the additional fields of a built-in register can be changed');

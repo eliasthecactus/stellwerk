@@ -13,6 +13,7 @@ import { listFrameworks } from './frameworks.js';
 import { listKpis } from './kpis.js';
 import { listCampaigns } from './acknowledgements.js';
 import { getSettings } from './settings.js';
+import type { LinkRow, RecordRow } from '../rows.js';
 
 const clip = (v: unknown, n: number) => {
   const s = typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v);
@@ -92,7 +93,9 @@ export function ismsDigest(user: AuthUser, question: string): string {
   const scored: { score: number; text: string }[] = [];
   let budget = 110_000;
   for (const m of readable) {
-    const rows = all<any>(
+    const rows = all<
+      Pick<RecordRow, 'id' | 'ref' | 'title' | 'status' | 'data' | 'updated_at'> & { owner: string | null }
+    >(
       'SELECT r.id, r.ref, r.title, r.status, r.data, r.updated_at, u.name AS owner FROM records r LEFT JOIN users u ON u.id = r.owner_id WHERE r.module = ? AND r.deleted_at IS NULL AND ' +
         vis.sql +
         ' ORDER BY r.ref LIMIT 600',
@@ -119,7 +122,7 @@ export function ismsDigest(user: AuthUser, question: string): string {
         const full = m.fields
           .filter((f) => data[f.key] !== null && data[f.key] !== undefined && data[f.key] !== '')
           .map((f) => `  ${f.label.en}: ${clip(shown(m, f.key, data[f.key]), 1200)}`);
-        const links = all<any>(
+        const links = all<Pick<LinkRow, 'relation'> & Pick<RecordRow, 'ref' | 'title' | 'module'>>(
           `SELECT l.relation, o.ref, o.title, o.module FROM links l JOIN records o ON o.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END WHERE (l.a_id = ? OR l.b_id = ?) AND o.deleted_at IS NULL AND ${visibleSql(user, 'o').sql} LIMIT 25`,
           r.id,
           r.id,
@@ -258,9 +261,12 @@ export async function ask(
   if (!q) throw badRequest('question is required');
   if (q.length > 2000) throw badRequest('The question is too long');
   const turns: Turn[] = (Array.isArray(history) ? history : [])
-    .filter((t: any) => (t?.role === 'user' || t?.role === 'assistant') && typeof t.text === 'string')
+    .filter(
+      (t: { role?: unknown; text?: unknown } | null): t is Turn =>
+        (t?.role === 'user' || t?.role === 'assistant') && typeof t.text === 'string',
+    )
     .slice(-8)
-    .map((t: any) => ({ role: t.role, text: clip(t.text, 3000) }));
+    .map((t) => ({ role: t.role, text: clip(t.text, 3000) }));
   const digest = ismsDigest(user, [q, ...turns.filter((t) => t.role === 'user').map((t) => t.text)].join(' '));
   const conversation = turns.length
     ? `<conversation>\n${turns.map((t) => `${t.role === 'user' ? 'Question' : 'Answer'}: ${t.text}`).join('\n')}\n</conversation>\n\n`

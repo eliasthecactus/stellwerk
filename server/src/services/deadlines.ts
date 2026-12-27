@@ -6,8 +6,9 @@ import { all, parse, run, tx } from '../db.js';
 import { now } from '../crypto.js';
 import { badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
-import { getRecord, visibleSql, type Rec, type Viewer } from './records.js';
+import { getRecord, visibleSql, type Rec, type RecData, type Viewer } from './records.js';
 import { getSettings, type IncidentDeadline } from './settings.js';
+import type { RecordRow } from '../rows.js';
 
 export type Deadline = {
   rule: string;
@@ -23,12 +24,13 @@ export type Deadline = {
 
 const SEVERE = ['high', 'critical'];
 
-function applies(rule: IncidentDeadline, d: Record<string, any>): boolean {
+function applies(rule: IncidentDeadline, d: RecData & { severity?: string; type?: string }): boolean {
+  // Without a severity or a type `includes` is asked for undefined and finds nothing: the rule does not apply.
   switch (rule.applies) {
     case 'severe':
-      return SEVERE.includes(d.severity);
+      return SEVERE.includes(d.severity!);
     case 'security_severe':
-      return SEVERE.includes(d.severity) && ['security', 'data_breach', 'outage'].includes(d.type);
+      return SEVERE.includes(d.severity!) && ['security', 'data_breach', 'outage'].includes(d.type!);
     case 'personal_data':
       return d.personal_data === true || d.type === 'data_breach';
     default:
@@ -114,7 +116,7 @@ export type OpenDeadline = Deadline & {
 export function openDeadlines(viewer?: Viewer, at = Date.now()): OpenDeadline[] {
   if (!getSettings().incidents.deadlines.some((r) => r.enabled)) return [];
   const v = viewer ? visibleSql(viewer) : { sql: '1 = 1', params: [] };
-  const rows = all<any>(
+  const rows = all<Pick<RecordRow, 'id' | 'module' | 'ref' | 'title' | 'status' | 'owner_id' | 'data' | 'created_at'>>(
     `SELECT r.id, r.module, r.ref, r.title, r.status, r.owner_id, r.data, r.created_at FROM records r WHERE r.module = 'incidents' AND r.deleted_at IS NULL AND r.created_at >= ? AND ${v.sql}`,
     new Date(at - 90 * 86_400_000).toISOString(),
     ...v.params,

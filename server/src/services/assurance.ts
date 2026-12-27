@@ -7,8 +7,9 @@ import { all, one, parse, run } from '../db.js';
 import { TEST_FREQUENCIES, isDate } from '../modules.js';
 import { badRequest, systemActor, type Actor } from '../http.js';
 import { subscribe, type AppEvent } from './events.js';
-import { createRecord, getRecord, linkRecords, updateRecord, type Rec } from './records.js';
+import { createRecord, getRecord, linkRecords, updateRecord, type Rec, type RecData } from './records.js';
 import { insertRef, resolveRef, type RefInput } from './integrations.js';
+import type { RecordRow } from '../rows.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (date: string, days: number) =>
@@ -23,18 +24,27 @@ export function addMonths(date: string, months: number): string {
 const monthsOf = (frequency: unknown) => TEST_FREQUENCIES.find((f) => f[0] === frequency)?.[3] ?? null;
 
 export type Assurance = 'proven' | 'stale' | 'failed' | 'missing' | 'not_required';
-type Row = { id: string; ref: string; title: string; status: string; data: Record<string, any>; created_at: string };
+type EvidenceData = RecData & { collected_on?: string; valid_until?: string; result?: string };
+type EvidenceRow = Pick<RecordRow, 'id' | 'ref' | 'title' | 'status' | 'data' | 'created_at'>;
+type Row = Omit<EvidenceRow, 'data'> & { data: EvidenceData };
+/** The fields of a control this module derives or plans with. */
+type ControlData = RecData & {
+  assurance?: Assurance;
+  last_tested?: string | null;
+  next_test?: string;
+  test_frequency?: string;
+};
 
 /** Evidence records linked to a control, newest first. */
 export function evidenceOf(controlId: string): Row[] {
-  return all<any>(
+  return all<EvidenceRow>(
     `SELECT r.id, r.ref, r.title, r.status, r.data, r.created_at FROM links l JOIN records r ON r.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END
      WHERE (l.a_id = ? OR l.b_id = ?) AND l.relation = 'evidence_for' AND r.module = 'evidence' AND r.deleted_at IS NULL`,
     controlId,
     controlId,
     controlId,
   )
-    .map((r) => ({ ...r, data: parse(r.data, {}) }))
+    .map((r) => ({ ...r, data: parse<EvidenceData>(r.data, {}) }))
     .sort(
       (a, b) =>
         String(b.data.collected_on ?? '').localeCompare(String(a.data.collected_on ?? '')) ||
@@ -44,7 +54,7 @@ export function evidenceOf(controlId: string): Row[] {
 
 /** `at` is the day the answer is for. Reports pass a past day together with the evidence as it was then. */
 export function assess(
-  control: { status: string; data: Record<string, any> },
+  control: { status: string; data: RecData },
   evidence: Pick<Row, 'status' | 'data'>[],
   at = today(),
 ): { assurance: Assurance; last_tested: string | null } {
@@ -68,9 +78,9 @@ export function refreshControl(controlId: string): void {
     controlId,
   );
   if (!row) return;
-  const data = parse<Record<string, any>>(row.data, {});
+  const data = parse<ControlData>(row.data, {});
   const { assurance, last_tested } = assess({ status: row.status, data }, evidenceOf(row.id));
-  const next: Record<string, any> = { ...data, assurance, last_tested };
+  const next: ControlData = { ...data, assurance, last_tested };
   const months = monthsOf(data.test_frequency);
   // A new test moves the next one out by one interval. A date somebody planned by hand stays until then.
   // After a failed test the control is tested again within 30 days, whatever the interval.
@@ -142,7 +152,7 @@ export function testReminders(): number {
      AND COALESCE(json_extract(data, '$.assurance'), '') != 'not_required' AND COALESCE(json_extract(data, '$.test_reminded'), '') != json_extract(data, '$.next_test')`,
     limit,
   )) {
-    const control = getRecord(c.id);
+    const control = getRecord<{ control_id?: string }>(c.id);
     const task = createRecord(
       'tasks',
       {
@@ -182,7 +192,7 @@ export type EvidenceInput = {
 
 /** Records the result of a control test as evidence and links it to the control. */
 export function recordEvidence(controlId: string, input: EvidenceInput, actor: Actor): Rec {
-  const control = getRecord(controlId, 'controls');
+  const control = getRecord<{ control_id?: string }>(controlId, 'controls');
   const collected = typeof input.collected_on === 'string' && input.collected_on ? input.collected_on : today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(collected)) throw badRequest('collected_on must be a date (YYYY-MM-DD)');
   if (collected > today()) throw badRequest('collected_on cannot be in the future');
@@ -237,6 +247,12 @@ export async function recordEvidenceWith(
   return rec;
 }
 
+type ControlBrief = Pick<RecordRow, 'id' | 'module' | 'ref' | 'title' | 'status' | 'owner_id'> & {
+  assurance: Assurance | null;
+  next_test: string | null;
+  last_tested: string | null;
+};
+
 /** Figures for the dashboard: how well the applicable controls are proven and what needs attention next. */
 export function assuranceSummary() {
   const soon = addDays(today(), 30);
@@ -251,11 +267,11 @@ export function assuranceSummary() {
   return {
     counts,
     applicable: counts.proven + counts.stale + counts.failed + counts.missing,
-    testsDue: all(
+    testsDue: all<ControlBrief & { next_test: string }>(
       `SELECT ${brief} FROM records WHERE module = 'controls' AND deleted_at IS NULL AND COALESCE(json_extract(data, '$.assurance'), '') != 'not_required' AND json_extract(data, '$.next_test') <= ? ORDER BY next_test LIMIT 50`,
       soon,
-    ).map((r: any) => ({ ...r, overdue: r.next_test < today() })),
-    attention: all(
+    ).map((r) => ({ ...r, overdue: r.next_test < today() })),
+    attention: all<ControlBrief>(
       `SELECT ${brief} FROM records WHERE module = 'controls' AND deleted_at IS NULL AND json_extract(data, '$.assurance') IN ('failed', 'stale') ORDER BY assurance, ref LIMIT 50`,
     ),
     expiring: all(

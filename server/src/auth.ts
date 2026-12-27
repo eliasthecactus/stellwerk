@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import crypto from 'node:crypto';
 import { all, one, run, tx, parse } from './db.js';
+import type { ApiTokenRow, SessionRow, UserRow } from './rows.js';
 import { config } from './config.js';
 import {
   hashPassword,
@@ -25,7 +26,10 @@ const OIDC_COOKIE = 'sw_oidc';
 export const TOKEN_PREFIX = 'swk_';
 
 export function loadUser(id: string, via: AuthUser['via']): AuthUser | null {
-  const u = one<any>('SELECT id, email, name, locale, active FROM users WHERE id = ?', id);
+  const u = one<Pick<UserRow, 'id' | 'email' | 'name' | 'locale' | 'active'>>(
+    'SELECT id, email, name, locale, active FROM users WHERE id = ?',
+    id,
+  );
   if (!u || !u.active) return null;
   const groups = all<{ group_id: string }>('SELECT group_id FROM group_members WHERE user_id = ?', id).map(
     (g) => g.group_id,
@@ -85,9 +89,9 @@ export function createApiToken(
 }
 
 /** Returns the token row for a bearer token, or null. */
-export function findToken(header: string | undefined): any | null {
+export function findToken(header: string | undefined): ApiTokenRow | null {
   if (!header?.toLowerCase().startsWith('bearer ')) return null;
-  const t = one<any>('SELECT * FROM api_tokens WHERE token_hash = ?', sha256(header.slice(7).trim()));
+  const t = one<ApiTokenRow>('SELECT * FROM api_tokens WHERE token_hash = ?', sha256(header.slice(7).trim()));
   if (!t || (t.expires_at && t.expires_at < now())) return null;
   if (!t.last_used_at || t.last_used_at < new Date(Date.now() - 60_000).toISOString())
     run('UPDATE api_tokens SET last_used_at = ? WHERE id = ?', now(), t.id);
@@ -109,7 +113,7 @@ function authenticate(req: FastifyRequest): void {
   if (/^bearer\s/i.test(req.headers.authorization ?? '') && !path.startsWith('/api/auth/')) return;
   const cookie = req.cookies[SESSION_COOKIE];
   if (!cookie) return;
-  const s = one<any>('SELECT * FROM sessions WHERE id = ?', sha256(cookie));
+  const s = one<SessionRow>('SELECT * FROM sessions WHERE id = ?', sha256(cookie));
   if (!s || s.expires_at < now()) return;
   // Browser sessions must send a custom header on writes. Other sites cannot add it, which stops request forgery.
   if (MUTATING.has(req.method) && path.startsWith('/api/') && !req.headers['x-requested-with'])
@@ -138,18 +142,22 @@ async function discover(issuer: string) {
 const redirectUri = () => `${config.baseUrl}/api/auth/oidc/callback`;
 
 /** Finds or creates the local user for a verified identity and brings group memberships in line with the token. */
-export function provisionSsoUser(claims: Record<string, any>): string {
+export function provisionSsoUser(claims: Record<string, unknown>): string {
   const o = getSettings().auth.oidc;
   const externalId = String(claims.oid || claims.sub || '');
   const email = String(claims.email || claims.preferred_username || claims.upn || '').toLowerCase();
   const name = String(claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(' ') || email);
   if (!externalId) throw new Error('The identity provider did not send a subject');
-  let user = one<any>('SELECT * FROM users WHERE external_id = ?', externalId);
+  // An account that is made here has no more than its id until it is read again.
+  let user: (Pick<UserRow, 'id' | 'active'> & Partial<UserRow>) | undefined = one<UserRow>(
+    'SELECT * FROM users WHERE external_id = ?',
+    externalId,
+  );
   if (!user && isEmail(email)) {
     // Matching by address links an account on its first sign-in. An account that is already linked to another
     // identity is not handed to whoever arrives with the same address, and an unverified address links nothing.
     // Provisioned accounts carry the identifier of the provisioning, which need not be the subject of the token.
-    const byEmail = one<any>('SELECT * FROM users WHERE email = ?', email);
+    const byEmail = one<UserRow>('SELECT * FROM users WHERE email = ?', email);
     if (byEmail) {
       if (claims.email_verified === false || claims.email_verified === 'false')
         throw new Error('The identity provider has not verified your email address');
@@ -230,11 +238,13 @@ function signState(payload: object): string {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return `${body}.${hmac('oidc:' + body)}`;
 }
-function readState(value: string | undefined): any | null {
+/** What `signState` packed when the sign-in started. */
+type SavedState = { state: string; nonce: string; verifier: string; next: string; exp: number };
+function readState(value: string | undefined): SavedState | null {
   if (!value) return null;
   const [body, sig] = value.split('.');
   if (!body || !sig || !safeEqual(sig, hmac('oidc:' + body))) return null;
-  const p = parse<any>(Buffer.from(body, 'base64url').toString(), null);
+  const p = parse<SavedState | null>(Buffer.from(body, 'base64url').toString(), null);
   return p && p.exp > Date.now() ? p : null;
 }
 
@@ -288,7 +298,7 @@ export function ensureAdmin(logger: { warn: (m: string) => void }): void {
 
 /** What the profile page shows about the own account. */
 function account(userId: string) {
-  const row = one<any>(
+  const row = one<Pick<UserRow, 'password_hash' | 'notify_assigned' | 'notify_due' | 'totp_enabled' | 'totp_recovery'>>(
     'SELECT password_hash, notify_assigned, notify_due, totp_enabled, totp_recovery FROM users WHERE id = ?',
     userId,
   );
@@ -350,7 +360,7 @@ export function registerAuth(app: FastifyInstance): void {
       found?.password_hash ?? 'scrypt$32768$AAAAAAAAAAAAAAAAAAAAAA==$' + 'A'.repeat(86) + '==',
     );
     // Read after the check: it ran on another thread, and the account may have been disabled or its password changed meanwhile.
-    const u = one<any>('SELECT * FROM users WHERE email = ?', email);
+    const u = one<UserRow>('SELECT * FROM users WHERE email = ?', email);
     const ok = matches && !!u && u.password_hash === found?.password_hash;
     if (!u || !ok || !u.active) {
       audit({
@@ -401,7 +411,7 @@ export function registerAuth(app: FastifyInstance): void {
   app.get('/api/auth/oidc/login', async (req, reply) => {
     const o = getSettings().auth.oidc;
     if (!o.enabled) throw new HttpError(404, 'Single sign-on is not enabled');
-    let doc: any;
+    let doc: Discovery;
     try {
       ({ doc } = await discover(o.issuer));
     } catch (err) {
@@ -461,12 +471,12 @@ export function registerAuth(app: FastifyInstance): void {
         }),
         signal: AbortSignal.timeout(15_000),
       });
-      const tokens: any = await res.json().catch(() => ({}));
+      const tokens: { id_token?: string; error_description?: string } = await res.json().catch(() => ({}));
       if (!res.ok || !tokens.id_token)
         return fail(tokens.error_description || 'The identity provider rejected the sign-in');
       const { payload } = await jwtVerify(tokens.id_token, d.jwks, { issuer: d.doc.issuer, audience: o.clientId });
       if (payload.nonce !== saved.nonce) return fail('The sign-in response could not be verified');
-      const userId = provisionSsoUser(payload as Record<string, any>);
+      const userId = provisionSsoUser(payload);
       createSession(reply, userId, req);
       audit({
         actor: { id: userId, label: String(payload.name || payload.email || userId), ip: req.ip },
@@ -476,9 +486,9 @@ export function registerAuth(app: FastifyInstance): void {
         summary: 'Single sign-on',
       });
       return reply.redirect(safeNext(saved.next));
-    } catch (err: any) {
+    } catch (err) {
       req.log.warn({ err }, 'OIDC sign-in failed');
-      return fail(err?.message || 'Single sign-on failed');
+      return fail((err as Error | undefined)?.message || 'Single sign-on failed');
     }
   });
 
@@ -521,7 +531,8 @@ export function registerAuth(app: FastifyInstance): void {
     const body = (req.body || {}) as any;
     const next = str(body.newPassword, 'newPassword', { max: 1000 });
     if (next.length < 10) throw badRequest('The new password needs at least 10 characters');
-    const row = one<any>('SELECT password_hash FROM users WHERE id = ?', u.id);
+    // The account is the one that is signed in, so the row is there.
+    const row = one<Pick<UserRow, 'password_hash'>>('SELECT password_hash FROM users WHERE id = ?', u.id)!;
     if (row.password_hash && !(await verifyPassword(String(body.currentPassword || ''), row.password_hash)))
       throw badRequest('The current password is not correct');
     if (!replacePassword(u.id, row.password_hash, await hashPassword(next)))

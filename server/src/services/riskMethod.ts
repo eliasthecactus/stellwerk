@@ -19,7 +19,7 @@ export const COLORS: RiskBand['color'][] = ['green', 'amber', 'orange', 'red', '
 
 const text = (v: unknown, max: number, what: string, required = true): T => {
   const one = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : '');
-  const out = { en: one((v as any)?.en), de: one((v as any)?.de) };
+  const out = { en: one((v as Partial<T> | null)?.en), de: one((v as Partial<T> | null)?.de) };
   if (!out.en && out.de) out.en = out.de;
   if (!out.de && out.en) out.de = out.en;
   if (required && !out.en) throw new HttpError(400, `${what} needs a name`);
@@ -37,15 +37,25 @@ function scale(v: unknown, what: string, min: number, max: number): ScaleLevel[]
   }));
 }
 
+type MethodInput = {
+  likelihood?: unknown;
+  impact?: unknown;
+  dimensions?: unknown;
+  bands?: unknown;
+  high?: unknown;
+};
+type DimensionInput = { key?: unknown; label?: unknown; levels?: unknown };
+type BandInput = { min?: unknown; label?: unknown; color?: unknown };
+
 /** Checks a method as sent by the editor. Values are positions: they are numbered again from 1. */
-export function normalizeMethod(input: any): RiskMethod {
+export function normalizeMethod(input: MethodInput | null | undefined): RiskMethod {
   const likelihood = scale(input?.likelihood, 'Likelihood', 3, 6);
   const impact = scale(input?.impact, 'Impact', 3, 6);
   const max = likelihood.length * impact.length;
   if (!Array.isArray(input?.dimensions) || input.dimensions.length > 8)
     throw new HttpError(400, 'At most 8 impact dimensions');
   const keys = new Set<string>();
-  const dimensions: ImpactDimension[] = input.dimensions.map((d: any, n: number) => {
+  const dimensions: ImpactDimension[] = input.dimensions.map((d: DimensionInput | null, n: number) => {
     const label = text(d?.label, 40, `Impact dimension ${n + 1}`);
     let key =
       typeof d?.key === 'string' && /^[a-z][a-z0-9_]{0,29}$/.test(d.key)
@@ -66,14 +76,14 @@ export function normalizeMethod(input: any): RiskMethod {
   if (!Array.isArray(input?.bands) || input.bands.length < 2 || input.bands.length > 6)
     throw new HttpError(400, 'The scores are split into 2 to 6 bands');
   const bands: RiskBand[] = input.bands
-    .map((b: any, i: number) => {
+    .map((b: BandInput | null, i: number) => {
       const min = Number(b?.min);
       if (!Number.isInteger(min) || min < 1 || min > max)
         throw new HttpError(400, `Band ${i + 1} starts at a score from 1 to ${max}`);
       return {
         min,
         label: text(b?.label, 40, `Band ${i + 1}`),
-        color: COLORS.includes(b?.color) ? b.color : ('gray' as never),
+        color: COLORS.includes(b?.color as RiskBand['color']) ? (b!.color as RiskBand['color']) : ('gray' as never),
       };
     })
     .sort((a: RiskBand, b: RiskBand) => a.min - b.min);
@@ -139,7 +149,7 @@ export function saveRiskMethod(
   actor: Actor,
 ) {
   const before = getSettings().risk;
-  const method = normalizeMethod(input.method);
+  const method = normalizeMethod(input.method as MethodInput | null | undefined);
   const protection = normalizeProtection(input.protection);
   const sizes = {
     likelihood: [before.method.likelihood.length, method.likelihood.length],

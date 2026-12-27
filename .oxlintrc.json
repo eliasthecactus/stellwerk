@@ -45,6 +45,11 @@
       // Tests read answers of any shape and compare them.
       "files": ["**/*.test.ts", "**/*.test.tsx", "server/test/**"],
       "rules": { "typescript/no-explicit-any": "off", "typescript/require-array-sort-compare": "off" }
+    },
+    {
+      // These are free of `any` and stay so: a row comes from `server/src/rows.ts`, anything else is `unknown` until read.
+      "files": ["server/src/db.ts", "server/src/rows.ts", "server/src/services/**"],
+      "rules": { "typescript/no-explicit-any": "error" }
     }
   ],
   "ignorePatterns": ["**/dist/**", "docs/.vitepress/**", "data/**"]

@@ -16,6 +16,7 @@ import { getSettings, productName } from './settings.js';
 /** Date fields that mean "something has to happen by then". The test date of a control is covered by the task made for it. */
 export const DUE_FIELDS = ['due_date', 'review_date', 'valid_until', 'contract_end'];
 
+import type { RecordRow } from '../rows.js';
 import type { DueItem } from '../shared.js';
 export type { DueItem };
 
@@ -39,7 +40,7 @@ export function dueItems(userId: string, days: number, at = new Date()): DueItem
           ? m.closedStatuses.filter((s) => s !== 'implemented')
           : m.closedStatuses;
       const closed = done.length ? `AND status NOT IN (${done.map(() => '?').join(',')})` : '';
-      for (const r of all<any>(
+      for (const r of all<Pick<RecordRow, 'id' | 'module' | 'ref' | 'title'> & { date: unknown }>(
         `SELECT id, module, ref, title, json_extract(data, '$.${f.key}') AS date FROM records
          WHERE module = ? AND deleted_at IS NULL AND owner_id = ? ${closed} AND json_extract(data, '$.${f.key}') <= ? ORDER BY json_extract(data, '$.${f.key}') LIMIT 200`,
         m.key,

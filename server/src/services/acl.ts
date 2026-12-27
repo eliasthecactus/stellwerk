@@ -188,18 +188,37 @@ function unique<T extends { id: string; name: string }>(items: T[], what: string
   return items;
 }
 
+type AccessInput = {
+  enabled?: unknown;
+  defaultAction?: unknown;
+  proxies?: unknown;
+  networks?: unknown;
+  rules?: unknown;
+};
+type ProxyInput = { id?: unknown; name?: unknown; addresses?: unknown };
+type NetworkInput = { id?: unknown; name?: unknown; ranges?: unknown };
+type RuleInput = {
+  id?: unknown;
+  name?: unknown;
+  enabled?: unknown;
+  action?: unknown;
+  via?: unknown;
+  from?: unknown;
+  areas?: unknown;
+};
+
 /** Checks rules that came from the interface or the API and returns them in their stored form. */
 export function normalizeAccess(input: unknown): Access {
-  const a = (input && typeof input === 'object' ? input : {}) as Record<string, any>;
+  const a = (input && typeof input === 'object' ? input : {}) as AccessInput;
   const proxies = unique(
-    list(a.proxies).map((p: any) => {
+    (list(a.proxies) as (ProxyInput | null)[]).map((p) => {
       const n = name(p?.name, 'proxy');
       return { id: id(p?.id), name: n, addresses: ranges(p?.addresses, n) };
     }),
     'proxies',
   );
   const networks = unique(
-    list(a.networks).map((n: any) => {
+    (list(a.networks) as (NetworkInput | null)[]).map((n) => {
       const nm = name(n?.name, 'network');
       return { id: id(n?.id), name: nm, ranges: ranges(n?.ranges, nm) };
     }),
@@ -210,7 +229,7 @@ export function normalizeAccess(input: unknown): Access {
   const proxyIds = new Set(proxies.map((p) => p.id)),
     networkIds = new Set(networks.map((n) => n.id));
   const rules = unique(
-    list(a.rules).map((r: any): AccessRule => {
+    (list(a.rules) as (RuleInput | null)[]).map((r): AccessRule => {
       const nm = name(r?.name, 'rule');
       const via = [...new Set(list(r?.via).map(String))];
       const from = [...new Set(list(r?.from).map(String))];

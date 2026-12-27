@@ -74,7 +74,7 @@ async function nvdTurn(): Promise<void> {
   }
 }
 
-async function fetchJson(name: string, url: string, headers: Record<string, string> = {}): Promise<any> {
+async function fetchJson<T>(name: string, url: string, headers: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -82,10 +82,10 @@ async function fetchJson(name: string, url: string, headers: Record<string, stri
       redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     });
-  } catch (err: any) {
+  } catch (err) {
     throw new HttpError(
       502,
-      err?.name === 'TimeoutError'
+      (err as Error)?.name === 'TimeoutError'
         ? `${name} did not answer in time`
         : `${name} could not be reached. The server needs access to the internet for it.`,
     );
@@ -95,7 +95,7 @@ async function fetchJson(name: string, url: string, headers: Record<string, stri
     throw new HttpError(502, 'The NVD refused the request (403): the API key is wrong, or too many requests were sent');
   if (!res.ok) throw new HttpError(502, `${name} answered with an error (${res.status}): ${raw.slice(0, 160)}`);
   try {
-    return JSON.parse(raw);
+    return JSON.parse(raw) as T;
   } catch {
     throw new HttpError(502, `${name} did not answer with JSON`);
   }
@@ -175,38 +175,54 @@ export function catalogOf(cves: string[]): Map<string, CveInfo> {
   );
 }
 
+// What is read of the NVD's answer. Nothing in it is taken for granted: each value is checked where it is used.
+type NvdText = { lang?: unknown; value?: unknown } | null;
+type NvdMetric = {
+  type?: unknown;
+  cvssData?: { baseScore?: unknown; vectorString?: unknown; version?: unknown } | null;
+} | null;
+type NvdReference = { url?: unknown; tags?: unknown[] } | null;
+type NvdCve = {
+  id?: unknown;
+  published?: unknown;
+  lastModified?: unknown;
+  descriptions?: NvdText[];
+  weaknesses?: ({ description?: NvdText[] } | null)[];
+  references?: NvdReference[];
+  metrics?: Record<string, NvdMetric[] | undefined> | null;
+};
+type NvdAnswer = { vulnerabilities?: ({ cve?: NvdCve | null } | null)[]; totalResults?: unknown } | null;
+
 /** The CVSS metric the NVD gives: v3.1 first, then v3.0, v4.0 and v2, each preferring the NVD's own rating. */
-function cvssOf(metrics: any): { score: number; vector: string | null; version: string | null } | null {
+function cvssOf(metrics: NvdCve['metrics']): { score: number; vector: string | null; version: string | null } | null {
   for (const key of ['cvssMetricV31', 'cvssMetricV30', 'cvssMetricV40', 'cvssMetricV2']) {
-    const list: any[] = Array.isArray(metrics?.[key]) ? metrics[key] : [];
+    const list = Array.isArray(metrics?.[key]) ? metrics[key] : [];
     const m = list.find((x) => x?.type === 'Primary') ?? list[0];
     const score = Number(m?.cvssData?.baseScore);
+    // A finite score comes from cvssData, so that is there.
     if (m && Number.isFinite(score))
       return {
         score,
-        vector: typeof m.cvssData.vectorString === 'string' ? m.cvssData.vectorString : null,
-        version: String(m.cvssData.version ?? key.slice(10)),
+        vector: typeof m.cvssData!.vectorString === 'string' ? m.cvssData!.vectorString : null,
+        version: String(m.cvssData!.version ?? key.slice(10)),
       };
   }
   return null;
 }
 
-function nvdItem(c: any) {
-  const description =
-    (Array.isArray(c?.descriptions) ? c.descriptions : []).find((d: any) => d?.lang === 'en')?.value ?? '';
+function nvdItem(c: NvdCve | null | undefined) {
+  const description = (Array.isArray(c?.descriptions) ? c.descriptions : []).find((d) => d?.lang === 'en')?.value ?? '';
   const cwe = [
     ...new Set(
       (Array.isArray(c?.weaknesses) ? c.weaknesses : [])
-        .flatMap((w: any) =>
-          (Array.isArray(w?.description) ? w.description : []).map((d: any) => String(d?.value ?? '')),
-        )
-        .filter((v: string) => /^CWE-\d+$/.test(v)),
+        .flatMap((w) => (Array.isArray(w?.description) ? w.description : []).map((d) => String(d?.value ?? '')))
+        .filter((v) => /^CWE-\d+$/.test(v)),
     ),
-  ] as string[];
+  ];
   const references = (Array.isArray(c?.references) ? c.references : [])
     .slice(0, 40)
-    .filter((r: any) => typeof r?.url === 'string' && /^https?:\/\//.test(r.url))
-    .map((r: any) => ({
+    .filter((r): r is { url: string; tags?: unknown[] } => typeof r?.url === 'string' && /^https?:\/\//.test(r.url))
+    .map((r) => ({
       url: String(r.url).slice(0, 500),
       tags: Array.isArray(r.tags) ? r.tags.map(String).slice(0, 6) : [],
     }));
@@ -221,7 +237,7 @@ function nvdItem(c: any) {
   };
 }
 
-async function nvd(params: Record<string, string>): Promise<any> {
+async function nvd(params: Record<string, string>): Promise<NvdAnswer> {
   await nvdTurn();
   const key = feeds().nvd.apiKey;
   return fetchJson('The NVD', `${endpoints.nvd}?${new URLSearchParams(params)}`, key ? { apiKey: key } : {});
@@ -229,11 +245,11 @@ async function nvd(params: Record<string, string>): Promise<any> {
 
 /** Asks the NVD for one CVE and keeps the answer. A CVE the NVD does not know is kept as such, so it is not asked again for a week. */
 async function fetchNvd(cve: string): Promise<void> {
-  let json: any;
+  let json: NvdAnswer;
   try {
     json = await nvd({ cveId: cve });
-  } catch (err: any) {
-    noteFeed('nvd', false, err?.message ?? String(err));
+  } catch (err) {
+    noteFeed('nvd', false, (err as Error)?.message ?? String(err));
     throw err;
   }
   const c = json?.vulnerabilities?.[0]?.cve;
@@ -322,44 +338,55 @@ export async function searchCves(q: unknown): Promise<{ items: Omit<CveInfo, 'nv
   }
   if (!feeds().nvd.enabled)
     throw badRequest('The lookup in the NVD is switched off (Settings, Integrations, Vulnerability data)');
-  let json: any;
+  let json: NvdAnswer;
   try {
     json = await nvd({ keywordSearch: text, resultsPerPage: '20', startIndex: '0' });
-  } catch (err: any) {
-    noteFeed('nvd', false, err?.message ?? String(err));
+  } catch (err) {
+    noteFeed('nvd', false, (err as Error)?.message ?? String(err));
     throw err;
   }
   const found = (Array.isArray(json?.vulnerabilities) ? json.vulnerabilities : [])
-    .map((v: any) => nvdItem(v?.cve))
-    .filter((x: any) => CVE_RE.test(x.cve));
-  const known = catalogOf(found.map((x: any) => x.cve));
-  const epss = feeds().epss.enabled ? await epssOf(found.map((x: any) => x.cve)).catch(() => new Map()) : new Map();
+    .map((v) => nvdItem(v?.cve))
+    .filter((x) => CVE_RE.test(x.cve));
+  const known = catalogOf(found.map((x) => x.cve));
+  const epss = feeds().epss.enabled ? await epssOf(found.map((x) => x.cve)).catch(() => new Map()) : new Map();
   return {
     total: Number(json?.totalResults) || found.length,
-    items: found.map((x: any) => ({
+    items: found.map((x) => ({
       ...x,
       kev: known.get(x.cve)?.kev ?? null,
       url: `https://nvd.nist.gov/vuln/detail/${x.cve}`,
-      epss: epss.get(x.cve) ?? known.get(x.cve)?.epss ?? null,
+      epss: (epss.get(x.cve) as Epss | undefined) ?? known.get(x.cve)?.epss ?? null,
     })),
   };
 }
 
 // ----- CISA KEV -----
 
+/** What is read of the KEV catalogue. As with the NVD, each value is checked where it is used. */
+type KevAnswer = {
+  vulnerabilities?: ({
+    cveID?: unknown;
+    vulnerabilityName?: unknown;
+    dateAdded?: unknown;
+    dueDate?: unknown;
+    knownRansomwareCampaignUse?: unknown;
+  } | null)[];
+} | null;
+
 /** Downloads the KEV catalogue (once a day unless forced) and marks every CVE in it. Returns the number listed, or null when nothing was done. */
 export async function refreshKev(force = false): Promise<number | null> {
   if (!feeds().kev.enabled) return null;
   const last = one<{ fetched_at: string; ok: number }>("SELECT fetched_at, ok FROM vuln_feeds WHERE name = 'kev'");
   if (!force && last?.ok && Date.parse(last.fetched_at) > Date.now() - 20 * 3_600_000) return null;
-  let json: any;
+  let json: KevAnswer;
   try {
     json = await fetchJson('The CISA KEV catalogue', endpoints.kev);
-  } catch (err: any) {
-    noteFeed('kev', false, err?.message ?? String(err));
+  } catch (err) {
+    noteFeed('kev', false, (err as Error)?.message ?? String(err));
     throw err;
   }
-  const list: any[] = Array.isArray(json?.vulnerabilities) ? json.vulnerabilities : [];
+  const list = Array.isArray(json?.vulnerabilities) ? json.vulnerabilities : [];
   if (!list.length) {
     noteFeed('kev', false, 'The KEV catalogue was empty');
     throw new HttpError(502, 'The CISA KEV catalogue was empty');
@@ -389,13 +416,17 @@ export async function refreshKev(force = false): Promise<number | null> {
 
 // ----- EPSS -----
 
-async function epssOf(
-  cves: string[],
-): Promise<Map<string, { score: number; percentile: number | null; date: string | null }>> {
-  const out = new Map<string, { score: number; percentile: number | null; date: string | null }>();
+type Epss = NonNullable<CveInfo['epss']>;
+/** What is read of the answer of FIRST. The numbers come as text. */
+type EpssAnswer = {
+  data?: ({ cve?: unknown; epss?: unknown; percentile?: unknown; date?: unknown } | null)[];
+} | null;
+
+async function epssOf(cves: string[]): Promise<Map<string, Epss>> {
+  const out = new Map<string, Epss>();
   for (let i = 0; i < cves.length; i += 100) {
     const part = cves.slice(i, i + 100);
-    const json = await fetchJson(
+    const json = await fetchJson<EpssAnswer>(
       'FIRST (EPSS)',
       `${endpoints.epss}?${new URLSearchParams({ cve: part.join(','), limit: String(part.length) })}`,
     );
@@ -421,8 +452,8 @@ export async function refreshEpss(cves: string[], force = false): Promise<number
   let n: number;
   try {
     n = await storeEpss(cves);
-  } catch (err: any) {
-    noteFeed('epss', false, err?.message ?? String(err));
+  } catch (err) {
+    noteFeed('epss', false, (err as Error)?.message ?? String(err));
     throw err;
   }
   noteFeed('epss', true, `EPSS for ${n} CVEs`, n);

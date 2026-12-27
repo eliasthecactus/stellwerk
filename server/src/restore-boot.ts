@@ -43,8 +43,8 @@ export function applyPendingRestore(log: (msg: string) => void = (m) => console.
   const move = (from: string, to: string) => {
     try {
       fs.renameSync(from, to);
-    } catch (err: any) {
-      if (err.code !== 'EXDEV') throw err;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
       fs.cpSync(from, to, { recursive: true });
       fs.rmSync(from, { recursive: true, force: true });
     }

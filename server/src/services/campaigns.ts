@@ -17,8 +17,10 @@ import { HttpError, badRequest, can, notFound, type Actor, type AuthUser } from 
 import { audit } from './audit.js';
 import { cleanAudience, resolve, type Audience, type Person } from './audience.js';
 import { enqueueMail } from './mail.js';
-import { getRecord, mayRead, type Viewer } from './records.js';
+import { getRecord, mayRead, type RecData, type Viewer } from './records.js';
 import { getSettings, productName } from './settings.js';
+import type { CampaignItemRow, CampaignReviewerRow, CampaignRow as StoredCampaign, RecordRow } from '../rows.js';
+import type { PhishingCounts } from './training.js';
 
 export type Kind = 'training' | 'access_review';
 export const KINDS: Kind[] = ['training', 'access_review'];
@@ -33,55 +35,28 @@ export const mayReadKind = (user: Holder, kind: string): boolean =>
   can(user, `${permOf(kind)}.read`) || mayManageKind(user, kind);
 export type Locale = 'en' | 'de';
 
-export type CampaignRow = {
-  id: string;
+/** A row of `campaigns`, with the values its kind and its status can have. */
+export type CampaignRow = Omit<StoredCampaign, 'kind' | 'status'> & {
   kind: Kind;
-  record_id: string | null;
-  title: string;
-  message: string;
-  due_date: string | null;
-  reminder_days: number;
-  audience: string;
-  follow_groups: number;
-  options: string;
   status: 'draft' | 'active' | 'closed';
-  created_by: string | null;
-  created_at: string;
-  sent_at: string | null;
-  closed_at: string | null;
-  results: string;
 };
-export type ItemRow = {
-  id: string;
-  campaign_id: string;
-  user_id: string | null;
-  name: string;
-  email: string | null;
-  subject: string;
-  reviewer_id: string | null;
-  token_hash: string | null;
-  status: string;
-  due_date: string | null;
-  result: string;
-  decision_id: string | null;
-  task_id: string | null;
-  sent_at: string | null;
-  reminded_at: string | null;
-  reminders: number;
-  done_at: string | null;
+export type ItemRow = CampaignItemRow;
+export type ReviewerRow = CampaignReviewerRow;
+/** What `options` holds, as `prepare` of the two kinds cleaned it. Which ones are set depends on the kind. */
+export type CampaignOptions = {
+  selfDeclare?: boolean;
+  phishing?: boolean;
+  continuous?: boolean;
+  byManager?: boolean;
+  assets?: string[];
+  reviewerEmail?: string | null;
+  externalReviewers?: boolean;
+  privileged?: boolean;
+  /** The request of an HTTP source. It is kept as it came and checked when the accounts are loaded. */
+  http?: { request?: unknown; itemsPath?: unknown; nextPath?: unknown; map?: unknown };
 };
-export type ReviewerRow = {
-  id: string;
-  campaign_id: string;
-  user_id: string | null;
-  name: string;
-  email: string;
-  token_hash: string | null;
-  sent_at: string | null;
-  reminded_at: string | null;
-  reminders: number;
-  opened_at: string | null;
-};
+/** What `results` holds. Only the counts of a phishing simulation are read again, the rest is shown as it is. */
+export type CampaignResults = Record<string, unknown> & { phishing?: PhishingCounts };
 /** Somebody who gets mail from a campaign: a trainee (an item) or a reviewer. */
 export type Target = {
   id: string;
@@ -99,8 +74,8 @@ export type KindHandlers = {
   module: string;
   /** Checks and cleans the options of a new campaign; may also check the record. */
   prepare(
-    input: Record<string, any>,
-    record: { id: string; module: string; status: string; data: Record<string, any> } | null,
+    input: Record<string, unknown>,
+    record: { id: string; module: string; status: string; data: RecData } | null,
     user: AuthUser,
   ): { options: Record<string, unknown>; title: string };
   /** Items for the audience of a new campaign, or of people added later. Access reviews load accounts instead. */
@@ -137,8 +112,8 @@ export function handlerOf(kind: string): KindHandlers {
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const swissDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
-export const optionsOf = (c: Pick<CampaignRow, 'options'>) => parse<Record<string, any>>(c.options, {});
-export const resultsOf = (c: Pick<CampaignRow, 'results'>) => parse<Record<string, any>>(c.results, {});
+export const optionsOf = (c: Pick<CampaignRow, 'options'>) => parse<CampaignOptions>(c.options, {});
+export const resultsOf = (c: Pick<CampaignRow, 'results'>) => parse<CampaignResults>(c.results, {});
 export const localeOf = (l: string | null | undefined): Locale =>
   l === 'de' || l === 'en' ? l : getSettings().general.locale;
 
@@ -296,7 +271,7 @@ export function createCampaign(input: CampaignInput, user: AuthUser, actor: Acto
   const record = input.recordId ? getRecord(String(input.recordId), h.module) : null;
   const options =
     input.options && typeof input.options === 'object' && !Array.isArray(input.options)
-      ? (input.options as Record<string, any>)
+      ? (input.options as Record<string, unknown>)
       : {};
   const prepared = h.prepare({ ...options }, record, user);
   const title =
@@ -668,9 +643,21 @@ export function byToken(token: string): { item?: ItemRow; reviewer?: ReviewerRow
   throw notFound('This link is not valid');
 }
 
+type MyItem = Pick<ItemRow, 'id' | 'status' | 'due_date' | 'done_at' | 'result'> &
+  Pick<CampaignRow, 'title' | 'options'> & {
+    campaign_id: string;
+    campaign_due: string | null;
+    campaign_status: CampaignRow['status'];
+    training_id: string | null;
+    ref: RecordRow['ref'] | null;
+    training_title: string | null;
+    url: string | null;
+  };
+type MyReviews = Pick<CampaignRow, 'id' | 'title' | 'due_date'> & { total: number; pending: number };
+
 /** The open training items and the review lists of the signed-in user, for My work. */
 export function mine(user: AuthUser) {
-  const trainings = all<any>(
+  const trainings = all<MyItem>(
     `SELECT i.id, i.status, i.due_date, i.done_at, i.result, c.id AS campaign_id, c.title, c.due_date AS campaign_due, c.status AS campaign_status, c.options, r.id AS training_id, r.ref, r.title AS training_title,
        json_extract(r.data, '$.url') AS url
      FROM campaign_items i JOIN campaigns c ON c.id = i.campaign_id LEFT JOIN records r ON r.id = c.record_id
@@ -680,7 +667,7 @@ export function mine(user: AuthUser) {
      ORDER BY CASE WHEN i.status IN ('assigned', 'overdue') THEN 0 ELSE 1 END, COALESCE(i.due_date, c.due_date), i.done_at DESC LIMIT 100`,
     user.id,
   ).map((x) => {
-    const o = parse<Record<string, any>>(x.options, {});
+    const o = parse<CampaignOptions>(x.options, {});
     const due = x.due_date ?? x.campaign_due;
     return {
       id: x.id,
@@ -692,11 +679,11 @@ export function mine(user: AuthUser) {
       status: x.status,
       due,
       overdue: x.status === 'overdue' || (x.status === 'assigned' && !!due && due < today()),
-      completedOn: parse<any>(x.result, {}).completed_on ?? null,
+      completedOn: parse<{ completed_on?: string }>(x.result, {}).completed_on ?? null,
       selfDeclare: o.selfDeclare !== false,
     };
   });
-  const reviews = all<any>(
+  const reviews = all<MyReviews>(
     `SELECT c.id, c.title, c.due_date, COUNT(i.id) AS total, SUM(CASE WHEN i.status = 'pending' THEN 1 ELSE 0 END) AS pending
      FROM campaign_reviewers rv JOIN campaigns c ON c.id = rv.campaign_id JOIN campaign_items i ON i.reviewer_id = rv.id
      WHERE rv.user_id = ? AND c.status = 'active' GROUP BY c.id ORDER BY c.due_date`,

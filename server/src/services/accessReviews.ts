@@ -49,7 +49,7 @@ import {
 import { recordDecision } from './decisions.js';
 import { subscribe } from './events.js';
 import { graphItems } from './kpis.js';
-import { createRecord, getRecord, linkRecords, type Rec } from './records.js';
+import { createRecord, getRecord, linkRecords, type Rec, type RecData } from './records.js';
 import { cleanRequest, fetchItems, pick } from './requests.js';
 import { readTable } from './training.js';
 import { getSettings } from './settings.js';
@@ -83,7 +83,7 @@ type DecisionKey = (typeof DECISIONS)[number];
 /** The systems a review covers. A review by manager names them in its options, with the record it was started from among them. */
 export const assetsOf = (c: CampaignRow): string[] => {
   const o = optionsOf(c);
-  const listed = Array.isArray(o.assets) ? (o.assets as string[]) : [];
+  const listed = Array.isArray(o.assets) ? o.assets : [];
   if (o.byManager && listed.length) return c.record_id ? [...new Set([c.record_id, ...listed])] : listed;
   return c.record_id ? [c.record_id] : listed;
 };
@@ -310,7 +310,10 @@ registerKind('access_review', {
         one<{ ref: string; title: string; data: string }>('SELECT ref, title, data FROM records WHERE id = ?', a),
       )
       .filter(Boolean) as { ref: string; title: string; data: string }[];
-    const months = Math.min(...systems.map((s) => MONTHS[String(parse<any>(s.data, {}).access_review)] ?? 12), 12);
+    const months = Math.min(
+      ...systems.map((s) => MONTHS[String(parse<{ access_review?: string }>(s.data, {}).access_review)] ?? 12),
+      12,
+    );
     const description = `Access review "${c.title}" of ${systems.map((s) => `${s.ref} ${s.title}`).join(', ')}: ${counts.total} accesses, ${counts.keep} kept, ${counts.remove} removed, ${counts.change} changed, ${counts.pending} not decided; ${counts.removalsOpen} removal or change task(s) open at closing.`;
     for (const controlId of controls) {
       const ev = recordEvidence(
@@ -349,6 +352,22 @@ export type LoadInput = {
   map?: unknown;
 };
 type Account = Omit<Subject, 'asset'>;
+/** What is read of the answers of Microsoft Graph. A member of a group can also be a device or another group. */
+type GraphMember = {
+  '@odata.type'?: string;
+  id: string;
+  displayName?: string | null;
+  userPrincipalName?: string | null;
+  mail?: string | null;
+  accountEnabled?: boolean | null;
+};
+type GraphAppRole = { id: string; displayName?: string | null; value?: string | null };
+type GraphAssignment = {
+  appRoleId: string;
+  principalId: string;
+  principalType: string;
+  principalDisplayName?: string | null;
+};
 
 /** The accounts of a system, from the source given or the one set on the asset. */
 async function accountsOf(asset: Rec, input: LoadInput, c: CampaignRow): Promise<Account[]> {
@@ -359,13 +378,13 @@ async function accountsOf(asset: Rec, input: LoadInput, c: CampaignRow): Promise
     if (!/^[\w-]{8,64}$/.test(ref))
       throw badRequest(`${asset.ref}: the object ID of the Entra ID group is missing or not valid`);
     const group = (await graphItems(`/v1.0/groups/${ref}?$select=displayName`, 'a group'))[0];
-    const members = await graphItems(
+    const members = await graphItems<GraphMember>(
       `/v1.0/groups/${ref}/transitiveMembers?$select=id,displayName,userPrincipalName,mail,accountEnabled`,
       'a group',
     );
     return members
-      .filter((m: any) => m.userPrincipalName || m['@odata.type'] === '#microsoft.graph.user')
-      .map((m: any) => ({
+      .filter((m: GraphMember) => m.userPrincipalName || m['@odata.type'] === '#microsoft.graph.user')
+      .map((m: GraphMember) => ({
         account: String(m.userPrincipalName ?? m.mail ?? m.id),
         display_name: String(m.displayName ?? ''),
         entitlement: `Member of ${group?.displayName ?? ref}`,
@@ -380,28 +399,31 @@ async function accountsOf(asset: Rec, input: LoadInput, c: CampaignRow): Promise
     const sp =
       (await graphItems(`/v1.0/servicePrincipals/${ref}?$select=displayName,appRoles`, 'an application'))[0] ?? {};
     const roles = new Map<string, string>(
-      (Array.isArray(sp.appRoles) ? sp.appRoles : []).map((r: any) => [
+      (Array.isArray(sp.appRoles) ? sp.appRoles : []).map((r: GraphAppRole) => [
         String(r.id),
         String(r.displayName ?? r.value ?? r.id),
       ]),
     );
-    const assignments = await graphItems(`/v1.0/servicePrincipals/${ref}/appRoleAssignedTo`, 'an application');
+    const assignments = await graphItems<GraphAssignment>(
+      `/v1.0/servicePrincipals/${ref}/appRoleAssignedTo`,
+      'an application',
+    );
     const userIds = [
-      ...new Set(assignments.filter((a: any) => a.principalType === 'User').map((a: any) => String(a.principalId))),
+      ...new Set(assignments.filter((a) => a.principalType === 'User').map((a) => String(a.principalId))),
     ];
-    const users = new Map<string, any>();
+    const users = new Map<string, GraphMember>();
     for (let n = 0; n < userIds.length; n += 15) {
       const ids = userIds
         .slice(n, n + 15)
         .map((x) => `'${x.replace(/[^\w-]/g, '')}'`)
         .join(',');
-      for (const u of await graphItems(
+      for (const u of await graphItems<GraphMember>(
         `/v1.0/users?$filter=id in (${ids})&$select=id,displayName,userPrincipalName,mail,accountEnabled`,
         'an application',
       ))
         users.set(String(u.id), u);
     }
-    return assignments.map((a: any) => {
+    return assignments.map((a) => {
       const u = users.get(String(a.principalId));
       const role =
         roles.get(String(a.appRoleId)) ??
@@ -430,7 +452,7 @@ async function accountsOf(asset: Rec, input: LoadInput, c: CampaignRow): Promise
       typeof cfg.itemsPath === 'string' ? cfg.itemsPath : undefined,
       typeof cfg.nextPath === 'string' ? cfg.nextPath : undefined,
     );
-    const text = (x: any, k: string) => (map[k] ? pick(x, map[k]) : undefined);
+    const text = (x: unknown, k: string) => (map[k] ? pick(x, map[k]) : undefined);
     run(
       'UPDATE campaigns SET options = ? WHERE id = ?',
       JSON.stringify({
@@ -645,7 +667,7 @@ function assignReviewers(c: CampaignRow): void {
           creator,
         ]
       : [
-          named(o.reviewerEmail ?? parse<any>(asset?.data ?? '{}', {}).access_reviewer),
+          named(o.reviewerEmail ?? parse<{ access_reviewer?: string }>(asset?.data ?? '{}', {}).access_reviewer),
           userWho(asset?.owner_id),
           creator,
         ];
@@ -899,7 +921,7 @@ export function refreshAccessFields(assetId: string): void {
     assetId,
   );
   if (!rec || rec.deleted_at) return;
-  const data = parse<Record<string, any>>(rec.data, {});
+  const data = parse<RecData>(rec.data, {});
   const months = MONTHS[String(data.access_review)];
   const last = one<{ d: string | null }>(
     `SELECT MAX(substr(closed_at, 1, 10)) AS d FROM campaigns WHERE kind = 'access_review' AND status = 'closed'
@@ -941,13 +963,14 @@ export async function startDueReviews(): Promise<number> {
     addDays(today(), 14),
   );
   for (const { id } of due) {
-    const asset = getRecord(id);
+    const asset = getRecord<{ next_access_review?: string }>(id);
     const starter = { id: asset.owner_id ?? '', name: 'Stellwerk' } as AuthUser;
     const c = createCampaign(
       {
         kind: 'access_review',
         recordId: id,
-        dueDate: asset.data.next_access_review > today() ? asset.data.next_access_review : addDays(today(), 14),
+        // Without a date the comparison is false, and the review is due in two weeks.
+        dueDate: asset.data.next_access_review! > today() ? asset.data.next_access_review : addDays(today(), 14),
         options: { http: previousHttp(id) },
       },
       starter,

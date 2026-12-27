@@ -245,36 +245,47 @@ export const MASK = '********';
 const MAX_ADDRESS = 2000;
 const LOGO = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 
-const get = (o: any, path: string) => path.split('.').reduce((x, k) => x?.[k], o);
-const set = (o: any, path: string, v: unknown) => {
+/** A group of settings, where one is expected. The code checks what really stands there. */
+type Node = Record<string, unknown> | null | undefined;
+const get = (o: unknown, path: string) => path.split('.').reduce<unknown>((x, k) => (x as Node)?.[k], o);
+const set = (o: unknown, path: string, v: unknown) => {
   const keys = path.split('.');
   const last = keys.pop()!;
-  const target = keys.reduce((x, k) => x?.[k], o);
-  if (target && typeof target === 'object') target[last] = v;
+  const target = keys.reduce<unknown>((x, k) => (x as Node)?.[k], o);
+  if (target && typeof target === 'object') (target as Record<string, unknown>)[last] = v;
 };
 
 /** Merges stored values over defaults, keeping the shape and types of the defaults. */
-function merge(base: any, over: any): any {
+function merge(base: Node, over: Node): unknown {
   // Lists are replaced as a whole. What is in them is checked where they are saved.
   if (Array.isArray(base)) return structuredClone(Array.isArray(over) ? over : base);
   if (typeof base !== 'object' || base === null) return typeof over === typeof base ? over : base;
-  const out: any = {};
-  for (const k of Object.keys(base)) out[k] = over && k in over ? merge(base[k], over[k]) : structuredClone(base[k]);
+  const out: Record<string, unknown> = {};
+  // Text or a number where a group of settings belongs is not caught here: `in` throws on it.
+  for (const k of Object.keys(base))
+    out[k] = over && k in over ? merge(base[k] as Node, over[k] as Node) : structuredClone(base[k]);
   return out;
 }
+
+/** The parts of a change that are read as they were sent, next to the merged settings. Nothing in them is checked yet. */
+type Sent = {
+  documents?: { reviewers?: unknown; approvers?: unknown; releasedStates?: unknown };
+  integrations?: { tenable?: { accessKey?: unknown; secretKey?: unknown } };
+  protectionFlow?: { rto?: unknown };
+} | null;
 
 let cache: Settings | null = null;
 
 export function getSettings(): Settings {
   if (cache) return cache;
-  const stored: any = {};
+  const stored: Record<string, unknown> & Pick<NonNullable<Sent>, 'documents'> = {};
   for (const row of all<{ key: string; value: string }>('SELECT key, value FROM settings'))
     stored[row.key] = parse(row.value, {});
   const s = merge(defaults, stored) as Settings;
   // Maps keyed by document type have no keys in the defaults, so the merge leaves them empty. They are taken as saved.
   for (const k of ['reviewers', 'approvers'] as const) {
     const v = stored.documents?.[k];
-    if (v && typeof v === 'object' && !Array.isArray(v)) s.documents[k] = v;
+    if (v && typeof v === 'object' && !Array.isArray(v)) (s.documents as Record<typeof k, unknown>)[k] = v;
   }
   for (const p of SECRET_PATHS) {
     const v = get(s, p);
@@ -300,11 +311,11 @@ export function maskedSettings(): Settings {
 /** `check` sees the settings as they would be saved and may refuse them by throwing. */
 export function updateSettings(patch: unknown, check?: (next: Settings) => void): Settings {
   const current = getSettings();
-  const next = merge(current, patch) as Settings;
+  const next = merge(current, patch as Node) as Settings;
   // Maps keyed by document type are replaced as a whole: merging would keep only the keys there were before.
   for (const k of ['reviewers', 'approvers', 'releasedStates'] as const) {
-    const v = (patch as any)?.documents?.[k];
-    if (v !== undefined) next.documents[k] = v;
+    const v = (patch as Sent)?.documents?.[k];
+    if (v !== undefined) (next.documents as Record<typeof k, unknown>)[k] = v;
   }
   // The risk method changes only with a mapping of the ratings: PUT /api/admin/risk-method.
   next.risk.method = current.risk.method;
@@ -328,13 +339,13 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   ten.baseUrl = noTrailingSlash(String(ten.baseUrl ?? '').trim()).replace(/\/(rest|vulns|tio)(\/.*)?$/i, '');
   if (ten.baseUrl !== tenWas.baseUrl || ten.product !== tenWas.product) {
     if (
-      (patch as any)?.integrations?.tenable?.accessKey === MASK ||
-      (patch as any)?.integrations?.tenable?.accessKey === undefined
+      (patch as Sent)?.integrations?.tenable?.accessKey === MASK ||
+      (patch as Sent)?.integrations?.tenable?.accessKey === undefined
     )
       ten.accessKey = '';
     if (
-      (patch as any)?.integrations?.tenable?.secretKey === MASK ||
-      (patch as any)?.integrations?.tenable?.secretKey === undefined
+      (patch as Sent)?.integrations?.tenable?.secretKey === MASK ||
+      (patch as Sent)?.integrations?.tenable?.secretKey === undefined
     )
       ten.secretKey = '';
   }
@@ -416,7 +427,8 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   next.exceptions.maxMonths = int(next.exceptions.maxMonths, 1, 60, 12);
   next.exceptions.selfApproval = next.exceptions.selfApproval === true;
   // The rule list is replaced as a whole, like the reviewers above.
-  if (Array.isArray((patch as any)?.protectionFlow?.rto)) next.protectionFlow.rto = (patch as any).protectionFlow.rto;
+  if (Array.isArray((patch as Sent)?.protectionFlow?.rto))
+    next.protectionFlow.rto = (patch as Sent)!.protectionFlow!.rto as Settings['protectionFlow']['rto'];
   const levelsMax = next.risk.protection.length;
   // A level above the scale becomes its highest level, so a smaller scale keeps the rules meaningful.
   const lvl = (v: unknown, _fallback: number) =>
@@ -425,7 +437,7 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   for (const k of ['low', 'medium', 'high', 'critical'] as const) pf.criticality[k] = lvl(pf.criticality[k], 0);
   if (!Array.isArray(pf.rto) || pf.rto.length > 8) throw new HttpError(400, 'At most 8 RTO thresholds');
   pf.rto = pf.rto
-    .map((t: any) => {
+    .map((t: { hours?: unknown; level?: unknown } | null) => {
       const hours = Number(t?.hours);
       if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 365)
         throw new HttpError(400, 'An RTO threshold is a number of hours');
@@ -463,16 +475,17 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
     throw new HttpError(400, 'The Tenable address must start with http:// or https://');
   ten.accessKey = ten.accessKey.trim();
   ten.secretKey = ten.secretKey.trim();
-  const people = (v: any): People => ({
+  type SentPeople = { users?: unknown; groups?: unknown; all?: unknown } | null | undefined;
+  const people = (v: SentPeople): People => ({
     users: (Array.isArray(v?.users) ? v.users : []).filter((x: unknown) => typeof x === 'string').slice(0, 50),
     groups: (Array.isArray(v?.groups) ? v.groups : []).filter((x: unknown) => typeof x === 'string').slice(0, 50),
   });
-  const perType = (v: any, withAll = false): Record<string, Approvers> =>
+  const perType = (v: Record<string, SentPeople> | null | undefined, withAll = false): Record<string, Approvers> =>
     Object.fromEntries(
       Object.entries(v && typeof v === 'object' ? v : {})
         .filter(([k]) => /^[\w*-]{1,40}$/.test(k))
         .slice(0, 40)
-        .map(([k, x]: [string, any]) => [k, { ...people(x), ...(withAll && x?.all === true ? { all: true } : {}) }])
+        .map(([k, x]) => [k, { ...people(x), ...(withAll && x?.all === true ? { all: true } : {}) }])
         .filter(([, x]) => (x as People).users.length || (x as People).groups.length),
     );
   const states = Array.isArray(next.documents?.releasedStates)
@@ -498,8 +511,9 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   };
   if (!Array.isArray(next.incidents.deadlines) || next.incidents.deadlines.length > 20)
     throw new HttpError(400, 'At most 20 reporting deadlines');
+  type Applies = IncidentDeadline['applies'];
   const seen = new Set<string>();
-  next.incidents.deadlines = next.incidents.deadlines.map((d: any) => {
+  next.incidents.deadlines = next.incidents.deadlines.map((d: { [K in keyof IncidentDeadline]?: unknown } | null) => {
     const name = String(d?.name ?? '')
       .replace(/\s+/g, ' ')
       .trim();
@@ -519,20 +533,20 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
       name,
       hours,
       enabled: d?.enabled === true,
-      applies: (DEADLINE_APPLIES as readonly string[]).includes(d?.applies) ? d.applies : 'all',
+      applies: (DEADLINE_APPLIES as readonly unknown[]).includes(d?.applies) ? (d!.applies as Applies) : 'all',
     };
   });
   check?.(next);
   const toStore = structuredClone(next);
   for (const p of SECRET_PATHS) {
     const v = get(toStore, p);
-    if (v) set(toStore, p, encrypt(v));
+    if (v) set(toStore, p, encrypt(v as string));
   }
   for (const key of Object.keys(defaults)) {
     run(
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
       key,
-      JSON.stringify((toStore as any)[key]),
+      JSON.stringify(toStore[key as keyof Settings]),
     );
   }
   cache = next;

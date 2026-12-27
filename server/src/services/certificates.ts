@@ -142,7 +142,8 @@ let warned = false;
 
 /** Puts the uploaded certificates next to the public ones (and those from NODE_EXTRA_CA_CERTS) as the default trust. */
 export function applyCertificates(): void {
-  const t = tls as any;
+  // The types describe the newest Node.js. An older one does not have these two functions.
+  const t = tls as Partial<typeof tls>;
   if (typeof t.setDefaultCACertificates !== 'function' || typeof t.getCACertificates !== 'function') {
     if (!warned) {
       warned = true;
@@ -150,7 +151,7 @@ export function applyCertificates(): void {
     }
     return;
   }
-  base ??= t.getCACertificates('default') as string[];
+  base ??= t.getCACertificates('default');
   const own = all<{ pem: string }>('SELECT pem FROM certificates').map((r) => r.pem);
   t.setDefaultCACertificates([...base, ...own]);
 }
@@ -240,7 +241,7 @@ export async function checkConnection(input: unknown): Promise<CheckResult> {
       () => {
         const chain: CheckResult['chain'] = [];
         const seen = new Set<string>();
-        let c: any = conn.getPeerCertificate(true);
+        let c: tls.DetailedPeerCertificate | undefined = conn.getPeerCertificate(true);
         while (c && c.raw && !seen.has(c.fingerprint256) && chain.length < 8) {
           seen.add(c.fingerprint256);
           const x = new crypto.X509Certificate(c.raw);
@@ -264,7 +265,7 @@ export async function checkConnection(input: unknown): Promise<CheckResult> {
       conn.destroy();
       reject(new HttpError(502, 'The server did not answer in time'));
     });
-    conn.on('error', (e: any) =>
+    conn.on('error', (e: NodeJS.ErrnoException) =>
       reject(
         new HttpError(
           502,

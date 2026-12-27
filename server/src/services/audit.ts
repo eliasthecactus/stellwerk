@@ -1,6 +1,7 @@
 import { all, one, run, txImmediate } from '../db.js';
 import { canonical, now, sha256 } from '../crypto.js';
 import type { Actor } from '../http.js';
+import type { AuditLogRow } from '../rows.js';
 
 export type AuditInput = {
   actor: Actor;
@@ -53,7 +54,7 @@ function append(e: AuditInput): void {
 export function verifyAuditChain(): { ok: boolean; entries: number; brokenAt: number | null } {
   let prev = GENESIS;
   let count = 0;
-  for (const r of all<any>('SELECT * FROM audit_log ORDER BY seq')) {
+  for (const r of all<AuditLogRow>('SELECT * FROM audit_log ORDER BY seq')) {
     const entry = {
       ts: r.ts,
       actor_id: r.actor_id,
