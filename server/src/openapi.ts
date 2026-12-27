@@ -1,7 +1,6 @@
 import { config } from './config.js';
 import { productName } from './services/settings.js';
 import { modules, type Field } from './modules.js';
-import { RELATIONS } from './services/records.js';
 import { AREAS } from './services/acl.js';
 import type { RouteEntry } from './schemas.js';
 
@@ -54,9 +53,13 @@ const tagOf = (path: string): string => TAGS.find(([prefix]) => path.startsWith(
 
 type JsonSchema = {
   properties?: Record<string, { description?: string }>;
+  /** Properties named by a pattern, such as the filters `f.<field>` of a list. `title` stands in for the name. */
+  patternProperties?: Record<string, { title?: string; description?: string }>;
   required?: string[];
 };
 type Operation = { parameters?: object[] } & Record<string, unknown>;
+/** What a route that takes a file is sent: the file, as the part `file` of a form. */
+const FILE = { type: 'object', properties: { file: { type: 'string', format: 'binary' } } };
 const DESCRIBED = ['get', 'post', 'put', 'patch', 'delete'];
 
 /**
@@ -73,7 +76,10 @@ function describeFromSchemas(paths: Record<string, Record<string, unknown>>, rou
     const parameters = [
       ...[...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => {
         const { description, ...rest } = params?.properties?.[name] ?? { type: 'string' };
-        return { name, in: 'path', required: true, ...(description ? { description } : {}), schema: rest };
+        // `{module}` is the key of a register everywhere. Which registers there are is known only while the server
+        // runs, so the schema of a route cannot list them: the reference does.
+        const schema = name === 'module' ? { ...rest, enum: modules.map((m) => m.key) } : rest;
+        return { name, in: 'path', required: true, ...(description ? { description } : {}), schema };
       }),
       ...Object.entries(query?.properties ?? {}).map(([name, { description, ...rest }]) => ({
         name,
@@ -82,13 +88,26 @@ function describeFromSchemas(paths: Record<string, Record<string, unknown>>, rou
         ...(description ? { description } : {}),
         schema: rest,
       })),
+      ...Object.values(query?.patternProperties ?? {})
+        .filter((p) => p.title)
+        .map(({ title, description, ...rest }) => ({
+          name: title,
+          in: 'query',
+          required: false,
+          ...(description ? { description } : {}),
+          schema: rest,
+        })),
     ];
     const operation: Operation = {
       tags: schema.tags ?? [tagOf(path)],
       summary: schema.summary,
       ...(schema.description ? { description: schema.description } : {}),
       ...(parameters.length ? { parameters } : {}),
-      ...(schema.body ? { requestBody: json(schema.body) } : {}),
+      ...(schema.body
+        ? { requestBody: json(schema.body) }
+        : schema.consumes?.includes('multipart/form-data')
+          ? { requestBody: { content: { 'multipart/form-data': { schema: FILE } } } }
+          : {}),
       responses: schema.answers
         ? Object.fromEntries(
             Object.entries(schema.answers).map(([status, a]) => [
@@ -202,218 +221,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
       },
     ],
     paths: {
-      '/api/meta': {
-        get: {
-          tags: ['Records'],
-          summary: 'Modules, fields, statuses and permissions',
-          description:
-            'The answer carries an `ETag`. Sent back as `If-None-Match`, it is answered with `304` and no body as long as nothing changed.',
-          responses: { ...ok('Metadata'), 304: { description: 'Nothing changed since the answer with this `ETag`' } },
-        },
-      },
-      '/api/records/{module}': {
-        parameters: [moduleParam],
-        get: {
-          tags: ['Records'],
-          summary: 'List records',
-          parameters: [
-            { name: 'search', in: 'query', schema: { type: 'string' } },
-            {
-              name: 'status',
-              in: 'query',
-              description: 'One status or several separated by commas',
-              schema: { type: 'string' },
-            },
-            { name: 'open', in: 'query', description: 'Leave out closed records', schema: { type: 'boolean' } },
-            { name: 'owner', in: 'query', description: 'User id, or `me`', schema: { type: 'string' } },
-            {
-              name: 'f.<field>',
-              in: 'query',
-              description: 'Filter by a field value, for example `f.severity=high`',
-              schema: { type: 'string' },
-            },
-            { name: 'sort', in: 'query', schema: { type: 'string' } },
-            { name: 'order', in: 'query', schema: { type: 'string', enum: ['asc', 'desc'] } },
-            { name: 'limit', in: 'query', schema: { type: 'integer', default: 50, maximum: 1000 } },
-            { name: 'offset', in: 'query', schema: { type: 'integer' } },
-          ],
-          responses: ok('Records', {
-            type: 'object',
-            properties: { total: { type: 'integer' }, items: { type: 'array', items: ref('Record') } },
-          }),
-        },
-        post: {
-          tags: ['Records'],
-          summary: 'Create a record',
-          requestBody: json(ref('RecordInput')),
-          responses: { 201: { description: 'Created', ...json(ref('Record')) } },
-        },
-      },
-      '/api/records/{module}/{id}/versions/{seq}': {
-        parameters: [
-          moduleParam,
-          recordParam,
-          {
-            name: 'seq',
-            in: 'path',
-            required: true,
-            description: 'Number of a history entry of the record',
-            schema: { type: 'integer' },
-          },
-        ],
-        get: {
-          tags: ['Records'],
-          summary: 'The record as it was after a history entry, as the fields that differ from today',
-          responses: ok('Version'),
-        },
-      },
-      '/api/records/{module}/{id}/versions/{seq}/restore': {
-        parameters: [
-          moduleParam,
-          recordParam,
-          {
-            name: 'seq',
-            in: 'path',
-            required: true,
-            description: 'Number of a history entry of the record',
-            schema: { type: 'integer' },
-          },
-        ],
-        post: {
-          tags: ['Records'],
-          summary: 'Bring fields back to their values of an earlier version',
-          description:
-            'With `fields` only those, without all that can be restored. The change is logged like any other.',
-          requestBody: json({ type: 'object', properties: { fields: { type: 'array', items: { type: 'string' } } } }),
-          responses: ok('Record', ref('Record')),
-        },
-      },
-      '/api/notifications': {
-        get: {
-          tags: ['Records'],
-          summary: 'The latest notifications of the current user and the number of unread ones',
-          responses: ok('Notifications'),
-        },
-      },
-      '/api/notifications/read': {
-        post: {
-          tags: ['Records'],
-          summary: 'Mark notifications as read',
-          description: 'With `ids` only those, without all of them.',
-          requestBody: json({ type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } } }),
-          responses: ok('Notifications'),
-        },
-      },
-      '/api/recycle-bin': {
-        get: {
-          tags: ['Records'],
-          summary: 'Deleted records of the registers the caller may delete in',
-          responses: ok('Deleted records', {
-            type: 'object',
-            properties: {
-              total: { type: 'integer' },
-              items: { type: 'array', items: { type: 'object' } },
-              can: { type: 'object', properties: { purge: { type: 'boolean' } } },
-            },
-          }),
-        },
-      },
-      '/api/recycle-bin/{id}/restore': {
-        parameters: [recordParam],
-        post: {
-          tags: ['Records'],
-          summary: 'Put a deleted record back',
-          description:
-            'The record returns with its fields, links, comments, attachments and history. Needs the delete permission of its register.',
-          responses: ok('Record', ref('Record')),
-        },
-      },
-      '/api/recycle-bin/{id}': {
-        parameters: [recordParam],
-        delete: {
-          tags: ['Records'],
-          summary: 'Delete a record for good',
-          description:
-            'Removes a deleted record with its links, comments and attachments. This cannot be undone. Needs admin.settings.',
-          responses: ok('Deleted'),
-        },
-      },
-      '/api/records/{module}/export.csv': {
-        parameters: [moduleParam],
-        get: { tags: ['Records'], summary: 'Export records as CSV', responses: { 200: { description: 'CSV file' } } },
-      },
-      '/api/records/{module}/{id}': {
-        parameters: [moduleParam, recordParam],
-        get: {
-          tags: ['Records'],
-          summary: 'Get a record with links, comments and attachments',
-          responses: ok('Record', ref('Record')),
-        },
-        patch: {
-          tags: ['Records'],
-          summary: 'Update a record',
-          description:
-            'Only the given properties and data fields change. With `base_version` (the `version` of the record as read), the answer is 409 when somebody else has changed one of the same fields since; its details name those fields.',
-          requestBody: json(ref('RecordInput')),
-          responses: ok('Record', ref('Record')),
-        },
-        delete: { tags: ['Records'], summary: 'Delete a record', responses: ok('Deleted') },
-      },
-      '/api/records/{module}/{id}/comments': {
-        parameters: [moduleParam, recordParam],
-        post: {
-          tags: ['Records'],
-          summary: 'Add a comment',
-          requestBody: json({ type: 'object', required: ['body'], properties: { body: { type: 'string' } } }),
-          responses: { 201: { description: 'Created' } },
-        },
-      },
-      '/api/records/{module}/{id}/activity': {
-        parameters: [moduleParam, recordParam],
-        get: {
-          tags: ['Records'],
-          summary: 'Change history of a record',
-          responses: ok('History', { type: 'array', items: { type: 'object' } }),
-        },
-      },
-      '/api/records/{module}/{id}/attachments': {
-        parameters: [moduleParam, recordParam],
-        post: {
-          tags: ['Records'],
-          summary: 'Upload an attachment',
-          requestBody: {
-            content: {
-              'multipart/form-data': {
-                schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
-              },
-            },
-          },
-          responses: { 201: { description: 'Created' } },
-        },
-      },
-      '/api/attachments/{id}': {
-        parameters: [idParam],
-        get: { tags: ['Records'], summary: 'Download an attachment', responses: { 200: { description: 'File' } } },
-        delete: { tags: ['Records'], summary: 'Delete an attachment', responses: ok('Deleted') },
-      },
-      '/api/search': {
-        get: {
-          tags: ['Records'],
-          summary: 'Search across all registers',
-          parameters: [{ name: 'q', in: 'query', required: true, schema: { type: 'string' } }],
-          responses: ok('Matches', { type: 'array', items: { type: 'object' } }),
-        },
-      },
-      '/api/dashboard': {
-        get: { tags: ['Records'], summary: 'Figures for the dashboard', responses: ok('Dashboard') },
-      },
-      '/api/my-work': {
-        get: {
-          tags: ['Records'],
-          summary: 'Tasks, owned records and approvals of the current user',
-          responses: ok('Work'),
-        },
-      },
       '/api/integrations': {
         get: {
           tags: ['Integrations'],
@@ -1224,7 +1031,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
           ],
           ['get', '/api/workflows/meta', 'Triggers, step types and condition operators the workflow editor offers'],
           ['get', '/api/forms/meta', 'Question types a form can have'],
-          ['get', '/api/directory', 'Active users and groups, for pickers'],
           [
             'get',
             '/api/people/search',
@@ -1278,26 +1084,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
         },
         {} as Record<string, any>,
       ),
-      '/api/links': {
-        post: {
-          tags: ['Links'],
-          summary: 'Link two records',
-          requestBody: json({
-            type: 'object',
-            required: ['a', 'b'],
-            properties: {
-              a: { type: 'string', description: 'Record id or reference' },
-              b: { type: 'string' },
-              relation: { type: 'string', enum: RELATIONS, default: 'related' },
-            },
-          }),
-          responses: { 201: { description: 'Created' } },
-        },
-      },
-      '/api/links/{id}': {
-        parameters: [idParam],
-        delete: { tags: ['Links'], summary: 'Remove a link', responses: ok('Deleted') },
-      },
       ...crud('Forms', '/api/forms', 'form', {
         get: { tags: ['Forms'], summary: 'Get a form', responses: ok('Form') },
         put: {
@@ -1576,22 +1362,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
                 },
               },
             },
-          },
-        },
-        RecordInput: {
-          type: 'object',
-          properties: {
-            base_version: { type: 'integer', description: 'Only for updates: the version the edit started from' },
-            title: { type: 'string' },
-            status: { type: 'string' },
-            owner_id: { type: ['string', 'null'] },
-            restricted_to: {
-              type: ['array', 'null'],
-              items: { type: 'string' },
-              description:
-                'Group ids. Only their members, the owner, the creator and administrators see the record. Null: everyone who may read the register.',
-            },
-            data: { type: 'object', description: 'See the `<module>_data` schemas' },
           },
         },
         WorkflowInput: {

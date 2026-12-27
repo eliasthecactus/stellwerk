@@ -68,10 +68,12 @@ import { audit } from '../services/audit.js';
 import {
   Emptyable,
   Id,
+  IdOf,
   Ids,
   IsoDate,
   Loose,
   Nullable,
+  RecordParams,
   Reference,
   Text,
   TokenParams,
@@ -94,8 +96,6 @@ const csv = (reply: { header: (name: string, value: string) => unknown }, name: 
 // missing, a status that is still in use, a formula that cannot be read), the schema says the kind of the value
 // alone, and the service goes on saying what is wrong with it.
 
-/** The id of something in an address, with what it is the id of. */
-const IdOf = (description: string) => Type.String({ minLength: 1, maxLength: 100, description });
 /** True or false, where a request may leave it out or send null. */
 const Flag = (description: string) => Type.Optional(Nullable(Type.Boolean(), description));
 
@@ -359,10 +359,6 @@ const NewValue = Type.Object({
 
 // ----- gaps and AI -----
 
-const RecordParams = Type.Object({
-  module: IdOf('The key of the register, such as risks'),
-  id: IdOf('The id of the record, or its reference such as RSK-0001'),
-});
 const RecordToReview = Type.Object({
   module: Text(100, 'The key of the register, such as risks'),
   id: IdOf('The id of the record, or its reference'),

@@ -574,26 +574,29 @@ export function listRecords(moduleKey: string, q: ListQuery = {}): { items: Rec[
     where.push(`r.id IN (${q.ids.map(() => '?').join(',') || "''"})`);
     params.push(...q.ids);
   }
+  // What a request names is looked up, and the statement is written with what was found: the key of a field as the
+  // register has it, the name of a column as it stands here. Nothing a request sent becomes part of the statement.
   for (const [key, value] of Object.entries(q.filters || {})) {
-    if (!mod.fields.some((f) => f.key === key)) throw badRequest(`Unknown filter field "${key}"`);
-    where.push(`CAST(json_extract(r.data, '$.${key}') AS TEXT) = ?`);
+    const field = mod.fields.find((f) => f.key === key);
+    if (!field) throw badRequest(`Unknown filter field "${key}"`);
+    where.push(`CAST(json_extract(r.data, '$.${field.key}') AS TEXT) = ?`);
     params.push(value === 'true' ? '1' : value === 'false' ? '0' : value);
   }
-  const core = ['ref', 'title', 'status', 'created_at', 'updated_at'];
+  const column = ['ref', 'title', 'status', 'created_at', 'updated_at'].find((c) => c === q.sort);
+  const sortField = mod.fields.find((f) => f.key === q.sort);
   let sort = 'r.updated_at';
-  if (q.sort && core.includes(q.sort)) sort = `r.${q.sort}`;
+  if (column) sort = `r.${column}`;
   else if (q.sort === 'owner') sort = 'u.name';
-  else if (q.sort && mod.fields.some((f) => f.key === q.sort)) sort = `json_extract(r.data, '$.${q.sort}')`;
+  else if (sortField) sort = `json_extract(r.data, '$.${sortField.key}')`;
   const order = q.order === 'asc' ? 'ASC' : 'DESC';
   const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 1000);
   const offset = Math.max(Number(q.offset) || 0, 0);
   const w = where.join(' AND ');
-  const total = one<{ n: number }>(`SELECT COUNT(*) AS n FROM records r WHERE ${w}`, ...params)!.n;
+  // The values go in as one list each (see `db.ts`), so that it is plain which argument is the statement.
+  const total = one<{ n: number }>(`SELECT COUNT(*) AS n FROM records r WHERE ${w}`, params)!.n;
   const items = all<RecordRow>(
     `${SELECT} WHERE ${w} ORDER BY ${sort} ${order} NULLS LAST, r.ref ASC LIMIT ? OFFSET ?`,
-    ...params,
-    limit,
-    offset,
+    [...params, limit, offset],
   ).map(hydrate);
   return { items, total };
 }
