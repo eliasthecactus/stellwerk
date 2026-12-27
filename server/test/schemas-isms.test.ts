@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { client, publish, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
+import { slug } from '../src/services/customize.js';
 
 // Registers, evidence, frameworks, acknowledgements, KPIs and the assistant say in their schema what they take. A
 // value of the wrong kind is refused before anything is read or changed. What a service behind a route says in its
@@ -211,6 +212,22 @@ describe('schemas of registers, evidence, frameworks, acknowledgements and KPIs'
         description: { en: 'Where it stands' },
       });
     });
+  });
+
+  it('makes the key of a register or a field from its name, whatever stands around the name', () => {
+    const cases: [string, string, number?][] = [
+      ['Waivers', 'waivers'],
+      ['  Waivers & Exceptions!  ', 'waivers_exceptions'],
+      ['__Waivers__', 'waivers'],
+      ['Ausnahmen für Gäste (Straße)', 'ausnahmen_fur_gaste_strasse'],
+      ['---', ''],
+      ['', ''],
+      // Cut at the length, and no underscore left at the cut.
+      ['Risk of data loss', 'risk_of', 8],
+      ['a b', 'a', 2],
+      [`${'_'.repeat(50_000)}Long${' _'.repeat(50_000)}`, 'long'],
+    ];
+    for (const [name, key, max] of cases) expect(slug(name, max), JSON.stringify(name.slice(0, 40))).toBe(key);
   });
 
   describe('registers, as the page sends them back', () => {
