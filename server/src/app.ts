@@ -214,7 +214,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       // The web build leaves a Brotli and a gzip copy next to each text file (web/scripts/precompress.mjs). The one the
       // browser accepts is sent, and every answer says `vary: accept-encoding`. The copies have no address of their
       // own. Nothing else is compressed: an answer of the API can hold a record next to text somebody else chose, and
-      // its compressed length would tell an observer of the connection when the two agree.
+      // its compressed length would tell an observer of the connection when the two agree. The one exception is an
+      // answer sent with `sendShared` (http.ts), which says when that is safe.
       preCompressed: true,
       globIgnore: ['**/*.br', '**/*.gz'],
       setHeaders(res, file) {

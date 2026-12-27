@@ -5,7 +5,18 @@ import { all, one, run, parse } from '../db.js';
 import { config } from '../config.js';
 import { now, sha256, uuid } from '../crypto.js';
 import { AREAS, modules, permissionCatalogue } from '../modules.js';
-import { HttpError, actorOf, authed, badRequest, can, forbidden, need, notFound, type AuthUser } from '../http.js';
+import {
+  HttpError,
+  actorOf,
+  authed,
+  badRequest,
+  can,
+  forbidden,
+  need,
+  notFound,
+  sendShared,
+  type AuthUser,
+} from '../http.js';
 import { audit } from '../services/audit.js';
 import {
   RELATIONS,
@@ -89,16 +100,19 @@ const csvCell = (v: unknown) => {
 };
 
 export function registerRecordRoutes(app: FastifyInstance): void {
-  app.get('/api/meta', async (req) => {
+  // The definitions, which the web app reads at every start: 100 kB that change when somebody with `admin.settings`
+  // changes a register or the risk method, and with a new version. Nothing in them depends on who asks or on what
+  // the request says, so they are sent the way `sendShared` describes. Keep it that way, or send them plainly again.
+  app.get('/api/meta', async (req, reply) => {
     authed(req);
-    return {
+    return sendShared(req, reply, {
       version: config.version,
       modules: modules.map(({ compute: _c, ...m }) => m),
       areas: AREAS,
       permissions: permissionCatalogue,
       relations: RELATIONS,
       risk: riskMeta(),
-    };
+    });
   });
 
   /** People and groups, for owner and approver pickers. */

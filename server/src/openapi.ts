@@ -146,7 +146,13 @@ export function buildOpenApi(): object {
     ],
     paths: {
       '/api/meta': {
-        get: { tags: ['Records'], summary: 'Modules, fields, statuses and permissions', responses: ok('Metadata') },
+        get: {
+          tags: ['Records'],
+          summary: 'Modules, fields, statuses and permissions',
+          description:
+            'The answer carries an `ETag`. Sent back as `If-None-Match`, it is answered with `304` and no body as long as nothing changed.',
+          responses: { ...ok('Metadata'), 304: { description: 'Nothing changed since the answer with this `ETag`' } },
+        },
       },
       '/api/records/{module}': {
         parameters: [moduleParam],

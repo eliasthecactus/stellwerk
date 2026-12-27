@@ -112,6 +112,8 @@ The build prints the size of every file and warns above 600 kB. React, the route
 
 After that, `web/scripts/precompress.mjs` writes a Brotli and a gzip copy next to every text file of 1 kB or more (`index.js.br`, `index.js.gz`). The server sends the copy a browser accepts, so it compresses nothing while a request waits. A file the server finds without copies, such as one from a build made with `vite build` alone, is sent as it is. Answers of the API are not compressed, see the comment in `server/src/app.ts`.
 
+The one exception is `GET /api/meta`, the definitions the web app reads at every start. It is sent with `sendShared` (`server/src/http.ts`): compressed, and with an `ETag`, so a browser that has the answer is told `304` instead of getting it again. That is right only for an answer that is the same for everybody who may have it and holds nothing a request chose. Use `sendShared` for another route only if both are true, and keep them true for `/api/meta`: `server/test/shared-answer.test.ts` checks both.
+
 ## Documentation
 
 The pages under `docs/` are plain Markdown and are published twice from the same files:
