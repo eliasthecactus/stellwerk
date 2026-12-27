@@ -378,7 +378,7 @@ async function accountsOf(asset: Rec, input: LoadInput, c: CampaignRow): Promise
     if (!/^[\w-]{8,64}$/.test(ref))
       throw badRequest(`${asset.ref}: the object ID of the Entra ID group is missing or not valid`);
     const group = (await graphItems(`/v1.0/groups/${ref}?$select=displayName`, 'a group'))[0];
-    const members = await graphItems(
+    const members = await graphItems<GraphMember>(
       `/v1.0/groups/${ref}/transitiveMembers?$select=id,displayName,userPrincipalName,mail,accountEnabled`,
       'a group',
     );
@@ -404,7 +404,7 @@ async function accountsOf(asset: Rec, input: LoadInput, c: CampaignRow): Promise
         String(r.displayName ?? r.value ?? r.id),
       ]),
     );
-    const assignments: GraphAssignment[] = await graphItems(
+    const assignments = await graphItems<GraphAssignment>(
       `/v1.0/servicePrincipals/${ref}/appRoleAssignedTo`,
       'an application',
     );
@@ -417,7 +417,7 @@ async function accountsOf(asset: Rec, input: LoadInput, c: CampaignRow): Promise
         .slice(n, n + 15)
         .map((x) => `'${x.replace(/[^\w-]/g, '')}'`)
         .join(',');
-      for (const u of await graphItems(
+      for (const u of await graphItems<GraphMember>(
         `/v1.0/users?$filter=id in (${ids})&$select=id,displayName,userPrincipalName,mail,accountEnabled`,
         'an application',
       ))

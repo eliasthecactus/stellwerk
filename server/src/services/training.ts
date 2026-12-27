@@ -957,7 +957,10 @@ type GraphSimulationUser = {
 
 /** Attack simulations in Microsoft Defender, newest first (permission AttackSimulation.Read.All). */
 export async function defenderSimulations() {
-  const items = await graphItems('/v1.0/security/attackSimulation/simulations', 'the list of simulations');
+  const items = await graphItems<GraphSimulation>(
+    '/v1.0/security/attackSimulation/simulations',
+    'the list of simulations',
+  );
   return items
     .map((s: GraphSimulation) => ({
       id: String(s.id),

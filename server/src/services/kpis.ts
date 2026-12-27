@@ -474,8 +474,16 @@ export const setGraphEndpoints = (base: string | null, login: string | null) => 
   graphToken = null;
 };
 
-/** All items of a Graph list, page after page. Also used by training (attack simulations) and access reviews. */
-export async function graphItems(path: string, purpose = 'a KPI', opts: { pages?: number } = {}): Promise<Item[]> {
+/**
+ * All items of a Graph list, page after page. Also used by training (attack simulations) and access reviews.
+ * A caller that knows what the list holds names it, as in `graphItems<GraphMember>(…)`. As with a row in `one<T>()`,
+ * that is what the caller expects of Graph, not something that is checked here.
+ */
+export async function graphItems<T = Item>(
+  path: string,
+  purpose = 'a KPI',
+  opts: { pages?: number } = {},
+): Promise<T[]> {
   const token = await graphAccessToken();
   const headers = { accept: 'application/json', authorization: `Bearer ${token}`, ConsistencyLevel: 'eventual' };
   const items: Item[] = [];
@@ -495,7 +503,7 @@ export async function graphItems(path: string, purpose = 'a KPI', opts: { pages?
         `Microsoft Graph returned too many items for ${purpose}. Narrow the request with $filter.`,
       );
   }
-  return items;
+  return items as T[];
 }
 
 function recordItems(module: string): Item[] {
