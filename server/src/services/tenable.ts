@@ -3,7 +3,7 @@
  * Tenable Vulnerability Management (cloud) or Tenable Security Center (on premises) and linked to a record. Only the
  * reference is stored. Nothing is imported, no record is made or changed from Tenable, and nothing is written to it.
  */
-import { HttpError, badRequest } from '../http.js';
+import { HttpError, badRequest, noTrailingSlash } from '../http.js';
 import type { ExternalItem } from './integrations.js';
 import { checkHost } from './requests.js';
 import { getSettings } from './settings.js';
@@ -38,7 +38,7 @@ async function call(
   opts: { body?: unknown; missing?: number[] } = {},
 ): Promise<any> {
   const name = PRODUCT_NAME[c.product];
-  const url = new URL(c.baseUrl.replace(/\/+$/, '') + path);
+  const url = new URL(noTrailingSlash(c.baseUrl) + path);
   await checkHost(url);
   let res: Response;
   try {

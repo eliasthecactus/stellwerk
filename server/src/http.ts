@@ -80,6 +80,19 @@ export function str(v: unknown, field: string, opts: { max?: number; optional?: 
   return s;
 }
 
-export const isEmail = (s: unknown): s is string => typeof s === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
+/**
+ * Something before the @, and after it a name with a dot inside. The pattern names the first dot it may stop at, so it
+ * reads a text once. Written as `[^@\s]+\.[^@\s]+` it tried every dot of a long text in turn, which took minutes for
+ * the largest body a request may have, and the server answered nobody meanwhile.
+ */
+const EMAIL = /^[^@\s]+@[^@\s][^@\s.]*\.[^@\s]+$/;
+export const isEmail = (s: unknown): s is string => typeof s === 'string' && EMAIL.test(s);
+
+/** The text without the slashes at its end. `replace(/\/+$/, '')` starts over at every slash of a long run of them. */
+export function noTrailingSlash(s: string): string {
+  let end = s.length;
+  while (end > 0 && s[end - 1] === '/') end--;
+  return s.slice(0, end);
+}
 export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

@@ -92,6 +92,7 @@ Some functions make the server call addresses that a user enters. Those requests
 - The AI, d.3, TOPdesk and Microsoft 365 connections call the addresses an administrator enters. Give `admin.settings` only to people you trust in the same way.
 - Credentials belong in HTTP connections, which only administrators see and change. A secret is only sent to addresses that start with the base address of its connection. See [HTTP connections](../admin/http-connections.md).
 - Redirects, answers larger than 10 MB and link-local addresses such as the cloud metadata address `169.254.169.254` are refused. Requests time out after 20 seconds.
+- For the requests of workflows and KPIs that check is made on the address the connection goes to, so a name that changes its answer cannot get around it. Ports of other protocols, such as 25 for mail, are refused as well.
 
 If the server should not reach certain networks at all, block that in the firewall of the host or the container network.
 

@@ -9,6 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { setup, type Client } from './helpers.js';
 import tls from 'node:tls';
 import { processOutbox, setTestSender, type Mail } from '../src/services/mail.js';
+import { send } from '../src/services/requests.js';
 
 let app: FastifyInstance;
 let admin: Client;
@@ -81,9 +82,19 @@ const reach = async () => {
   }
 };
 
+/** The same through a request of a KPI or a workflow step, which makes its own connections. */
+const request = async () => {
+  try {
+    return (await send({ method: 'GET', url, headers: [], bodyType: 'none' })).text;
+  } catch (e: any) {
+    return `fail ${e.message}`;
+  }
+};
+
 describe('trusted certificates', () => {
   it('accepts an internal CA for every outgoing connection once it is uploaded', async () => {
     expect(await reach()).toMatch(/^fail/);
+    expect(await request()).toMatch(/^fail localhost:\d+ could not be reached \(UNABLE_TO_VERIFY_LEAF_SIGNATURE\)/);
     const before = (await admin.post('/api/admin/certificates/check', { target: url })).body;
     expect(before.trusted).toBe(false);
     expect(before.chain[0].subject).toContain('CN=localhost');
@@ -102,6 +113,7 @@ describe('trusted certificates', () => {
     expect((await admin.post('/api/admin/certificates', { content: pem('ca.pem') })).body.added).toEqual([]);
 
     expect(await reach()).toBe('hello');
+    expect(await request()).toBe('hello');
     expect((await admin.post('/api/admin/certificates/check', { target: url })).body.trusted).toBe(true);
 
     // DER works as well, sent as base64.
@@ -112,6 +124,7 @@ describe('trusted certificates', () => {
     expect(list).toHaveLength(1);
     expect((await admin.del(`/api/admin/certificates/${list[0].id}`)).status).toBe(200);
     expect(await reach()).toMatch(/^fail/);
+    expect(await request()).toMatch(/^fail/);
 
     const log = (await admin.get('/api/admin/audit')).body;
     expect(JSON.stringify(log)).toContain('certificate.added');

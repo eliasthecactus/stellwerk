@@ -78,9 +78,10 @@ function parseFilter(filter: string | undefined, columns: Record<string, string>
   if (!filter) return { sql: '', params: [] };
   const m = /^\s*([\w.]+)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/i.exec(filter);
   if (!m) throw new ScimError(400, 'Only filters of the form `attribute eq "value"` are supported', 'invalidFilter');
-  const col = columns[m[1].toLowerCase()];
-  if (!col) throw new ScimError(400, `Filtering by ${m[1]} is not supported`, 'invalidFilter');
-  return { sql: `WHERE ${col} = ? COLLATE NOCASE`, params: [m[2].replace(/\\(.)/g, '$1')] };
+  // Looked up by its own name only: every object also answers to "constructor" and the like.
+  const name = m[1].toLowerCase();
+  if (!Object.hasOwn(columns, name)) throw new ScimError(400, `Filtering by ${m[1]} is not supported`, 'invalidFilter');
+  return { sql: `WHERE ${columns[name]} = ? COLLATE NOCASE`, params: [m[2].replace(/\\(.)/g, '$1')] };
 }
 
 function paging(q: Record<string, string>) {

@@ -19,7 +19,7 @@ Choose *Add connection* and fill in:
 | Field | Meaning |
 | --- | --- |
 | *Name* | How the connection is called in the editors, for example "Jira". Must be unique, at most 80 characters. |
-| *Base address* | A full address that starts with `https://` or `http://`, for example `https://jira.example.ch/rest/api/2`. Requests add their path to it. A trailing slash is removed. User name and password inside the address are refused. |
+| *Base address* | A full address that starts with `https://` or `http://`, for example `https://jira.example.ch/rest/api/2`. Requests add their path to it. A trailing slash is removed. User name and password inside the address are refused. At most 2,000 characters. |
 | *Authentication* | See below. |
 | *Headers for every request* | Headers sent with each request of this connection, for example `Accept: application/json`. At most 30. |
 
@@ -91,7 +91,9 @@ These apply to every HTTP request of a KPI or workflow step, with or without a c
 | Time limit | 20 seconds |
 | Largest answer | 10 MB |
 | Redirects | Not followed. The request fails and names the target. Enter the final address. |
-| Link-local and cloud metadata addresses, such as `169.254.169.254` | Refused |
+| Link-local and cloud metadata addresses, such as `169.254.169.254` | Refused. The check is made on the address the connection goes to, not only on the name. |
+| Ports of other protocols, such as 25 (mail) or 22 (SSH) | Refused |
+| User name and password inside the address | Refused. Use a connection. |
 | Next page of a KPI | Followed on the same host only, so a secret never travels elsewhere. |
 
 Addresses inside your network are allowed, since that is where most of these APIs are. This is why `kpis.manage` and `workflows.manage` should only go to people you trust with outbound requests from the server, see [Permissions](./permissions.md).
