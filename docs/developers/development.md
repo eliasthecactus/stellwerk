@@ -197,9 +197,12 @@ What to know when writing one:
 - A body is taken as it was sent: `5` is not text. In a query and in an address everything arrives as text, so there `Type.Integer()` reads `20` as a number.
 - Somebody who is not signed in gets 401 before the request is checked. A route for everybody says `security: []` in its schema.
 - A permission that depends on what was sent, such as the register named in the body, is still checked in the handler, after the schema.
-- `Text(max)` is text that must be there. Cutting off the spaces around it is the handler's part (`trim()`), which a schema cannot do. `Nullable(...)` is for a field the web app sends as `null` when somebody emptied it.
-- A format (`email`, `date`, `date-time`) is defined in `server/src/validation.ts`. One that is not defined there stops the server at its start.
-- Answers get no schema. The server would drop every property of an answer that the schema does not name, without a word.
+- `Text(max)` is text that must be there. Cutting off the spaces around it is the handler's part (`trim()`), which a schema cannot do. `Nullable(...)` is for a field the web app sends as `null` when somebody emptied it, and `Emptyable(...)` where empty text has emptied it so far as well.
+- A check with words of its own stays in the handler, and the schema then only says the kind: the sign-in page sends an address as it was typed and gets `Enter an email address` for one that is none, so its schema says text, not `Email`.
+- A format (`email`, `date`, `date-time`) is defined in `server/src/validation.ts`. One that is not defined there stops the server at its start. `password`, as in `Password()`, checks nothing: it tells the API reference to hide what is typed.
+- A choice between two objects (`Type.Union` of two `Type.Object`) stops the server at its start. The check would drop what the first object does not name before it tries the second. Say it as one object with the properties of both, and let the handler look at which belong together. A value or nothing, such as `Nullable(Type.Object(...))`, is fine.
+- In a query, every value is text and of a name given twice the last one counts, so a query is never refused for holding a list.
+- Answers get no schema. The server would drop every property of an answer that the schema does not name, without a word. What a route answers with can be said for the reader of the API reference alone, in `answers`: `answers: { 302: 'Redirect' }`, or `{ 200: { description: 'Token', schema: … } }` to show a shape. The server neither checks an answer against it nor cuts anything from one. Left out, the reference says "Result".
 
 Most routes do not have a schema yet and are described by hand in `server/src/openapi.ts`. When you give one a schema, take its entry out there. The test `server/test/openapi.test.ts` compares the description with the registered routes in both directions, fails when a route is described in both places, and counts the routes with a body that no schema checks: that number may only fall.
 

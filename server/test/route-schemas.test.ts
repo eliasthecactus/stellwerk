@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { Type } from 'typebox';
 import { client, setup, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
-import { Email, IsoDate, Paging } from '../src/schemas.js';
+import { Email, Emptyable, IsoDate, Nullable, Paging, Password } from '../src/schemas.js';
 import { schemaError, validatorCompiler } from '../src/validation.js';
 
 // What a route with a schema does with a request that does not fit, shown on the saved list views: the first routes
@@ -150,6 +150,56 @@ describe('the check of a request against a schema', () => {
     for (const [data, error] of cases) expect(check(S, 'body', data).error, JSON.stringify(data)).toBe(error);
     expect(check(S, 'body', { email: 'a@b.example', day: '2026-12-27', owner: null, code: 'ABC' }).fits).toBe(true);
     expect(check(S, 'body', 'text').error).toBe('The body of the request must be a JSON object');
+  });
+
+  it('says the most telling thing about a value that may also be left empty', () => {
+    const S = Type.Object({
+      day: Type.Optional(Nullable(IsoDate)),
+      until: Type.Optional(Emptyable(IsoDate)),
+      email: Type.Optional(Nullable(Email)),
+      locale: Type.Optional(Type.Union([Type.Literal('en'), Type.Literal('de'), Type.Null()])),
+      days: Type.Optional(Nullable(Type.Integer({ minimum: 0 }))),
+      owner: Type.Optional(Nullable(Type.Object({ id: Type.String() }))),
+      ownership: Type.Optional(Type.String()),
+    });
+    const cases: [object, string][] = [
+      // Text, as one branch takes it, but not a date: that says more than "must be text".
+      [{ day: '27.12.2026' }, 'day must be a date (YYYY-MM-DD)'],
+      [{ day: 5 }, 'day must be text'],
+      [{ until: 'soon' }, 'until must be a date (YYYY-MM-DD)'],
+      [{ until: false }, 'until must be text'],
+      [{ email: 'somebody' }, 'email must be an email address'],
+      [{ locale: 'fr' }, 'locale must be one of en, de'],
+      [{ locale: 7 }, 'locale must be one of en, de'],
+      [{ days: -1 }, 'days must be at least 0'],
+      [{ days: 'many' }, 'days must be a whole number'],
+      [{ owner: {} }, 'owner.id is required'],
+      [{ owner: { id: 5 } }, 'owner.id must be text'],
+      [{ owner: 'me' }, 'owner must be an object'],
+      [{ ownership: 5, owner: null }, 'ownership must be text'],
+    ];
+    for (const [data, error] of cases) expect(check(S, 'body', data).error, JSON.stringify(data)).toBe(error);
+    const empty = { day: null, until: '', email: null, locale: null, days: null, owner: null };
+    expect(check(S, 'body', empty)).toMatchObject({ fits: true, data: empty });
+  });
+
+  it('takes any text as a password: the format is for the API reference', () => {
+    const S = Type.Object({ password: Password() });
+    expect(check(S, 'body', { password: ' pass word, 1234! ' }).fits).toBe(true);
+    expect(check(S, 'body', { password: '   ' }).error).toBe('password is required');
+    expect(check(S, 'body', { password: 'x'.repeat(1001) }).error).toBe('password is too long');
+  });
+
+  it('does not start with a choice between two objects, which would lose what they hold', () => {
+    const mail = Type.Object({ kind: Type.Literal('mail'), to: Type.Optional(Type.String()) });
+    const wait = Type.Object({ kind: Type.Literal('wait'), days: Type.Optional(Type.Integer()) });
+    const steps = Type.Object({ steps: Type.Array(Type.Union([mail, wait])) });
+    expect(() => check(steps, 'body', {})).toThrow(/POST \/ offers a choice between objects/);
+    expect(() => check(Type.Union([mail, wait]), 'querystring', {})).toThrow(/choice between objects/);
+    // An object or nothing is no such choice.
+    expect(check(Type.Object({ step: Nullable(wait) }), 'body', { step: { kind: 'wait', days: 3 } }).data).toEqual({
+      step: { kind: 'wait', days: 3 },
+    });
   });
 
   it('keeps the headers a schema does not name', () => {

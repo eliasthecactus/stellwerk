@@ -1,4 +1,5 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { Type } from 'typebox';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import crypto from 'node:crypto';
 import { all, one, run, tx, parse } from './db.js';
@@ -15,11 +16,12 @@ import {
   uuid,
   verifyPassword,
 } from './crypto.js';
-import { HttpError, actorOf, authed, badRequest, isEmail, pathOf, str, type AuthUser } from './http.js';
+import { HttpError, actorOf, authed, badRequest, isEmail, pathOf, type AuthUser } from './http.js';
 import { audit } from './services/audit.js';
 import { absenceLog, absenceOf, setAbsence } from './services/absence.js';
 import { getSettings, publicBranding, ssoDomains } from './services/settings.js';
 import { verifySecondFactor } from './services/totp.js';
+import { Emptyable, Id, IdParams, IsoDate, Nullable, Password, Text, type App } from './schemas.js';
 
 const SESSION_COOKIE = 'sw_session';
 const OIDC_COOKIE = 'sw_oidc';
@@ -312,7 +314,70 @@ function account(userId: string) {
   };
 }
 
-export function registerAuth(app: FastifyInstance): void {
+// What the sign-in page sends. The address is taken as it was typed, spaces around it included, and the page has its
+// own words for one that is none: so it is plain text here, and the handlers look at it.
+const Address = Type.Object({ email: Type.String({ description: 'The address as it was typed' }) });
+
+const SignIn = Type.Object({
+  email: Text(500, 'The address of the account'),
+  password: Password(),
+  code: Type.Optional(
+    Nullable(
+      Type.String({ maxLength: 100 }),
+      'Code from the authenticator app or a recovery code, for accounts with a second factor. Without it the answer is 401 with `details.totp`.',
+    ),
+  ),
+});
+
+const SingleSignOn = Type.Object({
+  login_hint: Type.Optional(
+    Type.String({
+      description: 'The address to sign in with. An email address is passed on to the identity provider.',
+    }),
+  ),
+  next: Type.Optional(Type.String({ description: 'The page of the app to open after the sign-in' })),
+});
+
+// What the identity provider sends along. Everything else it adds is not read.
+const SignedInElsewhere = Type.Object({
+  code: Type.Optional(Type.String({ description: 'What the identity provider hands out for a sign-in that worked' })),
+  state: Type.Optional(Type.String({ description: 'What the server sent along when it started the sign-in' })),
+  error: Type.Optional(Type.String({ description: 'Why the sign-in did not work' })),
+  error_description: Type.Optional(Type.String()),
+});
+
+const AccountChange = Type.Object({
+  name: Type.Optional(Text(200)),
+  locale: Type.Optional(
+    Type.Union([Type.Literal('en'), Type.Literal('de'), Type.Null()], {
+      description: 'The language of the interface. null: the one of the organisation',
+    }),
+  ),
+  notifyAssigned: Type.Optional(Type.Boolean({ description: 'A mail when something is assigned' })),
+  notifyDue: Type.Optional(Type.Boolean({ description: 'Reminders and the weekly summary' })),
+  deputyId: Type.Optional(Emptyable(Id, 'Who stands in during an absence. null or empty text: nobody')),
+  absentFrom: Type.Optional(Emptyable(IsoDate, 'The first day away. null or empty text clears it')),
+  absentUntil: Type.Optional(Emptyable(IsoDate, 'The last day away. null or empty text clears it')),
+});
+
+const PasswordChange = Type.Object({
+  currentPassword: Type.Optional(
+    Type.String({ maxLength: 1000, format: 'password', description: 'Needed when the account has a password' }),
+  ),
+  newPassword: Password('At least 10 characters, not counting spaces around it'),
+});
+
+const NewToken = Type.Object({
+  name: Text(100),
+  expiresInDays: Type.Optional(
+    Nullable(
+      Type.Integer({ minimum: 0 }),
+      'After how many days the token stops working. 0, null or left out: it does not expire',
+    ),
+  ),
+});
+
+export function registerAuth(app: App): void {
   app.decorateRequest('user', null);
   app.addHook('onRequest', async (req) => {
     authenticate(req);
@@ -326,7 +391,16 @@ export function registerAuth(app: FastifyInstance): void {
     if (!(Array.isArray(schema.security) && !schema.security.length)) authed(req);
   });
 
-  app.get('/api/auth/config', async () => {
+  // A route that also answers somebody who is not signed in says so in its schema.
+  const everybody = [] as const;
+
+  const signInPage = {
+    schema: {
+      summary: 'What the sign-in page needs: name, branding, language and the sign-in methods',
+      security: everybody,
+    },
+  };
+  app.get('/api/auth/config', signInPage, async () => {
     const s = getSettings();
     return {
       version: config.version,
@@ -345,23 +419,38 @@ export function registerAuth(app: FastifyInstance): void {
    * Tells the sign-in page what to ask for after the email address: a password, or a redirect to single sign-on.
    * The answer depends only on the address and the settings, not on whether an account exists.
    */
-  app.post('/api/auth/discover', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
-    const email = String(((req.body || {}) as any).email ?? '')
-      .trim()
-      .toLowerCase();
+  const howToSignIn = {
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: {
+      summary: 'How someone with this address signs in: password or single sign-on',
+      security: everybody,
+      body: Address,
+    },
+  };
+  app.post('/api/auth/discover', howToSignIn, async (req) => {
+    const email = req.body.email.trim().toLowerCase();
     if (!isEmail(email)) throw badRequest('Enter an email address');
     return { method: signInMethod(email) };
   });
 
-  app.post('/api/auth/login', { config: { rateLimit: { max: 10, timeWindow: '5 minutes' } } }, async (req, reply) => {
-    const body = (req.body || {}) as any;
-    const email = str(body.email, 'email').toLowerCase();
+  const passwordSignIn = {
+    config: { rateLimit: { max: 10, timeWindow: '5 minutes' } },
+    schema: {
+      summary: 'Sign in with email and password; sets the session cookie',
+      security: everybody,
+      body: SignIn,
+    },
+  };
+  app.post('/api/auth/login', passwordSignIn, async (req, reply) => {
+    const body = req.body;
+    const email = body.email.trim().toLowerCase();
     // The emergency administrator may always use its password, also when password sign-in is switched off.
     if (!getSettings().auth.localEnabled && email !== config.adminEmail)
       throw new HttpError(403, 'Password sign-in is disabled. Use single sign-on.');
     // Addresses of a single sign-on domain go through the identity provider, also when passwords are allowed for others.
     if (signInMethod(email) === 'sso') throw new HttpError(403, 'This address signs in with single sign-on.');
-    const password = str(body.password, 'password', { max: 1000 });
+    // Cut as it is where a password is set, so that the two always agree.
+    const password = body.password.trim();
     const found = one<{ password_hash: string | null }>('SELECT password_hash FROM users WHERE email = ?', email);
     const matches = await verifyPassword(
       password,
@@ -385,7 +474,7 @@ export function registerAuth(app: FastifyInstance): void {
     if (u.totp_enabled) {
       if (body.code === undefined || body.code === null || body.code === '')
         throw new HttpError(401, 'Enter the code from your authenticator app', { totp: true });
-      const how = verifySecondFactor(u.id, String(body.code));
+      const how = verifySecondFactor(u.id, body.code);
       if (!how) {
         audit({
           actor: { id: u.id, label: email, ip: req.ip },
@@ -409,14 +498,23 @@ export function registerAuth(app: FastifyInstance): void {
     return { ok: true };
   });
 
-  app.post('/api/auth/logout', async (req, reply) => {
+  app.post('/api/auth/logout', { schema: { summary: 'End the browser session' } }, async (req, reply) => {
     const cookie = req.cookies[SESSION_COOKIE];
     if (cookie) run('DELETE FROM sessions WHERE id = ?', sha256(cookie));
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };
   });
 
-  app.get('/api/auth/oidc/login', async (req, reply) => {
+  const ssoStart = {
+    schema: {
+      summary: 'Start single sign-on: redirects to the identity provider',
+      security: everybody,
+      querystring: SingleSignOn,
+      answers: { 302: 'Redirect' },
+    },
+  };
+  app.get('/api/auth/oidc/login', ssoStart, async (req, reply) => {
+    const hint = req.query.login_hint ?? '';
     const o = getSettings().auth.oidc;
     if (!o.enabled) throw new HttpError(404, 'Single sign-on is not enabled');
     let doc: Discovery;
@@ -425,7 +523,6 @@ export function registerAuth(app: FastifyInstance): void {
     } catch (err) {
       // Back to the sign-in page with a message, where the emergency administrator can still use the password.
       req.log.warn({ err }, 'Identity provider not reachable');
-      const hint = String((req.query as any)?.login_hint ?? '');
       return reply.redirect(
         `/login?error=${encodeURIComponent('Single sign-on is not reachable right now. Try again later.')}${isEmail(hint) ? `&email=${encodeURIComponent(hint)}` : ''}`,
       );
@@ -435,7 +532,7 @@ export function registerAuth(app: FastifyInstance): void {
       verifier = randomToken(32);
     reply.setCookie(
       OIDC_COOKIE,
-      signState({ state, nonce, verifier, next: safeNext((req.query as any)?.next), exp: Date.now() + 600_000 }),
+      signState({ state, nonce, verifier, next: safeNext(req.query.next), exp: Date.now() + 600_000 }),
       { path: '/api/auth/oidc', httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, maxAge: 600 },
     );
     const url = new URL(doc.authorization_endpoint);
@@ -448,19 +545,25 @@ export function registerAuth(app: FastifyInstance): void {
       nonce,
       code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
-      ...(isEmail(String((req.query as any)?.login_hint ?? ''))
-        ? { login_hint: String((req.query as any).login_hint).toLowerCase() }
-        : {}),
+      ...(isEmail(hint) ? { login_hint: hint.toLowerCase() } : {}),
     }).toString();
     return reply.redirect(url.toString());
   });
 
-  app.get('/api/auth/oidc/callback', async (req, reply) => {
+  const ssoReturn = {
+    schema: {
+      summary: 'Where the identity provider sends the browser back to',
+      security: everybody,
+      querystring: SignedInElsewhere,
+      answers: { 302: 'Redirect into the app, or to the sign-in page with an error' },
+    },
+  };
+  app.get('/api/auth/oidc/callback', ssoReturn, async (req, reply) => {
     const fail = (message: string) => reply.redirect(`/login?error=${encodeURIComponent(message)}`);
     try {
       const o = getSettings().auth.oidc;
       if (!o.enabled) return fail('Single sign-on is not enabled');
-      const q = req.query as Record<string, string>;
+      const q = req.query;
       if (q.error) return fail(q.error_description || q.error);
       const saved = readState(req.cookies[OIDC_COOKIE]);
       reply.clearCookie(OIDC_COOKIE, { path: '/api/auth/oidc' });
@@ -500,20 +603,24 @@ export function registerAuth(app: FastifyInstance): void {
     }
   });
 
-  app.get('/api/me', async (req) => {
+  const user = { 200: { description: 'User' } };
+
+  app.get('/api/me', { schema: { summary: 'Current user and permissions', answers: user } }, async (req) => {
     const u = authed(req);
     return { ...u, ...account(u.id) };
   });
 
-  app.patch('/api/me', async (req) => {
+  const changeAccount = {
+    summary: 'Change name, language, which mails to get, and deputy and absence',
+    body: AccountChange,
+    answers: user,
+  };
+  app.patch('/api/me', { schema: changeAccount }, async (req) => {
     const u = authed(req);
-    const body = (req.body || {}) as any;
+    const body = req.body;
     if (body.name !== undefined)
-      run('UPDATE users SET name = ?, updated_at = ? WHERE id = ?', str(body.name, 'name', { max: 200 }), now(), u.id);
-    if (body.locale !== undefined) {
-      if (!['en', 'de', null].includes(body.locale)) throw badRequest('locale must be en or de');
-      run('UPDATE users SET locale = ? WHERE id = ?', body.locale, u.id);
-    }
+      run('UPDATE users SET name = ?, updated_at = ? WHERE id = ?', body.name.trim(), now(), u.id);
+    if (body.locale !== undefined) run('UPDATE users SET locale = ? WHERE id = ?', body.locale, u.id);
     if (body.notifyAssigned !== undefined)
       run('UPDATE users SET notify_assigned = ? WHERE id = ?', body.notifyAssigned ? 1 : 0, u.id);
     if (body.notifyDue !== undefined) run('UPDATE users SET notify_due = ? WHERE id = ?', body.notifyDue ? 1 : 0, u.id);
@@ -531,17 +638,17 @@ export function registerAuth(app: FastifyInstance): void {
     return { ...loadUser(u.id, u.via), ...account(u.id) };
   });
 
-  app.post('/api/me/password', async (req) => {
+  const changePassword = { summary: 'Change the own password (browser session only)', body: PasswordChange };
+  app.post('/api/me/password', { schema: changePassword }, async (req) => {
     const u = authed(req);
     if (u.via !== 'session') throw new HttpError(403, 'Passwords can only be changed in the browser');
     if (signInMethod(u.email) === 'sso')
       throw new HttpError(403, 'Your account signs in with single sign-on and has no password here.');
-    const body = (req.body || {}) as any;
-    const next = str(body.newPassword, 'newPassword', { max: 1000 });
+    const next = req.body.newPassword.trim();
     if (next.length < 10) throw badRequest('The new password needs at least 10 characters');
     // The account is the one that is signed in, so the row is there.
     const row = one<Pick<UserRow, 'password_hash'>>('SELECT password_hash FROM users WHERE id = ?', u.id)!;
-    if (row.password_hash && !(await verifyPassword(String(body.currentPassword || ''), row.password_hash)))
+    if (row.password_hash && !(await verifyPassword(req.body.currentPassword ?? '', row.password_hash)))
       throw badRequest('The current password is not correct');
     if (!replacePassword(u.id, row.password_hash, await hashPassword(next)))
       throw new HttpError(409, 'The password was changed in the meantime. Try again.');
@@ -555,7 +662,11 @@ export function registerAuth(app: FastifyInstance): void {
     return { ok: true };
   });
 
-  app.get('/api/me/tokens', async (req) => {
+  const listTokens = {
+    summary: 'List personal API tokens',
+    answers: { 200: { description: 'Tokens', schema: { type: 'array', items: { type: 'object' } } } },
+  };
+  app.get('/api/me/tokens', { schema: listTokens }, async (req) => {
     const u = authed(req);
     return all(
       "SELECT id, name, prefix, created_at, last_used_at, expires_at FROM api_tokens WHERE user_id = ? AND kind = 'personal' ORDER BY created_at DESC",
@@ -563,12 +674,21 @@ export function registerAuth(app: FastifyInstance): void {
     );
   });
 
-  app.post('/api/me/tokens', async (req) => {
+  const createToken = {
+    summary: 'Create a personal API token (browser session only); the answer shows it once',
+    body: NewToken,
+    answers: {
+      200: {
+        description: 'Token',
+        schema: { type: 'object', properties: { id: { type: 'string' }, token: { type: 'string' } } },
+      },
+    },
+  };
+  app.post('/api/me/tokens', { schema: createToken }, async (req) => {
     const u = authed(req);
     if (u.via !== 'session') throw new HttpError(403, 'API tokens can only be created in the browser');
-    const body = (req.body || {}) as any;
-    const name = str(body.name, 'name', { max: 100 });
-    const days = Number(body.expiresInDays) || 0;
+    const name = req.body.name.trim();
+    const days = req.body.expiresInDays ?? 0;
     const until = days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
     if (until && Number.isNaN(until.getTime()))
       throw badRequest('expiresInDays is too far in the future. Leave it out for a token that does not expire.');
@@ -583,9 +703,10 @@ export function registerAuth(app: FastifyInstance): void {
     return t;
   });
 
-  app.delete('/api/me/tokens/:id', async (req) => {
+  const revokeToken = { summary: 'Revoke a personal API token', params: IdParams };
+  app.delete('/api/me/tokens/:id', { schema: revokeToken }, async (req) => {
     const u = authed(req);
-    const { id } = req.params as { id: string };
+    const { id } = req.params;
     const r = run("DELETE FROM api_tokens WHERE id = ? AND user_id = ? AND kind = 'personal'", id, u.id);
     if (r.changes)
       audit({
