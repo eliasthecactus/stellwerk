@@ -124,7 +124,7 @@ describe('API description', () => {
     // this number falls: lower it here. It must never rise, and it ends at 0: a route that takes a file, which a
     // schema does not check, says `consumes` in its schema and is described from that.
     const unchecked = operations(buildOpenApi([])).filter((o) => o.op.requestBody).length;
-    expect(unchecked).toBe(25);
+    expect(unchecked).toBe(20);
   });
 
   it('serves the interactive reference, with registers added later', async () => {

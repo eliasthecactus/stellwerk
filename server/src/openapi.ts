@@ -451,67 +451,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
           ['delete', '/api/risks/{id}/acceptance/{aid}', 'Revoke an acceptance'],
           [
             'get',
-            '/api/records/{module}/{id}/document',
-            'Document control of a controlled document (policies): status, version in force, published versions with seal check, reviews, decisions, d.3 source and what the current user may do',
-          ],
-          [
-            'post',
-            '/api/records/{module}/{id}/document/submit',
-            'Submit a draft for review. The reviewers set for its type each get a review in My work',
-            { properties: { note: { type: 'string' } } },
-          ],
-          ['post', '/api/records/{module}/{id}/document/withdraw', 'Take a document in review back to draft'],
-          [
-            'post',
-            '/api/records/{module}/{id}/document/approve',
-            'Approve a document in review and publish it as the version in force (permission <register>.approve; not the last author unless the settings allow it). With a d.3 source document, d.3 is read again first',
-            {
-              properties: {
-                version: { type: 'string', description: 'New version number, never published before' },
-                changeNote: { type: 'string' },
-                major: {
-                  type: 'boolean',
-                  default: true,
-                  description: 'A major version asks for a new acknowledgement',
-                },
-                effectiveFrom: { type: 'string', format: 'date' },
-                override: {
-                  type: 'string',
-                  description: 'Reason to approve although d.3 has another version or state, at least 10 characters',
-                },
-              },
-            },
-          ],
-          [
-            'post',
-            '/api/records/{module}/{id}/document/revise',
-            'Start a revision of an approved document. The version in force stays in force until the next approval',
-            {
-              properties: {
-                fromSource: { type: 'boolean', description: 'Take the version number from the d.3 source document' },
-              },
-            },
-          ],
-          [
-            'post',
-            '/api/records/{module}/{id}/document/discard',
-            'Discard a revision: the draft becomes the version in force again',
-          ],
-          [
-            'post',
-            '/api/records/{module}/{id}/document/retire',
-            'Retire an approved document: its version is withdrawn and running acknowledgement campaigns are closed',
-            { required: ['reason'], properties: { reason: { type: 'string' } } },
-          ],
-          [
-            'post',
-            '/api/records/{module}/{id}/document/confirm',
-            'Confirm at its review that the version in force still holds: a sealed confirmation and the next review date',
-            { properties: { nextReview: { type: 'string', format: 'date' }, note: { type: 'string' } } },
-          ],
-          ['get', '/api/records/{module}/{id}/document/versions/{vid}', 'The full text of one published version'],
-          [
-            'get',
             '/api/exceptions/{id}/approval',
             'What an exception exempts, its sealed decisions with seal check, and whether the current user may decide',
           ],

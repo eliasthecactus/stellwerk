@@ -85,6 +85,14 @@ Before you upgrade, read the sections between your version and the new one, and 
 - The values of a report are an object with the keys of its fields. Text, a number or a list in their place was passed over without a word. A single value that does not fit its field is saved as empty, as before.
 - Asking for the report before a date without naming the report type answers 400, where it answered that there is none. A date that is none is refused there as well.
 - The API reference describes the layout of a report type: header and footer, every property of a field with the field types that read it, pages and blocks. It says what a period, a new report and a schedule take, that a report type needs no layout to start with, and 201 for a new report type, report and schedule.
+- Document control says in its schema what it takes: submitting, approving, revising, retiring and confirming a controlled document. A value of the wrong kind is refused with a message that names it, such as `major must be true or false`, before anything is decided. What a version number, a day and a reason must be to be taken, Stellwerk goes on saying in its own words.
+- The number of a version is text. A number, `true` or an object in its place was published as the version "2", "true" or "[object Object]", and a number loses what makes a version number: 1.10 arrives as 1.1.
+- `major` of an approval and `fromSource` of a revision take `true` or `false`. `"no"`, `"false"` and 0 made a major version, which asks everybody to acknowledge the document again, and `"true"` started a revision with the next number instead of the one of d.3.
+- The note of a submission, the change note and the reason of an approval, and the note of a confirmation are text. A number or a list in their place was left out of the sealed decision without a word. The same for the day a version is in force from and the day of the next review: a number there counted as today, or as in a year.
+- A day the calendar does not have is refused under the name it was sent with: `effectiveFrom must be a date (YYYY-MM-DD)`. Before, the answer was "Validation failed" for `approved_on` or `review_date`, fields of the record the request does not name, and for month 13 that the day cannot be in the future.
+- Submitting, approving, revising, retiring and confirming refuse a body that is a list or text. Before, it was read as an empty one: the document was submitted, approved with the number of its draft, or confirmed for a year.
+- Retiring a document without a reason answers `reason is required`, and with a number as reason `reason must be text`. A reason of fewer than five characters is refused in the words it had.
+- The API reference describes for document control what each property is, what leaving it out means, the parameters of every route and what approving answers with.
 
 ## 0.37.2 - 2026-12-26
 
