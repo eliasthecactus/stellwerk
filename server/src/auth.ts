@@ -22,6 +22,7 @@ import { absenceLog, absenceOf, setAbsence } from './services/absence.js';
 import { getSettings, publicBranding, ssoDomains } from './services/settings.js';
 import { verifySecondFactor } from './services/totp.js';
 import { Emptyable, Id, IdParams, IsoDate, Nullable, Password, Text, everybody, type App } from './schemas.js';
+import { asksForNothing } from './validation.js';
 
 const SESSION_COOKIE = 'sw_session';
 const OIDC_COOKIE = 'sw_oidc';
@@ -392,6 +393,8 @@ export function registerAuth(app: App): void {
     // address is the one the route was registered under, not the one that was typed.
     if (url?.startsWith('/scim/')) return;
     if (!(Array.isArray(schema.security) && !schema.security.length)) authed(req);
+    // A call without any body, to a route that asks for nothing in it, is one with an empty body.
+    if (req.body === undefined && asksForNothing(schema.body)) req.body = {};
   });
 
   const signInPage = {

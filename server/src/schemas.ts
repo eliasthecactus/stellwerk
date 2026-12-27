@@ -22,6 +22,8 @@ import { Type, type TSchema } from 'typebox';
  * - A route for everybody, signed in or not, says `security: []`. Every other route whose schema names a body, a
  *   query or parameters answers 401 to somebody who is not signed in, before the request is looked at. Provisioning
  *   (`routes/scim.ts`) is apart from both: it asks for a token of its own, in a hook of its own.
+ * - A request without any body is read as an empty one where the body of the route requires nothing (`auth.ts`), so
+ *   a call that only says "do it" needs no `{}`. Where the body requires a property, the answer names the first.
  * - Answers get no schema: the server would silently drop every property the schema does not name. What a route
  *   answers with can be said for the reader of the API reference alone, in `answers`.
  */
@@ -80,6 +82,11 @@ export const Nullable = <T extends TSchema>(schema: T, description?: string) =>
 export const Emptyable = <T extends TSchema>(schema: T, description?: string) =>
   Type.Union([schema, Type.Null(), Type.Literal('')], description ? { description } : {});
 
+/** Text that may be left out, and where null says the same as leaving it out. */
+export const Loose = (description?: string) => Type.Optional(Nullable(Type.String(), description));
+/** A list of ids. */
+export const Ids = (description: string) => Type.Array(Id, { description });
+
 /**
  * A password as somebody typed it: there, and at most 1000 characters. `format` tells the API reference to hide it
  * while it is typed, and checks nothing.
@@ -98,3 +105,40 @@ export const Paging = Type.Object({
   limit: Type.Optional(Type.Integer({ minimum: 1, description: 'How many entries to answer with' })),
   offset: Type.Optional(Type.Integer({ minimum: 0, description: 'How many entries to skip' })),
 });
+
+/**
+ * Who something goes to: the members of groups, single users, and people outside the organisation. The properties
+ * of a body that names an audience, to be put among its own: `Type.Object({ ...audience, message: Loose() })`.
+ * `cleanAudience` reads it and says in its own words when an address is none.
+ */
+export const audience = {
+  groups: Type.Optional(Nullable(Type.Array(Id), 'Groups, by id: every active member of each')),
+  users: Type.Optional(Nullable(Type.Array(Id), 'Single users, by id')),
+  externals: Type.Optional(
+    Nullable(
+      Type.Array(Type.Object({ name: Loose(), email: Loose('An entry without an address is left out') })),
+      'People outside the organisation, by name and email address. At most 2000',
+    ),
+  ),
+};
+
+/**
+ * Something in another system that a record points to: a d.3 document, a TOPdesk asset or incident, a Tenable
+ * finding. `resolveRef` reads it and says in its own words when a source, a kind or an address does not hold.
+ */
+export const Reference = Type.Object({
+  source: Type.String({ description: 'd3, topdesk or tenable' }),
+  kind: Type.String({ description: 'What the source holds: document, asset, incident or vulnerability' }),
+  lookup: Loose(
+    'An id, a number or a pasted link, at most 500 characters. The object is fetched from the other system, so the title and the link are the real ones',
+  ),
+  external_id: Loose('Without lookup: the id in the other system, at most 200 characters'),
+  title: Loose('Without lookup: the title, at most 300 characters'),
+  url: Loose('Without lookup: an http or https address'),
+  meta: Type.Optional(
+    Nullable(Type.Record(Type.String(), Type.Unknown()), 'Without lookup: up to 12 short texts to keep with it'),
+  ),
+});
+
+/** Under `answers`, for the API reference: what a route that makes something answers with. */
+export const created = (description = 'Created') => ({ 201: description });

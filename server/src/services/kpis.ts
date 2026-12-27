@@ -6,7 +6,7 @@
 import { all, one, parse, run } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, systemActor, type Actor } from '../http.js';
-import { moduleMap, type Label } from '../modules.js';
+import { isDate, moduleMap, type Label } from '../modules.js';
 import { audit } from './audit.js';
 import { getJson, topdeskConfig, topdeskHeaders } from './integrations.js';
 import { getSettings } from './settings.js';
@@ -832,7 +832,9 @@ export function addValue(id: string, input: { value?: unknown; date?: unknown; n
     if (
       typeof input.date !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}/.test(input.date) ||
-      !Number.isFinite(Date.parse(input.date))
+      !Number.isFinite(Date.parse(input.date)) ||
+      // Reading alone takes the 30th of February, as the 2nd of March.
+      !isDate(input.date.slice(0, 10))
     )
       throw badRequest('date must be a date (YYYY-MM-DD)');
     if (Date.parse(input.date) > Date.now() + 86_400_000) throw badRequest('date cannot be in the future');

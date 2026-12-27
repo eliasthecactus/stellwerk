@@ -4,7 +4,7 @@ import { Type } from 'typebox';
 import { client, setup, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { Email, Emptyable, IsoDate, Nullable, Paging, Password } from '../src/schemas.js';
-import { problemWith, schemaError, validatorCompiler } from '../src/validation.js';
+import { asksForNothing, problemWith, schemaError, validatorCompiler } from '../src/validation.js';
 
 // What a route with a schema does with a request that does not fit, shown on the saved list views: the first routes
 // that say in their schema what they take.
@@ -48,6 +48,32 @@ describe('a route with a schema', () => {
     });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toEqual({ error: 'module is required' });
+  });
+  it('reads a request without a body as an empty one, where the route asks for nothing', async () => {
+    const headers = { ...(await signedIn()), 'x-requested-with': 'test' };
+    // A snapshot may carry a label and needs none: a call without any body freezes one, as before the schemas.
+    const frozen = await app.inject({ method: 'POST', url: '/api/frameworks/iso27001/snapshots', headers });
+    expect(frozen.statusCode).toBe(201);
+    expect(frozen.json().snapshots).toHaveLength(1);
+    // A body that is there and is no object is still refused, and nothing is frozen.
+    for (const payload of [[], ['Q4'], 'Q4', 5, null]) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/frameworks/iso27001/snapshots',
+        headers: { ...headers, 'content-type': 'application/json' },
+        payload: JSON.stringify(payload),
+      });
+      expect(res.json(), JSON.stringify(payload)).toEqual({ error: 'The body of the request must be a JSON object' });
+      expect(res.statusCode).toBe(400);
+    }
+    expect((await admin.get('/api/frameworks/iso27001')).body.snapshots).toHaveLength(1);
+    // Somebody who is not signed in learns that first, with a body or without.
+    const stranger = await app.inject({
+      method: 'POST',
+      url: '/api/frameworks/iso27001/snapshots',
+      headers: { 'x-requested-with': 'test' },
+    });
+    expect(stranger.statusCode).toBe(401);
   });
   // The cookie of a fresh session, for a call the client of the tests cannot make: one without any body.
   async function signedIn() {
@@ -290,6 +316,19 @@ describe('the check of a request against a schema', () => {
     // A schema that would lose what it is given is refused here as at the start of the server.
     const lossy = Type.Union([Type.Object({ a: Type.String() }), Type.Object({ b: Type.String() })]);
     expect(() => problemWith(lossy, { b: 'x' })).toThrow(/choice between objects/);
+  });
+
+  it('knows a body that asks for nothing from one that asks for something', () => {
+    expect(asksForNothing(Type.Object({ label: Type.Optional(Type.String()) }))).toBe(true);
+    expect(asksForNothing(Type.Object({}))).toBe(true);
+    expect(asksForNothing({ type: 'object', required: [] })).toBe(true);
+    expect(asksForNothing(Type.Object({ name: Type.String() }))).toBe(false);
+    expect(asksForNothing(Type.Object({ name: Type.String(), label: Type.Optional(Type.String()) }))).toBe(false);
+    // What is no object cannot be an empty one.
+    expect(asksForNothing(Type.Array(Type.String()))).toBe(false);
+    expect(asksForNothing(Type.Union([Type.String(), Type.Null()]))).toBe(false);
+    expect(asksForNothing(undefined)).toBe(false);
+    expect(asksForNothing(null)).toBe(false);
   });
 
   it('keeps the headers a schema does not name', () => {

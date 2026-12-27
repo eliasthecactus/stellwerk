@@ -232,7 +232,7 @@ export type RegisterInput = {
   group?: unknown;
   statuses?: unknown;
   fields?: unknown;
-  roles?: { full?: unknown; read?: unknown };
+  roles?: { full?: unknown; read?: unknown } | null;
 };
 
 function cleanStatuses(input: unknown, existing: Option[] = []): { statuses: Option[]; closedStatuses: string[] } {

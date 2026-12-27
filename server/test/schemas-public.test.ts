@@ -53,8 +53,11 @@ describe('schemas of the personal links', () => {
     await refused(submit({ signature: 'Sam Signer' }), 'signature must be an object', 'submit');
     await refused(submit({ signature: { name: 5 } }), 'signature.name must be text', 'submit');
     await refused(submit({ signature: { name: 'Sam', image: {} } }), 'signature.image must be text', 'submit');
+    const list = await app.inject({ method: 'PUT', url: '/api/public/forms/nothing', payload: [] });
+    expect(list.json()).toEqual({ error: 'The body of the request must be a JSON object' });
+    // No body at all is an empty one, to a route that asks for nothing in it: the route goes on to the link.
     const nothing = await app.inject({ method: 'PUT', url: '/api/public/forms/nothing' });
-    expect(nothing.json()).toEqual({ error: 'The body of the request must be a JSON object' });
+    expect(nothing.statusCode).toBe(404);
   });
 
   it('refuses a confirmation, a completion and decisions of the wrong kind', async () => {
