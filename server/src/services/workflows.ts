@@ -1,4 +1,4 @@
-import { checkHost, cleanRequest, pick, send } from './requests.js';
+import { cleanRequest, exchange, pick, send } from './requests.js';
 import { reviewDecided } from './documents.js';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
@@ -344,14 +344,12 @@ async function executeStep(
       } catch {
         throw new Error('The webhook address is not a valid URL');
       }
-      if (!/^https?:$/.test(target.protocol)) throw new Error('Only http and https addresses can be called');
-      await checkHost(target);
-      const res = await fetch(target, {
+      const res = await exchange(target, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'user-agent': 'Stellwerk' },
         body: JSON.stringify({ event: ctx.trigger, record, answers: scope.answers, form: scope.form, url: scope.url }),
-        signal: AbortSignal.timeout(10_000),
-        redirect: 'error',
+        timeout: 10_000,
+        read: false,
       });
       if (!res.ok) throw new Error(`Webhook answered with status ${res.status}`);
       return { note: `Webhook delivered (${res.status})` };

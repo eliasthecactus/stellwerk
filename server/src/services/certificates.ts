@@ -38,7 +38,25 @@ type Row = {
   created_by: string;
 };
 
-const PEM = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
+const BEGIN = '-----BEGIN CERTIFICATE-----',
+  END = '-----END CERTIFICATE-----';
+/**
+ * The certificates in PEM text, each from its first line to its last. Reads the text once: the pattern
+ * /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g looked for an end from every beginning anew.
+ */
+export function pemBlocks(text: string): string[] {
+  const blocks: string[] = [];
+  for (let at = 0; ;) {
+    const start = text.indexOf(BEGIN, at);
+    if (start < 0) break;
+    // Something stands between the two lines, as the pattern asked for with `+`.
+    const end = text.indexOf(END, start + BEGIN.length + 1);
+    if (end < 0) break;
+    at = end + END.length;
+    blocks.push(text.slice(start, at));
+  }
+  return blocks;
+}
 const dn = (s: string) => s.split('\n').filter(Boolean).reverse().join(', ');
 const cn = (s: string) =>
   s
@@ -52,9 +70,9 @@ export function parseCertificates(content: string): crypto.X509Certificate[] {
   if (!text) throw badRequest('The file is empty');
   if (/PRIVATE KEY-----/.test(text))
     throw badRequest('This file contains a private key. Upload only the certificate, never the key.');
-  const blocks = text.match(PEM);
+  const blocks = pemBlocks(text);
   try {
-    if (blocks?.length) return blocks.map((b) => new crypto.X509Certificate(b));
+    if (blocks.length) return blocks.map((b) => new crypto.X509Certificate(b));
     return [new crypto.X509Certificate(Buffer.from(text.replace(/\s+/g, ''), 'base64'))];
   } catch {
     throw badRequest('This is not a certificate. Use a .pem, .crt or .cer file (Base64 or DER).');

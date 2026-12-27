@@ -16,7 +16,14 @@ Before you upgrade, read the sections between your version and the new one, and 
 - The README is short and points to the documentation. Its full list of features is a page of the documentation now.
 - This changelog. One command sets the version in all three `package.json` files.
 - The code is linted with type information (Oxlint) and formatted (Prettier), and continuous integration checks both.
+- An overlong email address, version number, certificate file or address no longer holds up the server. Before, one such email address kept it from answering anybody for minutes, and sending it needed no sign-in.
+- Addresses in the settings and the base address of an HTTP connection may have at most 2,000 characters.
+- Requests of workflows and KPIs check for link-local and metadata addresses on the address the connection is made to, so a name that changes its answer in between no longer gets around the check. The metadata address of Google Cloud over IPv6 and the platform address of Azure are refused too.
+- Such a request to a port of another protocol, or with user name and password in its address, is refused with a message that says so. A webhook step that cannot reach its address names the reason.
+- A KPI formula or a SCIM filter that uses a name such as `constructor` is refused with the usual message.
 - The web app opens faster: a page is fetched when somebody opens it, no longer all of them at the start. The first download is 0.74 MB of scripts instead of 1.18 MB. After an update a browser fetches 0.44 MB of that again: the libraries are in a file of their own that stays in its cache.
+- The server sends the web app compressed, with Brotli or gzip, whichever the browser accepts: the first download travels as 0.20 MB instead of 0.82 MB (0.24 MB with gzip). Until now that took a reverse proxy that compresses. Answers of the API and downloads are sent as before.
+- The definitions of the registers, which the web app reads at every start, travel once: 0.02 MB the first time instead of 0.10 MB, and nothing after that until a register or the risk method changes.
 - Screen readers announce the status and owner lists on a record page by name, and the dates below them as a list. The small grey texts of the top bar, the sidebar, the dashboard and the record page are dark enough to read.
 - Browser tests drive the built application in Chromium and WebKit on every pull request: signing in, records, approvals, the public form, German, the error card and an accessibility scan of three pages.
 

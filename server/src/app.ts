@@ -211,6 +211,13 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await app.register(fastifyStatic, {
       root: config.webDir,
       wildcard: false,
+      // The web build leaves a Brotli and a gzip copy next to each text file (web/scripts/precompress.mjs). The one the
+      // browser accepts is sent, and every answer says `vary: accept-encoding`. The copies have no address of their
+      // own. Nothing else is compressed: an answer of the API can hold a record next to text somebody else chose, and
+      // its compressed length would tell an observer of the connection when the two agree. The one exception is an
+      // answer sent with `sendShared` (http.ts), which says when that is safe.
+      preCompressed: true,
+      globIgnore: ['**/*.br', '**/*.gz'],
       setHeaders(res, file) {
         res.header(
           'cache-control',
@@ -223,10 +230,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     const url = decodedPath(req.url);
     if (req.method !== 'GET' || /^\/(api|scim|mcp|assets)(\/|$)/.test(url) || !hasWeb)
       return reply.code(404).send({ error: 'Not found' });
-    return reply
-      .header('cache-control', 'no-cache')
-      .type('text/html')
-      .send(fs.readFileSync(path.join(config.webDir, 'index.html')));
+    // Sent like `/` itself: compressed when the browser accepts it, and with `cache-control: no-cache` from above.
+    return reply.sendFile('index.html');
   });
 
   return app;

@@ -67,7 +67,7 @@ The same token works for [MCP](./mcp.md). SCIM uses its own tokens, see [SCIM](.
 
 ## Records
 
-All registers share one API. The register is part of the path: `risks`, `controls`, `assets`, `incidents` and so on, including registers of your own. `GET /api/meta` lists them with their fields and statuses.
+All registers share one API. The register is part of the path: `risks`, `controls`, `assets`, `incidents` and so on, including registers of your own. `GET /api/meta` lists them with their fields and statuses. Its answer carries an `ETag`: send it back as `If-None-Match`, and the answer is `304` without a body as long as no definition changed.
 
 ### List and filter
 
