@@ -244,3 +244,48 @@ describe('a vulnerability', () => {
     });
   });
 });
+
+describe('an incident', () => {
+  it('is refused without a severity or a type', async () => {
+    for (const data of [
+      { type: 'security', description: 'x' },
+      { severity: 'high', description: 'x' },
+      { type: 'security', severity: 'urgent', description: 'x' },
+    ]) {
+      const r = await admin.post('/api/records/incidents', { title: 'Incomplete', data });
+      expect(r.status).toBe(400);
+      expect(JSON.stringify(r.body)).toMatch(/(severity|type): (is required|must be one of)/);
+    }
+  });
+
+  it('is not severe when it has no severity: the rules for high and critical ones leave it out', async () => {
+    const settings = (await admin.get('/api/admin/settings')).body.settings;
+    const deadlines = settings.incidents.deadlines.map((d: any) => ({ ...d, enabled: true }));
+    expect(deadlines.map((d: any) => d.applies).sort()).toEqual([
+      'personal_data',
+      'security_severe',
+      'severe',
+      'severe',
+    ]);
+    expect((await admin.put('/api/admin/settings', { incidents: { deadlines } })).status).toBe(200);
+    const rules = async (id: string) =>
+      (await admin.get(`/api/incidents/${id}/deadlines`)).body.map((d: any) => d.rule).sort();
+    const codes = async (id: string) =>
+      (await admin.get(`/api/records/incidents/${id}/check`)).body.map((f: any) => f.code);
+
+    const inc = await create('incidents', 'Intrusion', { type: 'security', severity: 'critical', description: 'x' });
+    expect(await rules(inc.id)).toEqual(['ch-isg', 'nis2-early', 'nis2-notification']);
+    expect(await codes(inc.id)).toContain('incident.no_owner');
+
+    // Only something that writes past the register leaves an incident without them, here the database itself.
+    run("UPDATE records SET data = json_remove(data, '$.severity', '$.type') WHERE id = ?", inc.id);
+    expect(await rules(inc.id)).toEqual([]);
+    expect(await codes(inc.id)).not.toContain('incident.no_owner');
+    run(
+      "UPDATE records SET data = json_set(data, '$.severity', NULL, '$.personal_data', json('true')) WHERE id = ?",
+      inc.id,
+    );
+    expect(await rules(inc.id)).toEqual(['gdpr-breach']);
+    expect(await codes(inc.id)).not.toContain('incident.no_owner');
+  });
+});
