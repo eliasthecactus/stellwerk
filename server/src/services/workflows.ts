@@ -480,14 +480,30 @@ function log(runId: string, entry: object): void {
 /**
  * A run follows the definition it started with: editing a workflow while somebody still has to decide an approval
  * must not repeat, skip or swap the steps that come after. Changes apply to new runs.
+ *
+ * A run from before version 0.9.3 has no definition of its own. It follows the version of the workflow that was the
+ * current one when it started. Where the versions do not reach back that far, because the workflow was changed
+ * between the start of the run and the upgrade that began to keep them, nobody knows its steps and there is none.
  */
-const RUN_WITH_DEFINITION =
-  'SELECT wr.id, wr.status, wr.context, wr.step_index, COALESCE(wr.definition, w.definition) AS definition FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.id = ?';
-type RunWithDefinition = Pick<WorkflowRunRow, 'id' | 'status' | 'context' | 'step_index'> & { definition: string };
+const RUN_WITH_DEFINITION = `SELECT wr.id, wr.status, wr.context, wr.step_index, COALESCE(wr.definition,
+  (SELECT v.definition FROM workflow_versions v WHERE v.workflow_id = wr.workflow_id AND v.saved_at <= wr.started_at ORDER BY v.version DESC LIMIT 1)
+  ) AS definition FROM workflow_runs wr WHERE wr.id = ?`;
+type RunWithDefinition = Pick<WorkflowRunRow, 'id' | 'status' | 'context' | 'step_index'> & {
+  definition: string | null;
+};
+const STEPS_UNKNOWN =
+  'The steps this run started with are not known any more: it is from before runs kept them, and the workflow was changed afterwards. It stops here rather than go on with other steps. Start the workflow again.';
+
+/** Ends a run for a reason that lies in the run itself, not in one of its steps. */
+function failRun(runId: string, note: string): void {
+  log(runId, { ok: false, note });
+  run("UPDATE workflow_runs SET status = 'failed', finished_at = ? WHERE id = ?", now(), runId);
+}
 
 async function executeRun(runId: string): Promise<void> {
   const r = one<RunWithDefinition>(RUN_WITH_DEFINITION, runId);
   if (!r || r.status !== 'running') return;
+  if (r.definition === null) return failRun(runId, STEPS_UNKNOWN);
   const def = parse<Definition>(r.definition, { trigger: { type: 'manual' }, conditions: [], steps: [] });
   const ctx = parse<Ctx>(r.context, { depth: 0, trigger: 'manual' });
   for (let i = r.step_index; i < def.steps.length; i++) {
@@ -749,14 +765,16 @@ export async function decideApproval(
     note: `${decision} by ${user.name}`,
   });
   if (decision === 'approved') {
-    // An approval of a run always has its step. Without one, null + 1 would go on with the second step.
-    run("UPDATE workflow_runs SET status = 'running', step_index = ? WHERE id = ?", a.step_index! + 1, a.run_id);
+    // An approval of a run names its step. Without one, nobody knows where the run goes on.
+    if (a.step_index === null)
+      return failRun(a.run_id, 'The approval does not say which step asked for it, so the run cannot go on after it.');
+    run("UPDATE workflow_runs SET status = 'running', step_index = ? WHERE id = ?", a.step_index + 1, a.run_id);
     await executeRun(a.run_id);
   } else {
     run("UPDATE workflow_runs SET status = 'rejected', finished_at = ? WHERE id = ?", now(), a.run_id);
-    // The step that asked is an approval. Only a run without a definition of its own can meet another step here.
-    const step = parse<Definition | null>(r.definition, null)?.steps[a.step_index!] as
-      Extract<Step, { type: 'approval' }> | undefined;
+    // Where the steps of the run or the step of the approval are not known, no status is set.
+    const asked = a.step_index === null ? undefined : parse<Definition | null>(r.definition, null)?.steps[a.step_index];
+    const step = asked?.type === 'approval' ? asked : undefined;
     if (step?.onRejectStatus && a.record_id && findRecord(a.record_id)) {
       try {
         updateRecord(a.record_id, { status: step.onRejectStatus }, systemActor, { depth: MAX_DEPTH });

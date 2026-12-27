@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { setup, type Client } from './helpers.js';
 import { loadUser } from '../src/auth.js';
+import { one, run } from '../src/db.js';
 import { sendNow, setGraphMailEndpoints } from '../src/services/mail.js';
 import { Ctx, chartData } from '../src/services/reportData.js';
 
@@ -149,5 +150,74 @@ describe('mail through Microsoft Graph', () => {
     }
     expect(graphSaw.at(-1)).toBe('Bearer second');
     expect(signIn.asked).toBe(2);
+  });
+});
+
+describe('a workflow run that waits for an approval', () => {
+  const definition = (status: string) => ({
+    trigger: { type: 'manual', module: 'findings' },
+    conditions: [],
+    steps: [
+      { type: 'add_comment', body: 'A check was asked for' },
+      { type: 'approval', title: 'Verify {{record.ref}}', approver: 'owner', onRejectStatus: 'in_progress' },
+      { type: 'set_field', field: 'status', value: status },
+    ],
+  });
+  /** A resolved finding whose run waits for its owner. After the approval the workflow sets it to verified. */
+  const waiting = async (name: string) => {
+    const wf = await admin.post('/api/workflows', { name, enabled: true, definition: definition('verified') });
+    expect(wf.status, JSON.stringify(wf.body)).toBe(201);
+    const finding = await create('findings', name, { type: 'minor' }, { owner_id: adminId, status: 'resolved' });
+    const started = await admin.post(`/api/workflows/${wf.body.id}/run`, { recordId: finding.id });
+    expect(started.body.status, JSON.stringify(started.body)).toBe('waiting');
+    const runId = started.body.runId as string;
+    const approval = one<{ id: string }>("SELECT id FROM approvals WHERE run_id = ? AND status = 'pending'", runId)!;
+    return { workflow: wf.body.id as string, finding: finding.id as string, run: runId, approval: approval.id };
+  };
+  const runOf = (id: string) => {
+    const r = one<{ status: string; log: string }>('SELECT status, log FROM workflow_runs WHERE id = ?', id)!;
+    return { status: r.status, log: JSON.parse(r.log) as { ok: boolean; note: string }[] };
+  };
+  const statusOf = async (id: string) => (await admin.get(`/api/records/findings/${id}`)).body.status;
+  const approve = async (id: string) =>
+    expect((await admin.post(`/api/approvals/${id}/decide`, { decision: 'approved' })).status).toBe(200);
+  /** A run from before version 0.9.3 has no steps of its own. Meanwhile the workflow closes the finding instead. */
+  const fromBeforeRunsKeptTheirSteps = async (w: { run: string; workflow: string }) => {
+    run('UPDATE workflow_runs SET definition = NULL WHERE id = ?', w.run);
+    expect((await admin.put(`/api/workflows/${w.workflow}`, { definition: definition('closed') })).status).toBe(200);
+  };
+
+  it('goes on with the steps the workflow had when an old run started, not with what it was changed to', async () => {
+    const w = await waiting('Changed while an old run waited');
+    await fromBeforeRunsKeptTheirSteps(w);
+    await approve(w.approval);
+    expect(await statusOf(w.finding)).toBe('verified');
+    expect(runOf(w.run).status).toBe('completed');
+  });
+
+  it('stops an old run with the reason when nobody knows the steps it started with', async () => {
+    const w = await waiting('Changed before versions were kept');
+    await fromBeforeRunsKeptTheirSteps(w);
+    // The history starts after the run: the workflow was changed before Stellwerk kept its versions.
+    run('DELETE FROM workflow_versions WHERE workflow_id = ? AND version = 1', w.workflow);
+    await approve(w.approval);
+    expect(await statusOf(w.finding)).toBe('resolved');
+    expect(runOf(w.run).status).toBe('failed');
+    expect(runOf(w.run).log.at(-1)).toMatchObject({ ok: false, note: expect.stringContaining('are not known') });
+    // Trying it again does not run the changed steps either.
+    expect((await admin.post(`/api/workflow-runs/${w.run}/retry`)).status).toBe(200);
+    expect(await statusOf(w.finding)).toBe('resolved');
+    expect(runOf(w.run).status).toBe('failed');
+  });
+
+  it('stops when its approval does not say which step asked for it, instead of going on at the second step', async () => {
+    const w = await waiting('Approval without a step');
+    run('UPDATE approvals SET step_index = NULL WHERE id = ?', w.approval);
+    await approve(w.approval);
+    expect(runOf(w.run).status).toBe('failed');
+    expect(runOf(w.run).log.at(-1)).toMatchObject({ ok: false, note: expect.stringContaining('which step') });
+    expect(await statusOf(w.finding)).toBe('resolved');
+    // Nobody is asked a second time.
+    expect(one<{ n: number }>('SELECT COUNT(*) AS n FROM approvals WHERE run_id = ?', w.run)!.n).toBe(1);
   });
 });
