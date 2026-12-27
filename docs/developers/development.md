@@ -46,7 +46,7 @@ npm run lint
 npm run format:check
 ```
 
-The tests start the server in memory against an empty database per test file, so they need nothing else running. Continuous integration runs all five, then builds the container and starts it once.
+The tests start the server in memory against an empty database per test file, so they need nothing else running. Continuous integration runs all five, then the [browser tests](#browser-tests), and builds the container and starts it once.
 
 ### Linting
 
@@ -77,6 +77,53 @@ The commit that formatted the whole repository is listed in `.git-blame-ignore-r
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
+### Browser tests
+
+The browser tests drive the built application in Chromium and in WebKit, the engine of Safari, with [Playwright](https://playwright.dev). They start a server of their own on port 8491, with the example data in a data folder that is removed afterwards. A running installation is not touched.
+
+Download the two browsers once:
+
+```bash
+npx playwright install chromium webkit
+```
+
+Then build and run:
+
+```bash
+npm run e2e
+```
+
+| To | Run |
+| --- | --- |
+| Use one browser | `npm run e2e -- --project=chromium` |
+| Run one file without building again | `npx playwright test e2e/records.spec.ts` |
+| Watch the browser | `npx playwright test --headed`, or `--ui` to step through |
+| Use the Chrome that is installed instead of the download | `E2E_CHANNEL=chrome npx playwright test --project=chromium` |
+| Use another port | `E2E_PORT=9000 npm run e2e` |
+
+A failed test leaves a trace in `e2e/results`, which replays it step by step: `npx playwright show-trace e2e/results/<test>/trace.zip`. Continuous integration attaches the traces to the run as `browser-test-traces`.
+
+| File in `e2e/` | Covers |
+| --- | --- |
+| `sign-in.spec.ts` | Signing in through the page, landing on the page asked for, signing out |
+| `records.spec.ts` | Creating, editing and linking a risk |
+| `people-field.spec.ts` | A person picked in a form field stays picked (the Safari bug of 0.37.2) |
+| `navigation.spec.ts` | A closed navigation section stays closed when another is opened (0.36.1), and what was opened by hand is kept |
+| `policy-approval.spec.ts` | A policy from draft to published, approved by a second person |
+| `public-form.spec.ts` | A supplier fills in, signs and submits a form without an account |
+| `language.spec.ts` | Switching to German |
+| `error-card.spec.ts` | The card for a page that fails to render, and for a tab from before an update |
+| `accessibility.spec.ts` | An [axe](https://github.com/dequelabs/axe-core) scan of the sign-in page, the dashboard and a record page. A finding rated serious or critical fails. Other pages are not scanned. |
+
+When you add a test:
+
+- Start from a session, `test.use({ storageState: SESSION.admin })`. Signing in is limited to ten attempts in five minutes, so only the set-up and `sign-in.spec.ts` do it.
+- Make the records the test needs, with `createRecord` and a title from `unique()`. All tests and both browsers share one server and run one after the other, and the example data belongs to all of them.
+- Put back what you change for a user, the language for example, in `test.afterEach`.
+- The administrator's password is made for each run. Nothing that could open an installation belongs in the repository.
+
+The integrations (Microsoft 365, d.3, TOPdesk, Tenable) and mail are not exercised.
+
 ## Layout
 
 | Path | Content |
@@ -89,6 +136,7 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 | `server/src/mcp.ts` | The MCP endpoint and its tools |
 | `server/src/access.ts`, `server/src/services/acl.ts` | The access rules: the request hook, and the rule logic |
 | `server/test/` | Tests |
+| `e2e/`, `playwright.config.ts` | The browser tests |
 | `web/` | The web app: React, Vite, Tailwind |
 | `web/src/App.tsx` | The routes. Says which pages are part of the first download and which are fetched when opened. |
 | `web/src/pages/` | One file per page or group of pages |

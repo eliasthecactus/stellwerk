@@ -382,7 +382,9 @@ export function RecordDetail() {
                     key={k}
                     onClick={() => setTab(k)}
                     className={cx(
-                      tab === k ? 'text-zinc-900 dark:text-zinc-100' : 'font-normal text-zinc-400 hover:text-zinc-600',
+                      tab === k
+                        ? 'text-zinc-900 dark:text-zinc-100'
+                        : 'font-normal text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200',
                     )}
                   >
                     {t(k === 'comments' ? 'Comments' : 'History')}
@@ -482,6 +484,7 @@ export function RecordDetail() {
                   {editable ? (
                     <select
                       className="input"
+                      aria-label={t('Status')}
                       value={rec.status}
                       onChange={(e) => patch.mutate({ status: e.target.value })}
                     >
@@ -500,23 +503,30 @@ export function RecordDetail() {
                 <dt className="label">{t('Owner')}</dt>
                 <dd>
                   {editable ? (
-                    <OwnerSelect value={rec.owner_id} onChange={(v) => patch.mutate({ owner_id: v })} />
+                    <OwnerSelect
+                      label={t('Owner')}
+                      value={rec.owner_id}
+                      onChange={(v) => patch.mutate({ owner_id: v })}
+                    />
                   ) : (
                     rec.owner?.name || '—'
                   )}
                 </dd>
               </div>
               <VisibilityRow rec={rec} editable={editable} onChange={(v) => patch.mutate({ restricted_to: v })} />
-              <div className="grid grid-cols-2 gap-3 text-xs text-zinc-500">
-                <div>
-                  <div className="font-medium">{t('Created')}</div>
+            </dl>
+            {/* A list of its own: a term and its value may be grouped in one element inside a list, not in two. */}
+            <dl className="mt-4 grid grid-cols-2 gap-3 text-xs text-zinc-500">
+              <div>
+                <dt className="font-medium">{t('Created')}</dt>
+                <dd>
                   {fmtDate(rec.created_at)}
                   {rec.created_by_name ? ` · ${rec.created_by_name}` : ''}
-                </div>
-                <div>
-                  <div className="font-medium">{t('Updated')}</div>
-                  {fmtDateTime(rec.updated_at)}
-                </div>
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium">{t('Updated')}</dt>
+                <dd>{fmtDateTime(rec.updated_at)}</dd>
               </div>
             </dl>
           </Card>

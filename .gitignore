@@ -7,3 +7,5 @@ data
 coverage
 docs/.vitepress/dist
 docs/.vitepress/cache
+e2e/results
+e2e/.auth
