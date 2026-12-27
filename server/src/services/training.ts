@@ -34,8 +34,9 @@ import {
 import { recordDecision } from './decisions.js';
 import { parseCsv, MAX_IMPORT_ROWS } from './import.js';
 import { graphItems } from './kpis.js';
-import { findRecord, getRecord } from './records.js';
+import { findRecord, getRecord, type RecData } from './records.js';
 import { getSettings } from './settings.js';
+import type { RecordRow } from '../rows.js';
 
 const FREQ: Record<string, number> = { yearly: 12, two_years: 24 };
 const OPEN = ['assigned', 'overdue'];
@@ -110,7 +111,7 @@ function trainingCounts(c: CampaignRow): Record<string, number | null> {
 export function refreshTraining(trainingId: string): void {
   const rec = one<{ data: string }>("SELECT data FROM records WHERE id = ? AND module = 'trainings'", trainingId);
   if (!rec) return;
-  const data = parse<Record<string, any>>(rec.data, {});
+  const data = parse<RecData>(rec.data, {});
   let patch: Record<string, unknown>;
   if (data.kind === 'phishing')
     patch = {
@@ -276,16 +277,17 @@ registerKind('training', {
     const months = FREQ[String(training.data.frequency)] ?? 12;
     const threshold = getSettings().training.completionThreshold;
     const phishing = isPhishing(c);
+    // The rate of a training is always a number: only the average score can be missing.
     const outcome = phishing
       ? 'pass'
-      : (counts as any).rate >= threshold
+      : (counts.rate as number) >= threshold
         ? 'pass'
-        : (counts as any).rate >= 50
+        : (counts.rate as number) >= 50
           ? 'partial'
           : 'fail';
     const description = phishing
-      ? `Phishing simulation "${c.title}": ${(counts as any).sent} sent, ${(counts as any).clicked} clicked (${(counts as any).clickRate} %), ${(counts as any).submitted} entered data, ${(counts as any).reported} reported (${(counts as any).reportRate} %).`
-      : `Training campaign "${c.title}": ${(counts as any).completed} of ${(counts as any).total} completed (${(counts as any).rate} %), ${(counts as any).failed} failed, ${(counts as any).open} not completed${(counts as any).averageScore !== null ? `, average score ${(counts as any).averageScore} %` : ''}. Threshold ${threshold} %.`;
+      ? `Phishing simulation "${c.title}": ${counts.sent} sent, ${counts.clicked} clicked (${counts.clickRate} %), ${counts.submitted} entered data, ${counts.reported} reported (${counts.reportRate} %).`
+      : `Training campaign "${c.title}": ${counts.completed} of ${counts.total} completed (${counts.rate} %), ${counts.failed} failed, ${counts.open} not completed${counts.averageScore !== null ? `, average score ${counts.averageScore} %` : ''}. Threshold ${threshold} %.`;
     const list =
       !phishing || itemsOf(c.id).length
         ? csvOf(
@@ -504,7 +506,7 @@ export type Completion = {
   note?: unknown;
 };
 
-function cleanCompletion(x: Completion, training: { data: Record<string, any> }) {
+function cleanCompletion(x: Completion, training: { data: RecData }) {
   const email = String(x.email ?? '')
     .trim()
     .toLowerCase();
@@ -936,11 +938,28 @@ export type PhishingRow = {
   reported: boolean;
 };
 
+/** A simulation as Microsoft Graph lists it, with what is read of it. */
+type GraphSimulation = {
+  id: string;
+  displayName?: string | null;
+  status?: string | null;
+  launchDateTime?: string | null;
+  completionDateTime?: string | null;
+  attackTechnique?: string | null;
+};
+/** What one person did in a simulation. */
+type GraphSimulationUser = {
+  simulationUser?: { email?: string | null; displayName?: string | null } | null;
+  simulationEvents?: ({ eventName?: string | null } | null)[] | null;
+  isCompromised?: boolean | null;
+  reportedPhishDateTime?: string | null;
+};
+
 /** Attack simulations in Microsoft Defender, newest first (permission AttackSimulation.Read.All). */
 export async function defenderSimulations() {
   const items = await graphItems('/v1.0/security/attackSimulation/simulations', 'the list of simulations');
   return items
-    .map((s: any) => ({
+    .map((s: GraphSimulation) => ({
       id: String(s.id),
       name: String(s.displayName ?? ''),
       status: s.status ?? null,
@@ -957,10 +976,10 @@ export async function importDefender(campaignId: string, simulationId: unknown, 
     `/v1.0/security/attackSimulation/simulations/${encodeURIComponent(simulationId)}/report/simulationUsers`,
     'a simulation',
   );
-  const has = (u: any, ...names: string[]) =>
-    Array.isArray(u.simulationEvents) && u.simulationEvents.some((e: any) => names.includes(String(e?.eventName)));
+  const has = (u: GraphSimulationUser, ...names: string[]) =>
+    Array.isArray(u.simulationEvents) && u.simulationEvents.some((e) => names.includes(String(e?.eventName)));
   const rows: PhishingRow[] = users
-    .map((u: any) => ({
+    .map((u: GraphSimulationUser) => ({
       email: String(u.simulationUser?.email ?? '').toLowerCase(),
       name: String(u.simulationUser?.displayName ?? ''),
       opened: has(u, 'MessageRead', 'EmailOpened'),
@@ -1016,9 +1035,19 @@ export function followUp(
 
 // ----- per person -----
 
+type RecordedItem = Pick<ItemRow, 'id' | 'status' | 'due_date' | 'result' | 'decision_id'> &
+  Pick<RecordRow, 'ref' | 'title'> & {
+    campaign_due: string | null;
+    campaign_status: CampaignRow['status'];
+    campaign: string;
+    training_id: string;
+    frequency: string | null;
+    mandatory: number | null;
+  };
+
 /** My training record: what I completed, when it runs out, and what is open. */
 export function trainingRecord(userId: string) {
-  return all<any>(
+  return all<RecordedItem>(
     `SELECT i.id, i.status, i.due_date, i.result, i.decision_id, c.due_date AS campaign_due, c.status AS campaign_status, c.title AS campaign, r.id AS training_id, r.ref, r.title,
        json_extract(r.data, '$.frequency') AS frequency, json_extract(r.data, '$.mandatory') AS mandatory
      FROM campaign_items i JOIN campaigns c ON c.id = i.campaign_id JOIN records r ON r.id = c.record_id

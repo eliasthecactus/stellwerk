@@ -4,15 +4,21 @@
  */
 import { all, one } from '../db.js';
 import { badRequest, isEmail } from '../http.js';
+import type { UserRow } from '../rows.js';
 
 export type Person = { user_id: string | null; name: string; email: string; external: boolean; locale?: string | null };
 export type Audience = { groups: string[]; users: string[]; externals: { name: string; email: string }[] };
 
-export function cleanAudience(input: any): Audience {
+/** An audience as a request names it. Nothing in it is checked yet. */
+export type AudienceInput = { groups?: unknown; users?: unknown; externals?: unknown };
+type External = { name?: unknown; email?: unknown } | null;
+type Found = Pick<UserRow, 'id' | 'name' | 'email' | 'locale'>;
+
+export function cleanAudience(input: AudienceInput): Audience {
   const ids = (v: unknown) =>
     Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : [];
   const externals: Audience['externals'] = [];
-  for (const raw of Array.isArray(input?.externals) ? input.externals : []) {
+  for (const raw of Array.isArray(input?.externals) ? (input.externals as External[]) : []) {
     const email = String(raw?.email ?? '')
       .trim()
       .toLowerCase();
@@ -39,7 +45,7 @@ export function resolve(a: Audience): Person[] {
   };
   const marks = (xs: string[]) => xs.map(() => '?').join(',');
   if (a.groups.length) {
-    for (const u of all<any>(
+    for (const u of all<Found>(
       `SELECT DISTINCT u.id, u.name, u.email, u.locale FROM group_members gm JOIN users u ON u.id = gm.user_id WHERE gm.group_id IN (${marks(a.groups)}) AND u.active = 1`,
       ...a.groups,
     )) {
@@ -47,7 +53,7 @@ export function resolve(a: Audience): Person[] {
     }
   }
   if (a.users.length) {
-    for (const u of all<any>(
+    for (const u of all<Found>(
       `SELECT id, name, email, locale FROM users WHERE id IN (${marks(a.users)}) AND active = 1`,
       ...a.users,
     ))
@@ -55,7 +61,7 @@ export function resolve(a: Audience): Person[] {
   }
   for (const x of a.externals) {
     // An address that belongs to a user is that user, so they can also confirm after signing in.
-    const u = one<any>('SELECT id, name, email, locale FROM users WHERE email = ? AND active = 1', x.email);
+    const u = one<Found>('SELECT id, name, email, locale FROM users WHERE email = ? AND active = 1', x.email);
     add(
       u
         ? { user_id: u.id, name: u.name, email: u.email, external: false, locale: u.locale }

@@ -13,6 +13,7 @@ import { cleanAudience, resolve, type Audience, type Person } from './audience.j
 import { enqueueMail } from './mail.js';
 import { getRecord } from './records.js';
 import { getSettings, productName } from './settings.js';
+import type { AckCampaignRow, AckRecipientRow, DocumentVersionRow, UserRow } from '../rows.js';
 
 type Locale = 'en' | 'de';
 type Version = {
@@ -27,6 +28,24 @@ type Version = {
   created_at: string;
 };
 export type { Audience } from './audience.js';
+/** What the confirmation of a recipient holds, in `ack_recipients.ack`. */
+type Ack = { name?: string; method?: 'link' | 'session'; ip?: string };
+/** A recipient with the account it belongs to, if it belongs to one. */
+type RecipientWithUser = AckRecipientRow & { locale: UserRow['locale']; active: UserRow['active'] | null };
+/** A version in the list of a policy: without its text, with the number of campaigns that ask for it. */
+type ListedVersion = Pick<
+  DocumentVersionRow,
+  | 'id'
+  | 'version'
+  | 'title'
+  | 'approved_by'
+  | 'created_at'
+  | 'content_hash'
+  | 'state'
+  | 'major'
+  | 'change_note'
+  | 'effective_from'
+> & { campaigns: number };
 
 const today = () => new Date().toISOString().slice(0, 10);
 const swissDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
@@ -36,7 +55,7 @@ const swissDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0
 // Versions are published by the approval of a document (services/documents.ts), no longer on every save.
 
 export function versionsOf(policyId: string) {
-  return all<any>(
+  return all<ListedVersion>(
     `SELECT v.id, v.version, v.title, v.approved_by, v.created_at, v.content_hash, v.state, v.major, v.change_note, v.effective_from,
        (SELECT COUNT(*) FROM ack_campaigns c WHERE c.version_id = v.id) AS campaigns
      FROM document_versions v WHERE v.record_id = ? ORDER BY v.created_at DESC`,
@@ -57,7 +76,7 @@ const tokenOf = (recipientId: string) => hmac(`acknowledgement:${recipientId}`);
 const linkOf = (recipientId: string) => `${config.baseUrl}/a/${tokenOf(recipientId)}`;
 
 function sendRequest(
-  c: any,
+  c: Pick<AckCampaignRow, 'message' | 'due_date'>,
   v: Version,
   r: { id: string; name: string; email: string; locale?: string | null },
   reminder: boolean,
@@ -98,7 +117,7 @@ function sendRequest(
   });
 }
 
-function addRecipients(c: any, v: Version, people: Person[]): number {
+function addRecipients(c: AckCampaignRow, v: Version, people: Person[]): number {
   let added = 0;
   for (const p of people) {
     if (one('SELECT 1 FROM ack_recipients WHERE campaign_id = ? AND email = ?', c.id, p.email)) continue;
@@ -124,7 +143,7 @@ function addRecipients(c: any, v: Version, people: Person[]): number {
 // ----- campaigns -----
 
 function getCampaign(id: string) {
-  const c = one<any>('SELECT * FROM ack_campaigns WHERE id = ?', id);
+  const c = one<AckCampaignRow>('SELECT * FROM ack_campaigns WHERE id = ?', id);
   if (!c) throw notFound('Campaign not found');
   return c;
 }
@@ -135,7 +154,18 @@ const LIST = `SELECT c.id, c.policy_id, c.version_id, c.message, c.due_date, c.r
   p.ref AS policy_ref, p.title AS policy_title, v.version, v.title AS version_title, u.name AS created_by_name, ${COUNTS}
   FROM ack_campaigns c JOIN records p ON p.id = c.policy_id JOIN document_versions v ON v.id = c.version_id LEFT JOIN users u ON u.id = c.created_by`;
 
-function shape(c: any) {
+/** A row of `LIST`. */
+type ListedCampaign = Omit<AckCampaignRow, 'created_by'> & {
+  policy_ref: string;
+  policy_title: string;
+  version: string;
+  version_title: string;
+  created_by_name: string | null;
+  total: number;
+  acknowledged: number;
+};
+
+function shape(c: ListedCampaign) {
   const { audience, ...rest } = c;
   return {
     ...rest,
@@ -150,8 +180,8 @@ function shape(c: any) {
 export function listCampaigns(policyId?: string) {
   return (
     policyId
-      ? all<any>(`${LIST} WHERE c.policy_id = ? ORDER BY c.created_at DESC`, policyId)
-      : all<any>(`${LIST} WHERE p.deleted_at IS NULL ORDER BY c.created_at DESC`)
+      ? all<ListedCampaign>(`${LIST} WHERE c.policy_id = ? ORDER BY c.created_at DESC`, policyId)
+      : all<ListedCampaign>(`${LIST} WHERE p.deleted_at IS NULL ORDER BY c.created_at DESC`)
   ).map(shape);
 }
 
@@ -218,11 +248,9 @@ export function createCampaign(input: CampaignInput, actor: Actor) {
   return campaignDetail(id);
 }
 
-function sealOf(
-  r: { id: string; campaign_id: string; email: string; acknowledged_at: string; ack: string },
-  contentHash: string,
-): string {
-  const a = parse<any>(r.ack, {});
+type Confirmed = Pick<AckRecipientRow, 'id' | 'campaign_id' | 'email'> & { acknowledged_at: string; ack: string };
+function sealOf(r: Confirmed, contentHash: string): string {
+  const a = parse<Ack>(r.ack, {});
   return hmac(
     canonical({
       id: r.id,
@@ -238,17 +266,17 @@ function sealOf(
 }
 
 export function campaignDetail(id: string) {
-  const c = one<any>(`${LIST} WHERE c.id = ?`, id);
+  const c = one<ListedCampaign>(`${LIST} WHERE c.id = ?`, id);
   if (!c) throw notFound('Campaign not found');
   const hash = one<{ content_hash: string }>(
     'SELECT content_hash FROM document_versions WHERE id = ?',
     c.version_id,
   )!.content_hash;
-  const recipients = all<any>(
+  const recipients = all<AckRecipientRow>(
     'SELECT * FROM ack_recipients WHERE campaign_id = ? ORDER BY status DESC, name, email',
     id,
   ).map((r) => {
-    const a = parse<any>(r.ack, null);
+    const a = parse<Ack | null>(r.ack, null);
     return {
       id: r.id,
       user_id: r.user_id,
@@ -265,7 +293,8 @@ export function campaignDetail(id: string) {
       signedAs: a?.name ?? null,
       ip: a?.ip ?? null,
       seal: r.seal,
-      sealValid: r.status === 'acknowledged' ? sealOf(r, hash) === r.seal : null,
+      // The columns may be empty, but whoever confirmed has both: they are written together with the status.
+      sealValid: r.status === 'acknowledged' ? sealOf(r as Confirmed, hash) === r.seal : null,
     };
   });
   const groups = c.audience ? parse<Audience>(c.audience, { groups: [], users: [], externals: [] }).groups : [];
@@ -327,7 +356,11 @@ export function extendCampaign(id: string, input: CampaignInput, actor: Actor) {
 }
 
 export function removeRecipient(campaignId: string, recipientId: string, actor: Actor) {
-  const r = one<any>('SELECT * FROM ack_recipients WHERE id = ? AND campaign_id = ?', recipientId, campaignId);
+  const r = one<AckRecipientRow>(
+    'SELECT * FROM ack_recipients WHERE id = ? AND campaign_id = ?',
+    recipientId,
+    campaignId,
+  );
   if (!r) throw notFound('Recipient not found');
   if (r.status === 'acknowledged') throw new HttpError(409, 'A confirmation that was given cannot be removed');
   const c = getCampaign(campaignId);
@@ -352,7 +385,7 @@ export function remind(campaignId: string, recipientId: string | null, actor: Ac
   const c = getCampaign(campaignId);
   if (c.status !== 'active') throw new HttpError(409, 'This campaign is closed');
   const version = one<Version>('SELECT * FROM document_versions WHERE id = ?', c.version_id)!;
-  const rows = all<any>(
+  const rows = all<RecipientWithUser>(
     `SELECT r.*, u.locale, u.active FROM ack_recipients r LEFT JOIN users u ON u.id = r.user_id WHERE r.campaign_id = ? AND r.status = 'pending' ${recipientId ? 'AND r.id = ?' : ''}`,
     ...(recipientId ? [campaignId, recipientId] : [campaignId]),
   ).filter((r) => r.user_id === null || r.active === 1);
@@ -374,7 +407,7 @@ export function remind(campaignId: string, recipientId: string | null, actor: Ac
 
 /** Background work: people who joined a group since the campaign started are added, and reminders go out. */
 export function acknowledgementHousekeeping(): void {
-  for (const c of all<any>(
+  for (const c of all<AckCampaignRow>(
     "SELECT c.* FROM ack_campaigns c JOIN records p ON p.id = c.policy_id WHERE c.status = 'active' AND p.deleted_at IS NULL",
   )) {
     const audience = parse<Audience>(c.audience, { groups: [], users: [], externals: [] });
@@ -404,7 +437,7 @@ export function acknowledgementHousekeeping(): void {
     }
     if (c.reminder_days > 0) {
       const before = new Date(Date.now() - c.reminder_days * 86_400_000).toISOString();
-      const due = all<any>(
+      const due = all<RecipientWithUser>(
         `SELECT r.*, u.locale, u.active FROM ack_recipients r LEFT JOIN users u ON u.id = r.user_id
          WHERE r.campaign_id = ? AND r.status = 'pending' AND r.reminders < 6 AND COALESCE(r.reminded_at, r.sent_at) <= ?`,
         c.id,
@@ -420,7 +453,7 @@ export function acknowledgementHousekeeping(): void {
 
 // ----- reading and confirming -----
 
-function view(r: any) {
+function view(r: AckRecipientRow) {
   const c = getCampaign(r.campaign_id);
   const v = one<Version>('SELECT * FROM document_versions WHERE id = ?', c.version_id)!;
   const s = getSettings();
@@ -432,7 +465,7 @@ function view(r: any) {
     message: c.message,
     dueDate: c.due_date,
     acknowledgedAt: r.acknowledged_at,
-    signedAs: parse<any>(r.ack, null)?.name ?? null,
+    signedAs: parse<Ack | null>(r.ack, null)?.name ?? null,
     seal: r.seal,
     orgName: s.general.orgName || productName(),
     locale: s.general.locale,
@@ -441,12 +474,17 @@ function view(r: any) {
 }
 
 function byToken(token: string) {
-  const r = one<any>('SELECT * FROM ack_recipients WHERE token_hash = ?', sha256(token || ''));
+  const r = one<AckRecipientRow>('SELECT * FROM ack_recipients WHERE token_hash = ?', sha256(token || ''));
   if (!r) throw notFound('This link is not valid');
   return r;
 }
 
-function confirm(r: any, name: string, method: 'link' | 'session', meta: { ip: string; userAgent: string }) {
+function confirm(
+  r: AckRecipientRow,
+  name: string,
+  method: 'link' | 'session',
+  meta: { ip: string; userAgent: string },
+) {
   if (r.status === 'acknowledged') throw new HttpError(409, 'You have already confirmed this');
   const c = getCampaign(r.campaign_id);
   if (c.status !== 'active') throw new HttpError(410, 'This request has been closed');
@@ -493,9 +531,13 @@ export function publicConfirm(
   return confirm(r, name, 'link', meta);
 }
 
+type MyRequest = Pick<AckRecipientRow, 'id' | 'status' | 'acknowledged_at'> &
+  Pick<AckCampaignRow, 'due_date'> &
+  Pick<Version, 'title' | 'version'> & { campaign_status: AckCampaignRow['status'] };
+
 /** What the signed-in user still has to confirm, and what they confirmed lately. */
 export function mine(user: AuthUser) {
-  return all<any>(
+  return all<MyRequest>(
     `SELECT r.id, r.status, r.acknowledged_at, c.due_date, c.status AS campaign_status, v.title, v.version FROM ack_recipients r
      JOIN ack_campaigns c ON c.id = r.campaign_id JOIN document_versions v ON v.id = c.version_id JOIN records p ON p.id = c.policy_id
      WHERE r.user_id = ? AND p.deleted_at IS NULL AND ((r.status = 'pending' AND c.status = 'active') OR r.status = 'acknowledged') ORDER BY r.status DESC, c.due_date, r.acknowledged_at DESC LIMIT 100`,
@@ -504,7 +546,7 @@ export function mine(user: AuthUser) {
 }
 
 function own(recipientId: string, user: AuthUser) {
-  const r = one<any>('SELECT * FROM ack_recipients WHERE id = ? AND user_id = ?', recipientId, user.id);
+  const r = one<AckRecipientRow>('SELECT * FROM ack_recipients WHERE id = ? AND user_id = ?', recipientId, user.id);
   if (!r) throw notFound('Not found');
   return r;
 }
@@ -541,7 +583,7 @@ export function campaignCsv(id: string): string {
     'seal',
     'seal_valid',
   ];
-  const rows = c.recipients.map((r: any) => [
+  const rows = c.recipients.map((r) => [
     r.name,
     r.email,
     r.external ? 'yes' : 'no',
