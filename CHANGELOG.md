@@ -16,6 +16,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - The README is short and points to the documentation. Its full list of features is a page of the documentation now.
 - This changelog. One command sets the version in all three `package.json` files.
 - The code is linted with type information (Oxlint) and formatted (Prettier), and continuous integration checks both.
+- The web app opens faster: a page is fetched when somebody opens it, no longer all of them at the start. The first download is 0.74 MB of scripts instead of 1.18 MB. After an update a browser fetches 0.44 MB of that again: the libraries are in a file of their own that stays in its cache.
 
 ## 0.37.2 - 2026-12-26
 
