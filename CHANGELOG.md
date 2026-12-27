@@ -23,6 +23,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - A KPI formula or a SCIM filter that uses a name such as `constructor` is refused with the usual message.
 - The web app opens faster: a page is fetched when somebody opens it, no longer all of them at the start. The first download is 0.74 MB of scripts instead of 1.18 MB. After an update a browser fetches 0.44 MB of that again: the libraries are in a file of their own that stays in its cache.
 - The server sends the web app compressed, with Brotli or gzip, whichever the browser accepts: the first download travels as 0.20 MB instead of 0.82 MB (0.24 MB with gzip). Until now that took a reverse proxy that compresses. Answers of the API and downloads are sent as before.
+- The definitions of the registers, which the web app reads at every start, travel once: 0.02 MB the first time instead of 0.10 MB, and nothing after that until a register or the risk method changes.
 
 ## 0.37.2 - 2026-12-26
 

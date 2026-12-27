@@ -189,6 +189,7 @@ describe('answers that stay as they are', () => {
 
   // Decided, not forgotten: an answer of the API can hold a record next to text that somebody else chose (a title, a
   // form a supplier filled in), and the length of a compressed answer tells an observer when the two agree (BREACH).
+  // The definitions under /api/meta are the one exception, see shared-answer.test.ts.
   it('does not compress an answer of the API', async () => {
     for (const url of ['/api/openapi.json', '/api/records/tasks', '/api/search?q=log']) {
       const plain = await get(url);
