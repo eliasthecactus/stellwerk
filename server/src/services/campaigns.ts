@@ -192,7 +192,7 @@ export function listCampaigns(filter: { kind?: string; recordId?: string } = {},
   }
   return all<CampaignRow>(
     `SELECT * FROM campaigns WHERE ${where.join(' AND ')} ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC LIMIT 500`,
-    ...params,
+    params,
   )
     .filter((c) => !viewer || campaignVisible(viewer, c))
     .map(brief);
@@ -350,7 +350,7 @@ export function updateCampaign(id: string, input: CampaignInput, actor: Actor) {
     params.push(JSON.stringify(merged.options));
   }
   if (sets.length) {
-    run(`UPDATE campaigns SET ${sets.join(', ')} WHERE id = ?`, ...params, id);
+    run(`UPDATE campaigns SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
     audit({ actor, action: 'campaign.updated', entityType: 'campaigns', entityId: id, summary: c.title });
   }
   return campaignDetail(id, true);

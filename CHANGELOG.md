@@ -58,6 +58,14 @@ Before you upgrade, read the sections between your version and the new one, and 
 - The API reference lists 201 for the routes that create something, where it said 200, and everything a register, a campaign and a KPI take, where it named a part.
 - A SCIM list refuses a page that is not said in whole numbers, such as `count=2.5`, which used to end in an error of the server. So did a `startIndex` larger than the database counts to, which now answers with an empty page.
 - The documentation of SCIM lists the manager of the enterprise extension, which Stellwerk reads for access reviews by line manager.
+- Training campaigns and access reviews say in their schema what they take: a new campaign and a change, people added later, reminders, completions and their import, the accounts of a review, decisions and closing. A value of the wrong kind is refused with a message that names it: `true` or `false` to send a campaign at once and not `"yes"`, a whole number for the days until a reminder, a list for groups and users. What a kind of campaign needs, it goes on saying in its own words.
+- Recording completions (`POST /api/campaigns/{id}/items/complete`) with a `dryRun` that is not `true` or `false`, such as `"yes"`, is refused. Before, anything but `true` recorded for real.
+- A line of completions that is no object, or holds a value of the wrong kind such as a list as its score, refuses the request and names the line. A line that says something Stellwerk cannot read, such as a score of `abc`, is reported with its number as before, and the other lines are recorded.
+- Reminding one person of a training or one reviewer with an id that is no text is refused. Before, it reminded everybody who was still open.
+- A day the calendar does not have, such as the 30th of February, is refused as the due date of a training campaign, an access review and a follow-up training, and as the day somebody who is signed in completed a training. Such a day was stored before, and for a completion sealed.
+- Changing a campaign with `null` as its title or message is refused. Before, the text "null" was stored. An option of a campaign such as `selfDeclare` must be `true` or `false`: `"no"` counted as yes.
+- A decision of an access review that is no object answers 400 with the number of the entry. `null` in the list ended in an error of the server.
+- The API reference lists the options of each kind of campaign and every value a line of completions takes, and says 201 for a new campaign and a follow-up.
 
 ## 0.37.2 - 2026-12-26
 
