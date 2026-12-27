@@ -31,6 +31,8 @@ Stellwerk is a self-hosted information security management system (ISMS). One co
 - **API and MCP**: everything is available through the REST API, and to AI assistants through MCP.
 - **Audit log**: every change is recorded in a hash chain that can be verified.
 
+The full list is on the page [Features](./features.md).
+
 ## The sections
 
 **Install and operate** is for whoever runs the container: installation, environment variables, certificates, reverse proxies, backups, upgrades and what to do when something goes wrong.

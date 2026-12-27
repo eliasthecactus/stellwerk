@@ -1,5 +1,5 @@
 /**
- * The campaign engine (PLAN-isms-gaps.md, B.3): a campaign asks people to do something by a date, keeps one item per
+ * The campaign engine: a campaign asks people to do something by a date, keeps one item per
  * person or account, sends personal mails with reminders, and is closed with a result. Two kinds use it:
  *
  * - training (services/training.ts): an item per person who must complete a training;
