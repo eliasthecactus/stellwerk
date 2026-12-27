@@ -196,10 +196,24 @@ describe('the check of a request against a schema', () => {
     const steps = Type.Object({ steps: Type.Array(Type.Union([mail, wait])) });
     expect(() => check(steps, 'body', {})).toThrow(/POST \/ offers a choice between objects/);
     expect(() => check(Type.Union([mail, wait]), 'querystring', {})).toThrow(/choice between objects/);
-    // An object or nothing is no such choice.
+    // The same holds one level in, for an object next to a free-form one, and whatever else the schema says.
+    const lost = /choice between objects/;
+    const free = Type.Record(Type.String(), Type.Unknown());
+    expect(() => check(Type.Object({ step: Type.Union([mail, free]) }), 'body', {})).toThrow(lost);
+    expect(() => check(Type.Object({ steps: Type.Union([Type.Array(mail), Type.Array(wait)]) }), 'body', {})).toThrow(
+      lost,
+    );
+    const open = { type: 'object', properties: { kind: { const: 'mail' } }, additionalProperties: true };
+    expect(() => check({ anyOf: [open, open] }, 'body', {})).toThrow(lost);
+    // An object or nothing is no such choice, nor is a list of objects or one text.
     expect(check(Type.Object({ step: Nullable(wait) }), 'body', { step: { kind: 'wait', days: 3 } }).data).toEqual({
       step: { kind: 'wait', days: 3 },
     });
+    const either = Type.Object({ steps: Type.Union([Type.Array(wait), Type.String(), Type.Null()]) });
+    expect(check(either, 'body', { steps: [{ kind: 'wait', days: 3, more: 1 }] }).data).toEqual({
+      steps: [{ kind: 'wait', days: 3 }],
+    });
+    expect(check(either, 'body', { steps: 'none' }).fits).toBe(true);
   });
 
   it('keeps the headers a schema does not name', () => {

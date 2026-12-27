@@ -463,6 +463,13 @@ describe('policy acknowledgement', () => {
     expect((await anon.post(`/api/public/acknowledgements/${token}/confirm`, { name: 'Mara Keller' })).status).toBe(
       400,
     );
+    // The page keeps its own words for a name left empty and for a tick that is not set.
+    const said = async (body: object) =>
+      (await anon.post(`/api/public/acknowledgements/${token}/confirm`, body)).body.error;
+    expect(await said({ name: '  ', confirm: true })).toBe('Please enter your full name');
+    expect(await said({ name: 'Mara Keller', confirm: false })).toBe(
+      'Please confirm that you have read and understood the document',
+    );
     const ok = await anon.post(`/api/public/acknowledgements/${token}/confirm`, { name: 'Mara Keller', confirm: true });
     expect(ok.status).toBe(200);
     expect(ok.body.seal).toMatch(/^[0-9a-f]{64}$/);

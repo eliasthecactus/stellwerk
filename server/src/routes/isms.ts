@@ -1,6 +1,7 @@
 import { applyProposal, chat, discardProposal } from '../services/assistant.js';
 import { currentVersion } from '../services/documents.js';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyRequest } from 'fastify';
+import { Type } from 'typebox';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildEvidencePackage } from '../services/evidencePackage.js';
@@ -63,6 +64,7 @@ import {
 import { checkAll, checkRecord } from '../services/checks.js';
 import { review } from '../services/knowledge.js';
 import { audit } from '../services/audit.js';
+import { TokenParams, everybody, type App } from '../schemas.js';
 
 const localeOf = (user: AuthUser): 'en' | 'de' =>
   user.locale === 'de' || user.locale === 'en' ? user.locale : getSettings().general.locale;
@@ -74,7 +76,13 @@ const csv = (reply: any, name: string, body: string) => {
   return body;
 };
 
-export function registerIsmsRoutes(app: FastifyInstance): void {
+// Through a personal link. Name and tick are asked for in the words of the page, so they are plain here.
+const Confirmation = Type.Object({
+  name: Type.String({ description: 'Full name of the person who confirms' }),
+  confirm: Type.Boolean({ description: 'Must be true: the person says they read and understood the document' }),
+});
+
+export function registerIsmsRoutes(app: App): void {
   // ----- registers and fields -----
   app.get('/api/admin/registers', async (req) => {
     need(req, 'admin.settings');
@@ -282,9 +290,15 @@ export function registerIsmsRoutes(app: FastifyInstance): void {
 
   // The personal link works without signing in. It is rate limited, and the link itself is the secret.
   const limit = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
-  app.get('/api/public/acknowledgements/:token', limit, async (req) => publicView((req.params as any).token));
-  app.post('/api/public/acknowledgements/:token/confirm', limit, async (req) =>
-    publicConfirm((req.params as any).token, (req.body || {}) as any, meta(req)),
+  const link = { security: everybody, params: TokenParams };
+  const policy = { ...limit, schema: { summary: 'A policy as an external recipient sees it', ...link } };
+  app.get('/api/public/acknowledgements/:token', policy, async (req) => publicView(req.params.token));
+  const confirm = {
+    ...limit,
+    schema: { summary: 'Confirm a policy through the personal link', ...link, body: Confirmation },
+  };
+  app.post('/api/public/acknowledgements/:token/confirm', confirm, async (req) =>
+    publicConfirm(req.params.token, req.body, meta(req)),
   );
 
   // ----- KPIs -----
