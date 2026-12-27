@@ -31,6 +31,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - Saving a list view with a value of the wrong kind, such as a number as its name, is refused with a message that names the field. Before, such a value was ignored without a word. Asking for the list views without naming a register answers 400 instead of 404.
 - A report chart of incidents over time by the date of the incident counts an incident without that date in the month it was recorded. Before, no month counted it.
 - A figure in a report that shows a number field has the unit and the decimals set on that field. Before, it showed the number without a unit and rounded to a whole number.
+- Mail through Microsoft Graph asks for a new token after 50 minutes when the sign-in does not say how long its token lasts. Before, that token was kept until the server restarted. A sign-in that gives no token is reported as that, and nothing is sent to Graph.
 
 ## 0.37.2 - 2026-12-26
 
