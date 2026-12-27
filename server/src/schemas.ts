@@ -20,7 +20,8 @@ import { Type, type TSchema } from 'typebox';
  *
  * - `summary` is what the API reference lists the route under, and marks the route as described by its schema.
  * - A route for everybody, signed in or not, says `security: []`. Every other route whose schema names a body, a
- *   query or parameters answers 401 to somebody who is not signed in, before the request is looked at.
+ *   query or parameters answers 401 to somebody who is not signed in, before the request is looked at. Provisioning
+ *   (`routes/scim.ts`) is apart from both: it asks for a token of its own, in a hook of its own.
  * - Answers get no schema: the server would silently drop every property the schema does not name. What a route
  *   answers with can be said for the reader of the API reference alone, in `answers`.
  */

@@ -386,8 +386,11 @@ export function registerAuth(app: App): void {
   // signed in is told that first, and learns nothing about what the route expects. A route for everybody says so in
   // its schema: `security: []`.
   app.addHook('preValidation', async (req) => {
-    const schema = req.routeOptions.schema;
+    const { schema, url } = req.routeOptions;
     if (!schema || !(schema.body || schema.querystring || schema.params || schema.headers)) return;
+    // Provisioning has no user: it asks for a token of its own, in a hook of its own that has run by now. The
+    // address is the one the route was registered under, not the one that was typed.
+    if (url?.startsWith('/scim/')) return;
     if (!(Array.isArray(schema.security) && !schema.security.length)) authed(req);
   });
 

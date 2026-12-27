@@ -4,7 +4,7 @@ import { Type } from 'typebox';
 import { client, setup, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { Email, Emptyable, IsoDate, Nullable, Paging, Password } from '../src/schemas.js';
-import { schemaError, validatorCompiler } from '../src/validation.js';
+import { problemWith, schemaError, validatorCompiler } from '../src/validation.js';
 
 // What a route with a schema does with a request that does not fit, shown on the saved list views: the first routes
 // that say in their schema what they take.
@@ -245,6 +245,51 @@ describe('the check of a request against a schema', () => {
       expect(check(S, 'body', { day }).fits, day).toBe(true);
     expect(check(S, 'body', { at: '2028-02-29T23:59:59+01:00' }).fits).toBe(true);
     expect(check(S, 'body', { at: '2027-06-30T08:15' }).fits).toBe(true);
+  });
+
+  it('lets a choice further in say all it takes, not its first branch alone', () => {
+    const member = Type.Union([Type.String(), Type.Object({ value: Type.Optional(Nullable(Type.String())) })]);
+    const S = Type.Object({
+      members: Type.Optional(Nullable(Type.Array(member))),
+      manager: Type.Optional(Type.Union([Type.String(), Type.Object({ value: Nullable(Type.String()) }), Type.Null()])),
+      until: Type.Optional(Nullable(Emptyable(IsoDate))),
+    });
+    // An entry of a list that may be text or an object: "must be text" would say that an object is wrong too.
+    expect(check(S, 'body', { members: [5] }).error).toBe('members[0] must be text or an object');
+    expect(check(S, 'body', { members: [{ value: 'a' }, null] }).error).toBe('members[1] must be text or an object');
+    expect(check(S, 'body', { members: 5 }).error).toBe('members must be a list');
+    // Where the value is of the kind one branch takes and fails inside it, that is still what says the most.
+    expect(check(S, 'body', { members: [{ value: 5 }] }).error).toBe('members[0].value must be text');
+    expect(check(S, 'body', { manager: { value: 5 } }).error).toBe('manager.value must be text');
+    expect(check(S, 'body', { manager: {} }).error).toBe('manager.value is required');
+    expect(check(S, 'body', { manager: 5 }).error).toBe('manager must be text or an object');
+    expect(check(S, 'body', { until: '2027-02-30' }).error).toBe('until must be a date (YYYY-MM-DD)');
+    expect(check(S, 'body', { members: ['a', { value: 'b', more: 1 }], manager: null, until: '' }).data).toEqual({
+      members: ['a', { value: 'b' }],
+      manager: null,
+      until: '',
+    });
+  });
+
+  it('checks a value by hand with the same rules and the same words', () => {
+    // For a value whose kind the schema of its route cannot say, as it depends on what stands next to it.
+    const Group = Type.Object({
+      displayName: Type.Optional(Nullable(Type.String({ maxLength: 10 }))),
+      members: Type.Optional(Type.Array(Type.Object({ value: Type.String() }))),
+    });
+    expect(problemWith(Group, { displayName: 5 })).toBe('displayName must be text');
+    expect(problemWith(Group, { displayName: 'x'.repeat(11) })).toBe('displayName is too long');
+    expect(problemWith(Group, { members: [{}] })).toBe('members[0].value is required');
+    expect(problemWith(Group, { members: 'all' })).toBe('members must be a list');
+    expect(problemWith(Group, 'no object')).toBe('The request is not valid');
+    // Nothing is turned into another kind, and what the schema does not name is dropped from the value.
+    expect(problemWith(Group, { displayName: undefined })).toBeUndefined();
+    const value = { displayName: 'Mine', members: [{ value: 'a', display: 'A' }], more: true };
+    expect(problemWith(Group, value)).toBeUndefined();
+    expect(value).toEqual({ displayName: 'Mine', members: [{ value: 'a' }] });
+    // A schema that would lose what it is given is refused here as at the start of the server.
+    const lossy = Type.Union([Type.Object({ a: Type.String() }), Type.Object({ b: Type.String() })]);
+    expect(() => problemWith(lossy, { b: 'x' })).toThrow(/choice between objects/);
   });
 
   it('keeps the headers a schema does not name', () => {
