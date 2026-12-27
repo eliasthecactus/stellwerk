@@ -18,6 +18,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 - The code is linted with type information (Oxlint) and formatted (Prettier), and continuous integration checks both.
 - The web app opens faster: a page is fetched when somebody opens it, no longer all of them at the start. The first download is 0.74 MB of scripts instead of 1.18 MB. After an update a browser fetches 0.44 MB of that again: the libraries are in a file of their own that stays in its cache.
 - Screen readers announce the status and owner lists on a record page by name, and the dates below them as a list. The small grey texts of the top bar, the sidebar, the dashboard and the record page are dark enough to read.
+- Browser tests drive the built application in Chromium and WebKit on every pull request: signing in, records, approvals, the public form, German, the error card and an accessibility scan of three pages.
 
 ## 0.37.2 - 2026-12-26
 
