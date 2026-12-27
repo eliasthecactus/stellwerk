@@ -221,3 +221,26 @@ describe('a workflow run that waits for an approval', () => {
     expect(one<{ n: number }>('SELECT COUNT(*) AS n FROM approvals WHERE run_id = ?', w.run)!.n).toBe(1);
   });
 });
+
+describe('a vulnerability', () => {
+  // The deadline rules fall back to the days for "medium" when they do not know the severity. The register keeps such
+  // a vulnerability out, so the fallback is never met by something a person or an import stored.
+  it('is refused without a severity, or with one the deadline rules do not know', async () => {
+    const without = await admin.post('/api/records/vulnerabilities', { title: 'No severity', data: {} });
+    expect(without.status).toBe(400);
+    expect(JSON.stringify(without.body)).toContain('severity: is required');
+    // "kevDays" is a key of the rules, but not a severity.
+    for (const severity of ['urgent', 'kevDays', 4]) {
+      const unknown = await admin.post('/api/records/vulnerabilities', { title: 'Unknown', data: { severity } });
+      expect(unknown.status).toBe(400);
+      expect(JSON.stringify(unknown.body)).toContain('severity: must be one of low, medium, high, critical');
+    }
+    const known = await create('vulnerabilities', 'Known severity', { severity: 'high' });
+    for (const severity of [null, '', 'urgent'])
+      expect((await admin.patch(`/api/records/vulnerabilities/${known.id}`, { data: { severity } })).status).toBe(400);
+    expect((await admin.get(`/api/records/vulnerabilities/${known.id}`)).body.data).toMatchObject({
+      severity: 'high',
+      due_date: day(30),
+    });
+  });
+});
