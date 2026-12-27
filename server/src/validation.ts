@@ -1,4 +1,4 @@
-import { Ajv, type ErrorObject } from 'ajv';
+import { Ajv, type ErrorObject, type ValidateFunction } from 'ajv';
 import type { FastifySchemaCompiler } from 'fastify';
 import { badRequest, isEmail } from './http.js';
 
@@ -124,18 +124,28 @@ type Branch = { const?: unknown; type?: unknown };
 /** What says that a value is of another kind than a branch of a choice takes, and nothing about the value beyond that. */
 const OTHER_KIND = ['type', 'const', 'enum'];
 
+const isChoice = (e: ErrorObject) => e.keyword === 'anyOf' || e.keyword === 'oneOf';
+
 /**
  * The one problem to report. A choice, such as "a date or nothing", reports every branch that did not fit and then
  * itself. If the value was of the kind one branch takes and failed further in, that says the most: text that is not
- * a date "must be a date", not "must be text". Otherwise the choice stands for all its branches.
+ * a date "must be a date", not "must be text". Otherwise the choice stands for all its branches. What failed further
+ * in may be a choice again, such as an entry of a list that is "text or an object": then that choice is asked the
+ * same way, so its first branch does not speak for all of them.
  */
 function worst(errors: ErrorObject[]): ErrorObject {
   const last = errors[errors.length - 1];
-  if (last.keyword !== 'anyOf' && last.keyword !== 'oneOf') return errors[0];
+  if (!isChoice(last)) return errors[0];
   const further = `${last.instancePath}/`;
   const telling = (x: ErrorObject) =>
     x.instancePath.startsWith(further) || (x.instancePath === last.instancePath && !OTHER_KIND.includes(x.keyword));
-  return errors.slice(0, -1).find(telling) ?? last;
+  const at = errors.slice(0, -1).findIndex(telling);
+  if (at < 0) return last;
+  const found = errors[at];
+  const within = (x: ErrorObject) =>
+    found.instancePath === x.instancePath || found.instancePath.startsWith(`${x.instancePath}/`);
+  const inner = errors.findIndex((x, i) => i > at && i < errors.length - 1 && isChoice(x) && within(x));
+  return inner < 0 ? found : worst(errors.slice(0, inner + 1));
 }
 
 function problemOf(errors: ErrorObject[], where: string): string {
@@ -197,3 +207,21 @@ function problemOf(errors: ErrorObject[], where: string): string {
 /** What Fastify calls when a request does not fit the schema of its route. The answer is a 400 with `{ error }`. */
 export const schemaError = (errors: unknown[], where: string): Error =>
   badRequest(problemOf(errors as ErrorObject[], where));
+
+const checks = new WeakMap<object, ValidateFunction>();
+
+/**
+ * The same check for a value whose kind the schema of its route cannot say, because it depends on something next to
+ * it: the value of one operation of a SCIM patch is text for a name and a list for the members. The caller puts the
+ * value under its name (`{ displayName: value }`) and gets back what is wrong, in the same words, or nothing. What
+ * the schema does not name is dropped from the value here too.
+ */
+export function problemWith(schema: object, value: unknown): string | undefined {
+  let check = checks.get(schema);
+  if (!check) {
+    noChoiceThatDrops(schema, 'a value checked by hand');
+    check = body.compile(schema);
+    checks.set(schema, check);
+  }
+  return check(value) ? undefined : problemOf(check.errors ?? [], 'value');
+}
