@@ -172,9 +172,9 @@ async function completeOpenAiCompatible(system: string, user: string, ai: Settin
   } catch (err) {
     throw new HttpError(
       502,
-      // On one line, because the compiler takes line breaks over into the JavaScript.
-      // prettier-ignore
-      (err as Error)?.name === 'TimeoutError' ? 'The AI provider did not answer in time' : 'The AI provider could not be reached',
+      (err as Error)?.name === 'TimeoutError'
+        ? 'The AI provider did not answer in time'
+        : 'The AI provider could not be reached',
     );
   }
   const raw = await res.text();
@@ -374,9 +374,9 @@ async function postJson(send: typeof fetch, url: string, ai: Settings['ai'], pay
   } catch (err) {
     throw new HttpError(
       502,
-      // On one line, because the compiler takes line breaks over into the JavaScript.
-      // prettier-ignore
-      (err as Error)?.name === 'TimeoutError' ? 'The AI provider did not answer in time' : 'The AI provider could not be reached',
+      (err as Error)?.name === 'TimeoutError'
+        ? 'The AI provider did not answer in time'
+        : 'The AI provider could not be reached',
     );
   }
   const rawText = await res.text();
