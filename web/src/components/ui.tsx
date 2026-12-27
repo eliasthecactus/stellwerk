@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { notifyManager, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Loader2, X, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Loader2, X, XCircle } from 'lucide-react';
 import { ApiError, errorText } from '../api';
 import { t } from '../i18n';
 
@@ -495,4 +495,28 @@ export function Markdown({ text }: { text: string }) {
   }
   flush();
   return <div className="prose-sm text-sm" dangerouslySetInnerHTML={{ __html: out.join('') }} />;
+}
+
+export function CopyField({ value, mono = true }: { value: string; mono?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex gap-2">
+      <input
+        className={cx('input', mono && 'font-mono text-xs')}
+        readOnly
+        value={value}
+        onFocus={(e) => e.target.select()}
+      />
+      <Button
+        icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+        onClick={() => {
+          void navigator.clipboard.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        }}
+      >
+        {t(copied ? 'Copied' : 'Copy')}
+      </Button>
+    </div>
+  );
 }

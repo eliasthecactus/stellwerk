@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Archive,
-  Check,
   Copy,
   Download,
   FileBadge,
@@ -29,6 +28,7 @@ import {
   Badge,
   Button,
   Card,
+  CopyField,
   FormRow,
   Modal,
   MultiSelect,
@@ -39,30 +39,6 @@ import {
   cx,
   useToast,
 } from '../components/ui';
-
-export function CopyField({ value, mono = true }: { value: string; mono?: boolean }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex gap-2">
-      <input
-        className={cx('input', mono && 'font-mono text-xs')}
-        readOnly
-        value={value}
-        onFocus={(e) => e.target.select()}
-      />
-      <Button
-        icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-        onClick={() => {
-          void navigator.clipboard.writeText(value);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-      >
-        {t(copied ? 'Copied' : 'Copy')}
-      </Button>
-    </div>
-  );
-}
 
 const TABS = [
   ['general', 'General'],

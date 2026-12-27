@@ -8,7 +8,7 @@ import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Badge, Button, Card, Empty, Modal, Spinner, ask, cx, useToast } from '../components/ui';
 import { FieldValue, OwnerSelect, RecordForm, StatusBadge, type RecordDraft } from '../components/fields';
-import { SendFormModal } from './Forms';
+import { SendFormModal } from '../components/SendFormModal';
 import { ReferencesCard, type ExternalRef } from '../components/References';
 import { DocumentControlCard } from '../components/DocumentPanels';
 import { ThreatsCard } from '../components/ThreatPanels';
@@ -19,7 +19,7 @@ import { AffectedHostsCard, AssetVulnerabilitiesCard, CveDetailsCard } from '../
 import { ExceptionApprovalCard, ExceptionsForCard, ObligationCoverageCard } from '../components/ContextPanels';
 import { ControlAssuranceCard, GapsCard, PolicyAcknowledgementCard } from '../components/RecordExtras';
 import { VersionModal, fieldLabel, showValue } from '../components/RecordVersions';
-import { EvidenceUseCard } from './EvidenceReuse';
+import { EvidenceUseCard } from '../components/EvidenceUseCard';
 import {
   DeadlinesCard,
   ReviewDecisionsCard,

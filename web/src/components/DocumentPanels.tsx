@@ -4,7 +4,7 @@ import { Archive, CheckCheck, FilePen, GitCompare, RotateCcw, Send, ShieldCheck,
 import { api, type Rec } from '../api';
 import { t, fmtDate, fmtDateTime } from '../i18n';
 import { Badge, Button, Card, FormRow, Markdown, Modal, Toggle, cx, useToast } from './ui';
-import { StartCampaignModal, type CampaignPrefill } from '../pages/Acknowledgements';
+import { StartCampaignModal, type CampaignPrefill } from './AcknowledgementCampaigns';
 
 type VersionView = {
   id: string;

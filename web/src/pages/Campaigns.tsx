@@ -34,7 +34,7 @@ import {
   cx,
   useToast,
 } from '../components/ui';
-import { AudienceFields, parseExternals, type AudienceDraft } from './Acknowledgements';
+import { AudienceFields, parseExternals, type AudienceDraft } from '../components/AcknowledgementCampaigns';
 
 // ----- shapes of the answers -----
 
