@@ -27,6 +27,8 @@ Before you upgrade, read the sections between your version and the new one, and 
 - Screen readers announce the status and owner lists on a record page by name, and the dates below them as a list. The small grey texts of the top bar, the sidebar, the dashboard and the record page are dark enough to read.
 - Browser tests drive the built application in Chromium and WebKit on every pull request: signing in, records, approvals, the public form, German, the error card and an accessibility scan of three pages.
 - The services of the server say what they read from the database: the type of a row of every table is written from the tables, and `any` is gone from the services. Nothing changes in what the application does.
+- A route of the API can say in one place what it takes. The server then checks every request against it, and the API reference is written from it. The saved list views are the first to do so; the other routes follow.
+- Saving a list view with a value of the wrong kind, such as a number as its name, is refused with a message that names the field. Before, such a value was ignored without a word. Asking for the list views without naming a register answers 400 instead of 404.
 
 ## 0.37.2 - 2026-12-26
 

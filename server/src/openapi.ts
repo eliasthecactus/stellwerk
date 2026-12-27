@@ -3,6 +3,7 @@ import { productName } from './services/settings.js';
 import { modules, type Field } from './modules.js';
 import { RELATIONS } from './services/records.js';
 import { AREAS } from './services/acl.js';
+import type { RouteEntry } from './schemas.js';
 
 function fieldSchema(f: Field): object {
   const base: any = { description: f.label.en };
@@ -51,8 +52,57 @@ const TAGS: [string, string][] = [
 ];
 const tagOf = (path: string): string => TAGS.find(([prefix]) => path.startsWith(prefix))?.[1] ?? 'Assurance';
 
-/** Builds the OpenAPI 3.1 description of the REST API from the module registry. */
-export function buildOpenApi(): object {
+type JsonSchema = {
+  properties?: Record<string, { description?: string }>;
+  required?: string[];
+};
+type Operation = { parameters?: object[] } & Record<string, unknown>;
+const DESCRIBED = ['get', 'post', 'put', 'patch', 'delete'];
+
+/**
+ * Describes the routes that say in their schema what they take. A route counts as described by its schema once the
+ * schema has a `summary`. Its entry by hand, further down, is then taken out: a route is described in one place.
+ */
+function describeFromSchemas(paths: Record<string, Record<string, unknown>>, routes: RouteEntry[]): void {
+  for (const { method, url, schema } of routes) {
+    const verb = method.toLowerCase();
+    if (!schema?.summary || !DESCRIBED.includes(verb)) continue;
+    const path = url.replace(/:(\w+)/g, '{$1}');
+    const params = schema.params as JsonSchema | undefined;
+    const query = schema.querystring as JsonSchema | undefined;
+    const parameters = [
+      ...[...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => {
+        const { description, ...rest } = params?.properties?.[name] ?? { type: 'string' };
+        return { name, in: 'path', required: true, ...(description ? { description } : {}), schema: rest };
+      }),
+      ...Object.entries(query?.properties ?? {}).map(([name, { description, ...rest }]) => ({
+        name,
+        in: 'query',
+        required: !!query?.required?.includes(name),
+        ...(description ? { description } : {}),
+        schema: rest,
+      })),
+    ];
+    const operation: Operation = {
+      tags: schema.tags ?? [tagOf(path)],
+      summary: schema.summary,
+      ...(schema.description ? { description: schema.description } : {}),
+      ...(parameters.length ? { parameters } : {}),
+      ...(schema.body ? { requestBody: json(schema.body) } : {}),
+      responses: schema.produces?.includes('text/csv')
+        ? { 200: { description: 'CSV file', content: { 'text/csv': {} } } }
+        : ok('Result'),
+      ...(schema.security ? { security: schema.security } : {}),
+    };
+    (paths[path] ??= {})[verb] = operation;
+  }
+}
+
+/**
+ * Builds the OpenAPI 3.1 description of the REST API: from the schemas of the routes that have one, from the entries
+ * written here for the others, and from the module registry for the fields of a record.
+ */
+export function buildOpenApi(routes: RouteEntry[] = []): object {
   const moduleParam = {
     name: 'module',
     in: 'path',
@@ -97,7 +147,7 @@ export function buildOpenApi(): object {
       ...extra,
     },
   });
-  return {
+  const spec = {
     openapi: '3.1.0',
     info: {
       title: `${productName()} ISMS API`,
@@ -859,39 +909,6 @@ export function buildOpenApi(): object {
               },
             },
           ],
-          [
-            'get',
-            '/api/views',
-            'Saved list views of a register: the own ones and the shared ones',
-            undefined,
-            { parameters: [{ name: 'module', in: 'query', required: true, schema: { type: 'string' } }] },
-          ],
-          [
-            'post',
-            '/api/views',
-            'Save a list view',
-            {
-              required: ['module', 'name'],
-              properties: {
-                module: { type: 'string' },
-                name: { type: 'string' },
-                shared: { type: 'boolean' },
-                query: {
-                  type: 'object',
-                  properties: {
-                    search: { type: 'string' },
-                    status: { type: 'string' },
-                    owner: { type: 'string' },
-                    open: { type: 'boolean' },
-                    sort: { type: 'string' },
-                    order: { enum: ['asc', 'desc'] },
-                    filters: { type: 'object', additionalProperties: { type: 'string' } },
-                  },
-                },
-              },
-            },
-          ],
-          ['delete', '/api/views/{id}', 'Delete a saved view'],
           [
             'get',
             '/api/audits/{id}/decisions',
@@ -2339,4 +2356,6 @@ export function buildOpenApi(): object {
       },
     },
   };
+  describeFromSchemas(spec.paths, routes);
+  return spec;
 }

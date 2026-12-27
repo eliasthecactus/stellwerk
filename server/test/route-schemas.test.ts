@@ -1,0 +1,163 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { Type } from 'typebox';
+import { client, setup, type Client } from './helpers.js';
+import { shutdown } from '../src/app.js';
+import { Email, IsoDate, Paging } from '../src/schemas.js';
+import { schemaError, validatorCompiler } from '../src/validation.js';
+
+// What a route with a schema does with a request that does not fit, shown on the saved list views: the first routes
+// that say in their schema what they take.
+describe('a route with a schema', () => {
+  let app: FastifyInstance;
+  let admin: Client;
+  beforeAll(async () => {
+    ({ app, admin } = await setup());
+  });
+  afterAll(async () => {
+    await shutdown(app);
+  });
+
+  const view = (over: object) => admin.post('/api/views', { module: 'assets', name: 'Mine', ...over });
+
+  it('refuses a wrong type in the words the checks by hand used', async () => {
+    const cases: [object, string][] = [
+      [{ name: undefined }, 'name is required'],
+      [{ name: '' }, 'name is required'],
+      [{ name: '   ' }, 'name is required'],
+      [{ name: 5 }, 'name must be text'],
+      [{ name: 'x'.repeat(81) }, 'name is too long'],
+      [{ module: undefined }, 'module is required'],
+      [{ shared: 'yes' }, 'shared must be true or false'],
+      [{ query: 'open' }, 'query must be an object'],
+      [{ query: { order: 'up' } }, 'query.order must be one of asc, desc'],
+      [{ query: { filters: { location: 7 } } }, 'query.filters.location must be text'],
+    ];
+    for (const [over, error] of cases) {
+      const res = await view(over);
+      expect(res.body, JSON.stringify(over)).toEqual({ error });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it('asks a request without a body for what it lacks first', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/views',
+      headers: { ...(await signedIn()), 'x-requested-with': 'test' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'module is required' });
+  });
+  // The cookie of a fresh session, for a call the client of the tests cannot make: one without any body.
+  async function signedIn() {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: 'admin@test.example', password: 'correct-horse-battery' },
+    });
+    return { cookie: `sw_session=${res.cookies.find((c) => c.name === 'sw_session')!.value}` };
+  }
+
+  it('takes a body as it was sent: a number is not turned into text', async () => {
+    expect((await view({ name: 2026 })).body.error).toBe('name must be text');
+    expect((await view({ shared: 1 })).body.error).toBe('shared must be true or false');
+  });
+
+  it('drops what the schema does not name, and does not refuse it', async () => {
+    const res = await view({ name: ' Planned ', owner: 'somebody else', query: { status: 'planned', junk: 1 } });
+    expect(res.status).toBe(201);
+    // The name is cut by the handler, which a schema cannot do.
+    expect(res.body).toMatchObject({ name: 'Planned', query: { status: 'planned' }, mine: true });
+    expect(res.body.query).not.toHaveProperty('junk');
+  });
+
+  it('checks the query and the address of a request too', async () => {
+    const missing = await admin.get('/api/views');
+    expect(missing.status).toBe(400);
+    expect(missing.body).toEqual({ error: 'module is required' });
+    expect((await admin.get('/api/views?module=assets')).status).toBe(200);
+    // An id in an address is typed by its schema. It cannot be too long for it: the router ends at 100 characters.
+    expect((await admin.del(`/api/views/${'x'.repeat(101)}`)).status).toBe(414);
+    expect((await admin.del('/api/views/nothing-here')).body).toEqual({ error: 'View not found' });
+  });
+
+  it('tells somebody who is not signed in that first, whatever they sent', async () => {
+    const stranger = client(app);
+    for (const res of [
+      await stranger.post('/api/views', { name: 5 }),
+      await stranger.post('/api/views', {}),
+      await stranger.get('/api/views'),
+      await stranger.del('/api/views/1'),
+    ]) {
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: 'Authentication required' });
+    }
+  });
+
+  it('leaves a route without a schema, and the pages of other parts, as they were', async () => {
+    const stranger = client(app);
+    expect((await stranger.get('/api/auth/config')).status).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/docs/' })).statusCode).toBe(200);
+    expect((await stranger.post('/api/auth/discover', { email: 'nobody@test.example' })).status).toBe(200);
+  });
+});
+
+describe('the check of a request against a schema', () => {
+  const route = { method: 'POST', url: '/' };
+  const check = (schema: object, httpPart: string, data: unknown) => {
+    const validate = validatorCompiler({ schema, httpPart, ...route });
+    const fits = validate(data) as boolean;
+    const errors = (validate as unknown as { errors?: unknown[] }).errors;
+    return { fits, data, error: fits ? null : schemaError(errors!, httpPart).message };
+  };
+
+  it('reads a number in a query or an address, where everything arrives as text', () => {
+    const page = check(Paging, 'querystring', { limit: '20', offset: '40', more: 'x' });
+    expect(page).toMatchObject({ fits: true, data: { limit: 20, offset: 40 } });
+    expect(page.data).not.toHaveProperty('more');
+    expect(check(Paging, 'querystring', { limit: 'many' }).error).toBe('limit must be a whole number');
+    expect(check(Paging, 'querystring', { limit: '0' }).error).toBe('limit must be at least 1');
+    expect(check(Paging, 'body', { limit: '20' }).error).toBe('limit must be a whole number');
+  });
+
+  it('names what is wrong in plain words', () => {
+    const S = Type.Object({
+      email: Type.Optional(Email),
+      day: Type.Optional(IsoDate),
+      at: Type.Optional(Type.String({ format: 'date-time' })),
+      level: Type.Optional(Type.Integer({ minimum: 1, maximum: 5 })),
+      tags: Type.Optional(Type.Array(Type.String(), { minItems: 1, maxItems: 3 })),
+      steps: Type.Optional(Type.Array(Type.Object({ title: Type.String({ minLength: 1 }) }))),
+      owner: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+      code: Type.Optional(Type.String({ pattern: '^[A-Z]{3}$' })),
+    });
+    const cases: [object, string][] = [
+      [{ email: 'somebody' }, 'email must be an email address'],
+      [{ email: 5 }, 'email must be text'],
+      [{ day: '27.12.2026' }, 'day must be a date (YYYY-MM-DD)'],
+      [{ day: '2026-13-45' }, 'day must be a date (YYYY-MM-DD)'],
+      [{ at: 'yesterday' }, 'at must be a date and time'],
+      [{ level: 9 }, 'level must be at most 5'],
+      [{ level: 1.5 }, 'level must be a whole number'],
+      [{ tags: [] }, 'tags must not be empty'],
+      [{ tags: ['a', 'b', 'c', 'd'] }, 'tags has too many entries'],
+      [{ tags: ['a', 2] }, 'tags[1] must be text'],
+      [{ steps: [{ title: 'one' }, {}] }, 'steps[1].title is required'],
+      [{ owner: 3 }, 'owner must be text'],
+      [{ code: 'abc' }, 'code is not valid'],
+    ];
+    for (const [data, error] of cases) expect(check(S, 'body', data).error, JSON.stringify(data)).toBe(error);
+    expect(check(S, 'body', { email: 'a@b.example', day: '2026-12-27', owner: null, code: 'ABC' }).fits).toBe(true);
+    expect(check(S, 'body', 'text').error).toBe('The body of the request must be a JSON object');
+  });
+
+  it('keeps the headers a schema does not name', () => {
+    const headers = { 'x-one': '1', cookie: 'kept' };
+    expect(check(Type.Object({ 'x-one': Type.String() }), 'headers', headers).data).toEqual(headers);
+  });
+
+  it('does not start with a format nobody defined', () => {
+    expect(() => check(Type.String({ format: 'postcode' }), 'body', '3860')).toThrow(/unknown format "postcode"/);
+  });
+});
