@@ -1,0 +1,27 @@
+# Dependabot opens pull requests for outdated dependencies, once a week per ecosystem.
+# Security updates for known vulnerabilities come on top, when Dependabot alerts are switched on
+# in the repository settings.
+version: 2
+
+updates:
+  # The root package.json with its workspaces (server/ and web/) and the one package-lock.json.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # One pull request for all minor and patch updates. Major updates come one by one.
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # The actions in .github/workflows, pinned to commit hashes. Dependabot updates the hash and the version comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # The base image in the Dockerfile, pinned by digest.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

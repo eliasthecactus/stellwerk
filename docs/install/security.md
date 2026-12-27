@@ -108,6 +108,33 @@ If the server should not reach certain networks at all, block that in the firewa
 - The example Compose file sets `read_only: true`, a `tmpfs` for `/tmp`, `no-new-privileges` and `cap_drop: ALL`. Keep these settings.
 - The image contains the server, the built web app and their dependencies, on a slim Debian base with Node.js.
 
+## Verifying the image
+
+The release workflow of the repository builds each image, scans it for known vulnerabilities and signs it with [cosign](https://github.com/sigstore/cosign). The signature needs no key that could leak: it is tied to the workflow run that built the image and is recorded in the public transparency log of Sigstore. An image with a known vulnerability of high or critical severity that has a fix is not signed and gets no release on GitHub. Releases up to 0.37.2 have no signature.
+
+To check that an image was built by the release workflow of this repository from the tag of its version, with cosign 3 or newer:
+
+```bash
+VERSION=1.2.3
+cosign verify "ghcr.io/eliasthecactus/stellwerk:$VERSION" \
+  --certificate-identity "https://github.com/eliasthecactus/stellwerk/.github/workflows/release.yml@refs/tags/v$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The command prints the signature it found and ends with an error when there is none that matches. The tags `latest` and `1.2` move from release to release. For them, accept any version tag instead of one:
+
+```bash
+cosign verify ghcr.io/eliasthecactus/stellwerk:latest \
+  --certificate-identity-regexp '^https://github\.com/eliasthecactus/stellwerk/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The image also carries the list of what it contains (an SBOM in SPDX format) and a record of how it was built (SLSA provenance). To read the list:
+
+```bash
+docker buildx imagetools inspect ghcr.io/eliasthecactus/stellwerk:1.2.3 --format '{{ json .SBOM }}'
+```
+
 ## Access by network
 
 Which networks may reach the web app, the API, MCP and the public links, and which reverse proxies are trusted, is set in the web app. See [Access control](../admin/access-control.md).
@@ -131,3 +158,7 @@ See [Backup and restore](./backup-and-restore.md).
 7. Give `admin.settings`, `workflows.manage` and `kpis.manage` to few people. See [Permissions](../admin/permissions.md).
 8. Keep the image up to date, see [Upgrading](./upgrading.md).
 9. Run *Verify integrity* on the audit log from time to time.
+
+## Reporting a vulnerability
+
+Report a vulnerability in Stellwerk in private, not in a public issue. How to do that, which versions get fixes and what you can expect is in the [security policy](https://github.com/eliasthecactus/stellwerk/blob/main/SECURITY.md) of the repository.
