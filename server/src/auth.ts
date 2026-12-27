@@ -21,7 +21,7 @@ import { audit } from './services/audit.js';
 import { absenceLog, absenceOf, setAbsence } from './services/absence.js';
 import { getSettings, publicBranding, ssoDomains } from './services/settings.js';
 import { verifySecondFactor } from './services/totp.js';
-import { Emptyable, Id, IdParams, IsoDate, Nullable, Password, Text, type App } from './schemas.js';
+import { Emptyable, Id, IdParams, IsoDate, Nullable, Password, Text, everybody, type App } from './schemas.js';
 
 const SESSION_COOKIE = 'sw_session';
 const OIDC_COOKIE = 'sw_oidc';
@@ -390,9 +390,6 @@ export function registerAuth(app: App): void {
     if (!schema || !(schema.body || schema.querystring || schema.params || schema.headers)) return;
     if (!(Array.isArray(schema.security) && !schema.security.length)) authed(req);
   });
-
-  // A route that also answers somebody who is not signed in says so in its schema.
-  const everybody = [] as const;
 
   const signInPage = {
     schema: {
