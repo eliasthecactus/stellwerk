@@ -22,6 +22,11 @@ jobs:
       id-token: write # the identity of this run, for the keyless signature
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Before anything is built or pushed: a version without a section in CHANGELOG.md is not released.
+      - name: Release notes from the changelog
+        run: |
+          node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          printf '\nContainer image: `ghcr.io/%s:%s`\n' "$GITHUB_REPOSITORY" "${GITHUB_REF_NAME#v}" >> "$RUNNER_TEMP/notes.md"
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -74,5 +79,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ contains(github.ref_name, '-') }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes --prerelease="$PRERELEASE" \
-            --notes "Container image: \`ghcr.io/${GITHUB_REPOSITORY}:${GITHUB_REF_NAME#v}\`"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease="$PRERELEASE" --notes-file "$RUNNER_TEMP/notes.md"

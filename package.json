@@ -14,7 +14,8 @@
     "build": "npm run build -w web && npm run build -w server",
     "test": "npm run test -w server && npm run test -w web",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
-    "start": "npm run start -w server"
+    "start": "npm run start -w server",
+    "bump": "npm version --workspaces --include-workspace-root --no-git-tag-version"
   },
   "engines": {
     "node": ">=22"

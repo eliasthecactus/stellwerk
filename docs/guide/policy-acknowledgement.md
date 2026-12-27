@@ -30,7 +30,7 @@ You need the permission to manage acknowledgements, and the policy must have a v
 
 | Field | Who is asked |
 | --- | --- |
-| *Groups* | All members of the chosen groups |
+| *Groups* | All members of the chosen groups, also of groups that come from Entra ID through SCIM |
 | *Users* | Individual users |
 | *External people* | People without an account, one per line with name and email address |
 

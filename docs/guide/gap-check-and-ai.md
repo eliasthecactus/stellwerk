@@ -248,7 +248,7 @@ Things to know:
 
 By default the page is read only: the assistant answers questions and changes nothing. To let it prepare changes, switch on *Allow changes in this conversation*. The switch applies to the current conversation only. A new conversation starts read only again.
 
-With the switch on you can describe a change, for example "Create a task for the owner of RSK-0007 to update the treatment plan, due in two weeks". The assistant does not carry it out. It answers with one proposal per change, each showing what would be done and with which values.
+With the switch on you can describe a change, for example "Create a task for the owner of RSK-0007 to update the treatment plan, due in two weeks". The assistant then works with the same tools as the [MCP endpoint](../developers/mcp.md): it looks up what it needs itself, with the tools that only read. It does not carry out the change. It answers with one proposal per change, each showing what would be done and with which values.
 
 | Button | Effect |
 | --- | --- |

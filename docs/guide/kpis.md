@@ -80,7 +80,9 @@ A measure fetches a list of items from a source, keeps the ones that match a fil
 
 Items from a register expose the keys of the register's fields plus `ref`, `title`, `status`, `owner`, `created_at`, `updated_at` and `open`.
 
-The HTTP request uses the same request editor as workflows, described in [Workflows](./workflows.md). Further pages of an answer are followed only on the same host, up to 200 pages.
+The HTTP request uses the same request editor as workflows, described in [Workflows](./workflows.md). *Where the list is in the answer* is the path to the list of items, for example `data.items`. Leave it empty when the answer itself is the list. *Next page* is the path to the address of the next page, for example `links.next`. Further pages of an answer are followed only on the same host, up to 200 pages.
+
+To take a single number from an answer, leave the list path empty and choose the result *Largest value* with the field that holds the number.
 
 ### Filters
 
@@ -128,6 +130,12 @@ Example: the share of compliant devices, with measure `a` counting compliant dev
 
 ```text
 pct(a, b)
+```
+
+A second example, the share of laptops in Bern with BitLocker: two measures on the TOPdesk asset template *Laptop*, both with the condition `location.name` is `Bern`, the second also with `bitlocker` is checked. Measure `a` then counts all laptops in Bern and `b` those with BitLocker:
+
+```text
+pct(b, a)
 ```
 
 A division by zero gives an error instead of a value.

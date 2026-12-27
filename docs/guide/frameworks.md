@@ -13,6 +13,19 @@ A framework is a catalogue of requirements, such as a standard or a law. In Stel
 
 Frameworks you add yourself use the scale from 0 *Not met* to 3 *Fully met*.
 
+What each one holds:
+
+- **IKT-Minimalstandard 2023** of the Swiss Confederation: 5 functions, 23 categories and 108 tasks, following the NIST Cybersecurity Framework.
+- **ISO/IEC 27001:2022 Annex A**: the 93 controls, each mapped from the start to the control with the same number in the control register.
+- **NIS 2**: governance (Article 20), the risk management measures of Article 21 and the reporting obligations of Article 23, as a short checklist.
+- **DSG**, the Swiss Data Protection Act, as a short checklist.
+
+### Sources and wording
+
+For the IKT-Minimalstandard, each task shows its official German wording next to a short title in our own words. The wording, the category names and the rating scale were checked against the 2023 edition. Source: Bundesamt für wirtschaftliche Landesversorgung (BWL), *IKT-Minimalstandard 2023*, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); line breaks and hyphenation of the print layout were removed. The suggested mappings to Annex A are ours, not part of the standard.
+
+For ISO/IEC 27001, NIS 2 and the DSG the titles are short summaries in our own words, so work with the original documents for the exact text.
+
 ## The list of frameworks
 
 *Frameworks* in the sidebar shows one card per framework with the average maturity against the maximum of the scale, the *Target* (or *No target set*), and how many requirements are rated, covered by controls and below target.
@@ -90,7 +103,7 @@ A snapshot stores the ratings of a framework as they are at one moment, so you c
 1. Click *Save snapshot*.
 2. Enter a name, for example "Self-assessment 2026".
 
-The card *Average maturity* then shows the change since the last snapshot. Take a snapshot after each self-assessment or before an audit.
+The card *Average maturity* then shows the change since the last snapshot, and *Maturity by area* shows it for each area, for example per function of the IKT-Minimalstandard. Take a snapshot after each self-assessment or before an audit.
 
 ## Own frameworks
 

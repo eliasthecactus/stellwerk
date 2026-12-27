@@ -90,8 +90,8 @@ When an AI provider is connected and sending records to it is switched on, text 
 | Button | What it does |
 | --- | --- |
 | *Present* | Shows the report full screen, one page at a time |
-| *PDF* | Opens the print dialog of the browser. Choose "Save as PDF" there. |
-| *PowerPoint* | Downloads the report as a PowerPoint file |
+| *PDF* | Opens the print dialog of the browser, with the page size of the report type. Choose "Save as PDF" there. The text in the file can be selected. |
+| *PowerPoint* | Downloads the report as a PowerPoint file with real text boxes, tables and charts, which can be edited |
 
 Keys while presenting:
 

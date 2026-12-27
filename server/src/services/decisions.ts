@@ -1,7 +1,7 @@
 /**
  * Sealed decisions. An approval or a rejection is kept as a canonical statement of what was decided, by whom and when,
- * with an HMAC seal over the kind and the statement: a later change to either is detected. Exceptions use it now;
- * document approvals, DPIA sign-off and access review decisions are to follow (see PLAN-isms-gaps.md, B.2).
+ * with an HMAC seal over the kind and the statement: a later change to either is detected. Exceptions, document
+ * approvals, DPIA sign-offs, access reviews and training use it.
  */
 import { all, one, run } from '../db.js';
 import { canonical, hmac, now, safeEqual, uuid } from '../crypto.js';
