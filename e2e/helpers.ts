@@ -1,4 +1,4 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHmac, scryptSync } from 'node:crypto';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 
 /**
@@ -15,10 +15,10 @@ export const ADMIN = {
 };
 
 /**
- * The key of the test server, which signs the personal links it mails. `e2e/server.mjs` makes the same key from the
+ * The key of the test server, which signs the personal links it mails. `e2e/server.mjs` derives the same key from the
  * same password, so it is new with each run as well and stands nowhere.
  */
-export const serverKey = (password: string) => createHash('sha256').update(`e2e key ${password}`).digest('hex');
+export const serverKey = (password: string) => scryptSync(password, 'stellwerk e2e key', 32).toString('hex');
 
 /**
  * The token of a personal link the server only ever sends by mail, for example `acknowledgement:<recipient id>` for
