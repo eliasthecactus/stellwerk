@@ -4,13 +4,19 @@
  * The patterns under "long input" took a time that grows with the square of the input: three to four seconds for
  * 100 kB, and a request body may have 2 MB. While a pattern runs, the server answers nobody.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import dns from 'node:dns';
+import dnsPromises from 'node:dns/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import zlib from 'node:zlib';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { setup, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { isEmail, noTrailingSlash } from '../src/http.js';
 import { pemBlocks } from '../src/services/certificates.js';
 import { sameVersion } from '../src/services/documents.js';
+import { checkHost, send, type RequestSpec } from '../src/services/requests.js';
 
 let app: FastifyInstance;
 let admin: Client;
@@ -151,5 +157,154 @@ describe('long input', () => {
     expect(ok.status).toBe(201);
     expect(ok.body.baseUrl).toBe('https://api.example.com/v1');
     await admin.del(`/api/admin/http-connections/${ok.body.id}`);
+  });
+});
+
+describe('requests to addresses that people enter', () => {
+  const get = (url: string): RequestSpec => ({ method: 'GET', url, headers: [], bodyType: 'none' });
+
+  it('checks the address the connection is made to, not only the one the name had a moment before', async () => {
+    // The name is looked up twice: once for the check, once to connect. Here it answers differently the second time.
+    const lookup = dns.lookup;
+    const first = vi.spyOn(dnsPromises, 'lookup').mockResolvedValue([{ address: '93.184.216.34', family: 4 }] as never);
+    const second = vi.spyOn(dns, 'lookup').mockImplementation(((host: string, options: any, callback: any) => {
+      if (host !== 'changing.test') return (lookup as any)(host, options, callback);
+      const done = typeof options === 'function' ? options : callback;
+      const metadata = { address: '169.254.169.254', family: 4 };
+      process.nextTick(() => (options?.all ? done(null, [metadata]) : done(null, metadata.address, metadata.family)));
+    }) as never);
+    try {
+      await expect(send(get('http://changing.test:8080/latest/meta-data'))).rejects.toThrow(
+        'changing.test is a link-local or metadata address and cannot be called',
+      );
+      expect(first).toHaveBeenCalled();
+      expect(second).toHaveBeenCalled();
+    } finally {
+      first.mockRestore();
+      second.mockRestore();
+    }
+  }, 30_000);
+
+  it('refuses the metadata addresses of Google Cloud over IPv6 and the platform address of Azure', async () => {
+    for (const url of ['http://[fd20:ce::254]/computeMetadata/v1/', 'http://168.63.129.16/machine'])
+      await expect(checkHost(new URL(url)), url).rejects.toThrow(/link-local or metadata/);
+    await expect(checkHost(new URL('http://[fd20:ce::1]/'))).resolves.toBeUndefined();
+    await expect(checkHost(new URL('http://10.0.0.5/'))).resolves.toBeUndefined();
+  });
+
+  it('sends and reads a request as before', async () => {
+    const seen: { method: string; url: string; headers: http.IncomingHttpHeaders; body: string }[] = [];
+    const api = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
+        if (req.url === '/packed') {
+          res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip' });
+          return res.end(zlib.gzipSync(JSON.stringify({ packed: true })));
+        }
+        if (req.url === '/moved') {
+          res.writeHead(302, { location: 'http://169.254.169.254/latest/meta-data' });
+          return res.end();
+        }
+        if (req.url === '/large') {
+          res.writeHead(200, { 'content-type': 'text/plain' });
+          return res.end(Buffer.alloc(11 * 1024 * 1024, 'x'));
+        }
+        res.writeHead(201, { 'content-type': 'application/json', 'set-cookie': 'a=b', 'x-request': '7' });
+        res.end(JSON.stringify({ got: body }));
+      });
+    });
+    await new Promise<void>((ok) => api.listen(0, '127.0.0.1', ok));
+    const base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+    try {
+      const posted = await send({
+        method: 'POST',
+        url: `${base}/tickets?x=1`,
+        headers: [{ name: 'X-Trace', value: 'abc' }],
+        bodyType: 'json',
+        body: '{"title":"ä"}',
+      });
+      expect(posted).toMatchObject({
+        status: 201,
+        ok: true,
+        contentType: 'application/json',
+        url: `${base}/tickets?x=1`,
+      });
+      expect(posted.json).toEqual({ got: '{"title":"ä"}' });
+      expect(posted.headers['x-request']).toBe('7');
+      expect(posted.headers['set-cookie']).toBeUndefined();
+      expect(seen[0]).toMatchObject({ method: 'POST', url: '/tickets?x=1', body: '{"title":"ä"}' });
+      expect(seen[0].headers).toMatchObject({
+        'user-agent': 'Stellwerk',
+        'content-type': 'application/json',
+        'content-length': '14',
+        'x-trace': 'abc',
+        'accept-encoding': 'gzip, deflate',
+      });
+      expect(seen[0].headers['transfer-encoding']).toBeUndefined();
+
+      expect((await send(get(`${base}/packed`))).json).toEqual({ packed: true });
+      await expect(send(get(`${base}/moved`))).rejects.toThrow(
+        /answered with a redirect \(302\) to http:\/\/169\.254\.169\.254\/latest\/meta-data\. Use the final address\./,
+      );
+      await expect(send(get(`${base}/large`))).rejects.toThrow(/is larger than 10 MB/);
+      await expect(send(get(`http://user:secret@127.0.0.1:${(api.address() as AddressInfo).port}/`))).rejects.toThrow();
+      expect(seen.some((r) => r.headers.authorization)).toBe(false);
+    } finally {
+      api.closeAllConnections();
+      await new Promise((ok) => api.close(ok));
+    }
+    // A port nothing listens on, and that no connection was kept open to.
+    const idle = http.createServer();
+    await new Promise<void>((ok) => idle.listen(0, '127.0.0.1', ok));
+    const free = (idle.address() as AddressInfo).port;
+    await new Promise((ok) => idle.close(ok));
+    await expect(send(get(`http://127.0.0.1:${free}/`))).rejects.toThrow(
+      `127.0.0.1:${free} could not be reached (ECONNREFUSED)`,
+    );
+  });
+
+  it('delivers a webhook step as before, and names the reason when it cannot', async () => {
+    const seen: { type?: string; body: any }[] = [];
+    const hook = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        seen.push({ type: req.headers['content-type'], body: JSON.parse(body) });
+        res.writeHead(req.url === '/broken' ? 500 : 200, { 'content-type': 'text/plain' });
+        res.end('read by nobody');
+      });
+    });
+    await new Promise<void>((ok) => hook.listen(0, '127.0.0.1', ok));
+    const base = `http://127.0.0.1:${(hook.address() as AddressInfo).port}`;
+    const run = async (url: string) => {
+      const wf = await admin.post('/api/workflows', {
+        name: `Webhook to ${url}`,
+        definition: { trigger: { type: 'manual' }, steps: [{ type: 'webhook', url }] },
+      });
+      return (await admin.post(`/api/workflows/${wf.body.id}/run`, {})).body;
+    };
+    try {
+      const delivered = await run(`${base}/hook`);
+      expect(delivered.log[0].note).toBe('Webhook delivered (200)');
+      expect(delivered.status).not.toBe('failed');
+      expect(seen[0].type).toBe('application/json');
+      expect(seen[0].body).toMatchObject({ event: 'manual' });
+      const broken = await run(`${base}/broken`);
+      expect(broken.status).toBe('failed');
+      expect(broken.log[0].note).toBe('Webhook answered with status 500');
+    } finally {
+      hook.closeAllConnections();
+      await new Promise((ok) => hook.close(ok));
+    }
+    const gone = await run('http://127.0.0.1:25/hook');
+    expect(gone.status).toBe('failed');
+    expect(gone.log[0].note).toBe('Port 25 is not for HTTP and cannot be called');
+  });
+
+  it('still refuses the ports of other protocols, and says so', async () => {
+    await expect(send(get('http://127.0.0.1:25/'))).rejects.toThrow('Port 25 is not for HTTP and cannot be called');
+    await expect(send(get('http://127.0.0.1:6667/'))).rejects.toThrow('Port 6667 is not for HTTP and cannot be called');
   });
 });

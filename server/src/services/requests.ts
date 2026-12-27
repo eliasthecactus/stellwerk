@@ -5,8 +5,12 @@
  * administrator. A request names a connection and a path, so the people who build KPIs and workflows never see the
  * secret, and the secret only goes to the connection's own address. Requests without a connection send no secret.
  */
-import dns from 'node:dns/promises';
+import dns from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
+import type { Readable } from 'node:stream';
+import zlib from 'node:zlib';
 import { all, one, parse, run } from '../db.js';
 import { decrypt, encrypt, now, uuid } from '../crypto.js';
 import { HttpError, badRequest, noTrailingSlash, notFound, type Actor } from '../http.js';
@@ -234,20 +238,165 @@ export function unmapped(address: string): string {
   return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
 }
 
+/** Link-local addresses, and where cloud providers serve metadata and credentials to the machine itself. */
+function refused(address: string): boolean {
+  const a = unmapped(address).toLowerCase();
+  return (
+    a.startsWith('169.254.') || // link-local: the metadata service of most providers is 169.254.169.254
+    /^fe[89ab][0-9a-f]:/.test(a) || // link-local, IPv6
+    a === '100.100.100.200' || // Alibaba Cloud
+    a.startsWith('fd00:ec2::') || // AWS over IPv6
+    a === 'fd20:ce::254' || // Google Cloud over IPv6
+    a === '168.63.129.16' // Azure: the address of the platform, which hands a machine its configuration
+  );
+}
+const refusal = (host: string) =>
+  new HttpError(400, `${host} is a link-local or metadata address and cannot be called`);
+
 /** Link-local and cloud metadata addresses are never called, whatever a definition says. */
 export async function checkHost(u: URL): Promise<void> {
   const host = u.hostname.replace(/^\[|\]$/g, '');
   const addrs = net.isIP(host)
     ? [host]
     : (
-        await dns.lookup(host, { all: true }).catch(() => {
+        await dns.promises.lookup(host, { all: true }).catch(() => {
           throw new HttpError(502, `${host} cannot be resolved`);
         })
       ).map((a) => a.address);
-  for (const a of addrs.map(unmapped)) {
-    if (a.startsWith('169.254.') || /^fe[89ab][0-9a-f]:/i.test(a) || a === '100.100.100.200' || /^fd00:ec2::/i.test(a))
-      throw new HttpError(400, `${host} is a link-local or metadata address and cannot be called`);
-  }
+  if (addrs.some(refused)) throw refusal(host);
+}
+
+/**
+ * The same check at the moment the connection is made, on the address it is made to. A name is looked up again to
+ * connect, and whoever runs its name server can answer differently the second time.
+ */
+const checkedLookup: net.LookupFunction = (hostname, options, callback) => {
+  dns.lookup(hostname, options, (err, address, family) => {
+    const found = typeof address === 'string' ? [address] : (address ?? []).map((a) => a.address);
+    callback(err ?? (found.some(refused) ? refusal(hostname) : null), address, family);
+  });
+};
+
+/**
+ * Ports of other protocols, as browsers and fetch refuse them (the list of the Fetch standard): a request shaped with
+ * care is read as commands by a mail server and the like.
+ */
+const BAD_PORTS = new Set([
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110,
+  111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532,
+  540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061,
+  6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+]);
+
+// Connections are kept for the next page of a list, and closed when nothing used them for a few seconds.
+const agents = {
+  'http:': new http.Agent({ keepAlive: true, timeout: 4000 }),
+  'https:': new https.Agent({ keepAlive: true, timeout: 4000 }),
+};
+
+export type Answer = { status: number; ok: boolean; headers: Record<string, string>; body: Buffer };
+
+function unpacked(res: http.IncomingMessage): Readable {
+  const how = String(res.headers['content-encoding'] ?? '')
+    .trim()
+    .toLowerCase();
+  // An answer that was cut short gives what arrived, as fetch does.
+  const lenient = { flush: zlib.constants.Z_SYNC_FLUSH, finishFlush: zlib.constants.Z_SYNC_FLUSH };
+  const unpack =
+    how === 'gzip' || how === 'x-gzip'
+      ? zlib.createGunzip(lenient)
+      : how === 'deflate'
+        ? zlib.createInflate(lenient)
+        : how === 'br'
+          ? zlib.createBrotliDecompress()
+          : null;
+  if (!unpack) return res;
+  res.on('error', (err) => unpack.destroy(err));
+  return res.pipe(unpack);
+}
+
+/**
+ * One request to an address somebody entered, and its answer. Never to a link-local or metadata address, also when the
+ * name changes its answer between the check and the connection: that is why this is not fetch, which gives no say in
+ * the address it connects to. Redirects are not followed; the answer says where one points. With `read: false` the
+ * answer is not read, only its status.
+ */
+export async function exchange(
+  target: URL,
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: string;
+    timeout: number;
+    maxBytes?: number;
+    read?: boolean;
+  },
+): Promise<Answer> {
+  if (!/^https?:$/.test(target.protocol)) throw badRequest('Only http and https addresses can be called');
+  if (target.username || target.password)
+    throw badRequest('Put credentials in an HTTP connection or a header, not in the address');
+  if (BAD_PORTS.has(Number(target.port))) throw badRequest(`Port ${target.port} is not for HTTP and cannot be called`);
+  await checkHost(target);
+  const signal = AbortSignal.timeout(init.timeout);
+  const secure = target.protocol === 'https:';
+  const failure = (err: any) =>
+    err instanceof HttpError
+      ? err
+      : new HttpError(
+          502,
+          signal.aborted
+            ? `${target.host} did not answer within ${init.timeout / 1000} seconds`
+            : `${target.host} could not be reached (${err?.code ?? err?.name ?? err?.message})`,
+        );
+  return new Promise<Answer>((resolve, reject) => {
+    const fail = (err: unknown) => {
+      req.destroy();
+      reject(failure(err));
+    };
+    const req = (secure ? https : http).request(
+      target,
+      {
+        method: init.method,
+        // Header names come in lower case. A packed answer is asked for as fetch asked for it.
+        headers: { 'accept-encoding': secure ? 'br, gzip, deflate' : 'gzip, deflate', ...init.headers },
+        agent: agents[secure ? 'https:' : 'http:'],
+        lookup: checkedLookup,
+        signal,
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        const headers: Record<string, string> = {};
+        for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) headers[k] = [v].flat().join(', ');
+        const done = (body: Buffer) => resolve({ status, ok: status >= 200 && status < 300, headers, body });
+        if (init.read === false) {
+          // What follows the status is let go by. A connection that breaks meanwhile is nothing to report.
+          res.on('error', () => {});
+          res.resume();
+          return done(Buffer.alloc(0));
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        const body = unpacked(res);
+        body.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (init.maxBytes && size > init.maxBytes) {
+            body.destroy();
+            return fail(
+              new HttpError(502, `The answer of ${target.host} is larger than ${init.maxBytes / 1024 / 1024} MB`),
+            );
+          }
+          chunks.push(chunk);
+        });
+        body.on('end', () => done(Buffer.concat(chunks)));
+        body.on('error', fail);
+      },
+    );
+    req.on('error', fail);
+    req.end(init.body);
+  }).catch((err) => {
+    // Also what is refused before anything is sent, such as a header value with a character no header may have.
+    throw failure(err);
+  });
 }
 
 function resolveUrl(spec: RequestSpec, conn: Connection | null, url: string): URL {
@@ -276,7 +425,6 @@ const plain: Fill = (s) => s;
 export async function send(spec: RequestSpec, fill: Fill = plain, urlOverride?: string): Promise<Response> {
   const conn = spec.connection ? connection(spec.connection) : null;
   const target = resolveUrl(spec, conn, urlOverride ?? fill(spec.url, 'url'));
-  await checkHost(target);
   const headers: Record<string, string> = {
     'user-agent': 'Stellwerk',
     accept: 'application/json, text/plain;q=0.9, */*;q=0.5',
@@ -308,42 +456,14 @@ export async function send(spec: RequestSpec, fill: Fill = plain, urlOverride?: 
     }
   }
   const started = Date.now();
-  let res: globalThis.Response;
-  try {
-    res = await fetch(target, {
-      method: spec.method,
-      headers,
-      body,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT),
-    });
-  } catch (err: any) {
-    const code = err?.cause?.code ?? err?.name;
-    throw new HttpError(
-      502,
-      code === 'TimeoutError'
-        ? `${target.host} did not answer within ${TIMEOUT / 1000} seconds`
-        : `${target.host} could not be reached (${code ?? err?.message})`,
-    );
-  }
+  const res = await exchange(target, { method: spec.method, headers, body, timeout: TIMEOUT, maxBytes: MAX_BYTES });
   if (res.status >= 300 && res.status < 400)
     throw new HttpError(
       502,
-      `${target.host} answered with a redirect (${res.status}) to ${res.headers.get('location') ?? '?'}. Use the final address.`,
+      `${target.host} answered with a redirect (${res.status}) to ${res.headers.location ?? '?'}. Use the final address.`,
     );
-  // Read at most MAX_BYTES.
-  const chunks: Buffer[] = [];
-  let size = 0;
-  if (res.body) {
-    for await (const chunk of res.body as any as AsyncIterable<Uint8Array>) {
-      size += chunk.length;
-      if (size > MAX_BYTES)
-        throw new HttpError(502, `The answer of ${target.host} is larger than ${MAX_BYTES / 1024 / 1024} MB`);
-      chunks.push(Buffer.from(chunk));
-    }
-  }
-  const text = Buffer.concat(chunks).toString('utf8');
-  const contentType = res.headers.get('content-type') ?? '';
+  const text = res.body.toString('utf8');
+  const contentType = res.headers['content-type'] ?? '';
   let json: unknown = undefined;
   if (/json/i.test(contentType) || /^\s*[[{]/.test(text)) {
     try {
@@ -353,9 +473,7 @@ export async function send(spec: RequestSpec, fill: Fill = plain, urlOverride?: 
     }
   }
   const out: Record<string, string> = {};
-  res.headers.forEach((v, k) => {
-    if (!/set-cookie/i.test(k)) out[k] = v;
-  });
+  for (const [k, v] of Object.entries(res.headers)) if (!/set-cookie/i.test(k)) out[k] = v;
   return {
     status: res.status,
     ok: res.ok,
