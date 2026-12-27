@@ -353,117 +353,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
       },
       ...(
         [
-          ['get', '/api/report-types', 'Report types'],
-          [
-            'post',
-            '/api/report-types',
-            'Create a report type',
-            {
-              required: ['name', 'definition'],
-              properties: {
-                name: { type: 'string' },
-                description: { type: 'string' },
-                definition: {
-                  type: 'object',
-                  description: 'format, header, footer, fields and pages with blocks on a grid of twelve columns',
-                },
-              },
-            },
-          ],
-          ['get', '/api/report-types/{id}', 'A report type with its layout'],
-          ['patch', '/api/report-types/{id}', 'Change a report type', {}],
-          ['delete', '/api/report-types/{id}', 'Delete a report type'],
-          [
-            'post',
-            '/api/report-types/{id}/duplicate',
-            'Copy a report type',
-            { properties: { name: { type: 'string' } } },
-          ],
-          [
-            'post',
-            '/api/report-types/preview',
-            'Fill an unsaved layout with the data of a period',
-            {
-              required: ['definition', 'period'],
-              properties: {
-                definition: { type: 'object' },
-                period: { type: 'object' },
-                values: { type: 'object' },
-                language: { enum: ['en', 'de'] },
-              },
-            },
-          ],
-          [
-            'get',
-            '/api/report-sources',
-            'Registers, fields, KPIs, frameworks and ready-made figures a report type can use',
-          ],
-          ['get', '/api/report-schedules', 'Schedules that create a draft report when a calendar period has ended'],
-          [
-            'post',
-            '/api/report-schedules',
-            'Create a report schedule',
-            {
-              required: ['typeId', 'title', 'cadence'],
-              properties: {
-                typeId: { type: 'string' },
-                title: { type: 'string', description: 'The name of the period is added, for example "Q3 2026"' },
-                cadence: { enum: ['monthly', 'quarterly', 'half_yearly', 'yearly'] },
-                language: { enum: ['en', 'de'] },
-                copyPrevious: { type: 'boolean' },
-                enabled: { type: 'boolean' },
-                startNow: { type: 'boolean', description: 'Also create the draft for the period that has just ended' },
-              },
-            },
-          ],
-          ['patch', '/api/report-schedules/{id}', 'Change a report schedule', {}],
-          ['delete', '/api/report-schedules/{id}', 'Delete a report schedule. Reports it created stay.'],
-          ['get', '/api/reports', 'Reports'],
-          [
-            'post',
-            '/api/reports',
-            'Create a draft report for a period',
-            {
-              required: ['typeId', 'title', 'period'],
-              properties: {
-                typeId: { type: 'string' },
-                title: { type: 'string' },
-                language: { enum: ['en', 'de'] },
-                period: {
-                  type: 'object',
-                  required: ['start', 'end'],
-                  properties: {
-                    start: { type: 'string', format: 'date' },
-                    end: { type: 'string', format: 'date' },
-                    compareStart: { type: 'string', format: 'date' },
-                    compareEnd: { type: 'string', format: 'date' },
-                    compare: { enum: ['none'] },
-                  },
-                },
-                copyFrom: { type: 'string' },
-              },
-            },
-          ],
-          [
-            'get',
-            '/api/reports/{id}',
-            'A report with its layout and data: current data for a draft, frozen data once published',
-          ],
-          [
-            'patch',
-            '/api/reports/{id}',
-            'Fill in fields of a draft or change its title or period',
-            { properties: { title: { type: 'string' }, period: { type: 'object' }, values: { type: 'object' } } },
-          ],
-          ['post', '/api/reports/{id}/publish', 'Freeze layout and data'],
-          ['post', '/api/reports/{id}/reopen', 'Turn a published report back into a draft'],
-          [
-            'post',
-            '/api/reports/{id}/draft',
-            'AI draft for a text field from the data of the report',
-            { required: ['field'], properties: { field: { type: 'string' } } },
-          ],
-          ['delete', '/api/reports/{id}', 'Delete a report'],
           [
             'post',
             '/api/records/{module}/import',
@@ -795,18 +684,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
                 done: { type: 'boolean', default: true },
                 at: { type: 'string', format: 'date-time', description: 'When the report was made. Default: now.' },
               },
-            },
-          ],
-          [
-            'get',
-            '/api/reports/previous',
-            'The report of the same type before a date, to copy texts from',
-            undefined,
-            {
-              parameters: [
-                { name: 'type', in: 'query', required: true, schema: { type: 'string' } },
-                { name: 'before', in: 'query', schema: { type: 'string', format: 'date' } },
-              ],
             },
           ],
           ['get', '/api/forms/meta', 'Question types a form can have'],

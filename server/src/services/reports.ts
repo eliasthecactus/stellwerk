@@ -277,7 +277,9 @@ function cleanField(f: FieldInput | null): FieldDef {
 
 export function cleanDefinition(input: DefinitionInput | null | undefined): Definition {
   if (!input || typeof input !== 'object') throw badRequest('The report type has no layout');
-  const format: Format = (input.format as string) in FORMATS ? (input.format as Format) : 'slide';
+  // `in` would also find what every object has, such as `toString`, and save that as the format of the layout.
+  const format: Format =
+    typeof input.format === 'string' && Object.hasOwn(FORMATS, input.format) ? (input.format as Format) : 'slide';
   const rows = FORMATS[format].rows;
   const fields = (Array.isArray(input.fields) ? input.fields : []).slice(0, 60).map(cleanField);
   if (new Set(fields.map((f: FieldDef) => f.key)).size !== fields.length)

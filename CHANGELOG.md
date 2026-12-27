@@ -75,6 +75,16 @@ Before you upgrade, read the sections between your version and the new one, and 
 - A decision on an approval with a comment that is no text is refused. Before, the approval was decided and the comment dropped without a word.
 - The runs of a workflow refuse a page that is not said in whole numbers. `limit=2.5` and `offset=1.5` ended in an error of the server before. Restoring a version of a workflow by something that is no whole number answers 400, where it said that there is no such version.
 - The API reference describes a workflow: its trigger, its conditions, and every property of a step with the step types that read it. It lists approvals, the HTTP connections and the test of a request under *Workflows*.
+- Report types, reports and their schedules say in their schema what they take. A value of the wrong kind is refused with a message that names it, such as `definition.pages[0].blocks[0].title must be text or an object`. What a field, a block and a period need, Stellwerk goes on saying in its own words, and it goes on bringing a layout into shape: blocks onto the grid, numbers into their range, texts cut.
+- A report type whose format is called `toString`, `constructor` or `__proto__` gets the format of a slide, like any other format there is none of. Before, that word was saved as the format of the type.
+- The period of a report is made of days the calendar has. The 30th of February was taken as its first day, for a report and for the preview of the editor. A span to compare with that is no date is refused: before, the report compared with the span right before its period, without a word.
+- A new report without a report type answers 400 with `typeId is required`, where it answered 404. The report to take the texts from (`copyFrom`) is named as text: 0 and `false` counted as none, and a list with one id as that report.
+- A schedule takes `true` or `false` for `copyPrevious`, `enabled` and `startNow`. `"no"` and `"false"` counted as yes, so such a `startNow` made a draft at once. On a change, `null` switched a schedule off.
+- Changing a report type, a report or a schedule with `null` as its name, description or title is refused. Before, the text "null" was stored. A number or a list as a name is refused too: it was stored as text.
+- The numbers of a layout are numbers: where a block stands and how large it is, how many records a field shows, the decimals of a figure. `"6"` was read as 6 before, and `null` as 0.
+- The values of a report are an object with the keys of its fields. Text, a number or a list in their place was passed over without a word. A single value that does not fit its field is saved as empty, as before.
+- Asking for the report before a date without naming the report type answers 400, where it answered that there is none. A date that is none is refused there as well.
+- The API reference describes the layout of a report type: header and footer, every property of a field with the field types that read it, pages and blocks. It says what a period, a new report and a schedule take, that a report type needs no layout to start with, and 201 for a new report type, report and schedule.
 
 ## 0.37.2 - 2026-12-26
 
