@@ -110,6 +110,8 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 The build prints the size of every file and warns above 600 kB. React, the router and the query cache are in a file of their own (`vendor`), which keeps its name as long as those libraries stay the same, so browsers do not fetch it again after an update.
 
+After that, `web/scripts/precompress.mjs` writes a Brotli and a gzip copy next to every text file of 1 kB or more (`index.js.br`, `index.js.gz`). The server sends the copy a browser accepts, so it compresses nothing while a request waits. A file the server finds without copies, such as one from a build made with `vite build` alone, is sent as it is. Answers of the API are not compressed, see the comment in `server/src/app.ts`.
+
 ## Documentation
 
 The pages under `docs/` are plain Markdown and are published twice from the same files:
