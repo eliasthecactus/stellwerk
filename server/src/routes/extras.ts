@@ -54,7 +54,7 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     if (!remove && !Object.keys(patch).length) throw badRequest('set: give status, owner_id, restricted_to or data, or delete: true');
     const actor = actorOf(req);
     const results: { id: string; ref: string | null; ok: boolean; error?: string }[] = [];
-    for (const id of [...new Set(body.ids as string[])]) {
+    for (const id of new Set(body.ids as string[])) {
       try {
         const rec = readable(req, id, module);
         if (remove) deleteRecord(rec.id, actor); else updateRecord(rec.id, patch, actor, { bulk: true });

@@ -20,7 +20,7 @@ export function MyWork() {
   const setDeciding = (d: typeof deciding) => { setComment(''); setDecidingState(d); };
   const decide = useMutation({
     mutationFn: () => api(`/api/approvals/${deciding!.approval.id}/decide`, { body: { decision: deciding!.decision, comment } }),
-    onSuccess: () => { setDeciding(null); qc.invalidateQueries(); toast.ok(t('Saved')); },
+    onSuccess: () => { setDeciding(null); void qc.invalidateQueries(); toast.ok(t('Saved')); },
     onError: toast.error,
   });
   if (!data) return <Spinner />;

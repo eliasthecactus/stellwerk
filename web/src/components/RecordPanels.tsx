@@ -53,7 +53,7 @@ export function RiskAcceptanceCard({ rec }: { rec: Rec }) {
   const [reason, setReason] = useState('');
   const [until, setUntil] = useState('');
   const { data } = useQuery({ queryKey: ['record', 'acceptance', rec.id, rec.updated_at], queryFn: () => api<AcceptanceView>(`/api/risks/${rec.id}/acceptance`) });
-  const done = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); qc.invalidateQueries({ queryKey: ['records'] }); };
+  const done = () => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['dashboard'] }); void qc.invalidateQueries({ queryKey: ['records'] }); };
   const accept = useMutation({ mutationFn: () => api(`/api/risks/${rec.id}/acceptance`, { body: { reason, validUntil: until || null } }), onSuccess: () => { done(); setOpen(false); setReason(''); setUntil(''); }, onError: toast.error });
   const revoke = useMutation({ mutationFn: (id: string) => api(`/api/risks/${rec.id}/acceptance/${id}`, { method: 'DELETE' }), onSuccess: done, onError: toast.error });
   if (!data) return null;
@@ -102,7 +102,7 @@ export function DeadlinesCard({ rec, deadlines, editable }: { rec: Rec; deadline
   const toast = useToast();
   const mark = useMutation({
     mutationFn: (v: { rule: string; done: boolean }) => api(`/api/incidents/${rec.id}/deadlines/${v.rule}`, { method: 'PUT', body: { done: v.done } }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); }, onError: toast.error,
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['dashboard'] }); }, onError: toast.error,
   });
   if (!deadlines.length) return null;
   return (
@@ -204,7 +204,7 @@ export function ReviewDecisionsCard({ rec }: { rec: Rec }) {
   const { data } = useQuery({ queryKey: ['record', 'decisions', rec.id, rec.updated_at], queryFn: () => api<ReviewDecisions>(`/api/audits/${rec.id}/decisions`) });
   const add = useMutation({
     mutationFn: () => api(`/api/audits/${rec.id}/decisions`, { body: { ...form, due_date: form.due_date || null } }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['records'] }); setOpen(false); setForm(blank); }, onError: toast.error,
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['records'] }); setOpen(false); setForm(blank); }, onError: toast.error,
   });
   if (!data) return null;
   const p = data.previous;

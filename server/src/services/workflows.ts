@@ -375,7 +375,6 @@ export function initWorkflows(): void { subscribe(onEvent); }
 
 /** Starts runs for "date reached" triggers. Each workflow fires once per record and date value. */
 export async function runDateTriggers(): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10);
   for (const { id, def } of enabledWorkflows()) {
     const t = def.trigger;
     if (t.type !== 'date_reached' || !t.module || !t.field) continue;
@@ -395,7 +394,6 @@ export async function runDateTriggers(): Promise<void> {
       run('INSERT INTO workflow_fired (workflow_id, record_id, key) VALUES (?,?,?)', id, row.id, key);
       await startRun(id, ctx);
     }
-    void today;
   }
 }
 

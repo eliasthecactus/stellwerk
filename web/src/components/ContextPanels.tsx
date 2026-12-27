@@ -11,7 +11,7 @@ type Brief = { id: string; module: string; ref: string; title: string; status: s
 type Decision = { id: string; kind: string; outcome: string; reason: string; decided_by_name: string; decided_at: string; valid_until: string | null; revoked_at: string | null; revoked_by: string | null; sealValid: boolean };
 type ApprovalState = { status: string; exempts: Brief[]; hidden: number; risks: Brief[]; decisions: Decision[]; can: { decide: boolean; renew: boolean }; blocked: 'permission' | 'four_eyes' | null };
 
-const refresh = (qc: ReturnType<typeof useQueryClient>) => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['checks'] }); };
+const refresh = (qc: ReturnType<typeof useQueryClient>) => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['records'] }); void qc.invalidateQueries({ queryKey: ['checks'] }); };
 
 /** On an exception: what it exempts, who decided what (sealed), and the approve, reject and renew actions. */
 export function ExceptionApprovalCard({ rec }: { rec: Rec }) {
@@ -26,7 +26,7 @@ export function ExceptionApprovalCard({ rec }: { rec: Rec }) {
     mutationFn: () => api(`/api/exceptions/${rec.id}/decision`, { body: { outcome: deciding, reason } }),
     onSuccess: () => { refresh(qc); setDeciding(null); setReason(''); toast.ok(deciding === 'approved' ? t('Exception approved') : t('Exception rejected')); }, onError: toast.error,
   });
-  const renew = useMutation({ mutationFn: () => api<Rec>(`/api/exceptions/${rec.id}/renew`, { body: {} }), onSuccess: (r) => { refresh(qc); nav(`/m/exceptions/${r.id}`); }, onError: toast.error });
+  const renew = useMutation({ mutationFn: () => api<Rec>(`/api/exceptions/${rec.id}/renew`, { body: {} }), onSuccess: (r) => { refresh(qc); void nav(`/m/exceptions/${r.id}`); }, onError: toast.error });
   if (!data) return null;
   const until = rec.data.valid_until as string | undefined;
   return (
@@ -133,7 +133,7 @@ export function StarterObligations() {
   const { data } = useQuery({ queryKey: ['obligations-starter'], queryFn: () => api<{ checked: string; items: { title: string; reference: string; jurisdiction: string; summary: string }[] }>('/api/obligations/starter'), enabled: open });
   const add = useMutation({
     mutationFn: () => api<{ added: number }>('/api/obligations/starter', { body: {} }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['checks'] }); setOpen(false); toast.ok(`${r.added} ${t('obligations added')}`); }, onError: toast.error,
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['records'] }); void qc.invalidateQueries({ queryKey: ['checks'] }); setOpen(false); toast.ok(`${r.added} ${t('obligations added')}`); }, onError: toast.error,
   });
   if (!can(me, 'obligations.create')) return null;
   return (

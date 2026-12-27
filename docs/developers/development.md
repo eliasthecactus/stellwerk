@@ -38,7 +38,44 @@ npm run typecheck
 npm run build
 ```
 
-The tests start the server in memory against an empty database per test file, so they need nothing else running. Continuous integration runs all three, then builds the container and starts it once.
+```bash
+npm run lint
+```
+
+```bash
+npm run format:check
+```
+
+The tests start the server in memory against an empty database per test file, so they need nothing else running. Continuous integration runs all five, then builds the container and starts it once.
+
+### Linting
+
+The linter is [Oxlint](https://oxc.rs/docs/guide/usage/linter) with type information, configured in `.oxlintrc.json`. It reads types with the TypeScript 7 compiler the project builds with, so it finds a promise nobody waits for.
+
+| Level | Meaning |
+| --- | --- |
+| Error | Stops continuous integration. `npm run lint` shows only these. |
+| Warning | Known debt, listed in the configuration with its reason. `npm run lint:all` shows these too, and so does an editor with the Oxc extension. |
+
+A promise that is started and left alone on purpose is marked with `void`, as in `void qc.invalidateQueries(...)`. To switch a rule off for one line, write the reason next to it:
+
+```ts
+// oxlint-disable-next-line unicorn/no-invalid-fetch-options -- a body is only ever passed together with POST
+```
+
+### Formatting
+
+[Prettier](https://prettier.io) formats the code at 120 columns, configured in `.prettierrc.json`. Markdown is left alone.
+
+```bash
+npm run format
+```
+
+The commit that formatted the whole repository is listed in `.git-blame-ignore-revs`. GitHub leaves it out of the blame view on its own. For `git blame` on your machine, set it once:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
 
 ## Layout
 

@@ -5,7 +5,7 @@ import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from
 import { audit } from '../services/audit.js';
 import { AI_ACTIONS, aiStatus, assist, testAi, type AiAction } from '../services/ai.js';
 import { addRef, getRef, integrationStatus, refreshRefs, refsOf, removeRef, searchExternal, setRefRole, testIntegration } from '../services/integrations.js';
-import { getModule, getRecord, linksOf, type Rec } from '../services/records.js';
+import { getModule, linksOf, type Rec } from '../services/records.js';
 import { getSettings } from '../services/settings.js';
 import { chatAllowed } from '../services/knowledge.js';
 import { testTenable } from '../services/tenable.js';
@@ -19,7 +19,7 @@ const clip = (v: unknown, max = 1500): string => {
 /** What the model gets to know about the record: its other fields, and the titles of linked records the user may read. */
 export function recordContext(user: AuthUser, moduleKey: string, field: string, rec: Rec | null, draft: { title?: unknown; status?: unknown; data?: unknown }): string {
   const m = getModule(moduleKey);
-  const data: Record<string, unknown> = { ...(rec?.data ?? {}), ...(draft.data && typeof draft.data === 'object' ? (draft.data as object) : {}) };
+  const data: Record<string, unknown> = { ...rec?.data, ...(draft.data && typeof draft.data === 'object' ? (draft.data as object) : {}) };
   const lines = [`Register: ${m.label.en}`];
   if (rec) lines.push(`Reference: ${rec.ref}`);
   const title = clip(draft.title ?? rec?.title, 300);

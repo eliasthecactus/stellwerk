@@ -15,7 +15,6 @@ const images = import.meta.glob<string>(['../../../docs/**/*.{jpg,jpeg,png,svg,w
 
 const ROOT = '../../../docs/';
 const BASE = '/docs';
-const strip = (key: string) => key.slice(ROOT.length);
 
 type Heading = { level: number; text: string; id: string };
 type Page = { path: string; title: string; section: string; source: string; text: string };
@@ -128,7 +127,7 @@ export default function Docs() {
     const a = (e.target as HTMLElement).closest('a');
     if (!a || !a.hasAttribute('data-doc') || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
-    nav(a.getAttribute('href')!);
+    void nav(a.getAttribute('href')!);
   };
 
   const sections = (navSource as { title: string; pages: string[] }[]).map((s) => ({ title: s.title, pages: s.pages.map((p) => byPath.get(p)).filter((p) => !!p) }));

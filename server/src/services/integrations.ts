@@ -156,7 +156,7 @@ export async function downloadD3(idOrUrl: string): Promise<{ buf: Buffer; filena
   if (url.origin !== new URL(c.baseUrl).origin) throw new HttpError(502, 'd.3 named a file on another server');
   let res: Response;
   try {
-    res = await fetch(url, { headers: { ...(c.apiKey ? { authorization: `Bearer ${c.apiKey}` } : {}) }, redirect: 'error', signal: AbortSignal.timeout(60_000) });
+    res = await fetch(url, { headers: (c.apiKey ? { authorization: `Bearer ${c.apiKey}` } : {}), redirect: 'error', signal: AbortSignal.timeout(60_000) });
   } catch (err: any) {
     throw new HttpError(502, err?.name === 'TimeoutError' ? 'd.3 did not send the file in time' : 'd.3 could not be reached');
   }

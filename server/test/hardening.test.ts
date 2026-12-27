@@ -94,7 +94,7 @@ describe('checking a mail server', () => {
   it('reads the code of a reply with one line', async () => {
     const s = await server((sock) => {
       sock.write('220 mail.example ESMTP\r\n');
-      sock.on('data', (d) => sock.write(/^EHLO/.test(String(d)) ? '250-mail.example\r\n250 SIZE 1000\r\n' : '454 TLS not available\r\n'));
+      sock.on('data', (d) => sock.write(String(d).startsWith('EHLO') ? '250-mail.example\r\n250 SIZE 1000\r\n' : '454 TLS not available\r\n'));
     });
     await expect(checkConnection(`smtp://127.0.0.1:${s.port}`)).rejects.toThrow(/does not offer STARTTLS/);
     s.close();

@@ -38,7 +38,7 @@ function phishingCounts(c: CampaignRow): PhishingCounts {
     const r = items.map(resultOf);
     return { sent: items.length, opened: r.filter((x) => x.opened || x.clicked).length, clicked: r.filter((x) => x.clicked).length, submitted: r.filter((x) => x.submitted).length, reported: r.filter((x) => x.reported).length };
   }
-  return { sent: 0, opened: 0, clicked: 0, submitted: 0, reported: 0, ...(resultsOf(c).phishing ?? {}) };
+  return { sent: 0, opened: 0, clicked: 0, submitted: 0, reported: 0, ...resultsOf(c).phishing };
 }
 
 const pct = (a: number, b: number) => (b ? Math.round((1000 * a) / b) / 10 : 0);

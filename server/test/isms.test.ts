@@ -455,10 +455,9 @@ describe('gap checks and questions', () => {
     expect(calls[0].user).toContain('<conversation>');
 
     // Someone without rights on risks gets a digest without them.
-    const roles = (await admin.get('/api/admin/roles')).body as any[];
+    await admin.get('/api/admin/roles');
     const role = await admin.post('/api/admin/roles', { name: 'Asset reader', permissions: ['assets.read', 'ai.chat'] });
     expect(role.status).toBe(201);
-    void roles;
     const u = await admin.post('/api/admin/users', { email: 'narrow@test.example', name: 'Narrow', password: 'another-long-password', roleIds: [role.body.id] });
     const cookie = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'narrow@test.example', password: 'another-long-password' } })).cookies.find((c) => c.name === 'sw_session')!;
     expect(u.status).toBe(201);

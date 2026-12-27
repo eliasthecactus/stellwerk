@@ -812,7 +812,7 @@ export const setScaleSize = (fn: typeof scaleSize) => { scaleSize = fn; };
 
 /** Validates and normalises the custom data of a record. Unknown keys are dropped. */
 export function validateData(mod: ModuleDef, input: Record<string, unknown>, existing?: Record<string, unknown>): Record<string, any> {
-  const out: Record<string, any> = { ...(existing || {}) };
+  const out: Record<string, any> = { ...existing };
   const issues: string[] = [];
   for (const f of mod.fields) {
     if (f.computed) continue;

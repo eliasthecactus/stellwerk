@@ -46,7 +46,7 @@ const DECISIONS: Record<string, [string, string]> = { keep: ['green', 'Keep'], r
 const ACTIONS: Record<string, [string, string]> = { complete: ['green', 'Completes'], update: ['blue', 'Updates'], add: ['purple', 'Adds and completes'], unchanged: ['gray', 'Unchanged'], not_assigned: ['amber', 'Not assigned'], error: ['red', 'Error'] };
 const isPhishing = (c: Pick<CampaignBrief, 'options'>) => !!c.options?.phishing;
 const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-const invalidate = (qc: ReturnType<typeof useQueryClient>) => ['campaigns', 'campaign', 'record', 'records', 'my-work', 'checks'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+const invalidate = (qc: ReturnType<typeof useQueryClient>) => ['campaigns', 'campaign', 'record', 'records', 'my-work', 'checks'].forEach((k) => { void qc.invalidateQueries({ queryKey: [k] }); });
 
 export function CampaignStatus({ c }: { c: CampaignBrief }) {
   if (c.status === 'draft') return <Badge color="amber">{t('Draft')}</Badge>;
@@ -163,7 +163,7 @@ export function StartTrainingModal({ onClose, training }: { onClose: () => void;
     mutationFn: (send: boolean) => api<CampaignBrief>('/api/campaigns', { body: {
       kind: 'training', recordId: chosen!.id, ...(phishing ? {} : { groups: a.groups, users: a.users, externals: ext, dueDate: due || null, reminderDays: reminder, followGroups: follow, message, send }),
       options: { selfDeclare: self } } }),
-    onSuccess: (c) => { invalidate(qc); onClose(); nav(campaignPath(c)); }, onError: toast.error,
+    onSuccess: (c) => { invalidate(qc); onClose(); void nav(campaignPath(c)); }, onError: toast.error,
   });
   const empty = !a.groups.length && !a.users.length && !ext.length;
   return (
@@ -218,7 +218,7 @@ export function StartReviewModal({ onClose, asset }: { onClose: () => void; asse
     mutationFn: () => api<CampaignBrief>('/api/campaigns', { body: {
       kind: 'access_review', recordId: byManager ? undefined : assetId, dueDate: due || null, message,
       options: { byManager, assets: byManager ? assets : undefined, reviewerEmail: byManager ? undefined : reviewer || undefined, externalReviewers: externals, privileged } } }),
-    onSuccess: (c) => { invalidate(qc); onClose(); nav(campaignPath(c)); }, onError: toast.error,
+    onSuccess: (c) => { invalidate(qc); onClose(); void nav(campaignPath(c)); }, onError: toast.error,
   });
   const options = list.data?.items ?? [];
   return (
@@ -369,7 +369,7 @@ function FollowUpModal({ c, onClose }: { c: Detail; onClose: () => void }) {
   const list = useQuery({ queryKey: ['records', 'trainings', 'active'], queryFn: () => api<{ items: Rec[] }>('/api/records/trainings?status=active&limit=1000') });
   const [training, setTraining] = useState('');
   const [due, setDue] = useState(days(14));
-  const run = useMutation({ mutationFn: () => api<CampaignBrief>(`/api/campaigns/${c.id}/follow-up`, { body: { trainingId: training, dueDate: due } }), onSuccess: (n) => { invalidate(qc); onClose(); nav(`/campaigns/${n.id}`); }, onError: toast.error });
+  const run = useMutation({ mutationFn: () => api<CampaignBrief>(`/api/campaigns/${c.id}/follow-up`, { body: { trainingId: training, dueDate: due } }), onSuccess: (n) => { invalidate(qc); onClose(); void nav(`/campaigns/${n.id}`); }, onError: toast.error });
   return (
     <Modal title={t('Training for everyone who clicked')} onClose={onClose} footer={<><Button onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" disabled={!training} loading={run.isPending} onClick={() => run.mutate()}>{t('Send')}</Button></>}>
       <div className="space-y-4">
@@ -395,7 +395,7 @@ export function CampaignPage() {
   const send = useMutation({ mutationFn: () => call('/send'), onSuccess: () => { invalidate(qc); toast.ok(t('Sent')); }, onError: toast.error });
   const remind = useMutation({ mutationFn: (targetId?: string) => api<{ sent: number }>(`/api/campaigns/${id}/remind`, { body: { targetId } }), onSuccess: (r) => { invalidate(qc); toast.ok(`${r.sent} ${t('reminders sent')}`); }, onError: toast.error });
   const close = useMutation({ mutationFn: (force: boolean) => call('/close', { force }), onSuccess: () => { invalidate(qc); toast.ok(t('Closed')); }, onError: toast.error });
-  const remove = useMutation({ mutationFn: () => call('', undefined, 'DELETE'), onSuccess: () => { invalidate(qc); nav(listPath(c?.kind ?? 'training')); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => call('', undefined, 'DELETE'), onSuccess: () => { invalidate(qc); void nav(listPath(c?.kind ?? 'training')); }, onError: toast.error });
   const drop = useMutation({ mutationFn: (iid: string) => call(`/items/${iid}`, undefined, 'DELETE'), onSuccess: () => invalidate(qc), onError: toast.error });
   const extend = useMutation({ mutationFn: () => call('/people', { groups: a.groups, users: a.users, externals: parseExternals(a.externals) }), onSuccess: () => { invalidate(qc); setDialog(null); setA({ groups: [], users: [], externals: '' }); }, onError: toast.error });
   if (error) return <Empty title={t('Page not found')} action={<Link to={pathname.startsWith('/access-reviews') ? '/access-reviews' : '/training-campaigns'}><Button>{t('Back')}</Button></Link>} />;

@@ -33,7 +33,7 @@ function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
   const { data } = useQuery({ queryKey: ['search', q], queryFn: () => api<any[]>(`/api/search?q=${encodeURIComponent(q)}`), enabled: q.trim().length >= 2 });
   const link = useMutation({
     mutationFn: (b: string) => api('/api/links', { body: { a: rec.id, b, relation } }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); onClose(); }, onError: toast.error,
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['record'] }); onClose(); }, onError: toast.error,
   });
   return (
     <Modal title={t('Add link')} onClose={onClose}>
@@ -86,7 +86,7 @@ export function RecordDetail() {
   // An entry can be compared with today when the record changed after it.
   const lastChange = Math.max(0, ...(activity.data ?? []).filter((a) => a.action === 'record.updated').map((a) => a.seq as number));
   const requests = useQuery({ queryKey: ['form-requests', id], queryFn: () => api<any[]>(`/api/form-requests?recordId=${rec!.id}`), enabled: !!rec && canForms });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); qc.invalidateQueries({ queryKey: ['my-work'] }); };
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['activity'] }); void qc.invalidateQueries({ queryKey: ['records'] }); void qc.invalidateQueries({ queryKey: ['dashboard'] }); void qc.invalidateQueries({ queryKey: ['my-work'] }); };
   /**
    * Saves the given fields. The server is told which version the change started from; when somebody else changed one of
    * the same fields since, it refuses, and the person decides whether their values should replace the other ones.
@@ -125,7 +125,7 @@ export function RecordDetail() {
     if (Object.keys(data).length) body.data = data;
     return body;
   };
-  const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ['recycle-bin'] }); toast.ok(t('Moved to the recycle bin')); nav(list ?? `/m/${module}`); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}`, { method: 'DELETE' }), onSuccess: () => { refresh(); void qc.invalidateQueries({ queryKey: ['recycle-bin'] }); toast.ok(t('Moved to the recycle bin')); void nav(list ?? `/m/${module}`); }, onError: toast.error });
   const addComment = useMutation({ mutationFn: () => api(`/api/records/${module}/${rec!.id}/comments`, { body: { body: comment } }), onSuccess: () => { setComment(''); refresh(); }, onError: toast.error });
   const unlink = useMutation({ mutationFn: (linkId: string) => api(`/api/links/${linkId}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
   const upload = useMutation({
@@ -326,7 +326,7 @@ export function RecordDetail() {
       {editing && <Modal wide title={`${t('Edit')}: ${rec.ref}`} onClose={() => setEditing(false)} confirmClose={dirty && t('Discard your changes?')}><RecordForm mod={mod} initial={editing} full onDirty={setDirty} busy={patch.isPending} onCancel={() => setEditing(false)} onSubmit={(d) => patch.mutate(changed(d, editing))} /></Modal>}
       {version !== null && <VersionModal mod={mod} recordId={rec.id} seq={version} editable={editable} onClose={() => setVersion(null)} />}
       {linking && <LinkModal rec={rec} onClose={() => setLinking(false)} />}
-      {sending && <SendFormModal record={rec} onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); }} />}
+      {sending && <SendFormModal record={rec} onClose={() => { setSending(false); void qc.invalidateQueries({ queryKey: ['form-requests'] }); }} />}
     </>
   );
 }

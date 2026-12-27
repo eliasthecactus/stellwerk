@@ -56,7 +56,7 @@ export function EvidenceModal({ control, doc, onClose }: { control: Rec; doc?: E
     : lookup.trim() ? { source: 'd3', kind: 'document', lookup: lookup.trim() } : undefined;
   const save = useMutation({
     mutationFn: () => api(`/api/controls/${control.id}/evidence`, { body: { ...d, valid_until: d.valid_until || undefined, reference } }),
-    onSuccess: () => { qc.invalidateQueries(); toast.ok(t('Evidence recorded')); onClose(); }, onError: toast.error,
+    onSuccess: () => { void qc.invalidateQueries(); toast.ok(t('Evidence recorded')); onClose(); }, onError: toast.error,
   });
   const set = (p: Partial<typeof d>) => setD({ ...d, ...p });
   const d3 = !doc && !!integrations?.d3.enabled;

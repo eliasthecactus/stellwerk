@@ -9,7 +9,7 @@ import { Badge, Button, Card, FormRow, Modal, MultiSelect, PageHeader, Spinner, 
 function useCrud(base: string, keys: string[]) {
   const qc = useQueryClient();
   const toast = useToast();
-  const done = () => { for (const k of ['admin-users', 'admin-groups', 'admin-roles', 'directory', 'me', ...keys]) qc.invalidateQueries({ queryKey: [k] }); };
+  const done = () => { for (const k of ['admin-users', 'admin-groups', 'admin-roles', 'directory', 'me', ...keys]) void qc.invalidateQueries({ queryKey: [k] }); };
   const save = useMutation({ mutationFn: (d: any) => api(d.id ? `${base}/${d.id}` : base, { method: d.id ? 'PATCH' : 'POST', body: d }), onSuccess: () => { done(); toast.ok(t('Saved')); }, onError: toast.error });
   const remove = useMutation({ mutationFn: (id: string) => api(`${base}/${id}`, { method: 'DELETE' }), onSuccess: done, onError: toast.error });
   return { save, remove };
@@ -88,7 +88,7 @@ export function AdminUsers() {
             {edit.id && edit.secondFactor && (
               <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                 <span>{t('This account has a second factor. Remove it if the person lost the phone and the recovery codes. They are signed out and sign in with the password alone.')}</span>
-                <Button size="sm" onClick={async () => { if (!(await ask(t('Remove second factor') + '?'))) return; try { await api(`/api/admin/users/${edit.id}/totp`, { method: 'DELETE' }); setEdit({ ...edit, secondFactor: false }); users.refetch(); } catch (e) { alert(errorText(e)); } }}>{t('Remove second factor')}</Button>
+                <Button size="sm" onClick={async () => { if (!(await ask(t('Remove second factor') + '?'))) return; try { await api(`/api/admin/users/${edit.id}/totp`, { method: 'DELETE' }); setEdit({ ...edit, secondFactor: false }); void users.refetch(); } catch (e) { alert(errorText(e)); } }}>{t('Remove second factor')}</Button>
               </div>
             )}
           </div>

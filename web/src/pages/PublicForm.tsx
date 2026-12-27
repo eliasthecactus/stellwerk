@@ -64,7 +64,7 @@ export function PublicForm() {
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const branding = usePublicBranding();
   const load = () => api(`/api/public/forms/${token}`).then((v) => { setLocale(v.locale); setView(v); setAnswers(v.answers || {}); setName((n) => n || v.recipientName || ''); }).catch((e) => setError(e instanceof ApiError && e.status === 404 ? t('This link is not valid') : errorText(e)));
-  useEffect(() => { document.documentElement.classList.remove('dark'); load(); }, [token]); // eslint-disable-line
+  useEffect(() => { document.documentElement.classList.remove('dark'); void load(); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 text-center text-zinc-600">{error}</div>;
   if (!view) return <Spinner />;
   const form = view.form;

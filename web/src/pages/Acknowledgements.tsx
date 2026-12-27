@@ -93,7 +93,7 @@ export function StartCampaignModal({ policy, onClose, initial }: { policy: { id:
   const ext = parseExternals(a.externals);
   const start = useMutation({
     mutationFn: () => api<Campaign>('/api/acknowledgements', { body: { policyId: policy.id, groups: a.groups, users: a.users, externals: ext, dueDate: due || null, reminderDays: reminder, followGroups: follow, message } }),
-    onSuccess: (c) => { qc.invalidateQueries({ queryKey: ['policy-versions'] }); qc.invalidateQueries({ queryKey: ['campaigns'] }); toast.ok(`${t('Request sent to')} ${c.total}`); onClose(); }, onError: toast.error,
+    onSuccess: (c) => { void qc.invalidateQueries({ queryKey: ['policy-versions'] }); void qc.invalidateQueries({ queryKey: ['campaigns'] }); toast.ok(`${t('Request sent to')} ${c.total}`); onClose(); }, onError: toast.error,
   });
   const empty = !a.groups.length && !a.users.length && !ext.length;
   return (
@@ -122,7 +122,7 @@ export function CampaignDetail() {
   const [a, setA] = useState<AudienceDraft>({ groups: [], users: [], externals: '' });
   const [only, setOnly] = useState<'all' | 'pending' | 'acknowledged'>('all');
   const { data: c, error } = useQuery({ queryKey: ['campaign', id], queryFn: () => api<Campaign & { groupNames: string[]; recipients: Recipient[] }>(`/api/acknowledgements/${id}`) });
-  const done = () => { qc.invalidateQueries({ queryKey: ['campaign'] }); qc.invalidateQueries({ queryKey: ['campaigns'] }); };
+  const done = () => { void qc.invalidateQueries({ queryKey: ['campaign'] }); void qc.invalidateQueries({ queryKey: ['campaigns'] }); };
   const remind = useMutation({ mutationFn: (recipientId?: string) => api<{ sent: number }>(`/api/acknowledgements/${id}/remind`, { body: { recipientId } }), onSuccess: (r) => { done(); toast.ok(`${r.sent} ${t('reminders sent')}`); }, onError: toast.error });
   const close = useMutation({ mutationFn: () => api(`/api/acknowledgements/${id}/close`, { method: 'POST' }), onSuccess: done, onError: toast.error });
   const drop = useMutation({ mutationFn: (rid: string) => api(`/api/acknowledgements/${id}/recipients/${rid}`, { method: 'DELETE' }), onSuccess: done, onError: toast.error });
@@ -257,7 +257,7 @@ export function MyAcknowledgement() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data, error } = useQuery({ queryKey: ['my-ack', id], queryFn: () => api<View>(`/api/acknowledgements/mine/${id}`) });
-  const confirm = useMutation({ mutationFn: () => api(`/api/acknowledgements/mine/${id}/confirm`, { body: { confirm: true } }), onSuccess: () => { qc.invalidateQueries(); toast.ok(t('Confirmed')); }, onError: toast.error });
+  const confirm = useMutation({ mutationFn: () => api(`/api/acknowledgements/mine/${id}/confirm`, { body: { confirm: true } }), onSuccess: () => { void qc.invalidateQueries(); toast.ok(t('Confirmed')); }, onError: toast.error });
   if (error) return <Empty title={t('Page not found')} action={<Link to="/work"><Button>{t('Back')}</Button></Link>} />;
   if (!data) return <Spinner />;
   return (

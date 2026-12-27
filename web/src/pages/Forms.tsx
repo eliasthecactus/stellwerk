@@ -20,13 +20,13 @@ export function SendFormModal({ record, formId, onClose }: { record?: Rec; formI
   const [copied, setCopied] = useState(false);
   const send = useMutation({ mutationFn: () => api<{ url: string }>('/api/form-requests', { body: { ...d, recordId: d.recordId || null, dueDate: d.dueDate || null } }), onSuccess: (r) => setUrl(r.url), onError: toast.error });
   const active = (forms.data || []).filter((f) => f.active);
-  useEffect(() => { if (!d.formId && active.length) setD((x) => ({ ...x, formId: active[0].id })); }, [active.length]); // eslint-disable-line
+  useEffect(() => { if (!d.formId && active.length) setD((x) => ({ ...x, formId: active[0].id })); }, [active.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickSupplier = (id: string) => { const s = suppliers.data?.items.find((x) => x.id === id); setD({ ...d, recordId: id, recipientName: s?.data.contact_name || d.recipientName, recipientEmail: s?.data.contact_email || d.recipientEmail }); };
   if (url) {
     return (
       <Modal title={t('Personal link')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('Close')}</Button>}>
         <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">{d.notify && d.recipientEmail ? `${t('Sent')}: ${d.recipientEmail}` : ''}</p>
-        <div className="flex gap-2"><input className="input font-mono text-xs" readOnly value={url} onFocus={(e) => e.target.select()} /><Button icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={() => { navigator.clipboard.writeText(url); setCopied(true); }}>{t(copied ? 'Copied' : 'Copy')}</Button></div>
+        <div className="flex gap-2"><input className="input font-mono text-xs" readOnly value={url} onFocus={(e) => e.target.select()} /><Button icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={() => { void navigator.clipboard.writeText(url); setCopied(true); }}>{t(copied ? 'Copied' : 'Copy')}</Button></div>
       </Modal>
     );
   }
@@ -93,7 +93,7 @@ export function Forms() {
         {forms.data.length === 0 && <Card className="sm:col-span-2 xl:col-span-3"><Empty title={t('No entries yet')} /></Card>}
       </div>
       <Card title={t('Requests')} pad={false}>{requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}{(requests.data?.length ?? 0) >= 300 && <p className="border-t px-5 py-2 text-xs text-zinc-500">{t('The 300 latest requests are shown.')}</p>}</Card>
-      {sending && <SendFormModal onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); qc.invalidateQueries({ queryKey: ['forms'] }); }} />}
+      {sending && <SendFormModal onClose={() => { setSending(false); void qc.invalidateQueries({ queryKey: ['form-requests'] }); void qc.invalidateQueries({ queryKey: ['forms'] }); }} />}
     </>
   );
 }
@@ -113,13 +113,13 @@ export function FormEditor() {
   useEffect(() => { if (existing.data) setF(existing.data); }, [existing.data]);
   const save = useMutation({
     mutationFn: () => api<any>(isNew ? '/api/forms' : `/api/forms/${id}`, { method: isNew ? 'POST' : 'PUT', body: f }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['forms'] }); qc.invalidateQueries({ queryKey: ['form'] }); toast.ok(t('Saved')); if (isNew) nav(`/forms/${r.id}`, { replace: true }); },
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['forms'] }); void qc.invalidateQueries({ queryKey: ['form'] }); toast.ok(t('Saved')); if (isNew) void nav(`/forms/${r.id}`, { replace: true }); },
     onError: toast.error,
   });
   const [deleting, setDeleting] = useState(false);
   const remove = useMutation({
     mutationFn: (withRequests: boolean) => api<{ archived: boolean }>(`/api/forms/${id}${withRequests ? '?withRequests=true' : ''}`, { method: 'DELETE' }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['forms'] }); qc.invalidateQueries({ queryKey: ['form-requests'] }); toast.ok(t(r.archived ? 'Archived' : 'Deleted')); nav('/forms'); },
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['forms'] }); void qc.invalidateQueries({ queryKey: ['form-requests'] }); toast.ok(t(r.archived ? 'Archived' : 'Deleted')); void nav('/forms'); },
     onError: toast.error,
   });
   if (!f) return <Spinner />;
@@ -192,7 +192,7 @@ export function FormEditor() {
           </div>
         </Card>
       </div>
-      {sending && <SendFormModal formId={id} onClose={() => { setSending(false); qc.invalidateQueries({ queryKey: ['form-requests'] }); }} />}
+      {sending && <SendFormModal formId={id} onClose={() => { setSending(false); void qc.invalidateQueries({ queryKey: ['form-requests'] }); }} />}
     </>
   );
 }
@@ -223,7 +223,7 @@ export function RequestDetail() {
   const { data: r } = useQuery({ queryKey: ['form-request', id], queryFn: () => api<any>(`/api/form-requests/${id}`) });
   const revoke = useMutation({ mutationFn: () => api(`/api/form-requests/${id}/revoke`, { method: 'POST' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['form-request'] }), onError: toast.error });
   const nav = useNavigate();
-  const remove = useMutation({ mutationFn: () => api(`/api/form-requests/${id}`, { method: 'DELETE' }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['form-requests'] }); toast.ok(t('Deleted')); nav('/forms'); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => api(`/api/form-requests/${id}`, { method: 'DELETE' }), onSuccess: () => { void qc.invalidateQueries({ queryKey: ['form-requests'] }); toast.ok(t('Deleted')); void nav('/forms'); }, onError: toast.error });
   if (!r) return <Spinner />;
   return (
     <>

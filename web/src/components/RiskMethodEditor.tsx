@@ -38,7 +38,7 @@ export function RiskMethodEditor({ onSaved }: { onSaved: () => void }) {
   const save = useMutation({
     mutationFn: (body: object) => api<RiskMeta & { changed: number; revoked: number }>('/api/admin/risk-method', { method: 'PUT', body }),
     onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ['meta'] }); qc.invalidateQueries({ queryKey: ['risk-method'] });
+      void qc.invalidateQueries({ queryKey: ['meta'] }); void qc.invalidateQueries({ queryKey: ['risk-method'] });
       onSaved();
       setD({ method: strip(r), protection: r.protection }); setMapping({});
       toast.ok(r.changed ? `${t('Risk method saved')}: ${r.changed} ${t('ratings changed')}${r.revoked ? `, ${r.revoked} ${t('acceptances revoked')}` : ''}` : t('Risk method saved'));

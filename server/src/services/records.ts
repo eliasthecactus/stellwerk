@@ -152,16 +152,14 @@ export function createRecord(moduleKey: string, input: RecordInput, actor: Actor
   const restricted = checkRestriction(input.restricted_to);
   const id = uuid();
   const ts = now();
-  const ref = tx(() => {
+  tx(() => {
     const ref = nextRef(mod);
     run('INSERT INTO records (id, module, ref, title, status, owner_id, data, created_by, created_at, updated_at, restricted_to) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       id, mod.key, ref, title, status as string, owner, JSON.stringify(data), actor.id, ts, ts, restricted ? JSON.stringify(restricted) : null);
     audit({ actor, action: 'record.created', entityType: mod.key, entityId: id, summary: `${ref} ${title}` });
-    return ref;
   });
   const record = getRecord(id);
   emit({ type: 'record.created', record, actorId: actor.id, depth: opts.depth ?? 0, bulk: opts.bulk });
-  void ref;
   return record;
 }
 

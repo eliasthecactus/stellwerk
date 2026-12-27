@@ -17,7 +17,7 @@ function Tokens() {
   const [name, setName] = useState('');
   const [fresh, setFresh] = useState('');
   const tokens = useQuery({ queryKey: ['tokens'], queryFn: () => api<any[]>('/api/me/tokens') });
-  const create = useMutation({ mutationFn: () => api<any>('/api/me/tokens', { body: { name } }), onSuccess: (r) => { setFresh(r.token); setName(''); qc.invalidateQueries({ queryKey: ['tokens'] }); }, onError: toast.error });
+  const create = useMutation({ mutationFn: () => api<any>('/api/me/tokens', { body: { name } }), onSuccess: (r) => { setFresh(r.token); setName(''); void qc.invalidateQueries({ queryKey: ['tokens'] }); }, onError: toast.error });
   const revoke = useMutation({ mutationFn: (id: string) => api(`/api/me/tokens/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['tokens'] }), onError: toast.error });
   return (
     <Card title={t('API tokens')}>
@@ -49,8 +49,8 @@ function SecondFactor() {
   const [removing, setRemoving] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['me'] });
   const start = useMutation({ mutationFn: () => api<{ secret: string; uri: string }>('/api/me/totp/setup', { body: { password } }), onSuccess: (r) => { setSetup(r); setPassword(''); setCode(''); }, onError: toast.error });
-  const enable = useMutation({ mutationFn: () => api<{ recoveryCodes: string[] }>('/api/me/totp/enable', { body: { code } }), onSuccess: (r) => { setSetup(null); setCode(''); setCodes(r.recoveryCodes); refresh(); }, onError: toast.error });
-  const disable = useMutation({ mutationFn: () => api('/api/me/totp/disable', { body: { password, code } }), onSuccess: () => { setRemoving(false); setPassword(''); setCode(''); refresh(); toast.ok(t('Saved')); }, onError: toast.error });
+  const enable = useMutation({ mutationFn: () => api<{ recoveryCodes: string[] }>('/api/me/totp/enable', { body: { code } }), onSuccess: (r) => { setSetup(null); setCode(''); setCodes(r.recoveryCodes); void refresh(); }, onError: toast.error });
+  const disable = useMutation({ mutationFn: () => api('/api/me/totp/disable', { body: { password, code } }), onSuccess: () => { setRemoving(false); setPassword(''); setCode(''); void refresh(); toast.ok(t('Saved')); }, onError: toast.error });
   const qr = (uri: string) => { const q = qrcode(0, 'M'); q.addData(uri); q.make(); return q.createDataURL(4, 8); };
   if (!me.hasPassword) return null;
   return (
@@ -102,7 +102,7 @@ export function Profile() {
   const [notify, setNotify] = useState(me.notifyAssigned !== false);
   const [due, setDue] = useState(me.notifyDue !== false);
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
-  const save = useMutation({ mutationFn: () => api('/api/me', { method: 'PATCH', body: { name, locale: locale || null, notifyAssigned: notify, notifyDue: due } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error });
+  const save = useMutation({ mutationFn: () => api('/api/me', { method: 'PATCH', body: { name, locale: locale || null, notifyAssigned: notify, notifyDue: due } }), onSuccess: () => { void qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error });
   const change = useMutation({ mutationFn: () => api('/api/me/password', { body: pw }), onSuccess: () => { setPw({ currentPassword: '', newPassword: '' }); toast.ok(t('Saved')); }, onError: toast.error });
   return (
     <>
@@ -172,7 +172,7 @@ function AbsenceCard() {
   const [until, setUntil] = useState(a?.absentUntil ?? '');
   const save = useMutation({
     mutationFn: (body: object) => api('/api/me', { method: 'PATCH', body }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error,
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['me'] }); toast.ok(t('Saved')); }, onError: toast.error,
   });
   return (
     <Card title={t('Deputy and absence')}>

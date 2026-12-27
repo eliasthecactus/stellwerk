@@ -128,7 +128,7 @@ export function cleanRequest(input: any, where = 'Request'): RequestSpec {
   if (!url && !connectionId) throw badRequest(`${where}: enter a URL`);
   if (url.length > 4000) throw badRequest(`${where}: the URL is too long`);
   // Without a connection the URL must be complete; it may contain placeholders that are filled in later.
-  if (!connectionId && !/^https?:\/\/[^\s/]/i.test(url) && !/^\{\{/.test(url)) throw badRequest(`${where}: the URL must start with https:// or http://`);
+  if (!connectionId && !/^https?:\/\/[^\s/]/i.test(url) && !url.startsWith('{{')) throw badRequest(`${where}: the URL must start with https:// or http://`);
   const bodyType = BODY_TYPES.includes(input.bodyType) ? input.bodyType : method === 'GET' || method === 'DELETE' ? 'none' : 'json';
   const body = bodyType === 'none' ? undefined : String(input.body ?? '').slice(0, 100_000);
   return { ...(connectionId ? { connection: connectionId } : {}), method: method as RequestSpec['method'], url, headers: cleanHeaders(input.headers, where), bodyType, ...(body !== undefined ? { body } : {}) };
@@ -152,7 +152,7 @@ export async function checkHost(u: URL): Promise<void> {
   const host = u.hostname.replace(/^\[|\]$/g, '');
   const addrs = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => { throw new HttpError(502, `${host} cannot be resolved`); })).map((a) => a.address);
   for (const a of addrs.map(unmapped)) {
-    if (/^169\.254\./.test(a) || /^fe[89ab][0-9a-f]:/i.test(a) || a === '100.100.100.200' || /^fd00:ec2::/i.test(a)) throw new HttpError(400, `${host} is a link-local or metadata address and cannot be called`);
+    if (a.startsWith('169.254.') || /^fe[89ab][0-9a-f]:/i.test(a) || a === '100.100.100.200' || /^fd00:ec2::/i.test(a)) throw new HttpError(400, `${host} is a link-local or metadata address and cannot be called`);
   }
 }
 

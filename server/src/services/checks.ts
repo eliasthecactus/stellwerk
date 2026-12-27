@@ -167,7 +167,6 @@ const RULES: Record<string, (r: Row, c: Ctx, has: (module: string, relation?: st
       add('control.risk_waiting', 'high', 'An open risk relies on this control, but it has not been started.', 'Ein offenes Risiko stützt sich auf dieses Control, es ist aber nicht begonnen.');
     }
     if (!c.mapped.has(r.id)) add('control.unmapped', 'low', 'Not mapped to a requirement of any framework.', 'Keiner Anforderung eines Frameworks zugeordnet.');
-    void has;
   },
   evidence(r, c, has, add) {
     if (!has('controls', 'evidence_for')) add('evidence.unlinked', 'medium', 'Not linked to a control as evidence.', 'Nicht als Nachweis mit einem Control verknüpft.');

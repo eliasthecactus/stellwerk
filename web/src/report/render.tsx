@@ -6,7 +6,7 @@ import type { RiskMethod } from '../../../server/src/shared';
 import { TONES } from '../scales';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FORMATS, FOOTER, INK, TYPE, fmtNumber, scaleOf, scoreFill, scoreInk, seriesColors, type Block, type Branding, type Definition, type Rect, type Resolved } from './model';
-import { KPI_TILE, PAD, TABLE_HEAD, TITLE_H, columnWidths, padOf, paragraphsOf, tableOf, tilesPerRow, type Placed, type RPage, type TableModel } from './layout';
+import { KPI_TILE, TABLE_HEAD, TITLE_H, columnWidths, padOf, paragraphsOf, tableOf, tilesPerRow, type Placed, type RPage, type TableModel } from './layout';
 
 const tr = (lang: string, en: string, de: string) => (lang === 'de' ? de : en);
 const card: CSSProperties = { background: '#fff', border: `1px solid ${INK.line}`, borderRadius: 10 };

@@ -58,7 +58,7 @@ export function FrameworkCompare() {
   const { data, error } = useQuery({ queryKey: ['framework', key, 'compare', other], queryFn: () => api<EditionComparison>(`/api/frameworks/${key}/compare/${other}`) });
   const carry = useMutation({
     mutationFn: () => api<{ ratings: number; controls: number }>(`/api/frameworks/${data!.to.id}/carry-over`, { body: { from: data!.from.id } }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['framework'] }); qc.invalidateQueries({ queryKey: ['frameworks'] }); toast.ok(`${r.ratings} ${t('ratings and')} ${r.controls} ${t('mappings taken over')}`); },
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['framework'] }); void qc.invalidateQueries({ queryKey: ['frameworks'] }); toast.ok(`${r.ratings} ${t('ratings and')} ${r.controls} ${t('mappings taken over')}`); },
     onError: toast.error,
   });
   if (error) return <Empty title={t('Page not found')} action={<Link to="/frameworks"><Button>{t('Back')}</Button></Link>} />;

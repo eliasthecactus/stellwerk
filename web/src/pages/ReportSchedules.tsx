@@ -16,7 +16,7 @@ export function ReportSchedules({ types, write, creating, onCreated }: { types: 
   const toast = useToast();
   const [edit, setEdit] = useState<Draft | null>(null);
   const { data } = useQuery({ queryKey: ['report-schedules'], queryFn: () => api<ReportSchedule[]>('/api/report-schedules') });
-  const done = () => { qc.invalidateQueries({ queryKey: ['report-schedules'] }); qc.invalidateQueries({ queryKey: ['reports'] }); qc.invalidateQueries({ queryKey: ['notifications'] }); };
+  const done = () => { void qc.invalidateQueries({ queryKey: ['report-schedules'] }); void qc.invalidateQueries({ queryKey: ['reports'] }); void qc.invalidateQueries({ queryKey: ['notifications'] }); };
   const save = useMutation({
     mutationFn: ({ id, ...body }: Draft) => api(id ? `/api/report-schedules/${id}` : '/api/report-schedules', { method: id ? 'PATCH' : 'POST', body }),
     onSuccess: () => { done(); toast.ok(t('Saved')); setEdit(null); onCreated(); }, onError: toast.error,

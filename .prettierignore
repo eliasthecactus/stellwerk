@@ -1,0 +1,12 @@
+# What tools write
+dist
+data
+package-lock.json
+docs/.vitepress/cache
+docs/.vitepress/dist
+
+# Prose keeps the line breaks its authors gave it
+*.md
+
+# Worktrees of other sessions
+.claude

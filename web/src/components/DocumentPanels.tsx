@@ -38,7 +38,7 @@ export function DocumentControlCard({ rec }: { rec: Rec }) {
   const [showing, setShowing] = useState<VersionView | null>(null);
   const [offer, setOffer] = useState<CampaignPrefill | null>(null);
   const [asking, setAsking] = useState(false);
-  const done = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['document'] }); qc.invalidateQueries({ queryKey: ['policy-versions'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['checks'] }); };
+  const done = () => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['document'] }); void qc.invalidateQueries({ queryKey: ['policy-versions'] }); void qc.invalidateQueries({ queryKey: ['records'] }); void qc.invalidateQueries({ queryKey: ['checks'] }); };
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: object }) => api<DocumentState>(`${base}/${path}`, { body: body ?? {} }),
     onSuccess: (s, v) => {

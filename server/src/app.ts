@@ -232,9 +232,9 @@ export function startScheduler(app: FastifyInstance): () => void {
     }
   };
   const fast = setInterval(() => { void processOutbox().catch((err) => app.log.error({ err })); }, 15_000);
-  const slow = setInterval(tick, 5 * 60_000);
+  const slow = setInterval(() => { void tick(); }, 5 * 60_000);
   const backups = setInterval(() => { void runDueBackups().catch((err) => app.log.error({ err }, 'Backup schedule failed')); }, 60_000);
-  setTimeout(tick, 5_000).unref();
+  setTimeout(() => { void tick(); }, 5_000).unref();
   return () => { clearInterval(fast); clearInterval(slow); clearInterval(backups); };
 }
 

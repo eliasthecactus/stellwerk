@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { actorOf, authed, badRequest, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { all } from '../db.js';
 import {
-  KINDS, byToken, campaignDetail, campaignVisible, closeCampaign, createCampaign, csvOf, deleteCampaign, extendCampaign, getCampaign, handlerOf, itemsOf, listCampaigns, mayManageKind,
+  KINDS, byToken, campaignDetail, campaignVisible, closeCampaign, createCampaign, csvOf, deleteCampaign, extendCampaign, getCampaign, handlerOf, listCampaigns, mayManageKind,
   mayReadKind, mine, remind, removeItem, sendCampaign, updateCampaign, type Kind,
 } from '../services/campaigns.js';
 import {

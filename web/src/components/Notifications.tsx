@@ -41,7 +41,7 @@ export function NotificationBell() {
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
   const unread = data?.unread ?? 0;
-  const go = (n: Notification) => { if (!n.read_at) read.mutate([n.id]); setOpen(false); nav(n.link); };
+  const go = (n: Notification) => { if (!n.read_at) read.mutate([n.id]); setOpen(false); void nav(n.link); };
   return (
     <div ref={box} className="relative">
       <button onClick={() => setOpen(!open)} aria-haspopup="true" aria-expanded={open} aria-label={unread ? `${t('Notifications')}: ${unread} ${t('unread')}` : t('Notifications')} title={t('Notifications')}

@@ -15,11 +15,11 @@ export function RecycleBin() {
   const { data } = useQuery({ queryKey: ['recycle-bin'], queryFn: () => api<Bin>('/api/recycle-bin') });
   const restore = useMutation({
     mutationFn: (r: DeletedRecord) => api(`/api/recycle-bin/${r.id}/restore`, { body: {} }),
-    onSuccess: (_x, r) => { qc.invalidateQueries(); toast.ok(`${r.ref} ${t('restored')}`); }, onError: toast.error,
+    onSuccess: (_x, r) => { void qc.invalidateQueries(); toast.ok(`${r.ref} ${t('restored')}`); }, onError: toast.error,
   });
   const purge = useMutation({
     mutationFn: (r: DeletedRecord) => api(`/api/recycle-bin/${r.id}`, { method: 'DELETE' }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['recycle-bin'] }); toast.ok(t('Deleted')); }, onError: toast.error,
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['recycle-bin'] }); toast.ok(t('Deleted')); }, onError: toast.error,
   });
   if (!data) return <Spinner />;
   const forGood = async (r: DeletedRecord) => {

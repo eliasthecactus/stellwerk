@@ -14,6 +14,10 @@
     "build": "npm run build -w web && npm run build -w server",
     "test": "npm run test -w server && npm run test -w web",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "lint": "oxlint --quiet",
+    "lint:all": "oxlint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "start": "npm run start -w server",
     "bump": "npm version --workspaces --include-workspace-root --no-git-tag-version"
   },
@@ -24,5 +28,10 @@
     "pptxgenjs": {
       "image-size": "^2.4.0"
     }
+  },
+  "devDependencies": {
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "prettier": "^3.10.3"
   }
 }

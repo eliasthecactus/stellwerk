@@ -174,17 +174,17 @@ export function WorkflowEditor() {
   useEffect(() => { if (existing.data) setW(existing.data); }, [existing.data]);
   const save = useMutation({
     mutationFn: () => api<any>(isNew ? '/api/workflows' : `/api/workflows/${id}`, { method: isNew ? 'POST' : 'PUT', body: w }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['workflows'] }); qc.invalidateQueries({ queryKey: ['workflow'] }); toast.ok(t('Saved')); if (isNew) nav(`/workflows/${r.id}`, { replace: true }); },
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['workflows'] }); void qc.invalidateQueries({ queryKey: ['workflow'] }); toast.ok(t('Saved')); if (isNew) void nav(`/workflows/${r.id}`, { replace: true }); },
     onError: toast.error,
   });
-  const remove = useMutation({ mutationFn: () => api(`/api/workflows/${id}`, { method: 'DELETE' }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['workflows'] }); nav('/workflows'); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => api(`/api/workflows/${id}`, { method: 'DELETE' }), onSuccess: () => { void qc.invalidateQueries({ queryKey: ['workflows'] }); void nav('/workflows'); }, onError: toast.error });
   const runNow = useMutation({
     mutationFn: () => api<any>(`/api/workflows/${id}/run`, { body: { recordId: runRef.trim() || undefined } }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['workflow-runs'] }); toast.ok(`${t('Runs')}: ${r.status}`); }, onError: toast.error,
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['workflow-runs'] }); toast.ok(`${t('Runs')}: ${r.status}`); }, onError: toast.error,
   });
   const retry = useMutation({
     mutationFn: (runId: string) => api<any>(`/api/workflow-runs/${runId}/retry`, { body: {} }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['workflow-runs'] }); toast.ok(`${t('Runs')}: ${r.status}`); }, onError: toast.error,
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['workflow-runs'] }); toast.ok(`${t('Runs')}: ${r.status}`); }, onError: toast.error,
   });
   if (!w) return <Spinner />;
   const def: Def = w.definition;

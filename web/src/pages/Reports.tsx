@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -62,15 +62,15 @@ export function Reports() {
   const [newType, setNewType] = useState(false);
   const reports = useQuery({ queryKey: ['reports'], queryFn: () => api<{ reports: ReportRow[] }>('/api/reports') });
   const types = useQuery({ queryKey: ['report-types'], queryFn: () => api<TypeInfo[]>('/api/report-types') });
-  const duplicate = useMutation({ mutationFn: (id: string) => api<{ id: string }>(`/api/report-types/${id}/duplicate`, { body: {} }), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['report-types'] }); nav(`/reports/types/${r.id}`); }, onError: toast.error });
+  const duplicate = useMutation({ mutationFn: (id: string) => api<{ id: string }>(`/api/report-types/${id}/duplicate`, { body: {} }), onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['report-types'] }); void nav(`/reports/types/${r.id}`); }, onError: toast.error });
   const remove = useMutation({ mutationFn: (id: string) => api(`/api/report-types/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['report-types'] }), onError: toast.error });
   const importType = async (file: File) => {
     try {
       const data = JSON.parse(await file.text());
       if (!data?.definition) throw new Error(t('This file is not a report type.'));
       const r = await api<{ id: string }>('/api/report-types', { body: { name: String(data.name || file.name.replace(/\.json$/, '')), description: String(data.description || ''), definition: data.definition } });
-      qc.invalidateQueries({ queryKey: ['report-types'] });
-      nav(`/reports/types/${r.id}`);
+      void qc.invalidateQueries({ queryKey: ['report-types'] });
+      void nav(`/reports/types/${r.id}`);
     } catch (e) { toast.error(e); }
   };
   if (!reports.data || !types.data) return <Spinner />;
@@ -78,7 +78,7 @@ export function Reports() {
     <>
       <PageHeader title={t('Reports')} subtitle={t('Reports for the board and for audits, filled with the data of a period you choose.')}
         actions={<>
-          {design && tab === 'types' && <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"><Upload className="size-4" />{t('Import')}<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importType(f); }} /></label>}
+          {design && tab === 'types' && <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"><Upload className="size-4" />{t('Import')}<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importType(f); }} /></label>}
           {design && tab === 'types' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewType(true)}>{t('New report type')}</Button>}
           {write && tab === 'reports' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating('')}>{t('New report')}</Button>}
           {write && tab === 'schedules' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewSchedule(true)}>{t('New schedule')}</Button>}
@@ -141,7 +141,7 @@ function NewType({ onClose }: { onClose: () => void }) {
   const [format, setFormat] = useState<Format>('slide');
   const create = useMutation({
     mutationFn: () => api<{ id: string }>('/api/report-types', { body: { name, description: '', definition: { format, header: { logo: true, title: true }, footer: { text: '{{org}}', pageNumbers: true, period: true }, fields: [], pages: [{ title: '', blocks: [{ type: 'heading', x: 0, y: format === 'a4p' ? 3 : 2, w: 12, h: 2, options: { text: '{{title}}', size: 'xl' } }, { type: 'text', x: 0, y: format === 'a4p' ? 5 : 4, w: 12, h: 1, options: { text: '{{org}} · {{period}}' } }] }] } } }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['report-types'] }); nav(`/reports/types/${r.id}`); }, onError: toast.error,
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['report-types'] }); void nav(`/reports/types/${r.id}`); }, onError: toast.error,
   });
   return (
     <Modal title={t('New report type')} onClose={onClose} footer={<><Button onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" disabled={!name.trim()} loading={create.isPending} onClick={() => create.mutate()}>{t('Create')}</Button></>}>
@@ -202,7 +202,7 @@ function CreateReport({ types, typeId, onClose }: { types: TypeInfo[]; typeId: s
   const previous = useQuery({ queryKey: ['report-previous', type], queryFn: () => api<{ previous: { id: string; title: string } | null }>(`/api/reports/previous?type=${type}`), enabled: !!type });
   const create = useMutation({
     mutationFn: () => api<{ id: string }>('/api/reports', { body: { typeId: type, title: title.trim() || auto, language, period: compare ? { start: period.start, end: period.end, compareStart: period.compareStart || undefined, compareEnd: period.compareEnd || undefined } : { start: period.start, end: period.end, compare: 'none' }, copyFrom: copy && previous.data?.previous ? previous.data.previous.id : undefined } }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['reports'] }); nav(`/reports/${r.id}`); }, onError: toast.error,
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['reports'] }); void nav(`/reports/${r.id}`); }, onError: toast.error,
   });
   return (
     <Modal title={t('New report')} onClose={onClose} footer={<><Button onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" disabled={!type || !period.start || !period.end} loading={create.isPending} onClick={() => create.mutate()}>{t('Create')}</Button></>}>
@@ -377,7 +377,7 @@ export function ReportView() {
   useEffect(() => { setValues(null); }, [id]);
   useEffect(() => { if (report && report.id === id && values === null) setValues(report.values ?? {}); }, [report, id, values]);
   const change = (key: string, v: any) => {
-    setValues((x) => { const next = { ...(x ?? {}) }; if (v === null) delete next[key]; else next[key] = v; return next; });
+    setValues((x) => { const next = { ...x }; if (v === null) delete next[key]; else next[key] = v; return next; });
     queue(key, v);
   };
   /** Sends what is still unsaved and returns the report as the server has it now. Rejects when saving failed. */
@@ -387,7 +387,7 @@ export function ReportView() {
   };
   const act = useMutation({
     mutationFn: async (what: 'publish' | 'reopen' | 'delete') => { if (what === 'publish') await saved(); return what === 'delete' ? api(`/api/reports/${id}`, { method: 'DELETE' }) : api(`/api/reports/${id}/${what}`, { body: {} }); },
-    onSuccess: (_r, what) => { qc.invalidateQueries({ queryKey: ['reports'] }); if (what === 'delete') nav('/reports'); else { setValues(null); qc.invalidateQueries({ queryKey: ['report', id] }); } }, onError: toast.error,
+    onSuccess: (_r, what) => { void qc.invalidateQueries({ queryKey: ['reports'] }); if (what === 'delete') void nav('/reports'); else { setValues(null); void qc.invalidateQueries({ queryKey: ['report', id] }); } }, onError: toast.error,
   });
   const pages = useMemo(() => (report ? layout(report.definition, report.data) : []), [report]);
   if (q.error) return <Empty title={errorText(q.error)} />;
@@ -454,7 +454,7 @@ function ReportSettings({ report, onClose }: { report: Report; onClose: () => vo
   const [compare, setCompare] = useState(!!report.period.compareStart);
   const saveIt = useMutation({
     mutationFn: () => api(`/api/reports/${report.id}`, { method: 'PATCH', body: { title, language, period: compare ? { start: period.start, end: period.end, compareStart: period.compareStart || undefined, compareEnd: period.compareEnd || undefined } : { start: period.start, end: period.end, compare: 'none' } } }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['report', report.id] }); qc.invalidateQueries({ queryKey: ['reports'] }); onClose(); }, onError: toast.error,
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['report', report.id] }); void qc.invalidateQueries({ queryKey: ['reports'] }); onClose(); }, onError: toast.error,
   });
   return (
     <Modal title={t('Period and title')} onClose={onClose} footer={<><Button onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" disabled={!title.trim()} loading={saveIt.isPending} onClick={() => saveIt.mutate()}>{t('Save')}</Button></>}>

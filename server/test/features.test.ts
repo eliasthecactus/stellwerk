@@ -1,10 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { client, login, setup, userWithRole, type Client } from './helpers.js';
+import { setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { all, run } from '../src/db.js';
-import { sendDigests, sendReminders } from '../src/services/reminders.js';
-import { codeAt, stepAt } from '../src/services/totp.js';
 
 const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 

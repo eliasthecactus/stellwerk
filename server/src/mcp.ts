@@ -35,7 +35,7 @@ const needReports = (user: AuthUser) => { if (!can(user, 'reports.read') && !can
  */
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-type Tool = { name: string; description: string; inputSchema: object; annotations?: object; run: (args: any, user: AuthUser, actor: Actor) => unknown | Promise<unknown> };
+type Tool = { name: string; description: string; inputSchema: object; annotations?: object; run: (args: any, user: AuthUser, actor: Actor) => unknown };
 
 const obj = (properties: object, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const brief = (r: any) => ({ id: r.id, ref: r.ref, module: r.module, title: r.title, status: r.status, owner: r.owner?.name ?? null, data: r.data, updated_at: r.updated_at, url: `${config.baseUrl}/m/${r.module}/${r.id}` });

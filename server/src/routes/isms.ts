@@ -7,7 +7,6 @@ import { buildEvidencePackage } from '../services/evidencePackage.js';
 import { actorOf, authed, badRequest, can, forbidden, need, type AuthUser } from '../http.js';
 import { one } from '../db.js';
 import { getSettings } from '../services/settings.js';
-import { getRecord } from '../services/records.js';
 import { readable } from './records.js';
 import { recordContext } from './integrations.js';
 import { createRegister, customView, deleteRegister, updateRegister } from '../services/customize.js';

@@ -15,7 +15,7 @@ export function CopyField({ value, mono = true }: { value: string; mono?: boolea
   return (
     <div className="flex gap-2">
       <input className={cx('input', mono && 'font-mono text-xs')} readOnly value={value} onFocus={(e) => e.target.select()} />
-      <Button icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={() => { navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{t(copied ? 'Copied' : 'Copy')}</Button>
+      <Button icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={() => { void navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{t(copied ? 'Copied' : 'Copy')}</Button>
     </div>
   );
 }
@@ -39,19 +39,19 @@ export function AdminSettings() {
   useEffect(() => {
     if (!logo || mailLogo) return;
     let gone = false;
-    toPngDataUrl(logo, { height: 72, maxWidth: 440 }).then((png) => { if (!gone && png) setS((prev: any) => prev.branding.logo === logo ? { ...prev, branding: { ...prev.branding, mailLogo: png.url } } : prev); });
+    void toPngDataUrl(logo, { height: 72, maxWidth: 440 }).then((png) => { if (!gone && png) setS((prev: any) => prev.branding.logo === logo ? { ...prev, branding: { ...prev.branding, mailLogo: png.url } } : prev); });
     return () => { gone = true; };
   }, [logo, mailLogo]);
-  const save = useMutation({ mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); qc.invalidateQueries({ queryKey: ['auth-config'] }); qc.invalidateQueries({ queryKey: ['integrations'] }); qc.invalidateQueries({ queryKey: ['access-info'] }); toast.ok(t('Saved')); }, onError: toast.error });
+  const save = useMutation({ mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }), onSuccess: () => { void qc.invalidateQueries({ queryKey: ['settings'] }); void qc.invalidateQueries({ queryKey: ['auth-config'] }); void qc.invalidateQueries({ queryKey: ['integrations'] }); void qc.invalidateQueries({ queryKey: ['access-info'] }); toast.ok(t('Saved')); }, onError: toast.error });
   // Saving the risk method also moves the appetite and the protection rules on the server. Only those are taken over here,
   // so that saving this page does not write the old ones back, and changes not saved yet on the other tabs stay.
   const takeRiskSettings = () => {
     api<any>('/api/admin/settings').then(({ settings }) => setS((prev: any) => prev && { ...prev, risk: settings.risk, protectionFlow: settings.protectionFlow })).catch(toast.error);
   };
   const test = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-mail', { body: { to: testTo } }); }, onSuccess: (r) => toast.ok(`${t('Sent')}: ${r.to}`), onError: toast.error });
-  const testAi = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-ai', { body: {} }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(`${t('Connection works')}: ${r.model}`); }, onError: toast.error });
-  const testIntegration = useMutation({ mutationFn: async (source: string) => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-integration', { body: { source } }); }, onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(r.message); }, onError: toast.error });
-  const createToken = useMutation({ mutationFn: () => api<any>('/api/admin/scim-tokens', { body: { name: `SCIM ${new Date().toISOString().slice(0, 10)}` } }), onSuccess: (r) => { setNewToken(r.token); qc.invalidateQueries({ queryKey: ['scim-tokens'] }); }, onError: toast.error });
+  const testAi = useMutation({ mutationFn: async () => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-ai', { body: {} }); }, onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(`${t('Connection works')}: ${r.model}`); }, onError: toast.error });
+  const testIntegration = useMutation({ mutationFn: async (source: string) => { await api('/api/admin/settings', { method: 'PUT', body: s }); return api<any>('/api/admin/settings/test-integration', { body: { source } }); }, onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['integrations'] }); toast.ok(r.message); }, onError: toast.error });
+  const createToken = useMutation({ mutationFn: () => api<any>('/api/admin/scim-tokens', { body: { name: `SCIM ${new Date().toISOString().slice(0, 10)}` } }), onSuccess: (r) => { setNewToken(r.token); void qc.invalidateQueries({ queryKey: ['scim-tokens'] }); }, onError: toast.error });
   const revoke = useMutation({ mutationFn: (id: string) => api(`/api/admin/scim-tokens/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['scim-tokens'] }), onError: toast.error });
   if (!s || !data) return <Spinner />;
   // Each change builds on the latest settings, so two changes in one click both count.
@@ -102,7 +102,7 @@ export function AdminSettings() {
         )}
         {tab === 'certificates' && <><ServerCertificate /><Certificates /></>}
         {tab === 'access' && <AccessSettings access={s.access} onChange={(v) => set('access', v)} />}
-        {tab === 'backup' && <Backups settings={s} set={set} text={text} />}
+        {tab === 'backup' && <Backups text={text} />}
         {tab === 'sso' && (
           <>
             <Card title="OpenID Connect" actions={<Toggle checked={s.auth.oidc.enabled} onChange={(v) => set('auth.oidc.enabled', v)} />}>
@@ -625,7 +625,7 @@ const when = (s: Pick<Schedule, 'frequency' | 'time' | 'weekday' | 'dayOfMonth'>
   : s.frequency === 'weekly' ? t('Every {day} at {time}').replace('{day}', t(WEEKDAYS[s.weekday])).replace('{time}', clock(s.time))
   : t('On day {d} of every month at {time}').replace('{d}', String(s.dayOfMonth)).replace('{time}', clock(s.time));
 
-function Backups({ settings, set, text }: { settings: any; set: (path: string, v: any) => void; text: (path: string, props?: any) => React.ReactNode }) {
+function Backups({ text }: { text: (path: string, props?: any) => React.ReactNode }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { data } = useQuery({ queryKey: ['backups'], queryFn: () => api<BackupState>('/api/admin/backups'), refetchInterval: 30_000 });
@@ -633,15 +633,15 @@ function Backups({ settings, set, text }: { settings: any; set: (path: string, v
   const [restore, setRestore] = useState<{ file: BackupFile; password: string; confirm: boolean } | null>(null);
   const [restarting, setRestarting] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['backups'] });
-  const now = useMutation({ mutationFn: () => api<BackupFile>('/api/admin/backups', { body: {} }), onSuccess: (f) => { refresh(); toast.ok(`${t('Backup made')}: ${f.name}`); }, onError: toast.error });
+  const now = useMutation({ mutationFn: () => api<BackupFile>('/api/admin/backups', { body: {} }), onSuccess: (f) => { void refresh(); toast.ok(`${t('Backup made')}: ${f.name}`); }, onError: toast.error });
   const del = useMutation({ mutationFn: (name: string) => api(`/api/admin/backups/${encodeURIComponent(name)}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
-  const upload = useMutation({ mutationFn: (file: File) => { const form = new FormData(); form.append('file', file); return api<BackupFile>('/api/admin/backups/upload', { form }); }, onSuccess: (f) => { refresh(); toast.ok(`${t('Uploaded')}: ${f.name}`); }, onError: toast.error });
+  const upload = useMutation({ mutationFn: (file: File) => { const form = new FormData(); form.append('file', file); return api<BackupFile>('/api/admin/backups/upload', { form }); }, onSuccess: (f) => { void refresh(); toast.ok(`${t('Uploaded')}: ${f.name}`); }, onError: toast.error });
   const save = useMutation({
     mutationFn: (s: Partial<Schedule>) => s.id ? api(`/api/admin/backup-schedules/${s.id}`, { method: 'PATCH', body: s }) : api('/api/admin/backup-schedules', { body: s }),
-    onSuccess: () => { refresh(); setEdit(null); }, onError: toast.error,
+    onSuccess: () => { void refresh(); setEdit(null); }, onError: toast.error,
   });
   const delSchedule = useMutation({ mutationFn: (id: string) => api(`/api/admin/backup-schedules/${id}`, { method: 'DELETE' }), onSuccess: refresh, onError: toast.error });
-  const runNow = useMutation({ mutationFn: (id: string) => api<Schedule>(`/api/admin/backup-schedules/${id}/run`, { body: {} }), onSuccess: (r) => { refresh(); if (r.lastStatus === 'failed') toast.error(new Error(r.lastError || t('Failed'))); else toast.ok(t('Backup made')); }, onError: toast.error });
+  const runNow = useMutation({ mutationFn: (id: string) => api<Schedule>(`/api/admin/backup-schedules/${id}/run`, { body: {} }), onSuccess: (r) => { void refresh(); if (r.lastStatus === 'failed') toast.error(new Error(r.lastError || t('Failed'))); else toast.ok(t('Backup made')); }, onError: toast.error });
   const doRestore = useMutation({
     mutationFn: () => api<{ restarting: boolean; safetyBackup: string | null; warnings: string[] }>(`/api/admin/backups/${encodeURIComponent(restore!.file.name)}/restore`, { body: { confirm: true, password: restore!.password || undefined } }),
     onSuccess: (r) => {
@@ -772,7 +772,7 @@ function HttpConnections() {
   const toast = useToast();
   const { data } = useQuery({ queryKey: ['admin-http-connections'], queryFn: () => api<Conn[]>('/api/admin/http-connections') });
   const [edit, setEdit] = useState<(Partial<Conn> & { token?: string; password?: string; headerValue?: string }) | null>(null);
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['admin-http-connections'] }); qc.invalidateQueries({ queryKey: ['http-connections'] }); };
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['admin-http-connections'] }); void qc.invalidateQueries({ queryKey: ['http-connections'] }); };
   const save = useMutation({
     mutationFn: () => edit!.id ? api(`/api/admin/http-connections/${edit!.id}`, { method: 'PUT', body: edit }) : api('/api/admin/http-connections', { body: edit }),
     onSuccess: () => { refresh(); setEdit(null); toast.ok(t('Saved')); }, onError: toast.error,

@@ -239,7 +239,7 @@ function BlockOptions({ block, def, sources, set }: { block: Block; def: Definit
       <Sel label={t('Rating')} value={o.basis ?? 'residual'} onChange={(v) => set({ basis: v })} options={basis} />
       {block.type === 'riskTable' && <>
         <div><span className="mb-1 block text-[11px] font-medium text-zinc-500">{t('Columns')}</span><div className="space-y-1.5">
-          {([['rating', 'Rating'], ['movement', 'Change since the comparison period'], ['threats', 'Threat and weakness codes'], ['treatment', 'Treatment'], ['plan', 'What we do about it'], ['owner', 'Owner'], ['description', 'Description under the title']] as const).map(([k, l]) => <Check key={k} label={t(l)} checked={!!({ rating: true, movement: true, ...(o.show ?? {}) } as any)[k]} onChange={(v) => set({ show: { rating: true, movement: true, ...(o.show ?? {}), [k]: v } })} />)}
+          {([['rating', 'Rating'], ['movement', 'Change since the comparison period'], ['threats', 'Threat and weakness codes'], ['treatment', 'Treatment'], ['plan', 'What we do about it'], ['owner', 'Owner'], ['description', 'Description under the title']] as const).map(([k, l]) => <Check key={k} label={t(l)} checked={!!({ rating: true, movement: true, ...o.show } as any)[k]} onChange={(v) => set({ show: { rating: true, movement: true, ...o.show, [k]: v } })} />)}
         </div></div>
         <Sel label={t('If it does not fit')} value={o.overflow ?? 'clip'} onChange={(v) => set({ overflow: v })} options={OVERFLOW()} />
       </>}
@@ -405,7 +405,7 @@ export function ReportTypeEditor() {
       if (type.data!.builtin) return api<{ id: string }>('/api/report-types', { body: { name: name === type.data!.name ? `${name} (${t('copy')})` : name, description, definition: def } });
       return api<TypeFull>(`/api/report-types/${id}`, { method: 'PATCH', body: { name, description, definition: def } });
     },
-    onSuccess: (r) => { setDirty(false); qc.invalidateQueries({ queryKey: ['report-types'] }); toast.ok(t('Saved')); if (r.id !== id) nav(`/reports/types/${r.id}`); else qc.setQueryData(['report-type', id], r); },
+    onSuccess: (r) => { setDirty(false); void qc.invalidateQueries({ queryKey: ['report-types'] }); toast.ok(t('Saved')); if (r.id !== id) void nav(`/reports/types/${r.id}`); else qc.setQueryData(['report-type', id], r); },
     onError: toast.error,
   });
 
@@ -426,7 +426,7 @@ export function ReportTypeEditor() {
     const m = MODULE[type];
     const w = Math.min(m.w, COLS), h = Math.min(m.h, rows);
     const spot = at ? { x: Math.max(0, Math.min(COLS - w, at.x)), y: Math.max(0, Math.min(rows - h, at.y)) } : freeSpot(page, w, h, rows);
-    const b: Block = { id: uid(), type, ...spot, w, h, title: '', options: { ...structuredClone(m.options), ...(options ?? {}) } };
+    const b: Block = { id: uid(), type, ...spot, w, h, title: '', options: { ...structuredClone(m.options), ...options } };
     setPage((p) => ({ ...p, blocks: [...p.blocks, b] }));
     setSel(b.id); setPanel('block');
   };

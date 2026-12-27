@@ -35,7 +35,7 @@ export function VersionModal({ mod, recordId, seq, editable, onClose }: { mod: M
   const chosen = (data?.fields ?? []).filter((f) => f.restorable && !skip.has(f.key)).map((f) => f.key);
   const restore = useMutation({
     mutationFn: () => api(`${url}/restore`, { body: { fields: chosen } }),
-    onSuccess: () => { qc.invalidateQueries(); toast.ok(t('Restored')); onClose(); }, onError: toast.error,
+    onSuccess: () => { void qc.invalidateQueries(); toast.ok(t('Restored')); onClose(); }, onError: toast.error,
   });
   const toggle = (key: string) => setSkip((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   return (

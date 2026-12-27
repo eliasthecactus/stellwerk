@@ -122,7 +122,8 @@ export function App() {
   const loc = useLocation();
   const isPublicForm = loc.pathname.startsWith('/f/') || loc.pathname.startsWith('/a/') || loc.pathname.startsWith('/c/');
   const cfg = useQuery({ queryKey: ['auth-config'], queryFn: () => api<AuthConfig>('/api/auth/config') });
-  useEffect(() => { applyBranding(cfg.data?.branding); }, [cfg.data?.branding?.accent, cfg.data?.branding?.name]);
+  // Only the name and the accent are applied; the branding object itself is a new one after every fetch.
+  useEffect(() => { applyBranding(cfg.data?.branding); }, [cfg.data?.branding?.accent, cfg.data?.branding?.name]); // oxlint-disable-line react/exhaustive-deps
   if (isPublicForm) return <Routes><Route path="/f/:token" element={<PublicForm />} /><Route path="/a/:token" element={<PublicAcknowledgement />} /><Route path="/c/:token" element={<PublicCampaign />} /></Routes>;
   if (!cfg.data) return <Spinner />;
   if (loc.pathname === '/login') { setLocale(cfg.data.locale); return <Login cfg={cfg.data} />; }

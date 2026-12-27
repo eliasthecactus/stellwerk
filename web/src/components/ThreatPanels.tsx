@@ -20,7 +20,7 @@ export function ThreatsCard({ rec, editable }: { rec: Rec; editable: boolean }) 
   const { data } = useQuery({ queryKey: ['control-suggestions', rec.id, rec.updated_at], queryFn: () => api<Suggestions>(`/api/risks/${rec.id}/control-suggestions`) });
   const [picking, setPicking] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['control-suggestions'] }); qc.invalidateQueries({ queryKey: ['checks'] }); };
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['control-suggestions'] }); void qc.invalidateQueries({ queryKey: ['checks'] }); };
   const apply = useMutation({
     mutationFn: () => api<Suggestions & { added: number }>(`/api/risks/${rec.id}/control-suggestions`, { body: { controls: chosen } }),
     onSuccess: (r) => { setChosen([]); refresh(); toast.ok(`${r.added} ${t('controls linked')}`); }, onError: toast.error,

@@ -18,7 +18,7 @@ export function CreateRecordModal({ mod, onClose, initial }: { mod: ModuleDef; o
   const toast = useToast();
   const create = useMutation({
     mutationFn: (d: any) => api<Rec>(`/api/records/${mod.key}`, { body: d }),
-    onSuccess: (r) => { qc.invalidateQueries(); toast.ok(`${r.ref} ${t('Saved').toLowerCase()}`); onClose(); nav(`/m/${mod.key}/${r.id}`); },
+    onSuccess: (r) => { void qc.invalidateQueries(); toast.ok(`${r.ref} ${t('Saved').toLowerCase()}`); onClose(); void nav(`/m/${mod.key}/${r.id}`); },
     onError: toast.error,
   });
   const [dirty, setDirty] = useState(false);
@@ -60,7 +60,7 @@ export function ModuleList() {
     const { create, ...rest } = (location.state ?? {}) as { create?: boolean };
     if (!create || !mod || !can(me, `${mod.key}.create`)) return;
     setCreating(true);
-    nav(here + location.hash, { replace: true, state: rest });
+    void nav(here + location.hash, { replace: true, state: rest });
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); p.delete('offset'); setParams(p, { replace: true }); };
   const query = new URLSearchParams(params);

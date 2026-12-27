@@ -376,7 +376,7 @@ export function seedDemo(): void {
 function seedDemoVulnerabilities(o: string, ctl: (id: string) => string, ids: { erp: string }): void {
   const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   const mk = (module: string, title: string, status: string, data: object, decided = false) => createRecord(module, { title, status, owner_id: o, data }, systemActor, { depth: 99, decided });
-  const vpn = mk('assets', 'VPN gateway', 'active', { type: 'infrastructure', classification: 'confidential', confidentiality: 4, integrity: 4, availability: 5, hostnames: 'vpn-gw01.example.ch', ip_addresses: '203.0.113.10', internet_facing: true, location: 'Head office' });
+  mk('assets', 'VPN gateway', 'active', { type: 'infrastructure', classification: 'confidential', confidentiality: 4, integrity: 4, availability: 5, hostnames: 'vpn-gw01.example.ch', ip_addresses: '203.0.113.10', internet_facing: true, location: 'Head office' });
   const portal = rowsOf<{ id: string; data: string }>("SELECT id, data FROM records WHERE module = 'assets' AND title = 'Customer portal'")[0];
   run('UPDATE records SET data = ? WHERE id = ?', JSON.stringify({ ...parse<Record<string, unknown>>(portal?.data, {}), hostnames: 'portal.example.ch', internet_facing: true }), portal?.id ?? '');
   const erp = getRecord(ids.erp);
@@ -415,7 +415,6 @@ function seedDemoVulnerabilities(o: string, ctl: (id: string) => string, ids: { 
     statement: { record: exc.id, ref: exc.ref, title: exc.title, valid_until: day(150), exempts: [{ ref: fw.ref }] }, by: { id: o, name: 'Demo' } });
   for (const v of [gp, ssh, tls]) linkRecords(v.id, ctl('A.8.8'), 'related', systemActor);
   refreshVulnerabilities();
-  void vpn;
 }
 
 /** Demo content for business continuity: three approved plans, two exercises, one critical process without a plan. */

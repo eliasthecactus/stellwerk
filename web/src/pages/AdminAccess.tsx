@@ -35,7 +35,9 @@ const newId = () => crypto.randomUUID();
 function Ranges({ value, onChange, placeholder }: { value: string[]; onChange: (v: string[]) => void; placeholder: string }) {
   const split = (s: string) => s.split(/[\s,;]+/).filter(Boolean);
   const [text, setText] = useState(value.join(', '));
-  useEffect(() => { if (split(text).join(',') !== value.join(',')) setText(value.join(', ')); }, [value.join(',')]);
+  // Follows the value when it changes from outside, not while somebody types.
+  const joined = value.join(',');
+  useEffect(() => { if (split(text).join(',') !== joined) setText(value.join(', ')); }, [joined]); // oxlint-disable-line react/exhaustive-deps
   return <input className="input font-mono text-xs" placeholder={placeholder} value={text} onChange={(e) => { setText(e.target.value); onChange(split(e.target.value)); }} />;
 }
 
@@ -69,7 +71,8 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
   const [testIp, setTestIp] = useState('');
   const [testVia, setTestVia] = useState('direct');
   const test = useMutation({ mutationFn: () => api<TestResult>('/api/admin/access/test', { body: { access, ip: testIp.trim(), via: testVia } }), onError: toast.error });
-  useEffect(() => { if (info.data && !testIp) setTestIp(info.data.connection.ip); }, [info.data]);
+  // Fills the address in once, when it is known. Emptying the field afterwards leaves it empty.
+  useEffect(() => { if (info.data && !testIp) setTestIp(info.data.connection.ip); }, [info.data]); // oxlint-disable-line react/exhaustive-deps
   if (!info.data) return <Spinner />;
   const { connection, enforced, trustProxy, blocked } = info.data;
   const areas = info.data.areas.map((a) => ({ id: a, name: areaName(a) }));

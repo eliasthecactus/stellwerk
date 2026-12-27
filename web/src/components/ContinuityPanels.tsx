@@ -25,7 +25,7 @@ export const VERDICT: Record<Verdict, [string, string, string]> = {
 const RESULT: Record<string, string> = { passed: 'green', partly: 'amber', failed: 'red' };
 const hours = (n: number | null) => (n === null ? '—' : `${n} h`);
 
-const refresh = (qc: ReturnType<typeof useQueryClient>) => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['checks'] }); };
+const refresh = (qc: ReturnType<typeof useQueryClient>) => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['records'] }); void qc.invalidateQueries({ queryKey: ['checks'] }); };
 
 /** The label of an option of a field, for values the server sends as keys. */
 function useOption(module: string, field: string) {

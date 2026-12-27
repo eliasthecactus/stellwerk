@@ -26,7 +26,7 @@ export function ImportModal({ mod, onClose }: { mod: ModuleDef; onClose: () => v
   });
   const run = useMutation({
     mutationFn: () => api<ImportResult>(`/api/records/${mod.key}/import`, { body: { csv, mapping, dryRun: false, skipErrors: true } }),
-    onSuccess: (r) => { qc.invalidateQueries(); toast.ok(`${r.summary.create} ${t('created')}, ${r.summary.update} ${t('updated')}${r.summary.error ? `, ${r.summary.error} ${t('left out')}` : ''}`); onClose(); },
+    onSuccess: (r) => { void qc.invalidateQueries(); toast.ok(`${r.summary.create} ${t('created')}, ${r.summary.update} ${t('updated')}${r.summary.error ? `, ${r.summary.error} ${t('left out')}` : ''}`); onClose(); },
     onError: toast.error,
   });
   const remap = (header: string, target: string) => { const m = { ...mapping, [header]: target }; setMapping(m); check.mutate(m); };
@@ -120,7 +120,7 @@ export function ViewsMenu({ mod, params, apply }: { mod: ModuleDef; params: URLS
   };
   const save = useMutation({
     mutationFn: () => api('/api/views', { body: { module: mod.key, name, shared, query: current() } }),
-    onSuccess: () => { setName(''); setShared(false); qc.invalidateQueries({ queryKey: ['views'] }); }, onError: toast.error,
+    onSuccess: () => { setName(''); setShared(false); void qc.invalidateQueries({ queryKey: ['views'] }); }, onError: toast.error,
   });
   const del = useMutation({ mutationFn: (id: string) => api(`/api/views/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['views'] }), onError: toast.error });
   return (
@@ -160,7 +160,7 @@ export function BulkBar({ mod, ids, clear }: { mod: ModuleDef; ids: string[]; cl
   const bulk = useMutation({
     mutationFn: (body: object) => api<{ done: number; failed: number; results: { ref: string | null; ok: boolean; error?: string }[] }>(`/api/records/${mod.key}/bulk`, { body: { ids, ...body } }),
     onSuccess: (r) => {
-      qc.invalidateQueries();
+      void qc.invalidateQueries();
       if (r.failed) toast.error(new Error(`${r.done} ${t('changed')}, ${r.failed} ${t('failed')}: ${r.results.find((x) => !x.ok)?.error ?? ''}`)); else toast.ok(`${r.done} ${t('records')} ${t('changed')}`);
       clear();
     },
@@ -207,14 +207,13 @@ const defaultColumns = (mod: ModuleDef) => mod.fields.filter((f) => f.list).map(
 /** The columns a person chose for a register, in their order. Kept in this browser; without a choice the register's own list columns. */
 export function useColumns(mod: ModuleDef | undefined): { columns: Field[]; keys: string[]; set: (keys: string[] | null) => void } {
   const { me } = useApp();
-  const [version, setVersion] = useState(0);
+  const [, setVersion] = useState(0);
   if (!mod) return { columns: [], keys: [], set: () => undefined };
   let keys = defaultColumns(mod);
   try {
     const saved = JSON.parse(localStorage.getItem(columnsKey(me.id, mod.key)) ?? 'null');
     if (Array.isArray(saved)) keys = saved.filter((k) => mod.fields.some((f) => f.key === k));
   } catch { /* private mode or a broken entry: the default columns */ }
-  void version;
   const set = (next: string[] | null) => {
     try { if (next) localStorage.setItem(columnsKey(me.id, mod.key), JSON.stringify(next)); else localStorage.removeItem(columnsKey(me.id, mod.key)); } catch { /* not kept */ }
     setVersion((v) => v + 1);

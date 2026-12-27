@@ -19,7 +19,7 @@ type ActivityState = { needed: 'required' | 'recommended' | 'not_required' | 'no
 type Source = { id: string; module: string; ref: string; title: string; level: number; via?: string };
 type Protection = Record<'confidentiality' | 'integrity' | 'availability', { set: number | null; derived: number | null; sources: Source[] }>;
 
-const refresh = (qc: ReturnType<typeof useQueryClient>) => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['checks'] }); };
+const refresh = (qc: ReturnType<typeof useQueryClient>) => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['records'] }); void qc.invalidateQueries({ queryKey: ['checks'] }); };
 
 /** The label of a field of a register, for lists of field keys the server sends. */
 function useFieldLabel(module: string) {
@@ -108,7 +108,7 @@ export function ProcessingDpiaCard({ rec, editable }: { rec: Rec; editable: bool
       await api('/api/links', { body: { a: d.id, b: rec.id, relation: 'related' } });
       return d;
     },
-    onSuccess: (d) => { refresh(qc); nav(`/m/dpias/${d.id}`); }, onError: toast.error,
+    onSuccess: (d) => { refresh(qc); void nav(`/m/dpias/${d.id}`); }, onError: toast.error,
   });
   if (!data) return null;
   const [color, text] = NEEDED[data.needed];

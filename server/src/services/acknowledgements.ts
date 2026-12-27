@@ -11,7 +11,7 @@ import { HttpError, badRequest, notFound, systemActor, type Actor, type AuthUser
 import { audit } from './audit.js';
 import { cleanAudience, resolve, type Audience, type Person } from './audience.js';
 import { enqueueMail } from './mail.js';
-import { getRecord, type Rec } from './records.js';
+import { getRecord } from './records.js';
 import { getSettings, productName } from './settings.js';
 
 type Locale = 'en' | 'de';

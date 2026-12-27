@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { publish, setup, userWithRole, type Client } from './helpers.js';
+import { setup, userWithRole, type Client } from './helpers.js';
 import { one, run } from '../src/db.js';
 import { migrateDocuments } from '../src/services/documents.js';
 

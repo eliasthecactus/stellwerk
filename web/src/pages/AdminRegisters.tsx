@@ -81,7 +81,7 @@ function RegisterEditor({ reg, view, onClose }: { reg: Register | null; view: Vi
   }));
   const set = (p: Partial<typeof d>) => setD({ ...d, ...p });
   const builtin = !!reg && !reg.custom;
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['registers'] }); qc.invalidateQueries({ queryKey: ['meta'] }); qc.invalidateQueries({ queryKey: ['me'] }); };
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['registers'] }); void qc.invalidateQueries({ queryKey: ['meta'] }); void qc.invalidateQueries({ queryKey: ['me'] }); };
   const save = useMutation({
     mutationFn: () => (reg ? api(`/api/admin/registers/${reg.key}`, { method: 'PATCH', body: builtin ? { fields: d.fields } : { label: d.label, labelPlural: d.labelPlural, description: d.description, icon: d.icon, area: d.area, statuses: d.statuses, fields: d.fields } })
       : api('/api/admin/registers', { body: { ...d, roles: { full: d.full, read: d.read } } })),

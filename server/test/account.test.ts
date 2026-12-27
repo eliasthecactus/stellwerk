@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { client, login, setup, userWithRole, type Client } from './helpers.js';
+import { setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
-import { all, run } from '../src/db.js';
+import { all } from '../src/db.js';
 import { sendDigests, sendReminders } from '../src/services/reminders.js';
 import { codeAt, stepAt } from '../src/services/totp.js';
 
@@ -106,7 +106,6 @@ describe('reminders and second factor', () => {
       expect((await user.client.del(`/api/admin/users/${user.id}/totp`)).status).toBe(403);
       expect((await admin.del(`/api/admin/users/${user.id}/totp`)).status).toBe(200);
       expect((await signIn('mfa@test.example', 'another-long-password')).statusCode).toBe(200);
-      void client; void login;
     });
   });
 

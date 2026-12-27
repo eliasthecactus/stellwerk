@@ -110,7 +110,7 @@ export function startCertificateRenewal(srv: unknown, log: { info(m: string): vo
       }
     } catch (err: any) { log.error(`TLS certificate check failed: ${err?.message || err}`); }
   };
-  const timer = setInterval(tick, 12 * 3600_000);
+  const timer = setInterval(() => { void tick(); }, 12 * 3600_000);
   timer.unref();
   return () => clearInterval(timer);
 }

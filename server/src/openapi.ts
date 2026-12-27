@@ -335,7 +335,7 @@ export function buildOpenApi(): object {
         ['get', '/api/openapi.json', 'This description, with the registers as they are now', undefined, open],
       ] as [string, string, string, object?, object?][]).reduce((acc, [method, path, summary, body, extra]) => {
         const params = [...path.matchAll(/\{(\w+)\}/g)].map((m) => ({ name: m[1], in: 'path', required: true, schema: { type: 'string' } }));
-        (acc[path] ??= { ...(params.length ? { parameters: params } : {}) })[method] = { tags: [tagOf(path)], summary, ...(body ? { requestBody: json({ type: 'object', ...body }) } : {}), responses: path.endsWith('.csv') ? { 200: { description: 'CSV file', content: { 'text/csv': {} } } } : ok('Result'), ...extra };
+        (acc[path] ??= (params.length ? { parameters: params } : {}))[method] = { tags: [tagOf(path)], summary, ...(body ? { requestBody: json({ type: 'object', ...body }) } : {}), responses: path.endsWith('.csv') ? { 200: { description: 'CSV file', content: { 'text/csv': {} } } } : ok('Result'), ...extra };
         return acc;
       }, {} as Record<string, any>)),
       '/api/links': { post: { tags: ['Links'], summary: 'Link two records', requestBody: json({ type: 'object', required: ['a', 'b'], properties: { a: { type: 'string', description: 'Record id or reference' }, b: { type: 'string' }, relation: { type: 'string', enum: RELATIONS, default: 'related' } } }), responses: { 201: { description: 'Created' } } } },

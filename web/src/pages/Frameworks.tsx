@@ -82,7 +82,7 @@ function CreateFramework({ onClose, onDone }: { onClose: () => void; onDone: (ke
   const requirements = text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [code, title, group] = l.split(/\t|;|\|/).map((x) => x.trim()); return title ? { code, title, group } : { code: '', title: code }; });
   const save = useMutation({
     mutationFn: () => api<Framework>('/api/frameworks', { body: { name, version, requirements } }),
-    onSuccess: (f) => { qc.invalidateQueries({ queryKey: ['frameworks'] }); onDone(f.key); }, onError: toast.error,
+    onSuccess: (f) => { void qc.invalidateQueries({ queryKey: ['frameworks'] }); onDone(f.key); }, onError: toast.error,
   });
   return (
     <Modal wide title={t('Own framework')} onClose={onClose} footer={<><Button onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" loading={save.isPending} disabled={!name.trim() || !requirements.length} onClick={() => save.mutate()}>{t('Create')}</Button></>}>
@@ -122,7 +122,7 @@ function Row({ f, r, editable }: { f: Framework; r: Requirement; editable: boole
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(r.note);
   const [picking, setPicking] = useState(false);
-  const done = () => { qc.invalidateQueries({ queryKey: ['framework'] }); qc.invalidateQueries({ queryKey: ['frameworks'] }); };
+  const done = () => { void qc.invalidateQueries({ queryKey: ['framework'] }); void qc.invalidateQueries({ queryKey: ['frameworks'] }); };
   const rate = useMutation({ mutationFn: (body: object) => api(`/api/frameworks/${f.id}/requirements/${r.id}`, { method: 'PUT', body }), onSuccess: done, onError: toast.error });
   const map = useMutation({ mutationFn: (controls: string[]) => api(`/api/frameworks/${f.id}/requirements/${r.id}/controls`, { method: 'PUT', body: { controls } }), onSuccess: () => { done(); setPicking(false); }, onError: toast.error });
   const [label, color] = COVERAGE[r.coverage];
@@ -202,11 +202,11 @@ export function FrameworkDetail() {
   const [closed, setClosed] = useState<string[]>([]);
   const { data: f, error } = useQuery({ queryKey: ['framework', key], queryFn: () => api<Framework>(`/api/frameworks/${key}`) });
   const editable = can(me, 'frameworks.manage');
-  const done = () => { qc.invalidateQueries({ queryKey: ['framework'] }); qc.invalidateQueries({ queryKey: ['frameworks'] }); };
+  const done = () => { void qc.invalidateQueries({ queryKey: ['framework'] }); void qc.invalidateQueries({ queryKey: ['frameworks'] }); };
   const setTarget = useMutation({ mutationFn: (v: number | null) => api(`/api/frameworks/${f!.id}`, { method: 'PATCH', body: { defaultTarget: v } }), onSuccess: done, onError: toast.error });
   const suggest = useMutation({ mutationFn: () => api<{ added: number }>(`/api/frameworks/${f!.id}/apply-suggestions`, { method: 'POST' }), onSuccess: (r) => { done(); toast.ok(`${r.added} ${t('mappings added')}`); }, onError: toast.error });
   const snapshot = useMutation({ mutationFn: (label: string) => api(`/api/frameworks/${f!.id}/snapshots`, { body: { label } }), onSuccess: () => { done(); toast.ok(t('Snapshot saved')); }, onError: toast.error });
-  const remove = useMutation({ mutationFn: () => api(`/api/frameworks/${f!.id}`, { method: 'DELETE' }), onSuccess: () => { done(); nav('/frameworks'); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => api(`/api/frameworks/${f!.id}`, { method: 'DELETE' }), onSuccess: () => { done(); void nav('/frameworks'); }, onError: toast.error });
 
   const shown = useMemo(() => (f?.requirements ?? []).filter((r) => {
     if (q && !`${r.code} ${r.title.en} ${r.title.de} ${r.note}`.toLowerCase().includes(q.toLowerCase())) return false;

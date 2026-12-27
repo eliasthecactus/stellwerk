@@ -197,7 +197,7 @@ function readKept(key: string): Kept | null {
  * it closes), asks before Cancel, warns when the tab is closed, and keeps a copy that is offered when the form opens again.
  */
 export function RecordForm({ mod, initial, full, onSubmit, onCancel, busy, onDirty }: { mod: ModuleDef; initial?: Rec; full: boolean; onSubmit: (d: RecordDraft) => void; onCancel: () => void; busy?: boolean; onDirty?: (dirty: boolean) => void }) {
-  const [start] = useState<RecordDraft>(() => ({ title: initial?.title ?? '', status: initial?.status ?? mod.statuses[0].value, owner_id: initial?.owner_id ?? null, data: { ...(initial?.data ?? {}) } }));
+  const [start] = useState<RecordDraft>(() => ({ title: initial?.title ?? '', status: initial?.status ?? mod.statuses[0].value, owner_id: initial?.owner_id ?? null, data: { ...initial?.data } }));
   const [draft, setDraft] = useState<RecordDraft>(start);
   const set = (key: string, v: any) => setDraft((d) => ({ ...d, data: { ...d.data, [key]: v } }));
   const wide = (f: Field) => f.type === 'textarea' || f.type === 'markdown' || !!f.people;

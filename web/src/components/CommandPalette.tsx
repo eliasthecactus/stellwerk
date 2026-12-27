@@ -22,7 +22,7 @@ export function CommandPalette({ pages, create, onClose }: { pages: (NavEntry & 
   const { data: hits } = useQuery({ queryKey: ['search', q], queryFn: () => api<Hit[]>(`/api/search?q=${encodeURIComponent(q)}`), enabled: text.length >= 2 });
 
   const rows = useMemo(() => {
-    const go = (to: string, state?: unknown) => () => { onClose(); nav(to, state ? { state } : undefined); };
+    const go = (to: string, state?: unknown) => () => { onClose(); void nav(to, state ? { state } : undefined); };
     const fits = (e: NavEntry & { hint?: string }) => !text || e.label.toLowerCase().includes(text) || (e.hint ?? '').toLowerCase().includes(text);
     // A page whose own name fits comes before one that only sits in a section of that name.
     const named = (e: NavEntry) => (text && e.label.toLowerCase().includes(text) ? 0 : 1);

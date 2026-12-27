@@ -92,7 +92,7 @@ function setMembers(groupId: string, members: any[], mode: 'replace' | 'add'): v
 export function registerScimRoutes(app: FastifyInstance): void {
   app.register(async (scim) => {
     scim.addContentTypeParser('application/scim+json', { parseAs: 'string' }, (_req, body, done) => {
-      try { done(null, body ? JSON.parse(body as string) : {}); } catch (e) { done(new ScimError(400, 'Invalid JSON', 'invalidSyntax')); }
+      try { done(null, body ? JSON.parse(body as string) : {}); } catch { done(new ScimError(400, 'Invalid JSON', 'invalidSyntax')); }
     });
 
     scim.addHook('onRequest', async (req: FastifyRequest) => {
@@ -203,8 +203,8 @@ export function registerScimRoutes(app: FastifyInstance): void {
           else if (p === 'externalid') patch.externalId = value;
           else if (p === `${ENTERPRISE}:manager`.toLowerCase() || p === `${ENTERPRISE}:manager.value`.toLowerCase()) patch.manager = kind === 'remove' ? null : typeof value === 'string' ? value : value?.value ?? null;
           else if (p === 'name.formatted') patch.displayName = patch.displayName ?? value;
-          else if (p === 'name.givenname') patch.name = { ...(patch.name || {}), givenName: value };
-          else if (p === 'name.familyname') patch.name = { ...(patch.name || {}), familyName: value };
+          else if (p === 'name.givenname') patch.name = { ...patch.name, givenName: value };
+          else if (p === 'name.familyname') patch.name = { ...patch.name, familyName: value };
           else if (p.startsWith('emails')) {
             // userFields reads the list form, whether the patch names one value (emails[type eq "work"].value) or the list.
             if (typeof value === 'string') patch.emails = [{ value, primary: true }];

@@ -35,6 +35,7 @@ async function call(c: Config, method: 'GET' | 'POST', path: string, opts: { bod
     res = await fetch(url, {
       method, redirect: 'error', signal: AbortSignal.timeout(30_000),
       headers: { ...headers(c), ...(opts.body === undefined ? {} : { 'content-type': 'application/json' }) },
+      // oxlint-disable-next-line unicorn/no-invalid-fetch-options -- a body is only ever passed together with POST
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
   } catch (err: any) {

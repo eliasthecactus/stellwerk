@@ -110,11 +110,11 @@ export function KpiDetail() {
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
   const { data: k, error } = useQuery({ queryKey: ['kpi', id], queryFn: () => api<Kpi>(`/api/kpis/${id}`) });
-  const done = () => { qc.invalidateQueries({ queryKey: ['kpi'] }); qc.invalidateQueries({ queryKey: ['kpis'] }); qc.invalidateQueries({ queryKey: ['overview'] }); };
+  const done = () => { void qc.invalidateQueries({ queryKey: ['kpi'] }); void qc.invalidateQueries({ queryKey: ['kpis'] }); void qc.invalidateQueries({ queryKey: ['overview'] }); };
   const add = useMutation({ mutationFn: () => api(`/api/kpis/${id}/values`, { body: { value: Number(value.replace(',', '.')), date: date || undefined, note } }), onSuccess: () => { setValue(''); setNote(''); done(); }, onError: toast.error });
   const run = useMutation({ mutationFn: () => api(`/api/kpis/${id}/run`, { method: 'POST' }), onSuccess: () => { done(); toast.ok(t('Computed')); }, onError: (e) => { done(); toast.error(e); } });
   const delValue = useMutation({ mutationFn: (vid: string) => api(`/api/kpis/${id}/values/${vid}`, { method: 'DELETE' }), onSuccess: done, onError: toast.error });
-  const remove = useMutation({ mutationFn: () => api(`/api/kpis/${id}`, { method: 'DELETE' }), onSuccess: () => { done(); nav('/kpis'); }, onError: toast.error });
+  const remove = useMutation({ mutationFn: () => api(`/api/kpis/${id}`, { method: 'DELETE' }), onSuccess: () => { done(); void nav('/kpis'); }, onError: toast.error });
   if (error) return <Empty title={t('Page not found')} action={<Link to="/kpis"><Button>{t('Back')}</Button></Link>} />;
   if (!k) return <Spinner />;
   const editable = can(me, 'kpis.manage');
@@ -308,7 +308,7 @@ function KpiEditor({ kpi, onClose, onSaved }: { kpi?: Kpi; onClose: () => void; 
   const body = () => ({ ...k, definition: parsed(), frequency: parsed().type === 'manual' ? 'manual' : k.frequency });
   const save = useMutation({
     mutationFn: () => api<Kpi>(kpi ? `/api/kpis/${kpi.id}` : '/api/kpis', { method: kpi ? 'PUT' : 'POST', body: body() }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['kpis'] }); qc.invalidateQueries({ queryKey: ['kpi'] }); onSaved(r); }, onError: toast.error,
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['kpis'] }); void qc.invalidateQueries({ queryKey: ['kpi'] }); onSaved(r); }, onError: toast.error,
   });
   const test = useMutation({ mutationFn: () => api<TestResult>('/api/kpis/test', { body: { definition: parsed() } }), onSuccess: setResult, onError: (e) => { setResult(null); toast.error(e); } });
   if (!sources.data) return <Modal wide title={t('KPI')} onClose={onClose}><Spinner /></Modal>;

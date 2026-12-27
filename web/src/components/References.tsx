@@ -60,7 +60,7 @@ function AddReference({ module, recordId, integrations, existing, onClose }: { m
   });
   const add = useMutation({
     mutationFn: (body: object) => api(`/api/records/${module}/${recordId}/references`, { body }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); toast.ok(t('Reference added')); setDirect(''); },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['activity'] }); toast.ok(t('Reference added')); setDirect(''); },
     onError: toast.error,
   });
   const has = (i: Item) => existing.some((e) => e.source === i.source && e.kind === i.kind && e.external_id === i.external_id);
@@ -111,7 +111,7 @@ export function ReferencesCard({ module, recordId, references, editable, rec }: 
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const [proving, setProving] = useState<ExternalRef | null>(null);
-  const changed = () => { qc.invalidateQueries({ queryKey: ['record'] }); qc.invalidateQueries({ queryKey: ['activity'] }); qc.invalidateQueries({ queryKey: ['references-refresh', recordId] }); };
+  const changed = () => { void qc.invalidateQueries({ queryKey: ['record'] }); void qc.invalidateQueries({ queryKey: ['activity'] }); void qc.invalidateQueries({ queryKey: ['references-refresh', recordId] }); };
   const remove = useMutation({ mutationFn: (id: string) => api(`/api/references/${id}`, { method: 'DELETE' }), onSuccess: changed, onError: toast.error });
   const role = useMutation({ mutationFn: ({ id, source }: { id: string; source: boolean }) => api(`/api/references/${id}/role`, { method: 'PUT', body: { role: source ? 'source' : null } }), onSuccess: changed, onError: toast.error });
   const takeVersion = useMutation({
@@ -119,7 +119,7 @@ export function ReferencesCard({ module, recordId, references, editable, rec }: 
     mutationFn: (version: string) => rec?.status === 'approved'
       ? api(`/api/records/${module}/${recordId}/document/revise`, { body: { fromSource: true } })
       : api(`/api/records/${module}/${recordId}`, { method: 'PATCH', body: { data: { version } } }),
-    onSuccess: () => { changed(); qc.invalidateQueries({ queryKey: ['document'] }); toast.ok(rec?.status === 'approved' ? t('Revision started') : t('Version taken over')); }, onError: toast.error,
+    onSuccess: () => { changed(); void qc.invalidateQueries({ queryKey: ['document'] }); toast.ok(rec?.status === 'approved' ? t('Revision started') : t('Version taken over')); }, onError: toast.error,
   });
   const connected = !!integrations && (integrations.d3.enabled || integrations.topdesk.enabled || (!!TENABLE_KINDS[module] && !!integrations.tenable?.enabled));
   // The other systems are only read: what is referenced is looked up again, and what is gone there is shown from the copy kept here.

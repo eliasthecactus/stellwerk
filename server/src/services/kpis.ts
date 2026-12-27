@@ -65,7 +65,7 @@ export function cleanDefinition(input: any): Definition {
       out.request = cleanRequest(m.request, name);
       const path = (v: unknown) => String(v ?? '').trim().slice(0, 200);
       out.itemsPath = path(m.itemsPath); out.nextPath = path(m.nextPath);
-      if (![out.itemsPath, out.nextPath].every((p) => /^[\w@$.\-]*$/.test(p))) throw badRequest(`${name}: a path is written like data.items`);
+      if (![out.itemsPath, out.nextPath].every((p) => /^[\w@$.-]*$/.test(p))) throw badRequest(`${name}: a path is written like data.items`);
     }
     if (m.source === 'records') {
       out.module = String(m.module ?? '');

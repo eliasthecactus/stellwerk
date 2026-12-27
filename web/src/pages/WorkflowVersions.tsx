@@ -10,7 +10,7 @@ type Line = { kind: 'same' | 'removed' | 'added'; text: string };
 /** Lines of `a` and `b` side by side in one list: what only the first has is removed, what only the second has is added. */
 export function diffLines(a: string[], b: string[]): Line[] {
   // Longest common subsequence, from the end, so the walk below can go forward.
-  const lcs = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  const lcs = Array.from({ length: a.length + 1 }, () => Array.from<number>({ length: b.length + 1 }).fill(0));
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
   const out: Line[] = [];
   let i = 0, j = 0;
@@ -34,7 +34,7 @@ export function WorkflowVersionsCard({ workflowId, manage }: { workflowId: strin
   const { data } = useQuery({ queryKey: ['workflow', workflowId, 'versions'], queryFn: () => api<WorkflowVersion[]>(`/api/workflows/${workflowId}/versions`) });
   const restore = useMutation({
     mutationFn: (v: WorkflowVersion) => api(`/api/workflows/${workflowId}/versions/${v.version}/restore`, { body: {} }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['workflow'] }); qc.invalidateQueries({ queryKey: ['workflows'] }); toast.ok(t('Restored')); setOpen(null); }, onError: toast.error,
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['workflow'] }); void qc.invalidateQueries({ queryKey: ['workflows'] }); toast.ok(t('Restored')); setOpen(null); }, onError: toast.error,
   });
   const current = data?.[0];
   const lines = open && current ? diffLines(asText(open), asText(current)) : [];
