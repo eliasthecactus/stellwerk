@@ -6,23 +6,51 @@ import { all } from '../src/db.js';
 import { sendDigests, sendReminders } from '../src/services/reminders.js';
 import { codeAt, stepAt } from '../src/services/totp.js';
 
-const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const day = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 describe('reminders and second factor', () => {
   let app: FastifyInstance;
   let admin: Client;
-  beforeAll(async () => { ({ app, admin } = await setup()); });
-  afterAll(async () => { vi.unstubAllGlobals(); await shutdown(app); });
+  beforeAll(async () => {
+    ({ app, admin } = await setup());
+  });
+  afterAll(async () => {
+    vi.unstubAllGlobals();
+    await shutdown(app);
+  });
 
   describe('reminders and the weekly summary', () => {
-    const mails = (like: string) => all<{ recipient: string; subject: string; text: string }>('SELECT recipient, subject, text FROM outbox WHERE subject LIKE ? ORDER BY created_at', like);
+    const mails = (like: string) =>
+      all<{ recipient: string; subject: string; text: string }>(
+        'SELECT recipient, subject, text FROM outbox WHERE subject LIKE ? ORDER BY created_at',
+        like,
+      );
 
     it('tells an owner once when a date comes close and once when it has passed', async () => {
       const owner = await userWithRole(app, admin, 'Contributor', 'owner@test.example');
-      await admin.post('/api/records/tasks', { title: 'Renew certificate', owner_id: owner.id, data: { due_date: day(3) } });
+      await admin.post('/api/records/tasks', {
+        title: 'Renew certificate',
+        owner_id: owner.id,
+        data: { due_date: day(3) },
+      });
       await admin.post('/api/records/tasks', { title: 'Far away', owner_id: owner.id, data: { due_date: day(60) } });
-      await admin.post('/api/records/tasks', { title: 'Done already', owner_id: owner.id, status: 'done', data: { due_date: day(-5) } });
-      const overdue = (await admin.post('/api/records/risks', { title: 'Old risk', owner_id: owner.id, data: { likelihood: 2, impact: 2, review_date: day(-2) } })).body;
+      await admin.post('/api/records/tasks', {
+        title: 'Done already',
+        owner_id: owner.id,
+        status: 'done',
+        data: { due_date: day(-5) },
+      });
+      const overdue = (
+        await admin.post('/api/records/risks', {
+          title: 'Old risk',
+          owner_id: owner.id,
+          data: { likelihood: 2, impact: 2, review_date: day(-2) },
+        })
+      ).body;
 
       expect(sendReminders()).toBe(1);
       const first = mails('2 records are due');
@@ -34,7 +62,8 @@ describe('reminders and second factor', () => {
       expect(sendReminders()).toBe(0);
 
       // The date passes: one more mail, for that record only.
-      const later = new Date(); later.setDate(later.getDate() + 4);
+      const later = new Date();
+      later.setDate(later.getDate() + 4);
       expect(sendReminders(later)).toBe(1);
       expect(mails('Due: %Renew certificate').length).toBe(1);
 
@@ -51,7 +80,9 @@ describe('reminders and second factor', () => {
     });
 
     it('sends the summary on its weekday, once, and only to people with something on their desk', async () => {
-      const monday = new Date(2031, 0, 6, 9, 0), tuesday = new Date(2031, 0, 7, 9, 0), early = new Date(2031, 0, 6, 5, 0);
+      const monday = new Date(2031, 0, 6, 9, 0),
+        tuesday = new Date(2031, 0, 7, 9, 0),
+        early = new Date(2031, 0, 6, 5, 0);
       expect(sendDigests(tuesday)).toBe(0);
       expect(sendDigests(early)).toBe(0);
       await admin.put('/api/admin/settings', { notifications: { digest: false } });
@@ -68,7 +99,13 @@ describe('reminders and second factor', () => {
   });
 
   describe('second factor', () => {
-    const signIn = (email: string, password: string, code?: string) => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password, code }, remoteAddress: `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
+    const signIn = (email: string, password: string, code?: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { email, password, code },
+        remoteAddress: `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`,
+      });
 
     it('matches the test vector of RFC 6238', () => {
       // Secret "12345678901234567890" in base32, at 59 seconds: 94287082, of which six digits are used.
@@ -92,11 +129,19 @@ describe('reminders and second factor', () => {
       expect(without.statusCode).toBe(401);
       expect(JSON.parse(without.body).details).toEqual({ totp: true });
       // A wrong password says nothing about the second factor.
-      expect(JSON.parse((await signIn('mfa@test.example', 'wrong-password-here', '123456')).body).details).toBeUndefined();
+      expect(
+        JSON.parse((await signIn('mfa@test.example', 'wrong-password-here', '123456')).body).details,
+      ).toBeUndefined();
       // The code used for the setup is spent.
-      expect((await signIn('mfa@test.example', 'another-long-password', codeAt(start.body.secret, now))).statusCode).toBe(401);
-      expect((await signIn('mfa@test.example', 'another-long-password', codeAt(start.body.secret, now + 1))).statusCode).toBe(200);
-      expect((await signIn('mfa@test.example', 'another-long-password', codeAt(start.body.secret, now + 1))).statusCode).toBe(401);
+      expect(
+        (await signIn('mfa@test.example', 'another-long-password', codeAt(start.body.secret, now))).statusCode,
+      ).toBe(401);
+      expect(
+        (await signIn('mfa@test.example', 'another-long-password', codeAt(start.body.secret, now + 1))).statusCode,
+      ).toBe(200);
+      expect(
+        (await signIn('mfa@test.example', 'another-long-password', codeAt(start.body.secret, now + 1))).statusCode,
+      ).toBe(401);
       const recovery = enabled.body.recoveryCodes[0];
       expect((await signIn('mfa@test.example', 'another-long-password', recovery.toLowerCase())).statusCode).toBe(200);
       expect((await signIn('mfa@test.example', 'another-long-password', recovery)).statusCode).toBe(401);
@@ -108,5 +153,4 @@ describe('reminders and second factor', () => {
       expect((await signIn('mfa@test.example', 'another-long-password')).statusCode).toBe(200);
     });
   });
-
 });

@@ -6,8 +6,10 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '../../docs');
 const nav = JSON.parse(fs.readFileSync(path.join(root, 'nav.json'), 'utf8')) as { title: string; pages: string[] }[];
 const listed = nav.flatMap((s) => s.pages);
-const files = (fs.readdirSync(root, { recursive: true }) as string[]).map((f) => f.split(path.sep).join('/'))
-  .filter((f) => f.endsWith('.md') && !f.startsWith('.vitepress/') && !f.includes('node_modules/')).map((f) => f.slice(0, -3));
+const files = (fs.readdirSync(root, { recursive: true }) as string[])
+  .map((f) => f.split(path.sep).join('/'))
+  .filter((f) => f.endsWith('.md') && !f.startsWith('.vitepress/') && !f.includes('node_modules/'))
+  .map((f) => f.slice(0, -3));
 const read = (page: string) => fs.readFileSync(path.join(root, `${page}.md`), 'utf8');
 /** The text outside code: fenced blocks and inline code are taken out. */
 const prose = (md: string) => md.replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '');
@@ -39,7 +41,8 @@ describe('documentation', () => {
     for (const page of listed) {
       const text = prose(read(page));
       if (/\{\{|\}\}/.test(text)) odd.push(`${page}: {{ }} outside code`);
-      if (/<\/?[a-z][^>\n]*>/i.test(text.replace(/<https?:[^>\s]+>/g, ''))) odd.push(`${page}: HTML or <…> outside code`);
+      if (/<\/?[a-z][^>\n]*>/i.test(text.replace(/<https?:[^>\s]+>/g, '')))
+        odd.push(`${page}: HTML or <…> outside code`);
       if (/^---\n[\s\S]*?\n---\n/.test(read(page))) odd.push(`${page}: front matter`);
     }
     expect(odd).toEqual([]);

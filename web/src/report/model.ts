@@ -10,7 +10,10 @@ import { getLocale } from '../i18n';
 
 export type Txt = string | Label;
 export type Format = 'slide' | 'a4l' | 'a4p';
-export const FORMATS: Record<Format, { w: number; h: number; rows: number; margin: number; label: string; inches: [number, number] }> = {
+export const FORMATS: Record<
+  Format,
+  { w: number; h: number; rows: number; margin: number; label: string; inches: [number, number] }
+> = {
   slide: { w: 1280, h: 720, rows: 8, margin: 44, label: 'Slide 16:9', inches: [13.333, 7.5] },
   a4l: { w: 1123, h: 794, rows: 8, margin: 44, label: 'A4 landscape', inches: [11.693, 8.268] },
   a4p: { w: 794, h: 1123, rows: 12, margin: 44, label: 'A4 portrait', inches: [8.268, 11.693] },
@@ -23,20 +26,67 @@ export const FOOTER = 30;
 export type Column = { key: string; label: Txt; type: 'text' | 'longtext' | 'number' | 'choice'; options?: string[] };
 export type FieldType = 'text' | 'longtext' | 'number' | 'date' | 'choice' | 'boolean' | 'list' | 'records' | 'calc';
 export type FieldDef = {
-  key: string; label: Txt; type: FieldType; help?: Txt; options?: string[]; columns?: Column[];
-  module?: string; filter?: any; limit?: number; measures?: any[]; formula?: string; unit?: string; decimals?: number;
+  key: string;
+  label: Txt;
+  type: FieldType;
+  help?: Txt;
+  options?: string[];
+  columns?: Column[];
+  module?: string;
+  filter?: any;
+  limit?: number;
+  measures?: any[];
+  formula?: string;
+  unit?: string;
+  decimals?: number;
 };
-export type BlockType = 'heading' | 'text' | 'callout' | 'image' | 'divider' | 'toc' | 'field' | 'stat' | 'chart' | 'riskMatrix' | 'riskTable' | 'riskMovement' | 'riskMethod' | 'kpis' | 'records' | 'maturity' | 'assurance';
-export type Block = { id: string; type: BlockType; x: number; y: number; w: number; h: number; title?: Txt; options: Record<string, any> };
+export type BlockType =
+  | 'heading'
+  | 'text'
+  | 'callout'
+  | 'image'
+  | 'divider'
+  | 'toc'
+  | 'field'
+  | 'stat'
+  | 'chart'
+  | 'riskMatrix'
+  | 'riskTable'
+  | 'riskMovement'
+  | 'riskMethod'
+  | 'kpis'
+  | 'records'
+  | 'maturity'
+  | 'assurance';
+export type Block = {
+  id: string;
+  type: BlockType;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  title?: Txt;
+  options: Record<string, any>;
+};
 export type Page = { id: string; title: Txt; hideIfEmpty?: boolean; blocks: Block[] };
 export type Definition = {
-  format: Format; header: { logo: boolean; title: boolean }; footer: { text: Txt; pageNumbers: boolean; period: boolean };
-  fields: FieldDef[]; pages: Page[];
+  format: Format;
+  header: { logo: boolean; title: boolean };
+  footer: { text: Txt; pageNumbers: boolean; period: boolean };
+  fields: FieldDef[];
+  pages: Page[];
 };
 export type Period = { start: string; end: string; compareStart: string | null; compareEnd: string | null };
 export type Resolved = {
-  period: Period; periodLabel: string; language: 'en' | 'de'; title: string; org: string;
-  fields: Record<string, any>; blocks: Record<string, any>; texts: { pages: Record<string, string>; blocks: Record<string, string>; footer: string }; denied: string[];
+  period: Period;
+  periodLabel: string;
+  language: 'en' | 'de';
+  title: string;
+  org: string;
+  fields: Record<string, any>;
+  blocks: Record<string, any>;
+  texts: { pages: Record<string, string>; blocks: Record<string, string>; footer: string };
+  denied: string[];
   scale?: RiskMethod;
 };
 export type Branding = { accent: string; logo: string };
@@ -54,8 +104,14 @@ export function contentRect(def: Definition, hasHeader: boolean): Rect {
 export function blockRect(def: Definition, b: Pick<Block, 'x' | 'y' | 'w' | 'h'>, hasHeader: boolean): Rect {
   const c = contentRect(def, hasHeader);
   const rows = FORMATS[def.format].rows;
-  const cw = (c.w - (COLS - 1) * GAP) / COLS, ch = (c.h - (rows - 1) * GAP) / rows;
-  return { x: c.x + b.x * (cw + GAP), y: c.y + b.y * (ch + GAP), w: b.w * cw + (b.w - 1) * GAP, h: b.h * ch + (b.h - 1) * GAP };
+  const cw = (c.w - (COLS - 1) * GAP) / COLS,
+    ch = (c.h - (rows - 1) * GAP) / rows;
+  return {
+    x: c.x + b.x * (cw + GAP),
+    y: c.y + b.y * (ch + GAP),
+    w: b.w * cw + (b.w - 1) * GAP,
+    h: b.h * ch + (b.h - 1) * GAP,
+  };
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -64,7 +120,16 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 export const TYPE = { title: 22, body: 13.5, small: 11.5, label: 11, line: 1.45 } as const;
 
 export const PALETTE = ['#3b6fd9', '#e07b39', '#2a9d8f', '#c44569', '#8e6bbf', '#a8902a', '#4b9cd3', '#7a8794'];
-export const INK = { text: '#18181b', soft: '#52525b', faint: '#a1a1aa', line: '#e4e4e7', wash: '#f4f4f5', good: '#15803d', bad: '#b91c1c', warn: '#b45309' };
+export const INK = {
+  text: '#18181b',
+  soft: '#52525b',
+  faint: '#a1a1aa',
+  line: '#e4e4e7',
+  wash: '#f4f4f5',
+  good: '#15803d',
+  bad: '#b91c1c',
+  warn: '#b45309',
+};
 
 export function seriesColors(accent: string, n: number): string[] {
   const base = [accent || '#4f46e5', ...PALETTE.filter((c) => c.toLowerCase() !== (accent || '').toLowerCase())];
@@ -73,11 +138,20 @@ export function seriesColors(accent: string, n: number): string[] {
 
 /** The risk method a report was made with. Reports published before 0.29 carry none and keep their colours. */
 export const scaleOf = (data: Pick<Resolved, 'scale'>): RiskMethod => data.scale ?? LEGACY_REPORT_SCALE;
-export const scoreFill = (score: number | null | undefined, m: RiskMethod): string => { const b = bandOf(score, m.bands); return b ? TONES[b.color].fill : '#f4f4f5'; };
-export const scoreInk = (score: number | null | undefined, m: RiskMethod): string => { const b = bandOf(score, m.bands); return b ? TONES[b.color].ink : INK.soft; };
+export const scoreFill = (score: number | null | undefined, m: RiskMethod): string => {
+  const b = bandOf(score, m.bands);
+  return b ? TONES[b.color].fill : '#f4f4f5';
+};
+export const scoreInk = (score: number | null | undefined, m: RiskMethod): string => {
+  const b = bandOf(score, m.bands);
+  return b ? TONES[b.color].ink : INK.soft;
+};
 
 export function fmtNumber(v: number | null | undefined, decimals = 0, unit = ''): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '–';
-  const s = v.toLocaleString(getLocale() === 'de' ? 'de-CH' : 'en-GB', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const s = v.toLocaleString(getLocale() === 'de' ? 'de-CH' : 'en-GB', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
   return unit ? (unit === '%' ? `${s}%` : `${s} ${unit}`) : s;
 }

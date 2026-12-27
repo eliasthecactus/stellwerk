@@ -18,14 +18,32 @@ export const AUTH_TYPES = ['none', 'bearer', 'basic', 'header'] as const;
 
 export type Header = { name: string; value: string };
 export type RequestSpec = {
-  connection?: string; method: (typeof METHODS)[number]; url: string; headers: Header[]; body?: string; bodyType: (typeof BODY_TYPES)[number];
+  connection?: string;
+  method: (typeof METHODS)[number];
+  url: string;
+  headers: Header[];
+  body?: string;
+  bodyType: (typeof BODY_TYPES)[number];
 };
 export type Connection = {
-  id: string; name: string; baseUrl: string; authType: (typeof AUTH_TYPES)[number]; headers: Header[];
+  id: string;
+  name: string;
+  baseUrl: string;
+  authType: (typeof AUTH_TYPES)[number];
+  headers: Header[];
   // Only set on the server side. The API shows whether a secret is stored, never the secret.
   secret?: { token?: string; username?: string; password?: string; headerName?: string; headerValue?: string };
 };
-export type Response = { status: number; ok: boolean; contentType: string; headers: Record<string, string>; text: string; json: unknown; url: string; ms: number };
+export type Response = {
+  status: number;
+  ok: boolean;
+  contentType: string;
+  headers: Record<string, string>;
+  text: string;
+  json: unknown;
+  url: string;
+  ms: number;
+};
 
 const TIMEOUT = 20_000;
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -35,7 +53,11 @@ const FORBIDDEN_HEADERS = new Set(['host', 'content-length', 'connection', 'tran
 // ----- connections -----
 
 const view = (r: any, withSecret = false): Connection => ({
-  id: r.id, name: r.name, baseUrl: r.base_url, authType: r.auth_type, headers: parse<Header[]>(r.headers, []),
+  id: r.id,
+  name: r.name,
+  baseUrl: r.base_url,
+  authType: r.auth_type,
+  headers: parse<Header[]>(r.headers, []),
   ...(withSecret ? { secret: r.secret ? JSON.parse(decrypt(r.secret)) : {} } : {}),
 });
 
@@ -43,11 +65,21 @@ const view = (r: any, withSecret = false): Connection => ({
 export function listConnections() {
   return all<any>('SELECT * FROM http_connections ORDER BY name').map((r) => {
     const secret = r.secret ? JSON.parse(decrypt(r.secret)) : {};
-    return { ...view(r), username: secret.username ?? '', headerName: secret.headerName ?? '', hasSecret: !!(secret.token || secret.password || secret.headerValue) };
+    return {
+      ...view(r),
+      username: secret.username ?? '',
+      headerName: secret.headerName ?? '',
+      hasSecret: !!(secret.token || secret.password || secret.headerValue),
+    };
   });
 }
 /** For people who build KPIs and workflows: names and addresses only. */
-export const connectionChoices = () => all<any>('SELECT id, name, base_url FROM http_connections ORDER BY name').map((r) => ({ id: r.id, name: r.name, baseUrl: r.base_url }));
+export const connectionChoices = () =>
+  all<any>('SELECT id, name, base_url FROM http_connections ORDER BY name').map((r) => ({
+    id: r.id,
+    name: r.name,
+    baseUrl: r.base_url,
+  }));
 
 function connection(idOrName: string): Connection {
   const r = one<any>('SELECT * FROM http_connections WHERE id = ? OR name = ?', idOrName, idOrName);
@@ -59,20 +91,29 @@ function cleanHeaders(input: unknown, where: string): Header[] {
   if (input === undefined || input === null) return [];
   if (!Array.isArray(input)) throw badRequest(`${where}: headers must be a list`);
   if (input.length > 30) throw badRequest(`${where}: at most 30 headers`);
-  return input.filter((h: any) => h && String(h.name ?? '').trim()).map((h: any) => {
-    const name = String(h.name).trim();
-    if (!HEADER.test(name)) throw badRequest(`${where}: "${name.slice(0, 50)}" is not a valid header name`);
-    if (FORBIDDEN_HEADERS.has(name.toLowerCase())) throw badRequest(`${where}: the header ${name} is set by the server`);
-    const value = String(h.value ?? '');
-    if (/[\r\n]/.test(value) || value.length > 4000) throw badRequest(`${where}: the value of ${name} is not valid`);
-    return { name, value };
-  });
+  return input
+    .filter((h: any) => h && String(h.name ?? '').trim())
+    .map((h: any) => {
+      const name = String(h.name).trim();
+      if (!HEADER.test(name)) throw badRequest(`${where}: "${name.slice(0, 50)}" is not a valid header name`);
+      if (FORBIDDEN_HEADERS.has(name.toLowerCase()))
+        throw badRequest(`${where}: the header ${name} is set by the server`);
+      const value = String(h.value ?? '');
+      if (/[\r\n]/.test(value) || value.length > 4000) throw badRequest(`${where}: the value of ${name} is not valid`);
+      return { name, value };
+    });
 }
 
 function cleanBaseUrl(v: unknown): string {
-  const s = String(v ?? '').trim().replace(/\/+$/, '');
+  const s = String(v ?? '')
+    .trim()
+    .replace(/\/+$/, '');
   let u: URL;
-  try { u = new URL(s); } catch { throw badRequest('The address must be a full URL, for example https://api.example.com/v1'); }
+  try {
+    u = new URL(s);
+  } catch {
+    throw badRequest('The address must be a full URL, for example https://api.example.com/v1');
+  }
   if (!/^https?:$/.test(u.protocol)) throw badRequest('The address must start with https:// or http://');
   if (u.username || u.password) throw badRequest('Put credentials in the authentication fields, not in the address');
   return s;
@@ -81,31 +122,64 @@ function cleanBaseUrl(v: unknown): string {
 export function saveConnection(id: string | null, b: any, actor: Actor) {
   const current = id ? one<any>('SELECT * FROM http_connections WHERE id = ?', id) : null;
   if (id && !current) throw notFound('Connection not found');
-  const name = String(b?.name ?? current?.name ?? '').trim().slice(0, 80);
+  const name = String(b?.name ?? current?.name ?? '')
+    .trim()
+    .slice(0, 80);
   if (!name) throw badRequest('The connection needs a name');
-  if (one('SELECT 1 FROM http_connections WHERE name = ? AND id != ?', name, id ?? '')) throw badRequest(`A connection named "${name}" exists already`);
+  if (one('SELECT 1 FROM http_connections WHERE name = ? AND id != ?', name, id ?? ''))
+    throw badRequest(`A connection named "${name}" exists already`);
   const baseUrl = cleanBaseUrl(b?.baseUrl ?? current?.base_url);
   const authType = String(b?.authType ?? current?.auth_type ?? 'none');
   if (!AUTH_TYPES.includes(authType as any)) throw badRequest(`authType must be one of ${AUTH_TYPES.join(', ')}`);
   const headers = cleanHeaders(b?.headers ?? (current ? parse(current.headers, []) : []), 'Connection');
   const old = current?.secret ? JSON.parse(decrypt(current.secret)) : {};
   // An empty secret field keeps the stored value, as with the other secrets in the settings.
-  const keep = (k: string) => (typeof b?.[k] === 'string' && b[k] !== '' ? String(b[k]) : old[k] ?? '');
-  const secret: Connection['secret'] = authType === 'bearer' ? { token: keep('token') }
-    : authType === 'basic' ? { username: String(b?.username ?? old.username ?? ''), password: keep('password') }
-    : authType === 'header' ? { headerName: String(b?.headerName ?? old.headerName ?? '').trim(), headerValue: keep('headerValue') }
-    : {};
-  if (authType === 'header' && !HEADER.test(secret.headerName ?? '')) throw badRequest('The header for the key needs a valid name, for example X-API-Key');
+  const keep = (k: string) => (typeof b?.[k] === 'string' && b[k] !== '' ? String(b[k]) : (old[k] ?? ''));
+  const secret: Connection['secret'] =
+    authType === 'bearer'
+      ? { token: keep('token') }
+      : authType === 'basic'
+        ? { username: String(b?.username ?? old.username ?? ''), password: keep('password') }
+        : authType === 'header'
+          ? { headerName: String(b?.headerName ?? old.headerName ?? '').trim(), headerValue: keep('headerValue') }
+          : {};
+  if (authType === 'header' && !HEADER.test(secret.headerName ?? ''))
+    throw badRequest('The header for the key needs a valid name, for example X-API-Key');
   if (authType === 'bearer' && !secret.token) throw badRequest('Enter the token');
   if (authType === 'basic' && !secret.username) throw badRequest('Enter the user name');
   const stored = Object.values(secret).some(Boolean) ? encrypt(JSON.stringify(secret)) : '';
   if (current) {
-    run('UPDATE http_connections SET name = ?, base_url = ?, auth_type = ?, secret = ?, headers = ?, updated_at = ? WHERE id = ?', name, baseUrl, authType, stored, JSON.stringify(headers), now(), id);
+    run(
+      'UPDATE http_connections SET name = ?, base_url = ?, auth_type = ?, secret = ?, headers = ?, updated_at = ? WHERE id = ?',
+      name,
+      baseUrl,
+      authType,
+      stored,
+      JSON.stringify(headers),
+      now(),
+      id,
+    );
   } else {
     id = uuid();
-    run('INSERT INTO http_connections (id, name, base_url, auth_type, secret, headers, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)', id, name, baseUrl, authType, stored, JSON.stringify(headers), now(), now());
+    run(
+      'INSERT INTO http_connections (id, name, base_url, auth_type, secret, headers, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)',
+      id,
+      name,
+      baseUrl,
+      authType,
+      stored,
+      JSON.stringify(headers),
+      now(),
+      now(),
+    );
   }
-  audit({ actor, action: current ? 'http-connection.updated' : 'http-connection.created', entityType: 'settings', entityId: id!, summary: `${name} (${baseUrl})` });
+  audit({
+    actor,
+    action: current ? 'http-connection.updated' : 'http-connection.created',
+    entityType: 'settings',
+    entityId: id!,
+    summary: `${name} (${baseUrl})`,
+  });
   return listConnections().find((c) => c.id === id)!;
 }
 
@@ -123,15 +197,28 @@ export function cleanRequest(input: any, where = 'Request'): RequestSpec {
   const method = String(input.method ?? 'GET').toUpperCase();
   if (!METHODS.includes(method as any)) throw badRequest(`${where}: method must be one of ${METHODS.join(', ')}`);
   const connectionId = input.connection ? String(input.connection) : '';
-  if (connectionId && !one('SELECT 1 FROM http_connections WHERE id = ?', connectionId)) throw badRequest(`${where}: the HTTP connection no longer exists`);
+  if (connectionId && !one('SELECT 1 FROM http_connections WHERE id = ?', connectionId))
+    throw badRequest(`${where}: the HTTP connection no longer exists`);
   const url = String(input.url ?? '').trim();
   if (!url && !connectionId) throw badRequest(`${where}: enter a URL`);
   if (url.length > 4000) throw badRequest(`${where}: the URL is too long`);
   // Without a connection the URL must be complete; it may contain placeholders that are filled in later.
-  if (!connectionId && !/^https?:\/\/[^\s/]/i.test(url) && !url.startsWith('{{')) throw badRequest(`${where}: the URL must start with https:// or http://`);
-  const bodyType = BODY_TYPES.includes(input.bodyType) ? input.bodyType : method === 'GET' || method === 'DELETE' ? 'none' : 'json';
+  if (!connectionId && !/^https?:\/\/[^\s/]/i.test(url) && !url.startsWith('{{'))
+    throw badRequest(`${where}: the URL must start with https:// or http://`);
+  const bodyType = BODY_TYPES.includes(input.bodyType)
+    ? input.bodyType
+    : method === 'GET' || method === 'DELETE'
+      ? 'none'
+      : 'json';
   const body = bodyType === 'none' ? undefined : String(input.body ?? '').slice(0, 100_000);
-  return { ...(connectionId ? { connection: connectionId } : {}), method: method as RequestSpec['method'], url, headers: cleanHeaders(input.headers, where), bodyType, ...(body !== undefined ? { body } : {}) };
+  return {
+    ...(connectionId ? { connection: connectionId } : {}),
+    method: method as RequestSpec['method'],
+    url,
+    headers: cleanHeaders(input.headers, where),
+    bodyType,
+    ...(body !== undefined ? { body } : {}),
+  };
 }
 
 /**
@@ -143,16 +230,24 @@ export function unmapped(address: string): string {
   const m = /^(?:::ffff:|0:0:0:0:0:ffff:|64:ff9b::)(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(a);
   if (!m) return address;
   if (m[1]) return m[1];
-  const hi = parseInt(m[2], 16), lo = parseInt(m[3], 16);
+  const hi = parseInt(m[2], 16),
+    lo = parseInt(m[3], 16);
   return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
 }
 
 /** Link-local and cloud metadata addresses are never called, whatever a definition says. */
 export async function checkHost(u: URL): Promise<void> {
   const host = u.hostname.replace(/^\[|\]$/g, '');
-  const addrs = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => { throw new HttpError(502, `${host} cannot be resolved`); })).map((a) => a.address);
+  const addrs = net.isIP(host)
+    ? [host]
+    : (
+        await dns.lookup(host, { all: true }).catch(() => {
+          throw new HttpError(502, `${host} cannot be resolved`);
+        })
+      ).map((a) => a.address);
   for (const a of addrs.map(unmapped)) {
-    if (a.startsWith('169.254.') || /^fe[89ab][0-9a-f]:/i.test(a) || a === '100.100.100.200' || /^fd00:ec2::/i.test(a)) throw new HttpError(400, `${host} is a link-local or metadata address and cannot be called`);
+    if (a.startsWith('169.254.') || /^fe[89ab][0-9a-f]:/i.test(a) || a === '100.100.100.200' || /^fd00:ec2::/i.test(a))
+      throw new HttpError(400, `${host} is a link-local or metadata address and cannot be called`);
   }
 }
 
@@ -162,7 +257,9 @@ function resolveUrl(spec: RequestSpec, conn: Connection | null, url: string): UR
     if (!conn) target = new URL(url);
     else if (/^https?:\/\//i.test(url)) target = new URL(url);
     else target = new URL(conn.baseUrl + (url && !url.startsWith('/') && !url.startsWith('?') ? '/' : '') + url);
-  } catch { throw badRequest(`"${url.slice(0, 200)}" is not a valid address`); }
+  } catch {
+    throw badRequest(`"${url.slice(0, 200)}" is not a valid address`);
+  }
   if (!/^https?:$/.test(target.protocol)) throw badRequest('Only http and https addresses can be called');
   // The secret of a connection only goes to the connection's own address. Both are compared as URL writes them, or an
   // address saved with capitals in the host or with the default port would never match itself.
@@ -181,53 +278,107 @@ export async function send(spec: RequestSpec, fill: Fill = plain, urlOverride?: 
   const conn = spec.connection ? connection(spec.connection) : null;
   const target = resolveUrl(spec, conn, urlOverride ?? fill(spec.url, 'url'));
   await checkHost(target);
-  const headers: Record<string, string> = { 'user-agent': 'Stellwerk', accept: 'application/json, text/plain;q=0.9, */*;q=0.5' };
+  const headers: Record<string, string> = {
+    'user-agent': 'Stellwerk',
+    accept: 'application/json, text/plain;q=0.9, */*;q=0.5',
+  };
   for (const h of conn?.headers ?? []) headers[h.name.toLowerCase()] = h.value;
   const s = conn?.secret ?? {};
   if (conn?.authType === 'bearer') headers.authorization = `Bearer ${s.token}`;
-  if (conn?.authType === 'basic') headers.authorization = `Basic ${Buffer.from(`${s.username}:${s.password ?? ''}`).toString('base64')}`;
+  if (conn?.authType === 'basic')
+    headers.authorization = `Basic ${Buffer.from(`${s.username}:${s.password ?? ''}`).toString('base64')}`;
   if (conn?.authType === 'header' && s.headerName) headers[s.headerName.toLowerCase()] = s.headerValue ?? '';
   for (const h of spec.headers) headers[h.name.toLowerCase()] = fill(h.value, 'text').replace(/[\r\n]/g, ' ');
   let body: string | undefined;
   if (spec.bodyType !== 'none' && spec.body !== undefined && spec.method !== 'GET') {
     body = fill(spec.body, spec.bodyType === 'json' ? 'json' : spec.bodyType === 'form' ? 'url' : 'text');
-    headers['content-type'] ??= spec.bodyType === 'json' ? 'application/json' : spec.bodyType === 'form' ? 'application/x-www-form-urlencoded' : 'text/plain; charset=utf-8';
+    headers['content-type'] ??=
+      spec.bodyType === 'json'
+        ? 'application/json'
+        : spec.bodyType === 'form'
+          ? 'application/x-www-form-urlencoded'
+          : 'text/plain; charset=utf-8';
     if (spec.bodyType === 'json') {
-      try { JSON.parse(body); } catch { throw badRequest('The body is not valid JSON after the placeholders were filled in. Use {{json …}} for values inside JSON.'); }
+      try {
+        JSON.parse(body);
+      } catch {
+        throw badRequest(
+          'The body is not valid JSON after the placeholders were filled in. Use {{json …}} for values inside JSON.',
+        );
+      }
     }
   }
   const started = Date.now();
   let res: globalThis.Response;
   try {
-    res = await fetch(target, { method: spec.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT) });
+    res = await fetch(target, {
+      method: spec.method,
+      headers,
+      body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT),
+    });
   } catch (err: any) {
     const code = err?.cause?.code ?? err?.name;
-    throw new HttpError(502, code === 'TimeoutError' ? `${target.host} did not answer within ${TIMEOUT / 1000} seconds` : `${target.host} could not be reached (${code ?? err?.message})`);
+    throw new HttpError(
+      502,
+      code === 'TimeoutError'
+        ? `${target.host} did not answer within ${TIMEOUT / 1000} seconds`
+        : `${target.host} could not be reached (${code ?? err?.message})`,
+    );
   }
-  if (res.status >= 300 && res.status < 400) throw new HttpError(502, `${target.host} answered with a redirect (${res.status}) to ${res.headers.get('location') ?? '?'}. Use the final address.`);
+  if (res.status >= 300 && res.status < 400)
+    throw new HttpError(
+      502,
+      `${target.host} answered with a redirect (${res.status}) to ${res.headers.get('location') ?? '?'}. Use the final address.`,
+    );
   // Read at most MAX_BYTES.
   const chunks: Buffer[] = [];
   let size = 0;
   if (res.body) {
     for await (const chunk of res.body as any as AsyncIterable<Uint8Array>) {
       size += chunk.length;
-      if (size > MAX_BYTES) throw new HttpError(502, `The answer of ${target.host} is larger than ${MAX_BYTES / 1024 / 1024} MB`);
+      if (size > MAX_BYTES)
+        throw new HttpError(502, `The answer of ${target.host} is larger than ${MAX_BYTES / 1024 / 1024} MB`);
       chunks.push(Buffer.from(chunk));
     }
   }
   const text = Buffer.concat(chunks).toString('utf8');
   const contentType = res.headers.get('content-type') ?? '';
   let json: unknown = undefined;
-  if (/json/i.test(contentType) || /^\s*[[{]/.test(text)) { try { json = JSON.parse(text); } catch { /* not JSON after all */ } }
+  if (/json/i.test(contentType) || /^\s*[[{]/.test(text)) {
+    try {
+      json = JSON.parse(text);
+    } catch {
+      /* not JSON after all */
+    }
+  }
   const out: Record<string, string> = {};
-  res.headers.forEach((v, k) => { if (!/set-cookie/i.test(k)) out[k] = v; });
-  return { status: res.status, ok: res.ok, contentType, headers: out, text, json, url: target.href, ms: Date.now() - started };
+  res.headers.forEach((v, k) => {
+    if (!/set-cookie/i.test(k)) out[k] = v;
+  });
+  return {
+    status: res.status,
+    ok: res.ok,
+    contentType,
+    headers: out,
+    text,
+    json,
+    url: target.href,
+    ms: Date.now() - started,
+  };
 }
 
 /** Reads a value from an answer by a dotted path: data.items, value.0.id, or empty for the whole answer. */
 export function pick(value: unknown, path: string | undefined): unknown {
   if (!path) return value;
-  return path.split('.').filter(Boolean).reduce<any>((x, k) => (x === null || x === undefined ? undefined : Array.isArray(x) && /^\d+$/.test(k) ? x[Number(k)] : x[k]), value);
+  return path
+    .split('.')
+    .filter(Boolean)
+    .reduce<any>(
+      (x, k) => (x === null || x === undefined ? undefined : Array.isArray(x) && /^\d+$/.test(k) ? x[Number(k)] : x[k]),
+      value,
+    );
 }
 
 /** The items of an answer, for KPIs: the list at `itemsPath`, or the answer itself. Follows `nextPath` for pages. */
@@ -235,11 +386,20 @@ export async function fetchItems(spec: RequestSpec, itemsPath?: string, nextPath
   const items: any[] = [];
   let res = await send(spec);
   for (let page = 0; ; page++) {
-    if (!res.ok) throw new HttpError(502, `${new URL(res.url).host} answered with status ${res.status}: ${res.text.slice(0, 200)}`);
-    if (res.json === undefined) throw new HttpError(502, `${new URL(res.url).host} did not answer with JSON (${res.contentType || 'no content type'})`);
+    if (!res.ok)
+      throw new HttpError(
+        502,
+        `${new URL(res.url).host} answered with status ${res.status}: ${res.text.slice(0, 200)}`,
+      );
+    if (res.json === undefined)
+      throw new HttpError(
+        502,
+        `${new URL(res.url).host} did not answer with JSON (${res.contentType || 'no content type'})`,
+      );
     const list = pick(res.json, itemsPath);
     if (list === undefined) throw new HttpError(502, `The answer has nothing at "${itemsPath}"`);
-    if (Array.isArray(list)) items.push(...list); else items.push(list);
+    if (Array.isArray(list)) items.push(...list);
+    else items.push(list);
     if (items.length > 200_000) throw new HttpError(502, 'The answer has too many items for a KPI');
     const next = nextPath ? pick(res.json, nextPath) : undefined;
     if (typeof next !== 'string' || !next || page >= 200) break;
@@ -255,5 +415,14 @@ export async function fetchItems(spec: RequestSpec, itemsPath?: string, nextPath
 export async function tryRequest(input: unknown, fill?: Fill) {
   const spec = cleanRequest(input);
   const r = await send(spec, fill);
-  return { status: r.status, ok: r.ok, ms: r.ms, url: r.url, contentType: r.contentType, headers: r.headers, body: r.text.length > 20_000 ? `${r.text.slice(0, 20_000)}…` : r.text, json: r.json !== undefined && r.text.length <= 200_000 ? r.json : undefined };
+  return {
+    status: r.status,
+    ok: r.ok,
+    ms: r.ms,
+    url: r.url,
+    contentType: r.contentType,
+    headers: r.headers,
+    body: r.text.length > 20_000 ? `${r.text.slice(0, 20_000)}…` : r.text,
+    json: r.json !== undefined && r.text.length <= 200_000 ? r.json : undefined,
+  };
 }

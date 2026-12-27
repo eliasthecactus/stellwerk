@@ -13,7 +13,15 @@ import { getRecord, linksOf, mayRead, updateRecord, type Rec, type Viewer } from
 import { getSettings } from './settings.js';
 
 /** The fields of a DPIA that a sign-off stands for. */
-export const SIGNED_FIELDS = ['description', 'necessity', 'risks_to_subjects', 'measures', 'residual_risk', 'dpo_consulted', 'dpo_opinion'] as const;
+export const SIGNED_FIELDS = [
+  'description',
+  'necessity',
+  'risks_to_subjects',
+  'measures',
+  'residual_risk',
+  'dpo_consulted',
+  'dpo_opinion',
+] as const;
 
 const filled = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== '';
 const norm = (v: unknown) => (v === undefined || v === '' ? null : v);
@@ -28,7 +36,10 @@ export function currentSignOff(recordId: string): Decision | null {
 }
 
 /** The fields that differ from what was signed off, or [] when nothing was signed or nothing changed. */
-export function changedSinceSignOff(rec: { id: string; data: Record<string, unknown> }, signed = currentSignOff(rec.id)): string[] {
+export function changedSinceSignOff(
+  rec: { id: string; data: Record<string, unknown> },
+  signed = currentSignOff(rec.id),
+): string[] {
   if (!signed) return [];
   const was = (signed.statement.fields ?? {}) as Record<string, unknown>;
   return SIGNED_FIELDS.filter((k) => JSON.stringify(norm(was[k])) !== JSON.stringify(norm(rec.data[k])));
@@ -41,7 +52,9 @@ function scoreOf(id: string) {
 }
 
 function linked(rec: Rec, module: string, viewer?: Viewer) {
-  return linksOf(rec.id, viewer).filter((l) => l.record.module === module).map((l) => l.record);
+  return linksOf(rec.id, viewer)
+    .filter((l) => l.record.module === module)
+    .map((l) => l.record);
 }
 
 /** What the DPIA card shows: what it covers, the sign-offs, what changed since, and whether this person may sign off. */
@@ -56,7 +69,15 @@ export function dpiaState(recordId: string, user: AuthUser) {
     risks: linked(rec, 'risks', user).map((r) => ({ ...r, ...scoreOf(r.id) })),
     // A statement names every risk and activity that was linked when it was sealed: only those this person may read.
     decisions: decisionsOf(rec.id, 'dpia.').map((d) => ({
-      ...d, statement: { ...d.statement, ...Object.fromEntries((['activities', 'risks'] as const).filter((k) => Array.isArray(d.statement[k])).map((k) => [k, (d.statement[k] as { ref?: unknown }[]).filter((x) => mayRead(user, String(x.ref ?? '')))])) },
+      ...d,
+      statement: {
+        ...d.statement,
+        ...Object.fromEntries(
+          (['activities', 'risks'] as const)
+            .filter((k) => Array.isArray(d.statement[k]))
+            .map((k) => [k, (d.statement[k] as { ref?: unknown }[]).filter((x) => mayRead(user, String(x.ref ?? '')))]),
+        ),
+      },
     })),
     changed: changedSinceSignOff(rec, signed),
     missing,
@@ -68,7 +89,8 @@ export function dpiaState(recordId: string, user: AuthUser) {
 
 function missingForSignOff(rec: Rec): string[] {
   const out: string[] = [];
-  for (const k of ['necessity', 'risks_to_subjects', 'measures', 'residual_risk'] as const) if (!filled(rec.data[k])) out.push(k);
+  for (const k of ['necessity', 'risks_to_subjects', 'measures', 'residual_risk'] as const)
+    if (!filled(rec.data[k])) out.push(k);
   if (!linksOf(rec.id).some((l) => l.record.module === 'processing_activities')) out.push('processing_activities');
   return out;
 }
@@ -92,7 +114,9 @@ export function sealSignOff(rec: Rec, by: { id: string | null; name: string }, r
   const consult = high && d.fdpic_consultation !== 'answered';
   const outcome = consult ? 'consultation' : 'signed_off';
   const statement = {
-    record: rec.id, ref: rec.ref, title: rec.title,
+    record: rec.id,
+    ref: rec.ref,
+    title: rec.title,
     fields: Object.fromEntries(SIGNED_FIELDS.map((k) => [k, norm(d[k])])),
     fdpic_consultation: norm(d.fdpic_consultation),
     activities: linked(rec, 'processing_activities').map((a) => ({ ref: a.ref, title: a.title })),
@@ -104,8 +128,17 @@ export function sealSignOff(rec: Rec, by: { id: string | null; name: string }, r
     const patch: Record<string, unknown> = {};
     if (consult && !['submitted'].includes(String(d.fdpic_consultation))) patch.fdpic_consultation = 'needed';
     if (!high && !filled(d.fdpic_consultation)) patch.fdpic_consultation = 'not_needed';
-    updateRecord(rec.id, { status: outcome, ...(Object.keys(patch).length ? { data: patch } : {}) }, actor, { decided: true });
-    audit({ actor, action: 'dpia.signed', entityType: 'dpias', entityId: rec.id, summary: `${rec.ref} signed off${consult ? ', FDPIC consultation needed' : ''}`, details: { decision: made.id } });
+    updateRecord(rec.id, { status: outcome, ...(Object.keys(patch).length ? { data: patch } : {}) }, actor, {
+      decided: true,
+    });
+    audit({
+      actor,
+      action: 'dpia.signed',
+      entityType: 'dpias',
+      entityId: rec.id,
+      summary: `${rec.ref} signed off${consult ? ', FDPIC consultation needed' : ''}`,
+      details: { decision: made.id },
+    });
     return made;
   });
 }
@@ -117,7 +150,12 @@ export function activityState(recordId: string, viewer: Viewer) {
   const dpias = linked(rec, 'dpias', viewer).map((x) => {
     const signed = currentSignOff(x.id);
     const full = getRecord(x.id);
-    return { ...x, signedAt: signed?.decided_at ?? null, signedBy: signed?.decided_by_name ?? null, changed: changedSinceSignOff(full, signed).length > 0 };
+    return {
+      ...x,
+      signedAt: signed?.decided_at ?? null,
+      signedBy: signed?.decided_by_name ?? null,
+      changed: changedSinceSignOff(full, signed).length > 0,
+    };
   });
   return { needed: rule.needed, reasons: rule.reasons as Label[], dpias };
 }
@@ -130,6 +168,7 @@ export function privacyOverview() {
          SELECT 1 FROM links l JOIN records d ON d.id = CASE WHEN l.a_id = p.id THEN l.b_id ELSE l.a_id END
          JOIN decisions x ON x.record_id = d.id AND x.kind = 'dpia.signed' AND x.revoked_at IS NULL
          WHERE (l.a_id = p.id OR l.b_id = p.id) AND d.module = 'dpias' AND d.deleted_at IS NULL) THEN 1 ELSE 0 END) AS open
-     FROM records p WHERE p.module = 'processing_activities' AND p.deleted_at IS NULL AND p.status != 'retired'`);
+     FROM records p WHERE p.module = 'processing_activities' AND p.deleted_at IS NULL AND p.status != 'retired'`,
+  );
   return { processingActivities: r?.n ?? 0, dpiaRequired: r?.req ?? 0, dpiaRequiredWithoutSignOff: r?.open ?? 0 };
 }

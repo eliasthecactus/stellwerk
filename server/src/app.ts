@@ -59,7 +59,9 @@ import { setEventErrorHandler, settle } from './services/events.js';
 import { processOutbox } from './services/mail.js';
 
 declare module 'fastify' {
-  interface FastifyInstance { routeList: { method: string; url: string }[] }
+  interface FastifyInstance {
+    routeList: { method: string; url: string }[];
+  }
 }
 
 let workflowsReady = false;
@@ -68,7 +70,10 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   // Always HTTPS: a mounted certificate, an own one from the settings, or a self-signed one made here.
   const https = await loadServerCertificate();
   const app = Fastify({
-    logger: opts.logger === false ? false : { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie'] },
+    logger:
+      opts.logger === false
+        ? false
+        : { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie'] },
     // Forwarding headers count from the proxies named under Settings, Access. Without any, TRUST_PROXY decides.
     trustProxy: trustsProxy,
     bodyLimit: 2 * 1024 * 1024,
@@ -79,7 +84,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
 
   // Every route that gets registered, so the API description can be checked for completeness.
   const routes: { method: string; url: string }[] = [];
-  app.addHook('onRoute', (r) => { for (const method of [r.method].flat()) routes.push({ method, url: r.url }); });
+  app.addHook('onRoute', (r) => {
+    for (const method of [r.method].flat()) routes.push({ method, url: r.url });
+  });
   app.decorate('routeList', routes);
 
   migrate();
@@ -88,11 +95,17 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   const stopRenewal = startCertificateRenewal(app.server, app.log);
   app.addHook('onClose', async () => stopRenewal());
   loadCustom();
-  if (shadowedBuiltins.length) app.log.warn(`Registers made in the interface stand in for the built-in registers ${shadowedBuiltins.join(', ')} (same key or prefix). The built-in ones are left out.`);
+  if (shadowedBuiltins.length)
+    app.log.warn(
+      `Registers made in the interface stand in for the built-in registers ${shadowedBuiltins.join(', ')} (same key or prefix). The built-in ones are left out.`,
+    );
   seed();
   ensureAdmin(app.log);
   seedDemo();
-  if (!workflowsReady) { initWorkflows(); workflowsReady = true; }
+  if (!workflowsReady) {
+    initWorkflows();
+    workflowsReady = true;
+  }
   initAssurance();
   initRiskMethod();
   initProtection();
@@ -109,8 +122,16 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(helmet, {
     contentSecurityPolicy: {
       directives: {
-        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'blob:'],
-        fontSrc: ["'self'", 'data:'], connectSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        fontSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
         upgradeInsecureRequests: null,
       },
     },
@@ -125,7 +146,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
 
   app.setErrorHandler((err: any, req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, details: err.details });
-    if (err.code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ error: `The file is larger than ${config.maxUploadMb} MB` });
+    if (err.code === 'FST_REQ_FILE_TOO_LARGE')
+      return reply.code(413).send({ error: `The file is larger than ${config.maxUploadMb} MB` });
     if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
     req.log.error({ err }, 'Unhandled error');
     return reply.code(500).send({ error: 'Something went wrong on the server' });
@@ -158,14 +180,28 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   app.get('/api/openapi.json', async () => buildOpenApi());
   await app.register(swagger, { mode: 'static', specification: { document: buildOpenApi() as any } });
   await app.register(swaggerUi, {
-    routePrefix: '/api/docs', staticCSP: true,
+    routePrefix: '/api/docs',
+    staticCSP: true,
     // The bar with the address field is of no use here: there is one description, this one.
-    theme: { title: `${productName()} API reference`, css: [{ filename: 'stellwerk.css', content: '.swagger-ui .topbar { display: none }' }] },
-    transformSpecification: () => buildOpenApi() as any, transformSpecificationClone: false,
+    theme: {
+      title: `${productName()} API reference`,
+      css: [{ filename: 'stellwerk.css', content: '.swagger-ui .topbar { display: none }' }],
+    },
+    transformSpecification: () => buildOpenApi() as any,
+    transformSpecificationClone: false,
     uiConfig: {
-      docExpansion: 'none', deepLinking: true, persistAuthorization: true, filter: true, tryItOutEnabled: true, displayRequestDuration: true, defaultModelsExpandDepth: 0,
+      docExpansion: 'none',
+      deepLinking: true,
+      persistAuthorization: true,
+      filter: true,
+      tryItOutEnabled: true,
+      displayRequestDuration: true,
+      defaultModelsExpandDepth: 0,
       // Someone signed in to the web app can try calls with that session. Writes then need this header (see auth.ts).
-      requestInterceptor: ((request: any) => { request.headers['X-Requested-With'] = 'swagger'; return request; }) as any,
+      requestInterceptor: ((request: any) => {
+        request.headers['X-Requested-With'] = 'swagger';
+        return request;
+      }) as any,
     },
   });
 
@@ -173,16 +209,24 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   const hasWeb = fs.existsSync(path.join(config.webDir, 'index.html'));
   if (hasWeb) {
     await app.register(fastifyStatic, {
-      root: config.webDir, wildcard: false,
+      root: config.webDir,
+      wildcard: false,
       setHeaders(res, file) {
-        res.header('cache-control', file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
+        res.header(
+          'cache-control',
+          file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
+        );
       },
     });
   }
   app.setNotFoundHandler((req, reply) => {
     const url = decodedPath(req.url);
-    if (req.method !== 'GET' || /^\/(api|scim|mcp|assets)(\/|$)/.test(url) || !hasWeb) return reply.code(404).send({ error: 'Not found' });
-    return reply.header('cache-control', 'no-cache').type('text/html').send(fs.readFileSync(path.join(config.webDir, 'index.html')));
+    if (req.method !== 'GET' || /^\/(api|scim|mcp|assets)(\/|$)/.test(url) || !hasWeb)
+      return reply.code(404).send({ error: 'Not found' });
+    return reply
+      .header('cache-control', 'no-cache')
+      .type('text/html')
+      .send(fs.readFileSync(path.join(config.webDir, 'index.html')));
   });
 
   return app;
@@ -193,7 +237,11 @@ type Job = [name: string, run: () => unknown];
 /** Runs the jobs one after the other. A job that fails is reported and does not keep the others from running. */
 export async function runJobs(jobs: Job[], onError: (err: unknown, job: string) => void): Promise<void> {
   for (const [name, job] of jobs) {
-    try { await job(); } catch (err) { onError(err, name); }
+    try {
+      await job();
+    } catch (err) {
+      onError(err, name);
+    }
   }
 }
 
@@ -231,11 +279,23 @@ export function startScheduler(app: FastifyInstance): () => void {
       busy = false;
     }
   };
-  const fast = setInterval(() => { void processOutbox().catch((err) => app.log.error({ err })); }, 15_000);
-  const slow = setInterval(() => { void tick(); }, 5 * 60_000);
-  const backups = setInterval(() => { void runDueBackups().catch((err) => app.log.error({ err }, 'Backup schedule failed')); }, 60_000);
-  setTimeout(() => { void tick(); }, 5_000).unref();
-  return () => { clearInterval(fast); clearInterval(slow); clearInterval(backups); };
+  const fast = setInterval(() => {
+    void processOutbox().catch((err) => app.log.error({ err }));
+  }, 15_000);
+  const slow = setInterval(() => {
+    void tick();
+  }, 5 * 60_000);
+  const backups = setInterval(() => {
+    void runDueBackups().catch((err) => app.log.error({ err }, 'Backup schedule failed'));
+  }, 60_000);
+  setTimeout(() => {
+    void tick();
+  }, 5_000).unref();
+  return () => {
+    clearInterval(fast);
+    clearInterval(slow);
+    clearInterval(backups);
+  };
 }
 
 export async function shutdown(app: FastifyInstance): Promise<void> {

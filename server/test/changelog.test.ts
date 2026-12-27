@@ -10,7 +10,8 @@ const version = (file: string): string => JSON.parse(fs.readFileSync(path.join(r
 
 describe('changelog and version', () => {
   it('finds the notes of one version, and nothing for a version without a section', () => {
-    const text = '# Changelog\n\n## Unreleased\n\n- Soon.\n\n## 1.2.0 - 2026-01-02\n\n- Second.\n- Third.\n\n## [1.1.0] - 2026-01-01\n\n- First.\n';
+    const text =
+      '# Changelog\n\n## Unreleased\n\n- Soon.\n\n## 1.2.0 - 2026-01-02\n\n- Second.\n- Third.\n\n## [1.1.0] - 2026-01-01\n\n- First.\n';
     expect(notesFor(text, '1.2.0')).toBe('- Second.\n- Third.');
     expect(notesFor(text, '1.1.0')).toBe('- First.');
     expect(notesFor(text, 'Unreleased')).toBe('- Soon.');
@@ -19,7 +20,10 @@ describe('changelog and version', () => {
   });
 
   it('has a section for the version that is in package.json', () => {
-    expect(notesFor(changelog, version('package.json')), 'Write the section of this version in CHANGELOG.md').toBeTruthy();
+    expect(
+      notesFor(changelog, version('package.json')),
+      'Write the section of this version in CHANGELOG.md',
+    ).toBeTruthy();
   });
 
   it('has the same version in all three package.json files', () => {
@@ -34,6 +38,7 @@ describe('changelog and version', () => {
     expect(new Set(names).size, 'a version stands twice').toBe(names.length);
     // A pre-release (1.2.3-rc.1) stands under its release (1.2.3): the three numbers never rise on the way down.
     const rank = headings.map((m) => Number(m[2]) * 1e6 + Number(m[3]) * 1e3 + Number(m[4]));
-    for (let i = 1; i < rank.length; i++) expect(rank[i - 1] >= rank[i], `${names[i - 1]} stands before ${names[i]}`).toBe(true);
+    for (let i = 1; i < rank.length; i++)
+      expect(rank[i - 1] >= rank[i], `${names[i - 1]} stands before ${names[i]}`).toBe(true);
   });
 });

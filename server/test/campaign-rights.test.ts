@@ -5,15 +5,22 @@ import { login, setup, type Client } from './helpers.js';
 let app: FastifyInstance;
 let admin: Client;
 
-beforeAll(async () => { ({ app, admin } = await setup()); });
-afterAll(async () => { await app.close(); });
+beforeAll(async () => {
+  ({ app, admin } = await setup());
+});
+afterAll(async () => {
+  await app.close();
+});
 
 /** Somebody with one role that holds exactly these permissions. */
 async function person(name: string, permissions: string[]): Promise<Client> {
   const role = await admin.post('/api/admin/roles', { name, permissions });
   expect(role.status).toBe(201);
   const email = `${name.toLowerCase().replace(/\W/g, '')}@test.example`;
-  expect((await admin.post('/api/admin/users', { email, name, password: 'another-long-password', roleIds: [role.body.id] })).status).toBe(201);
+  expect(
+    (await admin.post('/api/admin/users', { email, name, password: 'another-long-password', roleIds: [role.body.id] }))
+      .status,
+  ).toBe(201);
   return login(app, email, 'another-long-password');
 }
 
@@ -21,25 +28,43 @@ describe('training campaigns and access reviews have permissions of their own', 
   it('gives the roles there were the access review rights they had through campaigns', async () => {
     const roles = (await admin.get('/api/admin/roles')).body as any[];
     const of = (name: string) => roles.find((r) => r.name === name).permissions as string[];
-    expect(of('ISMS Manager')).toEqual(expect.arrayContaining(['campaigns.read', 'campaigns.manage', 'access_reviews.read', 'access_reviews.manage']));
+    expect(of('ISMS Manager')).toEqual(
+      expect.arrayContaining(['campaigns.read', 'campaigns.manage', 'access_reviews.read', 'access_reviews.manage']),
+    );
     for (const name of ['Contributor', 'Auditor']) {
       expect(of(name)).toEqual(expect.arrayContaining(['campaigns.read', 'access_reviews.read']));
       expect(of(name)).not.toContain('access_reviews.manage');
     }
     expect(of('Employee')).not.toContain('access_reviews.read');
     const keys = (await admin.get('/api/meta')).body.permissions.map((p: any) => p.key);
-    expect(keys).toEqual(expect.arrayContaining(['campaigns.read', 'campaigns.manage', 'access_reviews.read', 'access_reviews.manage']));
+    expect(keys).toEqual(
+      expect.arrayContaining(['campaigns.read', 'campaigns.manage', 'access_reviews.read', 'access_reviews.manage']),
+    );
   });
 
   it('keeps the two kinds apart', async () => {
-    const record = async (module: string, body: object) => { const r = await admin.post(`/api/records/${module}`, body); expect(r.status).toBe(201); return r.body; };
-    const training = await record('trainings', { title: 'Security awareness', status: 'active', data: { kind: 'elearning' } });
-    const asset = await record('assets', { title: 'ERP', status: 'active', data: { type: 'application', access_review: 'yearly' } });
+    const record = async (module: string, body: object) => {
+      const r = await admin.post(`/api/records/${module}`, body);
+      expect(r.status).toBe(201);
+      return r.body;
+    };
+    const training = await record('trainings', {
+      title: 'Security awareness',
+      status: 'active',
+      data: { kind: 'elearning' },
+    });
+    const asset = await record('assets', {
+      title: 'ERP',
+      status: 'active',
+      data: { type: 'application', access_review: 'yearly' },
+    });
     const campaign = (await admin.post('/api/campaigns', { kind: 'training', recordId: training.id })).body;
     const review = (await admin.post('/api/campaigns', { kind: 'access_review', recordId: asset.id })).body;
     expect(campaign.kind).toBe('training');
     expect(review.kind).toBe('access_review');
-    const kindsOf = async (c: Client, query = '') => [...new Set((await c.get(`/api/campaigns${query}`)).body.map((x: any) => x.kind))];
+    const kindsOf = async (c: Client, query = '') => [
+      ...new Set((await c.get(`/api/campaigns${query}`)).body.map((x: any) => x.kind)),
+    ];
     expect(await kindsOf(admin)).toEqual(expect.arrayContaining(['training', 'access_review']));
 
     // Training campaigns only: access reviews are refused, in the list, by address and when starting one.
