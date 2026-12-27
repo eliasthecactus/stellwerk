@@ -167,7 +167,7 @@ export function CampaignDetail() {
     <>
       <Link
         to="/acknowledgements"
-        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t('Acknowledgements')}
@@ -175,7 +175,7 @@ export function CampaignDetail() {
       <PageHeader
         title={
           <>
-            {c.policy_title} <span className="font-normal text-zinc-500">v{c.version}</span>
+            {c.policy_title} <span className="font-normal text-zinc-500 dark:text-zinc-400">v{c.version}</span>
           </>
         }
         subtitle={
@@ -224,7 +224,7 @@ export function CampaignDetail() {
         <div className="flex flex-wrap items-center gap-4">
           <div>
             <div className="text-3xl font-semibold tabular-nums">{c.rate}%</div>
-            <div className="text-xs text-zinc-500">
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
               {c.acknowledged} / {c.total} {t('confirmed')}
             </div>
           </div>
@@ -254,7 +254,7 @@ export function CampaignDetail() {
                 onClick={() => setOnly(k)}
                 className={cx(
                   'rounded-md px-2.5 py-1',
-                  only === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500',
+                  only === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500 dark:text-zinc-400',
                 )}
               >
                 {t(k === 'all' ? 'All' : k === 'pending' ? 'Open' : 'Confirmed')}
@@ -287,7 +287,7 @@ export function CampaignDetail() {
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-zinc-500">{r.email}</div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">{r.email}</div>
                   </td>
                   <td className="td">
                     {r.status === 'acknowledged' ? (
@@ -298,7 +298,7 @@ export function CampaignDetail() {
                       <Badge>{t('Open')}</Badge>
                     )}
                   </td>
-                  <td className="td text-xs text-zinc-500 tabular-nums">
+                  <td className="td text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                     {fmtDate(r.sent_at)}
                     {r.reminders > 0 && (
                       <div>
@@ -309,7 +309,7 @@ export function CampaignDetail() {
                   <td className="td text-xs tabular-nums">
                     {r.acknowledged_at ? fmtDateTime(r.acknowledged_at) : '—'}
                   </td>
-                  <td className="td text-xs text-zinc-500">
+                  <td className="td text-xs text-zinc-500 dark:text-zinc-400">
                     {r.status === 'acknowledged' && (
                       <>
                         <div>
@@ -411,7 +411,7 @@ function Reader({
       <article className="card p-6 sm:p-8">
         <header className="mb-5 border-b pb-4">
           <h1 className="text-xl font-semibold tracking-tight">{view.policy.title}</h1>
-          <p className="mt-1 text-sm text-zinc-500">
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             {t('Version')} {view.policy.version || '—'}
             {view.dueDate && view.status !== 'acknowledged'
               ? ` · ${t('Please confirm by')} ${fmtDate(view.dueDate)}`
@@ -422,7 +422,7 @@ function Reader({
         {view.policy.content ? (
           <Markdown text={view.policy.content} />
         ) : (
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
             {t('The text of this policy is kept as a document. Ask the sender for it if you do not have it.')}
           </p>
         )}
@@ -437,7 +437,7 @@ function Reader({
             </p>
             <p className="mt-1 text-zinc-600 dark:text-zinc-400">{t('Thank you. You can close this page.')}</p>
             {view.seal && (
-              <p className="mt-2 font-mono text-[11px] break-all text-zinc-500">
+              <p className="mt-2 font-mono text-[11px] break-all text-zinc-500 dark:text-zinc-400">
                 {t('Seal')}: {view.seal}
               </p>
             )}
@@ -451,7 +451,7 @@ function Reader({
           </div>
         </div>
       ) : view.closed ? (
-        <div className="card p-5 text-sm text-zinc-500">
+        <div className="card p-5 text-sm text-zinc-500 dark:text-zinc-400">
           {t('This request has been closed. A confirmation is no longer needed.')}
         </div>
       ) : (
@@ -526,7 +526,7 @@ export function PublicAcknowledgement() {
       <div className="mb-6 flex items-center gap-2.5">
         <Logo branding={branding} />
         <span className="text-sm font-semibold">{view?.orgName ?? productName(branding)}</span>
-        {view && <span className="ml-auto text-sm text-zinc-500">{view.name}</span>}
+        {view && <span className="ml-auto text-sm text-zinc-500 dark:text-zinc-400">{view.name}</span>}
       </div>
       {failed ? (
         <div className="card p-8 text-center text-sm text-zinc-600">{t(failed)}</div>
@@ -572,7 +572,7 @@ export function MyAcknowledgement() {
     <div className="mx-auto max-w-3xl">
       <Link
         to="/work"
-        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t('My work')}

@@ -283,7 +283,7 @@ const EMPTY: Resolved = {
 
 const Row = ({ label, children, hint }: { label: ReactNode; children: ReactNode; hint?: ReactNode }) => (
   <label className="block">
-    <span className="mb-1 block text-[11px] font-medium text-zinc-500">{label}</span>
+    <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">{label}</span>
     {children}
     {hint && <span className="mt-1 block text-[11px] text-zinc-500 dark:text-zinc-400">{hint}</span>}
   </label>
@@ -392,7 +392,7 @@ function TxtInput({
               onClick={() => setLng(l)}
               className={cx(
                 'px-1.5 py-0.5 uppercase',
-                lng === l ? 'bg-brand-600 text-white' : 'bg-white text-zinc-500 dark:bg-zinc-900',
+                lng === l ? 'bg-brand-600 text-white' : 'bg-white text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400',
               )}
             >
               {l}
@@ -450,7 +450,7 @@ function FilterButton({
           ) : (
             <span className="text-zinc-500 dark:text-zinc-400">{t('All items')}</span>
           )}
-          <span className="text-xs text-brand-600">{t('Change')}</span>
+          <span className="text-xs text-brand-600 dark:text-brand-400">{t('Change')}</span>
         </button>
       </Row>
       {open && (
@@ -535,7 +535,7 @@ function CalcButton({
               <span className="font-sans text-zinc-500 dark:text-zinc-400">{t('Not set')}</span>
             )}
           </span>
-          <span className="text-xs text-brand-600">{t('Change')}</span>
+          <span className="text-xs text-brand-600 dark:text-brand-400">{t('Change')}</span>
         </button>
       </Row>
       {open && (
@@ -559,7 +559,7 @@ function CalcButton({
           }
         >
           <div className="space-y-4">
-            <p className="text-sm text-zinc-500">
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
               {t(
                 'Each measure counts or sums items. The formula combines them by name, for example a / b * 100. Items are taken as they were at the end of the report period.',
               )}
@@ -1222,7 +1222,9 @@ function BlockOptions({
           {block.type === 'riskTable' && (
             <>
               <div>
-                <span className="mb-1 block text-[11px] font-medium text-zinc-500">{t('Columns')}</span>
+                <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {t('Columns')}
+                </span>
                 <div className="space-y-1.5">
                   {(
                     [
@@ -1401,7 +1403,7 @@ function BlockOptions({
         />
       );
     default:
-      return <p className="text-xs text-zinc-500">{t('This block has no settings.')}</p>;
+      return <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('This block has no settings.')}</p>;
   }
 }
 
@@ -1542,7 +1544,7 @@ function FieldEditor({
             fields={sources.modules.find((m) => m.key === field.module)?.fields.map((f) => f.key) ?? []}
             ops={sources.calc.ops}
           />
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
             {t(
               'Until the author chooses by hand, the report shows the open records that match, highest first for risks.',
             )}
@@ -1551,7 +1553,7 @@ function FieldEditor({
       )}
       {field.type === 'list' && (
         <div>
-          <span className="mb-1 block text-[11px] font-medium text-zinc-500">{t('Columns')}</span>
+          <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">{t('Columns')}</span>
           <div className="space-y-2">
             {cols.map((c, i) => (
               <div key={i} className="rounded-lg border bg-white p-2 dark:bg-zinc-900">
@@ -1616,7 +1618,7 @@ function FieldEditor({
               {t('Column')}
             </Button>
           )}
-          <p className="mt-2 text-[11px] text-zinc-500">
+          <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
             {t(
               'The author adds the rows. A number column named "Progress" is drawn as a bar, choices like "On track" get a colour.',
             )}
@@ -2104,7 +2106,7 @@ export function ReportTypeEditor() {
           }}
         />
         {type.data.builtin && <Badge>{t('Built in')}</Badge>}
-        <div className="flex items-center gap-1 text-xs text-zinc-500">
+        <div className="flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
           <span className="hidden md:inline">{t('Sample data')}:</span>
           <select
             className="input w-auto py-1 text-xs"
@@ -2169,7 +2171,7 @@ export function ReportTypeEditor() {
         {/* pages and modules */}
         <aside className="flex w-56 shrink-0 flex-col overflow-y-auto border-r bg-white dark:bg-zinc-900">
           <div className="p-3">
-            <div className="mb-2 flex items-center justify-between text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+            <div className="mb-2 flex items-center justify-between text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
               {t('Pages')}
               <button
                 type="button"
@@ -2286,7 +2288,9 @@ export function ReportTypeEditor() {
             </div>
           </div>
           <div className="border-t p-3">
-            <div className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{t('Modules')}</div>
+            <div className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+              {t('Modules')}
+            </div>
             <p className="mb-2 text-[11px] text-zinc-500 dark:text-zinc-400">{t('Click or drag onto the page.')}</p>
             {groups.map((g) => (
               <div key={g} className="mb-3">
@@ -2457,7 +2461,7 @@ export function ReportTypeEditor() {
                   '-mb-px flex-1 border-b-2 px-2 py-2.5 text-sm',
                   panel === k
                     ? 'border-brand-600 font-medium text-brand-700 dark:text-brand-300'
-                    : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200',
+                    : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400',
                 )}
               >
                 {t(l)}
@@ -2520,7 +2524,7 @@ export function ReportTypeEditor() {
                     }
                   />
                   <div className="border-t pt-3">
-                    <span className="mb-1 block text-[11px] font-medium text-zinc-500">
+                    <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                       {t('Position and size on the grid')}
                     </span>
                     <div className="grid grid-cols-4 gap-2">
@@ -2586,7 +2590,7 @@ export function ReportTypeEditor() {
                   </div>
                 </div>
               ) : (
-                <p className="p-6 text-center text-sm text-zinc-500">
+                <p className="p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
                   {t('Select a block on the page, or add a module from the left.')}
                 </p>
               ))}
@@ -2609,7 +2613,7 @@ export function ReportTypeEditor() {
                   onChange={(v) => setPage((p) => ({ ...p, hideIfEmpty: v }))}
                   label={t('Leave the page out when it has nothing to show')}
                 />
-                <p className="text-[11px] text-zinc-500">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   {t('In the editor every page is shown, also those a report would leave out.')}
                 </p>
               </div>
@@ -2617,7 +2621,7 @@ export function ReportTypeEditor() {
 
             {panel === 'fields' && (
               <div>
-                <p className="p-4 pb-2 text-xs text-zinc-500">
+                <p className="p-4 pb-2 text-xs text-zinc-500 dark:text-zinc-400">
                   {t(
                     'Fields are what the author fills in for each report: texts, lists, a selection of records, or a figure calculated from the data. Place them on a page with the "Report field" module, or use them in texts as {{key}}.',
                   )}
@@ -2720,7 +2724,9 @@ export function ReportTypeEditor() {
                   />
                 </Row>
                 <div>
-                  <span className="mb-1 block text-[11px] font-medium text-zinc-500">{t('Page format')}</span>
+                  <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    {t('Page format')}
+                  </span>
                   <div className="flex gap-2">
                     {(Object.keys(FORMATS) as Format[]).map((k) => (
                       <button
@@ -2744,7 +2750,7 @@ export function ReportTypeEditor() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <span className="block text-[11px] font-medium text-zinc-500">{t('Header')}</span>
+                  <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">{t('Header')}</span>
                   <Check
                     label={t('Page title')}
                     checked={def.header.title}
@@ -2756,13 +2762,13 @@ export function ReportTypeEditor() {
                     onChange={(v) => update((d) => ({ ...d, header: { ...d.header, logo: v } }))}
                   />
                   {def.header.logo && !branding.logo && (
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                       {t('No logo yet. An administrator uploads it under Settings, Branding.')}
                     </p>
                   )}
                 </div>
                 <div className="space-y-2">
-                  <span className="block text-[11px] font-medium text-zinc-500">{t('Footer')}</span>
+                  <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">{t('Footer')}</span>
                   <TxtInput
                     value={def.footer.text}
                     onChange={(v) => update((d) => ({ ...d, footer: { ...d.footer, text: v } }), 'footer')}
@@ -2779,7 +2785,7 @@ export function ReportTypeEditor() {
                     onChange={(v) => update((d) => ({ ...d, footer: { ...d.footer, pageNumbers: v } }))}
                   />
                 </div>
-                <div className="rounded-lg bg-zinc-50 p-3 text-[11px] leading-relaxed text-zinc-500 dark:bg-zinc-800/50">
+                <div className="rounded-lg bg-zinc-50 p-3 text-[11px] leading-relaxed text-zinc-500 dark:bg-zinc-800/50 dark:text-zinc-400">
                   <div className="mb-1 font-medium text-zinc-600 dark:text-zinc-300">
                     {t('Placeholders for texts and titles')}
                   </div>

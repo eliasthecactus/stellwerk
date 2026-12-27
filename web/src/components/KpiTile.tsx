@@ -57,7 +57,7 @@ export function KpiTile({ k }: { k: Kpi }) {
       <div className="mt-2 flex items-end justify-between gap-3">
         <div>
           <div className="text-2xl font-semibold tabular-nums">{kpiValue(k, k.latest?.value)}</div>
-          <div className="text-xs text-zinc-500">
+          <div className="text-xs text-zinc-500 dark:text-zinc-400">
             {k.target !== null
               ? `${t('Target')} ${k.direction === 'up' ? '≥' : '≤'} ${kpiValue(k, k.target)}`
               : t('No target set')}

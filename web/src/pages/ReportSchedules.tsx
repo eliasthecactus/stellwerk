@@ -101,7 +101,7 @@ export function ReportSchedules({
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b text-left text-xs text-zinc-500">
+                <tr className="border-b text-left text-xs text-zinc-500 dark:text-zinc-400">
                   <th className="th">{t('Title')}</th>
                   <th className="th">{t('Type')}</th>
                   <th className="th">{t('Rhythm')}</th>
@@ -121,7 +121,7 @@ export function ReportSchedules({
                         </span>
                       )}
                     </td>
-                    <td className="td text-zinc-500">{t(s.typeName)}</td>
+                    <td className="td text-zinc-500 dark:text-zinc-400">{t(s.typeName)}</td>
                     <td className="td whitespace-nowrap">{t(CADENCE_LABEL[s.cadence])}</td>
                     <td className="td whitespace-nowrap tabular-nums">{s.enabled ? fmtDate(s.nextOn) : '—'}</td>
                     <td className="td whitespace-nowrap">
@@ -261,7 +261,7 @@ export function ReportSchedules({
               />
             )}
             <Toggle checked={draft.enabled} onChange={(v) => setDraft({ ...draft, enabled: v })} label={t('Enabled')} />
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t(
                 'A draft covers the calendar period that has ended and appears on the day after. It is not published by itself.',
               )}

@@ -148,7 +148,7 @@ export function FrameworkCompare() {
     <>
       <Link
         to={`/frameworks/${data.to.key}`}
-        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {name(data.to)}
@@ -213,11 +213,11 @@ export function FrameworkCompare() {
                     <tr key={`${r.status}${r.code}`} className="align-top">
                       <td className="td font-mono text-xs whitespace-nowrap">{r.code}</td>
                       <td className="td max-w-md text-sm">
-                        <span className={r.status === 'removed' ? 'text-zinc-500 line-through' : ''}>
+                        <span className={r.status === 'removed' ? 'text-zinc-500 line-through dark:text-zinc-400' : ''}>
                           {L((r.to ?? r.from)!.title)}
                         </span>
                         {r.status === 'changed' && (
-                          <span className="mt-1 block text-xs text-zinc-500">
+                          <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
                             {t('Before')}: {L(r.from!.title)}
                           </span>
                         )}

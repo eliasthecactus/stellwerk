@@ -43,7 +43,9 @@ function Matrix({ cells, kind }: { cells: Cell[]; kind: 'inherent' | 'residual' 
   return (
     <div className="flex gap-2">
       <div className="flex items-center">
-        <span className="-rotate-90 text-[11px] font-medium whitespace-nowrap text-zinc-500">{t('Likelihood')} →</span>
+        <span className="-rotate-90 text-[11px] font-medium whitespace-nowrap text-zinc-500 dark:text-zinc-400">
+          {t('Likelihood')} →
+        </span>
       </div>
       <div className="flex-1">
         <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${is.length}, minmax(0, 1fr))` }}>
@@ -67,7 +69,9 @@ function Matrix({ cells, kind }: { cells: Cell[]; kind: 'inherent' | 'residual' 
             }),
           )}
         </div>
-        <div className="mt-1.5 text-center text-[11px] font-medium text-zinc-500">{t('Impact')} →</div>
+        <div className="mt-1.5 text-center text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          {t('Impact')} →
+        </div>
       </div>
     </div>
   );
@@ -221,7 +225,7 @@ export function Dashboard() {
       {(!nothing || attention.length > 0) && (
         <Card title={t('Needs attention')} pad={false} className="mb-6">
           {attention.length === 0 ? (
-            <p className="flex items-center gap-2 p-5 text-sm text-zinc-500">
+            <p className="flex items-center gap-2 p-5 text-sm text-zinc-500 dark:text-zinc-400">
               <CheckCircle2 className="size-4 text-emerald-500" />
               {t('Nothing needs attention right now.')}
             </p>
@@ -278,10 +282,12 @@ export function Dashboard() {
                 to={`/m/${c.module}`}
                 className="card p-4 transition hover:border-brand-300 hover:shadow-sm dark:hover:border-brand-700"
               >
-                <div className="text-xs font-medium text-zinc-500">{L(mod(c.module).labelPlural)}</div>
+                <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  {L(mod(c.module).labelPlural)}
+                </div>
                 <div className="mt-1.5 flex items-baseline gap-2">
                   <span className="text-2xl font-semibold tabular-nums">{c.open}</span>
-                  <span className="text-xs text-zinc-500">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
                     {t('Open').toLowerCase()} · {c.total} {t('Total').toLowerCase()}
                   </span>
                 </div>
@@ -304,7 +310,7 @@ export function Dashboard() {
               <span className="text-3xl font-semibold tabular-nums">
                 {Math.round((data.recovery.proven / data.recovery.critical) * 100)}%
               </span>
-              <span className="text-sm text-zinc-500">
+              <span className="text-sm text-zinc-500 dark:text-zinc-400">
                 {data.recovery.proven} / {data.recovery.critical} {t('processes of high or critical criticality')}
               </span>
             </div>
@@ -338,7 +344,7 @@ export function Dashboard() {
               <span className="text-3xl font-semibold tabular-nums">
                 {Math.round((o.assurance.counts.proven / o.assurance.applicable) * 100)}%
               </span>
-              <span className="text-sm text-zinc-500">
+              <span className="text-sm text-zinc-500 dark:text-zinc-400">
                 {o.assurance.counts.proven} / {o.assurance.applicable} {t('applicable controls')}
               </span>
             </div>
@@ -356,7 +362,7 @@ export function Dashboard() {
             </div>
             {o.assurance.testsDue.length > 0 && (
               <div className="mt-5 border-t pt-4">
-                <div className="mb-2 text-xs font-medium text-zinc-500">{t('Tests due')}</div>
+                <div className="mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">{t('Tests due')}</div>
                 <ul className="space-y-1.5">
                   {o.assurance.testsDue.slice(0, 5).map((c: any) => (
                     <li key={c.id}>
@@ -368,7 +374,9 @@ export function Dashboard() {
                         <span
                           className={cx(
                             'shrink-0 text-xs tabular-nums',
-                            c.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500',
+                            c.overdue
+                              ? 'font-medium text-red-600 dark:text-red-400'
+                              : 'text-zinc-500 dark:text-zinc-400',
                           )}
                         >
                           {fmtDate(c.next_test)}
@@ -397,7 +405,7 @@ export function Dashboard() {
               <span className="text-3xl font-semibold tabular-nums">
                 {ikt.stats.average === null ? '—' : ikt.stats.average.toFixed(1)}
               </span>
-              <span className="text-sm text-zinc-500">
+              <span className="text-sm text-zinc-500 dark:text-zinc-400">
                 / {ikt.max} {t('average maturity')}
                 {ikt.stats.target !== null ? ` · ${t('Target')} ${ikt.stats.target.toFixed(1)}` : ''}
               </span>
@@ -413,7 +421,7 @@ export function Dashboard() {
                 </div>
               ))}
             </div>
-            <p className="mt-4 text-xs text-zinc-500">
+            <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
               {ikt.stats.assessed} / {ikt.stats.applicable} {t('rated')}
               {ikt.stats.belowTarget ? ` · ${ikt.stats.belowTarget} ${t('below target')}` : ''}
             </p>
@@ -433,7 +441,7 @@ export function Dashboard() {
                 const S = SEVERITY[s];
                 return (
                   <Link key={s} to="/gaps" className="rounded-lg border p-3 hover:border-brand-300">
-                    <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+                    <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                       <S.icon className={cx('size-4', S.tone)} />
                       {t(S.label)}
                     </div>
@@ -459,7 +467,7 @@ export function Dashboard() {
                   <Link to={`/acknowledgements/${c.id}`} className="block hover:opacity-80">
                     <div className="flex items-center justify-between gap-2 text-sm">
                       <span className="truncate">
-                        {c.policy_title} <span className="text-zinc-500">v{c.version}</span>
+                        {c.policy_title} <span className="text-zinc-500 dark:text-zinc-400">v{c.version}</span>
                       </span>
                       {c.overdue && (
                         <span className="shrink-0 text-xs font-medium text-red-600 dark:text-red-400">
@@ -485,7 +493,7 @@ export function Dashboard() {
                     onClick={() => setKind(k)}
                     className={cx(
                       'rounded-md px-2.5 py-1',
-                      kind === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500',
+                      kind === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500 dark:text-zinc-400',
                     )}
                   >
                     {t(k === 'inherent' ? 'Inherent' : 'Residual')}
@@ -517,7 +525,7 @@ export function Dashboard() {
                   : 0}
                 %
               </span>
-              <span className="text-sm text-zinc-500">
+              <span className="text-sm text-zinc-500 dark:text-zinc-400">
                 {L(mod('controls').statuses.find((s) => s.value === 'implemented')!.label).toLowerCase()}
               </span>
             </div>
@@ -538,7 +546,7 @@ export function Dashboard() {
         {count('incidents') && (
           <Card title={t('Open incidents by severity')}>
             {data.incidentsBySeverity.length === 0 ? (
-              <p className="text-sm text-zinc-500">{t('No open incidents.')}</p>
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('No open incidents.')}</p>
             ) : (
               <div className="space-y-2.5">
                 {severity!
@@ -560,11 +568,13 @@ export function Dashboard() {
             )}
             {months.length > 0 && (
               <div className="mt-6">
-                <div className="mb-2 text-xs font-medium text-zinc-500">{t('Incidents per month')}</div>
+                <div className="mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  {t('Incidents per month')}
+                </div>
                 <div className="flex h-24 items-end gap-1.5">
                   {months.map((m) => (
                     <div key={m.month} className="flex flex-1 flex-col items-center gap-1" title={`${m.month}: ${m.n}`}>
-                      <span className="text-[11px] text-zinc-500 tabular-nums">{m.n}</span>
+                      <span className="text-[11px] text-zinc-500 tabular-nums dark:text-zinc-400">{m.n}</span>
                       <div
                         className="w-full max-w-8 rounded-t bg-brand-500"
                         style={{ height: `${(m.n / maxMonth) * 56 + 2}px` }}
@@ -590,11 +600,12 @@ export function Dashboard() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate">
-                        <span className="font-mono text-xs text-zinc-500">{d.record.ref}</span> {d.record.title}
+                        <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{d.record.ref}</span>{' '}
+                        {d.record.title}
                       </span>
                       <Badge color={DEADLINE_STATE[d.state as 'open'][1]}>{timeLeft(d.hoursLeft)}</Badge>
                     </div>
-                    <div className="truncate text-xs text-zinc-500">
+                    <div className="truncate text-xs text-zinc-500 dark:text-zinc-400">
                       {d.name} · {t('by')} {fmtDateTime(d.due)}
                     </div>
                   </Link>
@@ -608,13 +619,13 @@ export function Dashboard() {
             title={t('Risks above the appetite')}
             pad={false}
             actions={
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {t('risk appetite')} {data.appetite.appetite}
               </span>
             }
           >
             {data.appetite.above.length === 0 ? (
-              <p className="p-5 text-sm text-zinc-500">{t('No open risk is above the appetite.')}</p>
+              <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('No open risk is above the appetite.')}</p>
             ) : (
               <ul className="max-h-80 divide-y overflow-y-auto">
                 {data.appetite.above.map((r: any) => (
@@ -625,7 +636,7 @@ export function Dashboard() {
                     >
                       <span className="w-8 shrink-0 text-right font-semibold tabular-nums">{r.score}</span>
                       <span className="min-w-0 flex-1 truncate">
-                        <span className="font-mono text-xs text-zinc-500">{r.ref}</span> {r.title}
+                        <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{r.ref}</span> {r.title}
                       </span>
                       <Badge color={r.accepted ? 'green' : 'red'}>{t(r.accepted ? 'accepted' : 'not accepted')}</Badge>
                     </Link>
@@ -639,7 +650,7 @@ export function Dashboard() {
           <div id="due" className="scroll-mt-4">
             <Card title={t('Due and overdue')} pad={false}>
               {data.due.length === 0 ? (
-                <p className="p-5 text-sm text-zinc-500">{t('Nothing due in the next 30 days.')}</p>
+                <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('Nothing due in the next 30 days.')}</p>
               ) : (
                 <ul className="max-h-80 divide-y overflow-y-auto">
                   {data.due.map((d: any) => (
@@ -648,12 +659,16 @@ export function Dashboard() {
                         to={`/m/${d.module}/${d.id}`}
                         className="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
                       >
-                        <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{d.ref}</span>
+                        <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                          {d.ref}
+                        </span>
                         <span className="flex-1 truncate">{d.title}</span>
                         <span
                           className={cx(
                             'shrink-0 text-xs tabular-nums',
-                            d.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500',
+                            d.overdue
+                              ? 'font-medium text-red-600 dark:text-red-400'
+                              : 'text-zinc-500 dark:text-zinc-400',
                           )}
                         >
                           {fmtDate(d.date)}
@@ -672,9 +687,11 @@ export function Dashboard() {
             <ul className="divide-y">
               {data.recent.map((a: any) => (
                 <li key={a.seq} className="flex items-center gap-3 px-5 py-2.5 text-sm">
-                  <span className="w-36 shrink-0 text-xs text-zinc-500 tabular-nums">{fmtDateTime(a.ts)}</span>
+                  <span className="w-36 shrink-0 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                    {fmtDateTime(a.ts)}
+                  </span>
                   <span className="w-40 shrink-0 truncate font-medium">{a.actor}</span>
-                  <span className="w-36 shrink-0 font-mono text-xs text-zinc-500">{a.action}</span>
+                  <span className="w-36 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{a.action}</span>
                   <span className="flex-1 truncate text-zinc-600 dark:text-zinc-400">{a.summary}</span>
                 </li>
               ))}

@@ -197,7 +197,7 @@ function AddReference({
         {search.isFetching && <Spinner />}
         {search.isError && <p className="text-sm text-red-600">{errorText(search.error)}</p>}
         {search.data && !search.isFetching && search.data.items.length === 0 && (
-          <p className="text-sm text-zinc-500">{t('Nothing found.')}</p>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('Nothing found.')}</p>
         )}
         <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border empty:hidden">
           {(search.data?.items || []).map((r) => {
@@ -207,7 +207,7 @@ function AddReference({
                 <Icon className="size-4 shrink-0 text-zinc-400" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{r.title}</span>
-                  <span className="block truncate text-xs text-zinc-500">
+                  <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
                     {sub(r, r.meta.plugin ? '' : r.external_id)}
                   </span>
                 </span>
@@ -338,7 +338,7 @@ export function ReferencesCard({
         }
       >
         {references.length === 0 ? (
-          <p className="p-5 text-sm text-zinc-500">{t('No references yet.')}</p>
+          <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('No references yet.')}</p>
         ) : (
           <ul className="divide-y">
             {references.map((r) => {
@@ -348,7 +348,9 @@ export function ReferencesCard({
                   <Icon className="size-3.5 shrink-0 text-zinc-400" />
                   {r.gone_at ? (
                     <div className="min-w-0 flex-1">
-                      <span className="block truncate text-xs text-zinc-500">{sub(r, label(r))}</span>
+                      <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                        {sub(r, label(r))}
+                      </span>
                       <span className="block truncate text-zinc-600 dark:text-zinc-300">{r.title}</span>
                       <span className="block truncate text-xs text-amber-700 dark:text-amber-400">
                         {t(GONE[r.source])} · {t('copy from')} {fmtDate(r.seen_at ?? r.created_at ?? r.gone_at)}
@@ -358,7 +360,7 @@ export function ReferencesCard({
                   ) : (
                     <div className="min-w-0 flex-1">
                       <a href={r.url || undefined} target="_blank" rel="noopener noreferrer" className="block">
-                        <span className="block truncate text-xs text-zinc-500">
+                        <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
                           {sub(r, label(r))}
                           {r.meta.archived === 'yes' && ` · ${t('Archived in TOPdesk')}`}
                         </span>

@@ -60,7 +60,7 @@ export function ThreatsCard({ rec, editable }: { rec: Rec; editable: boolean }) 
       }
     >
       {data.threats.length === 0 ? (
-        <p className="p-5 text-sm text-zinc-500">
+        <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">
           {t(
             'No threat or weakness from the catalogue is linked. Pick the ones this risk is built from: they suggest the controls that usually counter them.',
           )}
@@ -72,7 +72,7 @@ export function ThreatsCard({ rec, editable }: { rec: Rec; editable: boolean }) 
               <Badge color={x.kind === 'threat' ? 'red' : 'amber'}>
                 {t(x.kind === 'threat' ? 'Threat' : 'Weakness')}
               </Badge>
-              {x.code && <span className="font-mono text-xs text-zinc-500">{x.code}</span>}
+              {x.code && <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{x.code}</span>}
               <Link
                 to={`/m/threats/${x.id}`}
                 className="min-w-0 flex-1 truncate hover:text-brand-600 dark:hover:text-brand-400"
@@ -103,11 +103,14 @@ export function ThreatsCard({ rec, editable }: { rec: Rec; editable: boolean }) 
                 <span className="min-w-0 flex-1">
                   <Link
                     to={`/m/controls/${s.id}`}
-                    className={cx('hover:text-brand-600 dark:hover:text-brand-400', s.linked && 'text-zinc-500')}
+                    className={cx(
+                      'hover:text-brand-600 dark:hover:text-brand-400',
+                      s.linked && 'text-zinc-500 dark:text-zinc-400',
+                    )}
                   >
                     {s.title}
                   </Link>
-                  <span className="block text-xs text-zinc-500">
+                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
                     {s.linked ? t('Linked') : `${t('From')} ${s.from.join(', ')}`}
                   </span>
                 </span>
@@ -195,7 +198,7 @@ function CatalogueModal({
             onClick={() => setKind(k)}
             className={cx(
               'rounded-lg px-3 py-1.5 text-sm',
-              kind === k ? 'bg-zinc-200 font-medium dark:bg-zinc-700' : 'text-zinc-500',
+              kind === k ? 'bg-zinc-200 font-medium dark:bg-zinc-700' : 'text-zinc-500 dark:text-zinc-400',
             )}
           >
             {t(k === 'threat' ? 'Threats' : 'Weaknesses')}
@@ -212,13 +215,15 @@ function CatalogueModal({
       <ul className="max-h-[55vh] divide-y overflow-y-auto rounded-lg border">
         {items.map((x) => (
           <li key={x.id} className="flex items-start gap-3 px-3 py-2 text-sm">
-            <span className="w-14 shrink-0 font-mono text-xs text-zinc-500">{x.data.code}</span>
+            <span className="w-14 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{x.data.code}</span>
             <span className="min-w-0 flex-1">
               <span className="font-medium">{x.title}</span>
-              {x.data.description && <span className="block text-xs text-zinc-500">{x.data.description}</span>}
+              {x.data.description && (
+                <span className="block text-xs text-zinc-500 dark:text-zinc-400">{x.data.description}</span>
+              )}
             </span>
             {linked.has(x.id) ? (
-              <span className="text-xs text-zinc-500">{t('Linked')}</span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">{t('Linked')}</span>
             ) : (
               <Button size="sm" loading={link.isPending && link.variables?.id === x.id} onClick={() => link.mutate(x)}>
                 {t('Link')}
@@ -226,7 +231,9 @@ function CatalogueModal({
             )}
           </li>
         ))}
-        {data && items.length === 0 && <li className="px-3 py-4 text-sm text-zinc-500">{t('Nothing found.')}</li>}
+        {data && items.length === 0 && (
+          <li className="px-3 py-4 text-sm text-zinc-500 dark:text-zinc-400">{t('Nothing found.')}</li>
+        )}
       </ul>
     </Modal>
   );

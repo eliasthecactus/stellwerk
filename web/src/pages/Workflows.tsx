@@ -101,8 +101,8 @@ export function Workflows() {
                 <h3 className="font-semibold">{w.name}</h3>
                 <Badge color={w.enabled ? 'green' : 'gray'}>{t(w.enabled ? 'Enabled' : 'Disabled')}</Badge>
               </div>
-              <p className="mt-1 line-clamp-2 text-sm text-zinc-500">{w.description}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+              <p className="mt-1 line-clamp-2 text-sm text-zinc-500 dark:text-zinc-400">{w.description}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="inline-flex items-center gap-1">
                   <Zap className="size-3.5" />
                   {describe(w.definition, meta.modules)}
@@ -464,7 +464,7 @@ function HttpStep({
                   onChange({ ...step, save: save.map((y, j) => (j === i ? { ...y, path: e.target.value } : y)) })
                 }
               />
-              <span className="text-sm text-zinc-500">→</span>
+              <span className="text-sm text-zinc-500 dark:text-zinc-400">→</span>
               <select
                 className="input w-56"
                 value={x.field}
@@ -499,7 +499,7 @@ function HttpStep({
           >
             {t('Add a value')}
           </Button>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t(
               'For example the number of a ticket the call created. The path points into the JSON answer; empty takes the whole answer.',
             )}
@@ -631,7 +631,7 @@ export function WorkflowEditor() {
     <>
       <Link
         to="/workflows"
-        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t('Workflows')}
@@ -978,15 +978,19 @@ export function WorkflowEditor() {
               {!runs.data ? (
                 <Spinner />
               ) : runs.data.length === 0 ? (
-                <p className="p-5 text-sm text-zinc-500">{t('No runs yet.')}</p>
+                <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('No runs yet.')}</p>
               ) : (
                 <ul className="max-h-[32rem] divide-y overflow-y-auto">
                   {runs.data.map((r) => (
                     <li key={r.id} className="px-5 py-3 text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-zinc-500 tabular-nums">{fmtDateTime(r.started_at)}</span>
+                        <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                          {fmtDateTime(r.started_at)}
+                        </span>
                         <span className="flex items-center gap-2">
-                          {r.version !== null && <span className="font-mono text-xs text-zinc-500">v{r.version}</span>}
+                          {r.version !== null && (
+                            <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">v{r.version}</span>
+                          )}
                           <Badge color={RUN_COLOR[r.status]}>{r.status}</Badge>
                         </span>
                       </div>
@@ -1035,7 +1039,9 @@ export function WorkflowEditor() {
                     </li>
                   )}
                   {runs.data.length >= 500 && (
-                    <li className="px-5 py-3 text-xs text-zinc-500">{t('The 500 latest runs are shown.')}</li>
+                    <li className="px-5 py-3 text-xs text-zinc-500 dark:text-zinc-400">
+                      {t('The 500 latest runs are shown.')}
+                    </li>
                   )}
                 </ul>
               )}

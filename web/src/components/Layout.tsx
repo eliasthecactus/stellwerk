@@ -131,7 +131,7 @@ function UserMenu({ entries, onLogout }: { entries: NavEntry[]; onLogout: () => 
       </button>
       {open && (
         <div role="menu" className="card absolute right-0 z-40 mt-1.5 w-56 p-1 shadow-xl">
-          <div className="truncate px-2.5 py-1.5 text-xs text-zinc-500">{me.email}</div>
+          <div className="truncate px-2.5 py-1.5 text-xs text-zinc-500 dark:text-zinc-400">{me.email}</div>
           {entries.map((e) => {
             const Icon = iconFor(e.icon);
             return (
@@ -253,7 +253,9 @@ export function Layout({ children }: { children: ReactNode }) {
       {!branding.logo && (
         <span className="min-w-0">
           <span className="block truncate text-sm leading-tight font-semibold">{productName(branding)}</span>
-          <span className="block truncate text-xs leading-tight text-zinc-500">{orgName || 'ISMS'}</span>
+          <span className="block truncate text-xs leading-tight text-zinc-500 dark:text-zinc-400">
+            {orgName || 'ISMS'}
+          </span>
         </span>
       )}
     </Link>

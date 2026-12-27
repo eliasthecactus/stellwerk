@@ -195,7 +195,7 @@ export function AdminSettings() {
               '-mb-px border-b-2 px-3.5 py-2 text-sm whitespace-nowrap',
               tab === k
                 ? 'border-brand-600 font-medium text-brand-700 dark:text-brand-300'
-                : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200',
+                : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400',
             )}
           >
             {t(label)}
@@ -349,7 +349,7 @@ export function AdminSettings() {
               }
             >
               <div className="space-y-4">
-                <p className="text-sm text-zinc-500">
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
                   {t(
                     'Works with Microsoft Entra ID and any other OpenID Connect provider (Keycloak, Okta, Authentik, Google). Register a web application there and enter this redirect URI:',
                   )}
@@ -409,7 +409,7 @@ export function AdminSettings() {
                 onChange={(v) => set('auth.localEnabled', v)}
                 label={t('Allow sign-in with email and password')}
               />
-              <p className="mt-2 text-sm text-zinc-500">
+              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
                 {t(
                   'Keep this on until single sign-on is tested. When it is off, only the emergency administrator ({email}) signs in with a password: it always can, and single sign-on and SCIM never change it.',
                 ).replace('{email}', data.adminEmail)}
@@ -423,7 +423,7 @@ export function AdminSettings() {
             actions={<Toggle name="SCIM 2.0" checked={s.scim.enabled} onChange={(v) => set('scim.enabled', v)} />}
           >
             <div className="space-y-4">
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
                 {t(
                   'The identity provider creates, updates and disables users and groups here. In Entra ID: Enterprise application → Provisioning → Automatic, then enter the tenant URL and a secret token. Assign roles to the provisioned groups under Groups.',
                 )}
@@ -447,9 +447,10 @@ export function AdminSettings() {
                   {(tokens.data || []).map((tk) => (
                     <li key={tk.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                       <span className="flex-1">
-                        {tk.name} <span className="font-mono text-xs text-zinc-500">{tk.prefix}…</span>
+                        {tk.name}{' '}
+                        <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{tk.prefix}…</span>
                       </span>
-                      <span className="text-xs text-zinc-500">
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400">
                         {tk.last_used_at ? fmtDateTime(tk.last_used_at) : t('Never')}
                       </span>
                       <button
@@ -461,7 +462,7 @@ export function AdminSettings() {
                       </button>
                     </li>
                   ))}
-                  {!tokens.data?.length && <li className="px-3 py-2 text-sm text-zinc-500">—</li>}
+                  {!tokens.data?.length && <li className="px-3 py-2 text-sm text-zinc-500 dark:text-zinc-400">—</li>}
                 </ul>
               </div>
             </div>
@@ -512,7 +513,7 @@ export function AdminSettings() {
                 )}
                 {s.mail.transport === 'graph' && (
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <p className="text-sm text-zinc-500 sm:col-span-2">
+                    <p className="text-sm text-zinc-500 sm:col-span-2 dark:text-zinc-400">
                       {t('Needs an app registration with the application permission')} <code>Mail.Send</code>{' '}
                       {t('and admin consent. Limit it to the sender mailbox with an application access policy.')}
                     </p>
@@ -555,12 +556,12 @@ export function AdminSettings() {
               >
                 {(outbox.data || []).map((m) => (
                   <li key={m.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
-                    <span className="w-32 shrink-0 text-xs text-zinc-500 tabular-nums">
+                    <span className="w-32 shrink-0 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                       {fmtDateTime(m.created_at)}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{m.subject}</span>
-                      <span className="block truncate text-xs text-zinc-500">
+                      <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
                         {m.recipient}
                         {m.last_error ? ` · ${m.last_error}` : ''}
                       </span>
@@ -570,7 +571,7 @@ export function AdminSettings() {
                     </Badge>
                   </li>
                 ))}
-                {!outbox.data?.length && <li className="px-5 py-4 text-sm text-zinc-500">—</li>}
+                {!outbox.data?.length && <li className="px-5 py-4 text-sm text-zinc-500 dark:text-zinc-400">—</li>}
               </ul>
             </Card>
           </>
@@ -667,12 +668,12 @@ export function AdminSettings() {
                     onChange={(v) => set('ai.shareContext', v)}
                     label={t('Send the other fields and links of the record as context')}
                   />
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     {t(
                       'The text of the field, and with this switch the rest of the record, is sent to the provider. Choose a provider that your data protection rules allow.',
                     )}
                   </p>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     {t(
                       'The chat "Ask the ISMS" is offered to everybody whose role holds the permission "AI chat: ask the ISMS". Set it under Administration, Roles.',
                     )}
@@ -833,7 +834,7 @@ export function AdminSettings() {
                   onChange={(v) => set('notifications.reminders', v)}
                   label={t('Remind owners when a date comes close or has passed')}
                 />
-                <p className="mt-1 text-xs text-zinc-500">
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                   {t(
                     'Due dates, review dates, contract ends, expiring evidence and reporting deadlines of incidents. One mail when the date comes close, one when it has passed. Everybody can switch this off in their profile.',
                   )}
@@ -855,7 +856,7 @@ export function AdminSettings() {
                   onChange={(v) => set('notifications.digest', v)}
                   label={t('Send a weekly summary')}
                 />
-                <p className="mt-1 text-xs text-zinc-500">
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                   {t(
                     'What is overdue, what is due in the next seven days, and which approvals and policies wait. People with nothing on their desk get no mail.',
                   )}
@@ -908,7 +909,7 @@ export function AdminSettings() {
                     onChange={(e) => set('risk.appetite', Number(e.target.value))}
                   />
                 </FormRow>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   {t(
                     'Who may accept a risk is decided by the permission "Risks: accept formally" (roles ISMS Manager and Administrator).',
                   )}
@@ -939,7 +940,7 @@ export function AdminSettings() {
                   onChange={(v) => set('exceptions.selfApproval', v)}
                   label={t('The requester or owner may approve their own exception (small teams)')}
                 />
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   {t(
                     'Who may approve exceptions is decided by the permission "Exceptions: approve or reject" (role ISMS Manager).',
                   )}
@@ -999,7 +1000,7 @@ export function AdminSettings() {
                   onChange={(v) => set('training.phishingPerPerson', v)}
                   label={t('Keep phishing results per person')}
                 />
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   {t(
                     'Off: only counts are kept, and the names in an import are not stored. Per-person results are employee data: agree on them with the employee representatives and data protection first. Only people who manage campaigns see them.',
                   )}
@@ -1067,7 +1068,7 @@ export function AdminSettings() {
                         value={d.hours}
                         onChange={(e) => set(`incidents.deadlines.${i}.hours`, Number(e.target.value))}
                       />
-                      <span className="text-zinc-500">{t('hours, for')}</span>
+                      <span className="text-zinc-500 dark:text-zinc-400">{t('hours, for')}</span>
                       <select
                         className="input w-auto"
                         aria-label={t('Applies to')}
@@ -1177,11 +1178,13 @@ export function AdminAudit() {
               <tbody className="divide-y">
                 {data.items.map((a: any) => (
                   <tr key={a.seq} title={a.hash}>
-                    <td className="td whitespace-nowrap text-zinc-500 tabular-nums">{fmtDateTime(a.ts)}</td>
+                    <td className="td whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">
+                      {fmtDateTime(a.ts)}
+                    </td>
                     <td className="td whitespace-nowrap">{a.actor}</td>
                     <td className="td font-mono text-xs whitespace-nowrap">{a.action}</td>
                     <td className="td max-w-md truncate text-zinc-600 dark:text-zinc-400">{a.summary}</td>
-                    <td className="td font-mono text-xs text-zinc-500">{a.ip}</td>
+                    <td className="td font-mono text-xs text-zinc-500 dark:text-zinc-400">{a.ip}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1189,7 +1192,7 @@ export function AdminAudit() {
           </div>
         )}
         {data && (
-          <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-zinc-500">
+          <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-zinc-500 dark:text-zinc-400">
             <span className="tabular-nums">
               {offset + 1}–{Math.min(offset + 100, data.total)} {t('of')} {data.total}
             </span>
@@ -1276,7 +1279,7 @@ function MailPreview({ name, accent, logo }: { name: string; accent: string; log
           </span>
         </div>
       </div>
-      <p className="mt-1.5 text-xs text-zinc-500">
+      <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
         {t(
           'The logo travels in the mail as an attached PNG image, so mail clients show it without loading anything from the web.',
         )}
@@ -1386,7 +1389,7 @@ function Certificates() {
           </label>
         }
       >
-        <p className="mb-4 text-sm text-zinc-500">
+        <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
           {t(
             'Certificates of your own certificate authority, or the self-signed certificate of a server, that connections from here should accept. They apply to mail (SMTP), single sign-on, TOPdesk, d.3, the AI connection, Microsoft Graph and webhooks. Upload the root certificate, never a private key.',
           )}
@@ -1401,10 +1404,10 @@ function Certificates() {
                   <Badge>{t(certKind(c))}</Badge>
                   {c.expired && <Badge color="red">{t('Expired')}</Badge>}
                 </div>
-                <div className="truncate text-xs text-zinc-500" title={c.subject}>
+                <div className="truncate text-xs text-zinc-500 dark:text-zinc-400" title={c.subject}>
                   {c.subject}
                 </div>
-                <div className="text-xs text-zinc-500">
+                <div className="text-xs text-zinc-500 dark:text-zinc-400">
                   {t('Valid until')} {fmtDateTime(c.validTo)} ·{' '}
                   <span className="font-mono" title={c.fingerprint}>
                     SHA-256 {shortFp(c.fingerprint)}
@@ -1424,14 +1427,14 @@ function Certificates() {
             </li>
           ))}
           {!list.data?.length && (
-            <li className="px-3 py-3 text-sm text-zinc-500">
+            <li className="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400">
               {t('No own certificates. Only the publicly trusted ones are accepted.')}
             </li>
           )}
         </ul>
       </Card>
       <Card title={t('Check a connection')}>
-        <p className="mb-3 text-sm text-zinc-500">
+        <p className="mb-3 text-sm text-zinc-500 dark:text-zinc-400">
           {t(
             'Shows whether a server is trusted from here and which certificates it presents. Port 25 and 587 are checked with STARTTLS.',
           )}
@@ -1488,10 +1491,10 @@ function Certificates() {
                       <Badge>{t(certKind(c))}</Badge>
                       {c.known && <Badge color="green">{t('Trusted here')}</Badge>}
                     </div>
-                    <div className="truncate text-xs text-zinc-500" title={c.issuer}>
+                    <div className="truncate text-xs text-zinc-500 dark:text-zinc-400" title={c.issuer}>
                       {t('Issued by')} {c.issuer}
                     </div>
-                    <div className="text-xs text-zinc-500">
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">
                       {t('Valid until')} {fmtDateTime(c.validTo)} ·{' '}
                       <span className="font-mono" title={c.fingerprint}>
                         SHA-256 {shortFp(c.fingerprint)}
@@ -1520,7 +1523,7 @@ function Certificates() {
               ))}
             </ul>
             {!check.trusted && !check.chain.some((c) => c.ca || c.subject === c.issuer) && (
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 {t('The server does not send its root certificate. Upload it from your certificate authority.')}
               </p>
             )}
@@ -1640,7 +1643,7 @@ function ServerCertificate() {
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
           {t('The server always answers with HTTPS.')}{' '}
           {t(SOURCE_TEXT[data.source]).replace('{days}', String(data.renewDays))}
         </p>
@@ -1662,13 +1665,13 @@ function ServerCertificate() {
               c.daysLeft < 30 && <Badge color="amber">{t('{n} days left').replace('{n}', String(c.daysLeft))}</Badge>
             )}
           </div>
-          <div className="truncate text-xs text-zinc-500" title={c.issuer}>
+          <div className="truncate text-xs text-zinc-500 dark:text-zinc-400" title={c.issuer}>
             {t('Issued by')} {c.issuer}
           </div>
-          <div className="text-xs text-zinc-500">
+          <div className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Names')}: {c.altNames.join(', ') || '—'}
           </div>
-          <div className="text-xs text-zinc-500">
+          <div className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Valid until')} {fmtDateTime(c.validTo)} ·{' '}
             <span className="font-mono" title={c.fingerprint}>
               SHA-256 {shortFp(c.fingerprint)}
@@ -1687,12 +1690,12 @@ function ServerCertificate() {
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <KeyRound className="size-4 text-brand-600" />
               <span className="font-medium">{t('Open certificate request')}</span>
-              <span className="text-xs text-zinc-500">{fmtDateTime(data.pending.createdAt)}</span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">{fmtDateTime(data.pending.createdAt)}</span>
             </div>
-            <div className="text-xs text-zinc-500">
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
               {data.pending.subject} · {data.pending.altNames.join(', ')}
             </div>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t(
                 'Send the request to your certificate authority. When the signed certificate comes back, upload it here. The key was made on the server and never leaves it.',
               )}
@@ -1857,7 +1860,7 @@ function ServerCertificate() {
                 />
               </FormRow>
             </div>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t(
                 'An RSA key with 2048 bits is made on the server. The current certificate stays in use until the signed one is uploaded.',
               )}
@@ -1924,7 +1927,7 @@ function ServerCertificate() {
                 </div>
               </FormRow>
             )}
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t('The certificate is checked first and then used at once, without a restart.')}
             </p>
           </div>
@@ -2096,7 +2099,7 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
                   'The backup was checked and the current state saved. The server restarts now to apply it. You will be taken to the sign-in page when it is back.',
                 )
               : t('The backup was checked and is staged. Restart the container to apply it.')}
-            <p className="mt-2 text-xs text-zinc-500">
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
               {t(
                 'If the server does not come back within a minute, start the container again. It needs a restart policy such as "unless-stopped" to restart on its own.',
               )}
@@ -2113,13 +2116,13 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs">{loc.dir}</span>
             {loc.writable && loc.free !== null && (
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {t('{free} free of {total}')
                   .replace('{free}', bytes(loc.free))
                   .replace('{total}', bytes(loc.total ?? 0))}
               </span>
             )}
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
               · {t('Time zone')}: {data.timezone}
             </span>
           </div>
@@ -2159,7 +2162,7 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
               {text('backup.notify', { placeholder: 'it@example.com' })}
             </FormRow>
           </div>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Save the settings at the top after changing the password or the addresses.')}
           </p>
         </div>
@@ -2201,7 +2204,7 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
                   )}
                   {sc.lastStatus === 'ok' && <Badge color="green">{t('OK')}</Badge>}
                 </div>
-                <div className="text-xs text-zinc-500">
+                <div className="text-xs text-zinc-500 dark:text-zinc-400">
                   {when(sc)} · {t('keeps {n}').replace('{n}', String(sc.keep))}
                   {sc.nextRunAt && ` · ${t('next')} ${fmtDateTime(sc.nextRunAt)}`}
                   {sc.lastRunAt && ` · ${t('last')} ${fmtDateTime(sc.lastRunAt)}`}
@@ -2237,7 +2240,9 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
             </li>
           ))}
           {!data.schedules.length && (
-            <li className="px-3 py-3 text-sm text-zinc-500">{t('No schedule yet. Backups are only made by hand.')}</li>
+            <li className="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400">
+              {t('No schedule yet. Backups are only made by hand.')}
+            </li>
           )}
         </ul>
       </Card>
@@ -2274,7 +2279,7 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
           </div>
         }
       >
-        <p className="mb-3 text-sm text-zinc-500">
+        <p className="mb-3 text-sm text-zinc-500 dark:text-zinc-400">
           {t(
             'A backup holds the database, the attachments, the secret key and the server certificate. Restoring one replaces all current data; the current state is backed up first.',
           )}
@@ -2296,7 +2301,7 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
                   </Badge>
                   {f.encrypted && <Lock className="size-3.5 text-zinc-400" aria-label={t('Encrypted')} />}
                 </div>
-                <div className="truncate font-mono text-xs text-zinc-500" title={f.name}>
+                <div className="truncate font-mono text-xs text-zinc-500 dark:text-zinc-400" title={f.name}>
                   {f.name} · {bytes(f.size)}
                 </div>
               </div>
@@ -2326,7 +2331,9 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
               </button>
             </li>
           ))}
-          {!data.backups.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No backups yet.')}</li>}
+          {!data.backups.length && (
+            <li className="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400">{t('No backups yet.')}</li>
+          )}
         </ul>
       </Card>
 
@@ -2413,7 +2420,7 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
               </FormRow>
             </div>
             <Toggle checked={!!edit.enabled} onChange={(v) => setEdit({ ...edit, enabled: v })} label={t('Active')} />
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {edit.frequency && edit.time && when(edit as Schedule)} · {t('Time zone')}: {data.timezone}
             </p>
           </div>
@@ -2443,7 +2450,7 @@ function Backups({ text }: { text: (path: string, props?: any) => React.ReactNod
           <div className="space-y-4 text-sm">
             <div className="rounded-lg border px-3 py-2">
               <div className="font-medium">{fmtDateTime(restore.file.createdAt)}</div>
-              <div className="font-mono text-xs text-zinc-500">{restore.file.name}</div>
+              <div className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{restore.file.name}</div>
             </div>
             <p>
               {t(
@@ -2552,7 +2559,7 @@ function HttpConnections() {
           <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
             <div className="min-w-0 flex-1">
               <div className="font-medium">{c.name}</div>
-              <div className="truncate font-mono text-xs text-zinc-500">{c.baseUrl}</div>
+              <div className="truncate font-mono text-xs text-zinc-500 dark:text-zinc-400">{c.baseUrl}</div>
             </div>
             <Badge>{t(AUTH[c.authType] ?? c.authType)}</Badge>
             <button
@@ -2574,7 +2581,9 @@ function HttpConnections() {
             </button>
           </li>
         ))}
-        {!data?.length && <li className="px-3 py-3 text-sm text-zinc-500">{t('No connection yet.')}</li>}
+        {!data?.length && (
+          <li className="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400">{t('No connection yet.')}</li>
+        )}
       </ul>
       {edit && (
         <Modal
@@ -2726,7 +2735,7 @@ function HttpConnections() {
                 </Button>
               </div>
             </div>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t('An internal certificate authority for this address can be added under Certificates.')}
             </p>
           </div>
@@ -2848,7 +2857,7 @@ function ProtectionFlowSettings({
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
             {t('The highest level counts: from the criticality, or from any RTO threshold the process meets.')}
           </p>
         </div>
@@ -2914,7 +2923,7 @@ function DocumentSettings({ value, onChange }: { value: DocSettings; onChange: (
             ))}
           </select>
         </FormRow>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
           {t(
             'A type without its own setting uses the one of "All types". Without reviewers a draft goes straight to approval; without approvers everyone with the permission may approve.',
           )}
@@ -2923,13 +2932,13 @@ function DocumentSettings({ value, onChange }: { value: DocSettings; onChange: (
           {(['reviewers', 'approvers'] as const).map((k) => (
             <div key={k} className="space-y-2">
               <div className="label">{t(k === 'reviewers' ? 'Reviewers' : 'Approvers')}</div>
-              <p className="text-xs text-zinc-500">{t('Users')}</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('Users')}</p>
               <MultiSelect
                 options={directory.users.map((u) => ({ id: u.id, name: u.name }))}
                 value={people(k).users}
                 onChange={(users) => put(k, { ...people(k), users })}
               />
-              <p className="text-xs text-zinc-500">{t('Groups')}</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('Groups')}</p>
               <MultiSelect
                 options={directory.groups}
                 value={people(k).groups}
@@ -2956,7 +2965,7 @@ function DocumentSettings({ value, onChange }: { value: DocSettings; onChange: (
                     </label>
                   </div>
                   {people(k).all && (
-                    <p className="text-xs text-zinc-500">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
                       {t(
                         'Every user named and one member of every group named approves. The version is published with the last approval; the first approver sets its number, note and date, the others confirm them.',
                       )}

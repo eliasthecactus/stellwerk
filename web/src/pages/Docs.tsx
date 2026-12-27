@@ -212,7 +212,9 @@ export default function Docs() {
         </div>
         {results ? (
           <div className="space-y-1">
-            {results.length === 0 && <p className="px-2.5 py-1 text-sm text-zinc-500">{t('Nothing found.')}</p>}
+            {results.length === 0 && (
+              <p className="px-2.5 py-1 text-sm text-zinc-500 dark:text-zinc-400">{t('Nothing found.')}</p>
+            )}
             {results.map((r) => (
               <Link
                 key={r.page.path}
@@ -222,7 +224,11 @@ export default function Docs() {
               >
                 <span className="block text-sm font-medium">{r.page.title}</span>
                 <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">{r.page.section}</span>
-                {r.snippet && <span className="mt-0.5 line-clamp-2 block text-xs text-zinc-500">{r.snippet}</span>}
+                {r.snippet && (
+                  <span className="mt-0.5 line-clamp-2 block text-xs text-zinc-500 dark:text-zinc-400">
+                    {r.snippet}
+                  </span>
+                )}
               </Link>
             ))}
           </div>
@@ -280,7 +286,7 @@ export default function Docs() {
                 >
                   <ArrowLeft className="size-4 shrink-0 text-zinc-400" />
                   <span className="min-w-0">
-                    <span className="block text-xs text-zinc-500">{t('Previous')}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t('Previous')}</span>
                     <span className="block truncate font-medium">{prev.title}</span>
                   </span>
                 </Link>
@@ -293,7 +299,7 @@ export default function Docs() {
                   className="card flex items-center justify-end gap-3 px-4 py-3 text-right text-sm hover:border-brand-400"
                 >
                   <span className="min-w-0">
-                    <span className="block text-xs text-zinc-500">{t('Next')}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t('Next')}</span>
                     <span className="block truncate font-medium">{next.title}</span>
                   </span>
                   <ArrowRight className="size-4 shrink-0 text-zinc-400" />
@@ -316,7 +322,7 @@ export default function Docs() {
                   <a
                     href={`#${h.id}`}
                     className={cx(
-                      '-ml-px block border-l border-transparent py-0.5 text-zinc-500 hover:border-brand-500 hover:text-brand-700 dark:hover:text-brand-300',
+                      '-ml-px block border-l border-transparent py-0.5 text-zinc-500 hover:border-brand-500 hover:text-brand-700 dark:hover:text-brand-300 dark:text-zinc-400',
                       h.level === 3 ? 'pl-6 text-xs' : 'pl-3',
                     )}
                   >

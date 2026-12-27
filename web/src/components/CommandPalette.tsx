@@ -111,7 +111,9 @@ export function CommandPalette({
           <kbd className="rounded border px-1.5 py-0.5 text-[10px] text-zinc-500 dark:text-zinc-400">Esc</kbd>
         </div>
         <div ref={list} className="max-h-[55vh] overflow-y-auto p-1.5">
-          {rows.length === 0 && <p className="px-3 py-6 text-center text-sm text-zinc-500">{t('Nothing found.')}</p>}
+          {rows.length === 0 && (
+            <p className="px-3 py-6 text-center text-sm text-zinc-500 dark:text-zinc-400">{t('Nothing found.')}</p>
+          )}
           {rows.map((r, i) => {
             const Icon = r.entry ? iconFor(r.entry.icon) : null;
             return (
@@ -143,7 +145,9 @@ export function CommandPalette({
                   )}
                   {r.hit && (
                     <>
-                      <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{r.hit.ref}</span>
+                      <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                        {r.hit.ref}
+                      </span>
                       <span className="flex-1 truncate">{r.hit.title}</span>
                       <StatusBadge mod={meta.modules.find((m) => m.key === r.hit!.module)} status={r.hit.status} />
                     </>

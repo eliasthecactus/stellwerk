@@ -111,7 +111,7 @@ export function ImportModal({ mod, onClose }: { mod: ModuleDef; onClose: () => v
             onChange={(e) => setCsv(e.target.value)}
             aria-label={t('Import')}
           />
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Excel files: save as CSV, or paste the cells. At most 2000 rows and 2 MB.')}
           </p>
         </div>
@@ -153,7 +153,10 @@ export function ImportModal({ mod, onClose }: { mod: ModuleDef; onClose: () => v
                 {plan.summary.error} {t('with errors, left out')}
               </Badge>
             )}
-            <button className="ml-auto text-xs text-brand-600 hover:underline" onClick={() => setPlan(null)}>
+            <button
+              className="ml-auto text-xs text-brand-600 hover:underline dark:text-brand-400"
+              onClick={() => setPlan(null)}
+            >
               {t('Change the data')}
             </button>
           </div>
@@ -177,7 +180,7 @@ export function ImportModal({ mod, onClose }: { mod: ModuleDef; onClose: () => v
                       </Badge>
                     </td>
                     <td className="td">
-                      <span className="font-mono text-zinc-500">{r.ref} </span>
+                      <span className="font-mono text-zinc-500 dark:text-zinc-400">{r.ref} </span>
                       {r.title}
                       {r.errors.length > 0 && (
                         <div className="text-red-600 dark:text-red-400">{r.errors.join(' · ')}</div>
@@ -277,7 +280,7 @@ export function ViewsMenu({
           )}
         >
           {!views.data?.length && (
-            <p className="px-2 py-1.5 text-sm text-zinc-500">
+            <p className="px-2 py-1.5 text-sm text-zinc-500 dark:text-zinc-400">
               {t('No saved views yet. Set filters and save them here.')}
             </p>
           )}
@@ -468,7 +471,7 @@ export function BulkBar({ mod, ids, clear }: { mod: ModuleDef; ids: string[]; cl
           {t('Delete')}
         </Button>
       )}
-      <button className="ml-auto text-xs text-zinc-500 hover:underline" onClick={clear}>
+      <button className="ml-auto text-xs text-zinc-500 hover:underline dark:text-zinc-400" onClick={clear}>
         {t('Clear selection')}
       </button>
     </div>
@@ -545,7 +548,7 @@ export function ColumnsButton({
             </>
           }
         >
-          <p className="mb-3 text-sm text-zinc-500">
+          <p className="mb-3 text-sm text-zinc-500 dark:text-zinc-400">
             {t(
               'Reference, title, status, owner and the date of the last change are always shown. Your choice is kept in this browser.',
             )}
@@ -582,7 +585,7 @@ export function ColumnsButton({
               </li>
             ))}
             {rest.map((f) => (
-              <li key={f.key} className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-500">
+              <li key={f.key} className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-500 dark:text-zinc-400">
                 <input
                   type="checkbox"
                   className="accent-brand-600"

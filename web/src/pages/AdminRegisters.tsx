@@ -177,7 +177,7 @@ function FieldsEditor({
     onChange(value.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
     <div className="space-y-3">
-      {value.length === 0 && <p className="text-sm text-zinc-500">{t('No additional fields.')}</p>}
+      {value.length === 0 && <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('No additional fields.')}</p>}
       {value.map((f, i) => (
         <div key={f.key ?? `new-${i}`} className="rounded-xl border p-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -433,7 +433,9 @@ function RegisterEditor({ reg, view, onClose }: { reg: Register | null; view: Vi
             <div>
               <div className="label">{t('Statuses')}</div>
               <OptionsEditor value={d.statuses} onChange={(s) => set({ statuses: s })} colors={view.colors} closable />
-              <p className="mt-1 text-xs text-zinc-500">{t('The first status is given to new records.')}</p>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                {t('The first status is given to new records.')}
+              </p>
             </div>
             {!reg && roles.data && (
               <div className="grid gap-4 sm:grid-cols-2">
@@ -451,7 +453,7 @@ function RegisterEditor({ reg, view, onClose }: { reg: Register | null; view: Vi
           </>
         )}
         {builtin && reg && (
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
             {t('Built-in fields')}: {reg.builtinFields.map((f) => L(f.label)).join(', ')}
           </p>
         )}
@@ -507,9 +509,9 @@ export function AdminRegisters() {
                     </span>
                   )}
                 </td>
-                <td className="td font-mono text-xs text-zinc-500">{r.prefix}</td>
+                <td className="td font-mono text-xs text-zinc-500 dark:text-zinc-400">{r.prefix}</td>
                 <td className="td text-right tabular-nums">{r.records}</td>
-                <td className="td text-zinc-500">
+                <td className="td text-zinc-500 dark:text-zinc-400">
                   {r.custom
                     ? `${r.fields.length} ${t('Fields').toLowerCase()}`
                     : r.fields.length

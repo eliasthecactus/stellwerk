@@ -251,7 +251,7 @@ export function FormRow({
         {required && <span className="ml-0.5 text-red-500">*</span>}
       </span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-zinc-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">{hint}</span>}
     </label>
   );
 }
@@ -333,7 +333,7 @@ export function Empty({ title, hint, action }: { title: string; hint?: string; a
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
       <p className="text-sm font-medium">{title}</p>
-      {hint && <p className="max-w-sm text-sm text-zinc-500">{hint}</p>}
+      {hint && <p className="max-w-sm text-sm text-zinc-500 dark:text-zinc-400">{hint}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
   );
@@ -378,7 +378,7 @@ export function MultiSelect({
 }) {
   return (
     <div className="max-h-44 overflow-y-auto rounded-lg border p-1.5">
-      {options.length === 0 && <p className="px-2 py-1 text-sm text-zinc-500">—</p>}
+      {options.length === 0 && <p className="px-2 py-1 text-sm text-zinc-500 dark:text-zinc-400">—</p>}
       {options.map((o) => {
         const fixed = !!locked && o.id in locked;
         return (
@@ -397,7 +397,7 @@ export function MultiSelect({
               checked={fixed || value.includes(o.id)}
               onChange={(e) => onChange(e.target.checked ? [...value, o.id] : value.filter((x) => x !== o.id))}
             />
-            <span className={cx('min-w-0 flex-1', fixed && 'text-zinc-500')}>{o.name}</span>
+            <span className={cx('min-w-0 flex-1', fixed && 'text-zinc-500 dark:text-zinc-400')}>{o.name}</span>
             {fixed && locked[o.id]}
           </label>
         );

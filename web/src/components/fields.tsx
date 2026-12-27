@@ -76,7 +76,7 @@ export function FieldValue({ field, value, compact }: { field: Field; value: any
               />
             ))}
           </span>
-          <span className="text-xs text-zinc-500 tabular-nums">
+          <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
             {value}
             {field.scale && level && !compact ? ` · ${L(level.label)}` : ''}
           </span>
@@ -373,7 +373,7 @@ function PeopleInput({ value, onChange }: { value: any; onChange: (v: any) => vo
       )}
       {!custom && term.length >= 2 && (
         <div className="rounded-lg border border-zinc-200 text-sm dark:border-zinc-700">
-          {found.isLoading && <p className="px-3 py-2 text-zinc-500">{t('Searching…')}</p>}
+          {found.isLoading && <p className="px-3 py-2 text-zinc-500 dark:text-zinc-400">{t('Searching…')}</p>}
           {found.isError && (
             <p className="px-3 py-2 text-red-600 dark:text-red-400">{(found.error as Error).message}</p>
           )}
@@ -385,15 +385,17 @@ function PeopleInput({ value, onChange }: { value: any; onChange: (v: any) => vo
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800"
             >
               <span className="min-w-0 flex-1 truncate">
-                {p.name || p.email} <span className="text-zinc-500">{p.name ? p.email : ''}</span>
+                {p.name || p.email} <span className="text-zinc-500 dark:text-zinc-400">{p.name ? p.email : ''}</span>
               </span>
-              <span className="shrink-0 text-xs text-zinc-500">
+              <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
                 {p.source === 'm365' ? 'Microsoft 365' : t('User')}
               </span>
             </button>
           ))}
           {found.data && !items.length && (
-            <p className="px-3 py-2 text-zinc-500">{t('Nobody found. Add the person with "Other person".')}</p>
+            <p className="px-3 py-2 text-zinc-500 dark:text-zinc-400">
+              {t('Nobody found. Add the person with "Other person".')}
+            </p>
           )}
           {found.data?.note && (
             <p className="border-t border-zinc-200 px-3 py-2 text-xs text-amber-700 dark:border-zinc-700 dark:text-amber-400">
@@ -596,7 +598,7 @@ export function RecordForm({
           .map((f) => (
             <div key={f.key} className={cx(wide(f) && 'sm:col-span-2', f.section && 'sm:col-span-2')}>
               {f.section && (
-                <h3 className="mt-2 mb-3 border-b pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+                <h3 className="mt-2 mb-3 border-b pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                   {L(f.section)}
                 </h3>
               )}

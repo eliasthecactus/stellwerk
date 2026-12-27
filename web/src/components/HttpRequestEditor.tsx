@@ -112,7 +112,7 @@ export function HttpRequestEditor({
           <div className="flex items-center">
             {conn && (
               <span
-                className="max-w-[45%] truncate rounded-l-lg border border-r-0 bg-zinc-50 px-2 py-2 font-mono text-xs text-zinc-500 dark:bg-zinc-800"
+                className="max-w-[45%] truncate rounded-l-lg border border-r-0 bg-zinc-50 px-2 py-2 font-mono text-xs text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
                 title={conn.baseUrl}
               >
                 {conn.baseUrl}
@@ -168,7 +168,7 @@ export function HttpRequestEditor({
             {t('Add header')}
           </Button>
           {!conn && (
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t(
                 'Keys and passwords do not belong here: everybody who can edit this sees them. Use a connection instead.',
               )}
@@ -208,7 +208,7 @@ export function HttpRequestEditor({
       )}
 
       {placeholders && (
-        <details className="text-xs text-zinc-500">
+        <details className="text-xs text-zinc-500 dark:text-zinc-400">
           <summary className="cursor-pointer select-none">{t('Placeholders')}</summary>
           <div className="mt-2 space-y-1">
             <p>
@@ -250,7 +250,7 @@ export function HttpRequestEditor({
             ) : (
               <Badge color="red">{t('Failed')}</Badge>
             )}
-            {answer.url && <span className="truncate font-mono text-zinc-500">{answer.url}</span>}
+            {answer.url && <span className="truncate font-mono text-zinc-500 dark:text-zinc-400">{answer.url}</span>}
             {answer.ms > 0 && <span className="ml-auto text-zinc-500 dark:text-zinc-400">{answer.ms} ms</span>}
           </div>
           <pre className="max-h-72 overflow-auto px-3 py-2 font-mono text-xs whitespace-pre-wrap">

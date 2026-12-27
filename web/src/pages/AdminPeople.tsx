@@ -121,7 +121,7 @@ export function AdminUsers() {
                 >
                   <td className="td">
                     <div className="font-medium">{u.name}</div>
-                    <div className="text-xs text-zinc-500">{u.email}</div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">{u.email}</div>
                   </td>
                   <td className="td">
                     <div className="flex flex-wrap gap-1">
@@ -152,7 +152,7 @@ export function AdminUsers() {
                       )}
                     </div>
                   </td>
-                  <td className="td text-zinc-500 tabular-nums">
+                  <td className="td text-zinc-500 tabular-nums dark:text-zinc-400">
                     {u.last_login_at ? fmtDateTime(u.last_login_at) : t('Never')}
                   </td>
                   <td className="td">
@@ -397,7 +397,7 @@ export function AdminGroups() {
               >
                 <td className="td">
                   <div className="font-medium">{g.name}</div>
-                  <div className="text-xs text-zinc-500">{g.description || g.external_id}</div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">{g.description || g.external_id}</div>
                 </td>
                 <td className="td">
                   <div className="flex flex-wrap gap-1">
@@ -420,7 +420,7 @@ export function AdminGroups() {
             ))}
             {groups.data.length === 0 && (
               <tr>
-                <td colSpan={4} className="td py-10 text-center text-zinc-500">
+                <td colSpan={4} className="td py-10 text-center text-zinc-500 dark:text-zinc-400">
                   {t('No entries yet')}
                 </td>
               </tr>
@@ -555,7 +555,7 @@ export function AdminRoles() {
               <h3 className="font-semibold">{r.name}</h3>
               {r.builtin && <Badge>{t('Built-in')}</Badge>}
             </div>
-            <p className="mt-1 text-sm text-zinc-500">{r.description}</p>
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{r.description}</p>
             <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
               {r.permissions.includes('*')
                 ? t('Everything (administrator)')
@@ -629,9 +629,14 @@ export function AdminRoles() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b">
-                      <th className="py-2 text-left text-xs font-medium text-zinc-500">{t('Module')}</th>
+                      <th className="py-2 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        {t('Module')}
+                      </th>
                       {[t('Read'), t('Create'), t('Update'), t('Delete')].map((a) => (
-                        <th key={a} className="w-20 py-2 text-center text-xs font-medium text-zinc-500">
+                        <th
+                          key={a}
+                          className="w-20 py-2 text-center text-xs font-medium text-zinc-500 dark:text-zinc-400"
+                        >
                           {a}
                         </th>
                       ))}
