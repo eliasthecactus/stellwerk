@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import { all, one, parse, run } from '../db.js';
-import type { SavedViewRow } from '../rows.js';
+import type { SavedViewRow, UserRow } from '../rows.js';
 import { now, uuid, verifyPassword } from '../crypto.js';
 import { config } from '../config.js';
 import { HttpError, actorOf, authed, badRequest, can, forbidden, need, notFound } from '../http.js';
@@ -24,7 +24,7 @@ import {
   storeSecret,
   verifySecondFactor,
 } from '../services/totp.js';
-import { IdParams, Text, type App } from '../schemas.js';
+import { IdParams, Password, Text, type App } from '../schemas.js';
 import { readable } from './records.js';
 
 const VIEW_KEYS = ['search', 'status', 'owner', 'open', 'sort', 'order'] as const;
@@ -259,32 +259,51 @@ export function registerExtraRoutes(app: App): void {
   });
 
   // ----- second factor -----
-  const sessionOnly = (req: any) => {
+  const sessionOnly = (req: FastifyRequest) => {
     const u = authed(req);
     if (u.via !== 'session') throw new HttpError(403, 'The second factor can only be managed in the browser');
     return u;
   };
   const limit = { config: { rateLimit: { max: 10, timeWindow: '5 minutes' } } };
 
-  app.post('/api/me/totp/setup', limit, async (req) => {
+  const setUp = {
+    ...limit,
+    schema: {
+      summary: 'Start setting up a second factor: returns the secret for the authenticator app (browser session only)',
+      body: Type.Object({ password: Password() }),
+    },
+  };
+  app.post('/api/me/totp/setup', setUp, async (req) => {
     const u = sessionOnly(req);
-    const row = one<any>('SELECT password_hash, totp_enabled FROM users WHERE id = ?', u.id);
+    const row = one<Pick<UserRow, 'password_hash' | 'totp_enabled'>>(
+      'SELECT password_hash, totp_enabled FROM users WHERE id = ?',
+      u.id,
+    );
     if (!row?.password_hash)
       throw badRequest('This account signs in through single sign-on. The second factor is asked for there.');
     if (row.totp_enabled) throw badRequest('A second factor is set up already. Remove it first.');
-    if (!(await verifyPassword(String(((req.body || {}) as any).password ?? ''), row.password_hash)))
-      throw badRequest('The password is not correct');
+    if (!(await verifyPassword(req.body.password, row.password_hash))) throw badRequest('The password is not correct');
     const secret = newSecret();
     storeSecret(u.id, secret);
     return { secret, uri: otpauthUri(secret, u.email, productName()) };
   });
 
-  app.post('/api/me/totp/enable', limit, async (req) => {
+  const confirm = {
+    ...limit,
+    schema: {
+      summary: 'Confirm the setup with a code; returns the recovery codes once',
+      body: Type.Object({ code: Type.String({ maxLength: 100, description: 'The code the authenticator app shows' }) }),
+    },
+  };
+  app.post('/api/me/totp/enable', confirm, async (req) => {
     const u = sessionOnly(req);
-    const row = one<any>('SELECT totp_secret, totp_enabled FROM users WHERE id = ?', u.id);
+    const row = one<Pick<UserRow, 'totp_secret' | 'totp_enabled'>>(
+      'SELECT totp_secret, totp_enabled FROM users WHERE id = ?',
+      u.id,
+    );
     const secret = row ? pendingSecret(row) : null;
-    if (!secret || row.totp_enabled) throw badRequest('Start the setup first');
-    const step = matchStep(secret, String(((req.body || {}) as any).code ?? ''));
+    if (!secret || row?.totp_enabled) throw badRequest('Start the setup first');
+    const step = matchStep(secret, req.body.code);
     if (step === null) throw badRequest('The code is not correct. Check the time on your phone and try the next code.');
     const codes = newRecoveryCodes();
     run(
@@ -297,26 +316,45 @@ export function registerExtraRoutes(app: App): void {
     return { recoveryCodes: codes.plain };
   });
 
-  app.post('/api/me/totp/disable', limit, async (req) => {
+  const Removal = Type.Object({
+    password: Type.Optional(Type.String({ maxLength: 1000, format: 'password' })),
+    code: Type.Optional(Type.String({ maxLength: 100, description: 'A code from the app or a recovery code' })),
+  });
+  const remove = {
+    ...limit,
+    schema: {
+      summary: 'Remove the second factor',
+      description:
+        'Password and code are asked for when a second factor is switched on. A setup that was only started is dropped without them.',
+      body: Removal,
+    },
+  };
+  app.post('/api/me/totp/disable', remove, async (req) => {
     const u = sessionOnly(req);
-    const row = one<any>('SELECT password_hash, totp_enabled FROM users WHERE id = ?', u.id);
+    const row = one<Pick<UserRow, 'password_hash' | 'totp_enabled'>>(
+      'SELECT password_hash, totp_enabled FROM users WHERE id = ?',
+      u.id,
+    );
     if (!row?.totp_enabled) {
       clearTotp(u.id);
       return { ok: true };
     }
-    const body = (req.body || {}) as any;
-    if (!(await verifyPassword(String(body.password ?? ''), row.password_hash)))
+    if (!(await verifyPassword(req.body.password ?? '', row.password_hash)))
       throw badRequest('The password is not correct');
-    if (!verifySecondFactor(u.id, body.code)) throw badRequest('The code is not correct');
+    if (!verifySecondFactor(u.id, req.body.code)) throw badRequest('The code is not correct');
     clearTotp(u.id);
     audit({ actor: actorOf(req), action: 'auth.totp_disabled', entityType: 'user', entityId: u.id, summary: u.email });
     return { ok: true };
   });
 
   /** For someone who lost the phone and the recovery codes. The emergency administrator uses the command line instead. */
-  app.delete('/api/admin/users/:id/totp', async (req) => {
+  const reset = {
+    summary: 'Remove the second factor of a user who lost it, and end their sessions',
+    params: IdParams,
+  };
+  app.delete('/api/admin/users/:id/totp', { schema: reset }, async (req) => {
     need(req, 'admin.users');
-    const target = one<any>('SELECT id, email FROM users WHERE id = ?', (req.params as any).id);
+    const target = one<Pick<UserRow, 'id' | 'email'>>('SELECT id, email FROM users WHERE id = ?', req.params.id);
     if (!target) throw notFound('User not found');
     if (target.email === config.adminEmail)
       throw forbidden('The second factor of the emergency administrator is reset on the command line (reset-admin)');

@@ -21,8 +21,22 @@ import { Type, type TSchema } from 'typebox';
  * - `summary` is what the API reference lists the route under, and marks the route as described by its schema.
  * - A route for everybody, signed in or not, says `security: []`. Every other route whose schema names a body, a
  *   query or parameters answers 401 to somebody who is not signed in, before the request is looked at.
- * - Answers get no schema: the server would silently drop every property the schema does not name.
+ * - Answers get no schema: the server would silently drop every property the schema does not name. What a route
+ *   answers with can be said for the reader of the API reference alone, in `answers`.
  */
+
+/** What a route answers with under a status: a few words, and the shape if it is worth showing. */
+export type Answer = string | { description: string; schema?: object };
+
+declare module 'fastify' {
+  interface FastifySchema {
+    /**
+     * What the route answers with, by status, for the API reference alone: `{ 302: 'Redirect' }`. The server neither
+     * checks an answer against it nor cuts anything from one. Left out, the reference says "Result" under 200.
+     */
+    answers?: Record<number, Answer>;
+  }
+}
 
 /** The server as a file of routes takes it, so that a schema types the request of its handler. */
 export type App = FastifyInstance<
@@ -53,7 +67,24 @@ export const Email = Type.String({ format: 'email', maxLength: 320 });
 export const IsoDate = Type.String({ format: 'date' });
 
 /** Where a route also takes `null`, as the web app sends it for a field somebody emptied. */
-export const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
+export const Nullable = <T extends TSchema>(schema: T, description?: string) =>
+  Type.Union([schema, Type.Null()], description ? { description } : {});
+/** Where empty text empties a field as well as `null` does, as the routes took it before they had a schema. */
+export const Emptyable = <T extends TSchema>(schema: T, description?: string) =>
+  Type.Union([schema, Type.Null(), Type.Literal('')], description ? { description } : {});
+
+/**
+ * A password as somebody typed it: there, and at most 1000 characters. `format` tells the API reference to hide it
+ * while it is typed, and checks nothing.
+ */
+export const Password = (description?: string) =>
+  Type.String({
+    minLength: 1,
+    maxLength: 1000,
+    pattern: '\\S',
+    format: 'password',
+    ...(description ? { description } : {}),
+  });
 
 /** The part of a list to answer with. A route sets its own bounds on top of this. */
 export const Paging = Type.Object({
