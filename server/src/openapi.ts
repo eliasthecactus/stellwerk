@@ -1525,12 +1525,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
             '/api/people/search',
             'People for a field that names people (parameter q): users, and people of the Microsoft 365 tenant when that connection is on',
           ],
-          [
-            'post',
-            '/api/admin/settings/test-mail',
-            'Send a test mail with the saved mail settings',
-            { properties: { to: { type: 'string', format: 'email' } } },
-          ],
           ['post', '/api/admin/settings/test-ai', 'Check the connection to the AI provider'],
           [
             'post',
@@ -1538,71 +1532,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
             'Check the connection to d.3, TOPdesk, Microsoft 365 or Tenable',
             { required: ['source'], properties: { source: { enum: ['d3', 'topdesk', 'm365', 'tenable'] } } },
           ],
-          ['get', '/api/admin/outbox', 'The last 100 mails with their delivery state'],
-          ['get', '/api/admin/scim-tokens', 'Secret tokens for SCIM provisioning (never the token itself)'],
-          [
-            'post',
-            '/api/admin/scim-tokens',
-            'Create a SCIM token; the answer shows it once',
-            { required: ['name'], properties: { name: { type: 'string' } } },
-          ],
-          ['delete', '/api/admin/scim-tokens/{id}', 'Revoke a SCIM token'],
-          ['get', '/api/admin/certificates', 'Trusted certificates of own certificate authorities'],
-          [
-            'post',
-            '/api/admin/certificates',
-            'Add trusted certificates',
-            {
-              required: ['content'],
-              properties: {
-                content: { type: 'string', description: 'One or more certificates in PEM form' },
-                name: { type: 'string' },
-              },
-            },
-          ],
-          ['delete', '/api/admin/certificates/{id}', 'Remove a trusted certificate'],
-          [
-            'post',
-            '/api/admin/certificates/check',
-            'Connect to a server and say whether its certificate is trusted',
-            { required: ['target'], properties: { target: { type: 'string', description: 'Host, host:port or URL' } } },
-          ],
-          [
-            'get',
-            '/api/admin/server-certificate',
-            'The certificate the server presents, and a pending signing request',
-          ],
-          ['get', '/api/admin/server-certificate/pem', 'Download the certificate the server presents'],
-          [
-            'post',
-            '/api/admin/server-certificate/csr',
-            'Make a key and a certificate signing request for your certificate authority',
-            {
-              required: ['commonName'],
-              properties: {
-                commonName: { type: 'string' },
-                altNames: { type: 'array', items: { type: 'string' } },
-                organization: { type: 'string' },
-                unit: { type: 'string' },
-                locality: { type: 'string' },
-                state: { type: 'string' },
-                country: { type: 'string', description: 'Two letters' },
-              },
-            },
-          ],
-          ['delete', '/api/admin/server-certificate/csr', 'Drop the pending signing request'],
-          [
-            'post',
-            '/api/admin/server-certificate',
-            'Install the certificate your certificate authority issued, or a certificate with its key',
-            {
-              properties: {
-                certificate: { type: 'string', description: 'PEM, with the chain' },
-                key: { type: 'string', description: 'PEM. Leave out to use the key of the pending signing request' },
-              },
-            },
-          ],
-          ['post', '/api/admin/server-certificate/self-signed', 'Go back to a self-signed certificate'],
           [
             'get',
             '/api/admin/access',
@@ -1800,115 +1729,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
           responses: ok('Decided'),
         },
       },
-      ...crud('Administration', '/api/admin/users', 'user', {
-        patch: {
-          tags: ['Administration'],
-          summary: 'Update a user',
-          requestBody: json({ type: 'object' }),
-          responses: ok('User'),
-        },
-        delete: { tags: ['Administration'], summary: 'Delete a user', responses: ok('Deleted') },
-      }),
-      ...crud('Administration', '/api/admin/groups', 'group', {
-        patch: {
-          tags: ['Administration'],
-          summary: 'Update a group, its members and roles',
-          requestBody: json({ type: 'object' }),
-          responses: ok('Group'),
-        },
-        delete: { tags: ['Administration'], summary: 'Delete a group', responses: ok('Deleted') },
-      }),
-      ...crud('Administration', '/api/admin/roles', 'role', {
-        patch: {
-          tags: ['Administration'],
-          summary: 'Update a role',
-          requestBody: json({ type: 'object' }),
-          responses: ok('Role'),
-        },
-        delete: { tags: ['Administration'], summary: 'Delete a role', responses: ok('Deleted') },
-      }),
-      '/api/admin/risk-method': {
-        get: {
-          tags: ['Administration'],
-          summary: 'Read the risk method (scales, impact dimensions, bands) and how many ratings use each value',
-          responses: ok('Risk method'),
-        },
-        put: {
-          tags: ['Administration'],
-          summary:
-            'Save the risk method. When a scale gets another number of levels and records are rated on it, mapping.<scale> gives the new value of each old one',
-          requestBody: json({
-            type: 'object',
-            properties: {
-              method: { type: 'object' },
-              protection: { type: 'array' },
-              mapping: { type: 'object' },
-              appetite: { type: 'integer' },
-            },
-          }),
-          responses: ok('Risk method'),
-        },
-      },
-      '/api/admin/settings': {
-        get: { tags: ['Administration'], summary: 'Read settings (secrets masked)', responses: ok('Settings') },
-        put: {
-          tags: ['Administration'],
-          summary: 'Change settings',
-          requestBody: json({ type: 'object' }),
-          responses: ok('Settings'),
-        },
-      },
-      '/api/admin/audit': {
-        get: { tags: ['Administration'], summary: 'Read the audit log', responses: ok('Entries') },
-      },
-      '/api/admin/audit/verify': {
-        get: { tags: ['Administration'], summary: 'Verify the hash chain of the audit log', responses: ok('Result') },
-      },
-      '/api/admin/backup': {
-        get: {
-          tags: ['Administration'],
-          summary:
-            'Download a copy of the database alone (the archives under /api/admin/backups are the complete backup)',
-          responses: { 200: { description: 'SQLite database file' } },
-        },
-      },
-      '/api/admin/http-connections': {
-        get: {
-          tags: ['Administration'],
-          summary: 'HTTP connections for KPIs and workflow steps (secrets never returned)',
-          responses: ok('Connections'),
-        },
-        post: {
-          tags: ['Administration'],
-          summary: 'Add an HTTP connection',
-          requestBody: json({
-            type: 'object',
-            required: ['name', 'baseUrl'],
-            properties: {
-              name: { type: 'string' },
-              baseUrl: { type: 'string' },
-              authType: { enum: ['none', 'bearer', 'basic', 'header'] },
-              token: { type: 'string' },
-              username: { type: 'string' },
-              password: { type: 'string' },
-              headerName: { type: 'string' },
-              headerValue: { type: 'string' },
-              headers: { type: 'array', items: { type: 'object' } },
-            },
-          }),
-          responses: { 201: { description: 'Connection' } },
-        },
-      },
-      '/api/admin/http-connections/{id}': {
-        parameters: [idParam],
-        put: {
-          tags: ['Administration'],
-          summary: 'Change an HTTP connection; empty secrets keep the stored ones',
-          requestBody: json({ type: 'object' }),
-          responses: ok('Connection'),
-        },
-        delete: { tags: ['Administration'], summary: 'Delete an HTTP connection', responses: ok('Deleted') },
-      },
       '/api/http-connections': {
         get: {
           tags: ['Workflows'],
@@ -1944,72 +1764,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
           }),
           responses: ok('Answer'),
         },
-      },
-      '/api/admin/backups': {
-        get: { tags: ['Backup'], summary: 'Backup folder, backups and schedules', responses: ok('Backups') },
-        post: { tags: ['Backup'], summary: 'Make a backup now', responses: { 201: { description: 'The new backup' } } },
-      },
-      '/api/admin/backups/upload': {
-        post: {
-          tags: ['Backup'],
-          summary: 'Upload a backup archive (multipart, field file)',
-          responses: { 201: { description: 'The stored backup' } },
-        },
-      },
-      '/api/admin/backups/{name}/download': {
-        parameters: [{ name: 'name', in: 'path', required: true, schema: { type: 'string' } }],
-        get: { tags: ['Backup'], summary: 'Download a backup archive', responses: { 200: { description: 'Archive' } } },
-      },
-      '/api/admin/backups/{name}': {
-        parameters: [{ name: 'name', in: 'path', required: true, schema: { type: 'string' } }],
-        delete: { tags: ['Backup'], summary: 'Delete a backup', responses: ok('Deleted') },
-      },
-      '/api/admin/backups/{name}/restore': {
-        parameters: [{ name: 'name', in: 'path', required: true, schema: { type: 'string' } }],
-        post: {
-          tags: ['Backup'],
-          summary: 'Check a backup, back up the current state and restore it at a restart',
-          requestBody: json({
-            type: 'object',
-            required: ['confirm'],
-            properties: { confirm: { type: 'boolean', enum: [true] }, password: { type: 'string' } },
-          }),
-          responses: ok('Staged'),
-        },
-      },
-      '/api/admin/backup-schedules': {
-        post: {
-          tags: ['Backup'],
-          summary: 'Add a backup schedule',
-          requestBody: json({
-            type: 'object',
-            required: ['name', 'frequency'],
-            properties: {
-              name: { type: 'string' },
-              frequency: { type: 'string', enum: ['hourly', 'daily', 'weekly', 'monthly'] },
-              time: { type: 'string', example: '02:00' },
-              weekday: { type: 'integer', minimum: 0, maximum: 6 },
-              dayOfMonth: { type: 'integer', minimum: 1, maximum: 28 },
-              keep: { type: 'integer' },
-              enabled: { type: 'boolean' },
-            },
-          }),
-          responses: { 201: { description: 'Schedule' } },
-        },
-      },
-      '/api/admin/backup-schedules/{id}': {
-        parameters: [idParam],
-        patch: {
-          tags: ['Backup'],
-          summary: 'Change a backup schedule',
-          requestBody: json({ type: 'object' }),
-          responses: ok('Schedule'),
-        },
-        delete: { tags: ['Backup'], summary: 'Delete a backup schedule', responses: ok('Deleted') },
-      },
-      '/api/admin/backup-schedules/{id}/run': {
-        parameters: [idParam],
-        post: { tags: ['Backup'], summary: 'Run a backup schedule now', responses: ok('Schedule') },
       },
     },
     components: {

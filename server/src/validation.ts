@@ -19,14 +19,23 @@ import { badRequest, isEmail } from './http.js';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_AND_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
+/**
+ * Whether the calendar has this day. Reading alone does not say: the 30th of February is read as the 2nd of March,
+ * so the day is written out again and compared.
+ */
+function isDay(day: string): boolean {
+  const read = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(read.getTime()) && read.toISOString().slice(0, 10) === day;
+}
+
 /** The formats a schema may name. One that is missing here stops the server at its start, so none is ignored unnoticed. */
 function withFormats(ajv: Ajv): Ajv {
   // The same check as everywhere else in the server, which reads a long text once (see `isEmail`).
   ajv.addFormat('email', { type: 'string', validate: (s: string) => isEmail(s) });
-  ajv.addFormat('date', { type: 'string', validate: (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(s)) });
+  ajv.addFormat('date', { type: 'string', validate: (s: string) => DAY.test(s) && isDay(s) });
   ajv.addFormat('date-time', {
     type: 'string',
-    validate: (s: string) => DAY_AND_TIME.test(s) && !Number.isNaN(Date.parse(s)),
+    validate: (s: string) => DAY_AND_TIME.test(s) && isDay(s.slice(0, 10)) && !Number.isNaN(Date.parse(s)),
   });
   // Says how to show the text, not what it may be: the API reference hides it while it is typed.
   ajv.addFormat('password', true);
@@ -60,7 +69,8 @@ const drops = (part: unknown): boolean =>
  * finds that the branch does not fit, and hands the next one what is left. So a choice between two objects, between
  * an object and a free-form one, or between two lists of objects stops the server at its start. Say it as one object
  * with the properties of both, and let the handler look at which belong together. A value or nothing is fine: null
- * is not an object.
+ * is not an object. The same holds for objects put together (`Type.Intersect`): say them as one object,
+ * `Type.Object({ ...A.properties, ...B.properties })`.
  */
 function noChoiceThatDrops(schema: unknown, at: string): void {
   if (!schema || typeof schema !== 'object') return;
@@ -73,6 +83,11 @@ function noChoiceThatDrops(schema: unknown, at: string): void {
     );
     if (clash) throw new Error(`The schema of ${at} offers a choice between objects, which would lose what they hold`);
   }
+  // Parts put together, as `Type.Intersect` does it: each part is handed what the one before left, and an object
+  // drops what the others name. Two objects that name nothing required of each other lose everything, and say nothing.
+  const together = Array.isArray(s.allOf) ? (s.allOf as Part[]) : [];
+  if (together.length > 1 && together.some(drops))
+    throw new Error(`The schema of ${at} puts objects together, which would lose what each of them does not name`);
   for (const part of Object.values(s)) noChoiceThatDrops(part, at);
 }
 

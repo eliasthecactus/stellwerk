@@ -137,7 +137,8 @@ export function scaleUsage(): Record<ScaleKey, Record<number, number>> {
   return out;
 }
 
-export type Mapping = Partial<Record<ScaleKey, number[]>>;
+/** Per scale, the new value of each old one. As it was sent: what is in it is checked where it is used. */
+export type Mapping = Partial<Record<ScaleKey, unknown>>;
 
 /**
  * Saves a new method. When a scale gets another number of levels and records are rated on it, `mapping[scale][old - 1]`
@@ -145,7 +146,7 @@ export type Mapping = Partial<Record<ScaleKey, number[]>>;
  * risk no longer has are revoked: they were decided on another scale.
  */
 export function saveRiskMethod(
-  input: { method: unknown; protection: unknown; mapping?: Mapping; appetite?: unknown },
+  input: { method: unknown; protection: unknown; mapping?: Mapping | null; appetite?: unknown },
   actor: Actor,
 ) {
   const before = getSettings().risk;
