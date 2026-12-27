@@ -208,6 +208,15 @@ function problemOf(errors: ErrorObject[], where: string): string {
 export const schemaError = (errors: unknown[], where: string): Error =>
   badRequest(problemOf(errors as ErrorObject[], where));
 
+/**
+ * Whether a body asks for nothing: an object none of whose properties must be there. A request that comes without
+ * any body is then read as an empty one, as the routes read it before they had a schema.
+ */
+export function asksForNothing(schema: unknown): boolean {
+  const s = schema as { type?: unknown; required?: unknown } | null | undefined;
+  return !!s && s.type === 'object' && !(Array.isArray(s.required) && s.required.length);
+}
+
 const checks = new WeakMap<object, ValidateFunction>();
 
 /**
