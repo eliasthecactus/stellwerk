@@ -340,7 +340,13 @@ export function AdminSettings() {
           <>
             <Card
               title="OpenID Connect"
-              actions={<Toggle checked={s.auth.oidc.enabled} onChange={(v) => set('auth.oidc.enabled', v)} />}
+              actions={
+                <Toggle
+                  name="OpenID Connect"
+                  checked={s.auth.oidc.enabled}
+                  onChange={(v) => set('auth.oidc.enabled', v)}
+                />
+              }
             >
               <div className="space-y-4">
                 <p className="text-sm text-zinc-500">
@@ -348,7 +354,7 @@ export function AdminSettings() {
                     'Works with Microsoft Entra ID and any other OpenID Connect provider (Keycloak, Okta, Authentik, Google). Register a web application there and enter this redirect URI:',
                   )}
                 </p>
-                <CopyField value={data.redirectUri} />
+                <CopyField label={t('Redirect URI')} value={data.redirectUri} />
                 <FormRow label="Issuer" hint="Entra ID: https://login.microsoftonline.com/<tenant-id>/v2.0">
                   {text('auth.oidc.issuer', { placeholder: 'https://login.microsoftonline.com/…/v2.0' })}
                 </FormRow>
@@ -412,7 +418,10 @@ export function AdminSettings() {
           </>
         )}
         {tab === 'scim' && (
-          <Card title="SCIM 2.0" actions={<Toggle checked={s.scim.enabled} onChange={(v) => set('scim.enabled', v)} />}>
+          <Card
+            title="SCIM 2.0"
+            actions={<Toggle name="SCIM 2.0" checked={s.scim.enabled} onChange={(v) => set('scim.enabled', v)} />}
+          >
             <div className="space-y-4">
               <p className="text-sm text-zinc-500">
                 {t(
@@ -537,7 +546,13 @@ export function AdminSettings() {
               </div>
             </Card>
             <Card title={t('Outbox')} pad={false}>
-              <ul className="max-h-80 divide-y overflow-y-auto">
+              {/* A long list scrolls, and without a mouse that needs the focus: it has a tab stop. */}
+              <ul
+                className="max-h-80 divide-y overflow-y-auto"
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                tabIndex={0}
+                aria-label={t('Outbox')}
+              >
                 {(outbox.data || []).map((m) => (
                   <li key={m.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
                     <span className="w-32 shrink-0 text-xs text-zinc-500 tabular-nums">
@@ -677,7 +692,11 @@ export function AdminSettings() {
             <Card
               title="Microsoft 365"
               actions={
-                <Toggle checked={s.integrations.m365.enabled} onChange={(v) => set('integrations.m365.enabled', v)} />
+                <Toggle
+                  name="Microsoft 365"
+                  checked={s.integrations.m365.enabled}
+                  onChange={(v) => set('integrations.m365.enabled', v)}
+                />
               }
             >
               <div className="space-y-4">
@@ -711,7 +730,11 @@ export function AdminSettings() {
             <Card
               title="d.velop documents (d.3)"
               actions={
-                <Toggle checked={s.integrations.d3.enabled} onChange={(v) => set('integrations.d3.enabled', v)} />
+                <Toggle
+                  name="d.velop documents (d.3)"
+                  checked={s.integrations.d3.enabled}
+                  onChange={(v) => set('integrations.d3.enabled', v)}
+                />
               }
             >
               <div className="space-y-4">
@@ -754,6 +777,7 @@ export function AdminSettings() {
               title="TOPdesk"
               actions={
                 <Toggle
+                  name="TOPdesk"
                   checked={s.integrations.topdesk.enabled}
                   onChange={(v) => set('integrations.topdesk.enabled', v)}
                 />
@@ -1009,7 +1033,11 @@ export function AdminSettings() {
                 {s.incidents.deadlines.map((d: any, i: number) => (
                   <div key={i} className="space-y-2 rounded-lg border p-3">
                     <div className="flex items-center gap-2">
-                      <Toggle checked={d.enabled} onChange={(v) => set(`incidents.deadlines.${i}.enabled`, v)} />
+                      <Toggle
+                        name={`${t('Enabled')}: ${d.name || i + 1}`}
+                        checked={d.enabled}
+                        onChange={(v) => set(`incidents.deadlines.${i}.enabled`, v)}
+                      />
                       <input
                         className="input"
                         aria-label={t('Name')}
@@ -1074,7 +1102,7 @@ export function AdminSettings() {
           <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
             {t('Copy the token now. It is not shown again.')}
           </p>
-          <CopyField value={newToken} />
+          <CopyField label={t('Token')} value={newToken} />
         </Modal>
       )}
     </>
@@ -1128,7 +1156,14 @@ export function AdminAudit() {
         {!data ? (
           <Spinner />
         ) : (
-          <div className="overflow-x-auto">
+          // On a narrow screen the table scrolls sideways, and without a mouse that needs the focus: it has a tab stop.
+          <div
+            className="overflow-x-auto"
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={0}
+            role="region"
+            aria-label={t('Audit log')}
+          >
             <table className="w-full">
               <thead className="border-b bg-zinc-50/60 dark:bg-zinc-800/30">
                 <tr>
@@ -1186,7 +1221,7 @@ function LogoInput({ value, onChange, dark }: { value: string; onChange: (v: str
         {value ? (
           <img src={value} alt="" className="max-h-10 max-w-48 object-contain" />
         ) : (
-          <span className="text-xs text-zinc-400">{t('No logo')}</span>
+          <span className={cx('text-xs', dark ? 'text-zinc-400' : 'text-zinc-500')}>{t('No logo')}</span>
         )}
       </div>
       <label className="cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800">
@@ -1442,7 +1477,9 @@ function Certificates() {
             <ul className="divide-y rounded-lg border">
               {check.chain.map((c, i) => (
                 <li key={c.fingerprint} className="flex items-start gap-3 px-3 py-2.5 text-sm">
-                  <span className="mt-0.5 w-4 shrink-0 text-center text-xs text-zinc-400">{i + 1}</span>
+                  <span className="mt-0.5 w-4 shrink-0 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                    {i + 1}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate font-medium" title={c.subject}>

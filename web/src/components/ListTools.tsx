@@ -162,7 +162,7 @@ export function ImportModal({ mod, onClose }: { mod: ModuleDef; onClose: () => v
               <tbody className="divide-y">
                 {plan.rows.slice(0, 200).map((r) => (
                   <tr key={r.line}>
-                    <td className="td w-10 text-zinc-400 tabular-nums">{r.line}</td>
+                    <td className="td w-10 text-zinc-500 tabular-nums dark:text-zinc-400">{r.line}</td>
                     <td className="td w-24">
                       <Badge color={color[r.action]}>
                         {t(
@@ -292,7 +292,11 @@ export function ViewsMenu({
                   }}
                 >
                   {v.name}
-                  {v.shared && <span className="ml-1.5 text-xs text-zinc-400">{v.mine ? t('shared') : v.owner}</span>}
+                  {v.shared && (
+                    <span className="ml-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      {v.mine ? t('shared') : v.owner}
+                    </span>
+                  )}
                 </button>
                 {(v.mine || can(me, 'admin.settings')) && (
                   <button

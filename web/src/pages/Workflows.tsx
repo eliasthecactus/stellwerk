@@ -109,7 +109,7 @@ export function Workflows() {
                 </span>
                 <span>→ {w.definition.steps.map((s: any) => t(STEP_LABELS[s.type])).join(' → ')}</span>
               </div>
-              <div className="mt-2 text-xs text-zinc-400">
+              <div className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                 {w.runs} {t('Runs').toLowerCase()}
                 {w.last_run ? ` · ${fmtDateTime(w.last_run)}` : ''}
               </div>

@@ -97,7 +97,7 @@ function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
                 >
                   <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{r.ref}</span>
                   <span className="flex-1 truncate">{r.title}</span>
-                  <span className="text-xs text-zinc-400">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
                     {L(meta.modules.find((m) => m.key === r.module)?.label)}
                   </span>
                 </button>

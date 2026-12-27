@@ -7,7 +7,7 @@ import { api } from '../api';
 import { t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { productName } from '../branding';
-import { Badge, Button, Card, CopyField, FormRow, Modal, PageHeader, Toggle, useToast } from '../components/ui';
+import { Badge, Button, Card, CopyField, FormRow, Modal, PageHeader, Toggle, cx, useToast } from '../components/ui';
 import { MyTrainingRecord } from './Campaigns';
 
 function Tokens() {
@@ -90,7 +90,7 @@ function Tokens() {
           <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
             {t('Copy the token now. It is not shown again.')}
           </p>
-          <CopyField value={fresh} />
+          <CopyField label={t('Token')} value={fresh} />
         </Modal>
       )}
     </Card>
@@ -258,7 +258,7 @@ function SecondFactor() {
               width={196}
               height={196}
             />
-            <CopyField value={setup.secret} />
+            <CopyField label={t('Key')} value={setup.secret} />
             <FormRow label={t('Code')}>
               <input
                 className="input text-center font-mono tracking-widest"
@@ -409,6 +409,22 @@ export function Profile() {
   );
 }
 
+/** An example to copy. A line that is too long scrolls, and without a mouse that needs the focus: it has a tab stop. */
+function Code({ children, className }: { children: string; className?: string }) {
+  return (
+    <pre
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={0}
+      className={cx(
+        'overflow-x-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100',
+        className,
+      )}
+    >
+      {children}
+    </pre>
+  );
+}
+
 export function Developers() {
   const { branding } = useApp();
   const origin = window.location.origin;
@@ -419,7 +435,6 @@ export function Developers() {
   );
   const curl = `curl -H "Authorization: Bearer swk_…" \\\n  "${origin}/api/records/risks?open=true"`;
   const create = `curl -X POST -H "Authorization: Bearer swk_…" -H "Content-Type: application/json" \\\n  -d '{"title":"Lost notebook","data":{"type":"security","severity":"medium","description":"Left on the train."}}' \\\n  "${origin}/api/records/incidents"`;
-  const pre = 'overflow-x-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100';
   return (
     <>
       <PageHeader
@@ -457,8 +472,8 @@ export function Developers() {
               {t('Documentation')}
             </Link>
           </p>
-          <pre className={pre}>{curl}</pre>
-          <pre className={`${pre} mt-3`}>{create}</pre>
+          <Code>{curl}</Code>
+          <Code className="mt-3">{create}</Code>
         </Card>
         <Card title="MCP">
           <p className="mb-3 text-sm text-zinc-500">
@@ -469,11 +484,9 @@ export function Developers() {
               {t('Documentation')}
             </Link>
           </p>
-          <CopyField value={`${origin}/mcp`} />
-          <pre className={`${pre} mt-3`}>{mcp}</pre>
-          <pre
-            className={`${pre} mt-3`}
-          >{`claude mcp add --transport http stellwerk ${origin}/mcp \\\n  --header "Authorization: Bearer swk_…"`}</pre>
+          <CopyField label={t('Address')} value={`${origin}/mcp`} />
+          <Code className="mt-3">{mcp}</Code>
+          <Code className="mt-3">{`claude mcp add --transport http stellwerk ${origin}/mcp \\\n  --header "Authorization: Bearer swk_…"`}</Code>
         </Card>
         <div className="lg:col-span-2">
           <Tokens />

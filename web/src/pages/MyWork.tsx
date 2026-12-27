@@ -273,13 +273,7 @@ export function MyWork() {
         )}
         {data.owned.length > 0 && (
           <Card title={`${t('Records I own')} (${data.ownedTotal ?? data.owned.length})`} pad={false}>
-            <ul className="divide-y">
-              {data.owned.map((r) => (
-                <div key={r.id} className="contents">
-                  {row({ ...r, due_date: null })}
-                </div>
-              ))}
-            </ul>
+            <ul className="divide-y">{data.owned.map((r) => row({ ...r, due_date: null }))}</ul>
             {more(data.owned.length, data.ownedTotal)}
             <p className="border-t px-5 py-2 text-xs text-zinc-500">
               {[...new Set(data.owned.map((r) => r.module))]

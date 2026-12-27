@@ -261,7 +261,7 @@ function FieldsEditor({
               />
               {t('Show as a column in the list')}
             </label>
-            {f.key && <span className="font-mono text-xs text-zinc-400">{f.key}</span>}
+            {f.key && <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{f.key}</span>}
           </div>
           {f.type === 'select' && (
             <div className="mt-3 border-t pt-3">

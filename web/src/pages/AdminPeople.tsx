@@ -556,7 +556,7 @@ export function AdminRoles() {
               {r.builtin && <Badge>{t('Built-in')}</Badge>}
             </div>
             <p className="mt-1 text-sm text-zinc-500">{r.description}</p>
-            <p className="mt-3 text-xs text-zinc-400">
+            <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
               {r.permissions.includes('*')
                 ? t('Everything (administrator)')
                 : `${r.permissions.length} ${t('Permissions').toLowerCase()}`}

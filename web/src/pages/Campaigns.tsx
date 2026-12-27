@@ -1146,7 +1146,7 @@ export function CampaignPage() {
             {c.record && (
               <>
                 <Link
-                  className="text-brand-600 hover:underline dark:text-brand-400"
+                  className="text-brand-600 underline dark:text-brand-400"
                   to={`/m/${c.record.module}/${c.record.id}`}
                 >
                   {c.record.ref} {c.record.title}

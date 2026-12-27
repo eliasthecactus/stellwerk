@@ -97,7 +97,7 @@ function Bar({
       </div>
       <span className="w-14 shrink-0 text-right tabular-nums">
         {value}
-        {total ? <span className="text-zinc-400"> / {total}</span> : null}
+        {total ? <span className="text-zinc-500 dark:text-zinc-400"> / {total}</span> : null}
       </span>
     </div>
   );

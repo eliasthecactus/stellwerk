@@ -336,7 +336,7 @@ export function FormEditor() {
               {fields.map((q, i) => (
                 <div key={i} className="rounded-lg border p-3">
                   <div className="flex flex-wrap items-start gap-2">
-                    <span className="mt-2 w-5 text-xs text-zinc-400 tabular-nums">{i + 1}</span>
+                    <span className="mt-2 w-5 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">{i + 1}</span>
                     <input
                       className="input min-w-48 flex-1"
                       placeholder={t('Label')}
@@ -477,42 +477,52 @@ export function FormEditor() {
 }
 
 export function AnswerList({ fields, answers }: { fields: FormField[]; answers: Record<string, any> }) {
+  // A heading or a note between two questions cannot stand inside a list of questions and answers. So every run of
+  // questions is a list of its own, and a heading or a note stands between two lists.
+  const parts: { at: number; between?: FormField; questions: { at: number; q: FormField }[] }[] = [];
+  fields.forEach((q, at) => {
+    if (q.type === 'section' || q.type === 'info') return parts.push({ at, between: q, questions: [] });
+    if (!parts.length || parts[parts.length - 1].between) parts.push({ at, questions: [] });
+    parts[parts.length - 1].questions.push({ at, q });
+  });
   return (
-    <dl className="space-y-4">
-      {fields.map((q, i) => {
-        if (q.type === 'section')
-          return (
-            <h3 key={i} className="border-b pt-2 pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-              {q.label}
-            </h3>
-          );
-        if (q.type === 'info')
-          return (
-            <p key={i} className="text-sm text-zinc-500">
-              {q.label}
-            </p>
-          );
-        const v = answers[q.key!];
-        return (
-          <div key={i}>
-            <dt className="text-sm font-medium">{q.label}</dt>
-            <dd className="mt-0.5 text-sm whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">
-              {v === undefined || v === null ? (
-                <span className="text-zinc-400">—</span>
-              ) : typeof v === 'boolean' ? (
-                t(v ? 'Yes' : 'No')
-              ) : Array.isArray(v) ? (
-                v.join(', ')
-              ) : q.type === 'date' ? (
-                fmtDate(v)
-              ) : (
-                String(v)
-              )}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+    <div className="space-y-4">
+      {parts.map(({ at, between, questions }) =>
+        between?.type === 'section' ? (
+          <h3 key={at} className="border-b pt-2 pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+            {between.label}
+          </h3>
+        ) : between ? (
+          <p key={at} className="text-sm text-zinc-500">
+            {between.label}
+          </p>
+        ) : (
+          <dl key={at} className="space-y-4">
+            {questions.map(({ at, q }) => {
+              const v = answers[q.key!];
+              return (
+                <div key={at}>
+                  <dt className="text-sm font-medium">{q.label}</dt>
+                  <dd className="mt-0.5 text-sm whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">
+                    {v === undefined || v === null ? (
+                      <span className="text-zinc-400">—</span>
+                    ) : typeof v === 'boolean' ? (
+                      t(v ? 'Yes' : 'No')
+                    ) : Array.isArray(v) ? (
+                      v.join(', ')
+                    ) : q.type === 'date' ? (
+                      fmtDate(v)
+                    ) : (
+                      String(v)
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        ),
+      )}
+    </div>
   );
 }
 

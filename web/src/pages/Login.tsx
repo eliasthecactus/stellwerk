@@ -97,7 +97,7 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
               </form>
               {cfg.oidc.enabled && (
                 <>
-                  <div className="flex items-center gap-3 text-xs text-zinc-400">
+                  <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                     <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
                     {t('or')}
                     <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
@@ -180,7 +180,7 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
             <p className="py-2 text-center text-sm text-zinc-500">{t('Taking you to single sign-on…')}</p>
           )}
         </div>
-        <p className="mt-4 text-center text-xs text-zinc-400">
+        <p className="mt-4 text-center text-xs text-zinc-500 dark:text-zinc-400">
           {productName(cfg.branding)} v{cfg.version}
         </p>
       </div>

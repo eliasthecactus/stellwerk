@@ -212,7 +212,7 @@ function AddReference({
                   </span>
                 </span>
                 {has(r) ? (
-                  <span className="text-xs text-zinc-400">{t('Added')}</span>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">{t('Added')}</span>
                 ) : (
                   <Button
                     size="sm"

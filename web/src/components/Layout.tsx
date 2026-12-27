@@ -83,7 +83,7 @@ function Section({
       >
         <Icons.ChevronRight className={cx('size-3.5 shrink-0 transition-transform', open && 'rotate-90')} />
         <span className="flex-1 truncate">{title}</span>
-        {!open && <span className="font-normal tracking-normal text-zinc-400">{count}</span>}
+        {!open && <span className="font-normal tracking-normal text-zinc-500 dark:text-zinc-400">{count}</span>}
       </button>
       {/* The line and the indent tie the entries to the section they belong to. */}
       {open && (
@@ -268,7 +268,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <Icons.ArrowLeft className="size-4 shrink-0" />
         {t('Back to the ISMS')}
       </Link>
-      <div className="mt-4 mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+      <div className="mt-4 mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
         {t('Administration')}
       </div>
       <div className="space-y-0.5">
@@ -276,7 +276,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <NavItem key={e.id} entry={e} active={active?.id === e.id} />
         ))}
       </div>
-      <div className="mt-auto px-2.5 pt-5 text-[11px] text-zinc-400">v{meta.version}</div>
+      <div className="mt-auto px-2.5 pt-5 text-[11px] text-zinc-500 dark:text-zinc-400">v{meta.version}</div>
     </nav>
   ) : (
     <nav className="flex h-full flex-col overflow-y-auto px-3 py-4">
@@ -288,7 +288,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </div>
       {pinned.length > 0 && (
         <div className="mt-4">
-          <div className="mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+          <div className="mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
             {t('Pinned')}
           </div>
           <div className="space-y-0.5">

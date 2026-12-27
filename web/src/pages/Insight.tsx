@@ -113,7 +113,7 @@ export function Gaps() {
                   <div className="flex items-center gap-2 text-sm">
                     <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{i.record.ref}</span>
                     <span className="min-w-0 flex-1 truncate font-medium">{i.record.title}</span>
-                    <span className="text-xs text-zinc-400">{name(i.record.module)}</span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">{name(i.record.module)}</span>
                   </div>
                   <ul className="mt-1.5 space-y-1 pl-22">
                     {i.findings.map((f) => {
@@ -314,7 +314,7 @@ function Working({ label }: { label: string }) {
         <Sparkles className="size-3.5 animate-pulse" />
       </span>
       <span>{label}</span>
-      {seconds >= 3 && <span className="text-xs tabular-nums text-zinc-400">{seconds} s</span>}
+      {seconds >= 3 && <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{seconds} s</span>}
     </div>
   );
 }
@@ -559,7 +559,7 @@ export function Ask() {
                 </span>
               }
             />
-            <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">
+            <span className="min-w-0 flex-1 truncate text-xs text-zinc-500 dark:text-zinc-400">
               {q.length > max * 0.9 ? (
                 `${q.length} / ${max}`
               ) : (

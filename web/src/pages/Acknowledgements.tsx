@@ -180,7 +180,7 @@ export function CampaignDetail() {
         }
         subtitle={
           <>
-            <Link className="text-brand-600 hover:underline dark:text-brand-400" to={`/m/policies/${c.policy_id}`}>
+            <Link className="text-brand-600 underline dark:text-brand-400" to={`/m/policies/${c.policy_id}`}>
               {c.policy_ref}
             </Link>{' '}
             · {t('Started')} {fmtDate(c.created_at)}

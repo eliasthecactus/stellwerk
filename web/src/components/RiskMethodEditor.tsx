@@ -228,17 +228,20 @@ const strip = (r: RiskMeta | RiskMethod): RiskMethod => ({
   high: r.high,
 });
 
+/** `label` names a field that has no placeholder, a cell of a table for example, for a screen reader. */
 function TextIn({
   value,
   lang,
   onChange,
   placeholder,
+  label = placeholder,
   area,
 }: {
   value: Txt;
   lang: Lang;
   onChange: (v: Txt) => void;
   placeholder?: string;
+  label?: string;
   area?: boolean;
 }) {
   const other = value[lang === 'en' ? 'de' : 'en'];
@@ -247,6 +250,7 @@ function TextIn({
     <textarea
       className="input min-h-0 py-1 text-xs"
       rows={2}
+      aria-label={label}
       value={value[lang]}
       placeholder={p}
       onChange={(e) => onChange({ ...value, [lang]: e.target.value })}
@@ -254,6 +258,7 @@ function TextIn({
   ) : (
     <input
       className="input py-1"
+      aria-label={label}
       value={value[lang]}
       placeholder={p}
       onChange={(e) => onChange({ ...value, [lang]: e.target.value })}
@@ -378,10 +383,11 @@ function Dimensions({
                 <td className="pr-1 pb-1">
                   <TextIn value={x.label} lang={lang} placeholder={t('Name')} onChange={(label) => put(i, { label })} />
                 </td>
-                {impact.map((_l, j) => (
+                {impact.map((l, j) => (
                   <td key={j} className="pr-1 pb-1">
                     <TextIn
                       area
+                      label={`${x.label[lang] || x.label.en}: ${l.value} ${l.label[lang] || l.label.en}`}
                       value={x.levels[j] ?? blank()}
                       lang={lang}
                       onChange={(v) =>

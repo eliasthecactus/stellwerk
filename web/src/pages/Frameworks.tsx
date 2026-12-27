@@ -293,7 +293,7 @@ function Row({ f, r, editable }: { f: Framework; r: Requirement; editable: boole
           <span className="w-20 shrink-0 font-mono text-xs leading-5 text-zinc-500">{r.code}</span>
           <span className="min-w-0 flex-1">
             {L(r.title)}
-            {r.note && <span className="ml-2 text-xs text-zinc-400">· {t('Note')}</span>}
+            {r.note && <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">· {t('Note')}</span>}
           </span>
         </button>
         {r.applicable ? (
@@ -715,7 +715,9 @@ export function FrameworkDetail() {
                     <MaturityBar value={g.stats.average} target={g.stats.target} max={f.max} />
                     <span className="w-28 text-right tabular-nums">
                       {num(g.stats.average)}
-                      {g.stats.target !== null && <span className="text-zinc-400"> / {num(g.stats.target)}</span>}
+                      {g.stats.target !== null && (
+                        <span className="text-zinc-500 dark:text-zinc-400"> / {num(g.stats.target)}</span>
+                      )}
                       {before !== null && g.stats.average !== null && (
                         <span className="ml-1.5 text-xs text-zinc-500">
                           {g.stats.average - before >= 0 ? '+' : ''}
@@ -817,7 +819,9 @@ export function FrameworkDetail() {
                 <MaturityBar value={g.stats.average} target={g.stats.target} max={f.max} className="w-32" />
                 <span className="w-20 text-right text-sm tabular-nums">
                   {num(g.stats.average)}
-                  {g.stats.target !== null && <span className="text-zinc-400"> / {num(g.stats.target)}</span>}
+                  {g.stats.target !== null && (
+                    <span className="text-zinc-500 dark:text-zinc-400"> / {num(g.stats.target)}</span>
+                  )}
                 </span>
               </button>
               {!isClosed && (

@@ -204,7 +204,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
     <>
       <Card
         title={t('Access rules')}
-        actions={<Toggle checked={access.enabled} onChange={(v) => set({ enabled: v })} />}
+        actions={<Toggle name={t('Access rules')} checked={access.enabled} onChange={(v) => set({ enabled: v })} />}
       >
         <div className="space-y-3 text-sm">
           <p className="text-zinc-500">
@@ -379,8 +379,12 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
           {access.rules.map((r, i) => (
             <li key={r.id} className={cx('rounded-lg border p-3', !r.enabled && 'opacity-60')}>
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className="w-5 text-center text-xs font-semibold text-zinc-400">{i + 1}</span>
-                <Toggle checked={r.enabled} onChange={(v) => edit('rules', i, { enabled: v })} />
+                <span className="w-5 text-center text-xs font-semibold text-zinc-500 dark:text-zinc-400">{i + 1}</span>
+                <Toggle
+                  name={`${t('Enabled')}: ${r.name || i + 1}`}
+                  checked={r.enabled}
+                  onChange={(v) => edit('rules', i, { enabled: v })}
+                />
                 <input
                   className="input min-w-40 flex-1"
                   placeholder={t('Name of the rule')}

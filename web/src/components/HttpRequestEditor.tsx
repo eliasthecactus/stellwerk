@@ -251,7 +251,7 @@ export function HttpRequestEditor({
               <Badge color="red">{t('Failed')}</Badge>
             )}
             {answer.url && <span className="truncate font-mono text-zinc-500">{answer.url}</span>}
-            {answer.ms > 0 && <span className="ml-auto text-zinc-400">{answer.ms} ms</span>}
+            {answer.ms > 0 && <span className="ml-auto text-zinc-500 dark:text-zinc-400">{answer.ms} ms</span>}
           </div>
           <pre className="max-h-72 overflow-auto px-3 py-2 font-mono text-xs whitespace-pre-wrap">
             {answer.json !== undefined

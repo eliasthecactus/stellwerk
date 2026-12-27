@@ -285,7 +285,7 @@ const Row = ({ label, children, hint }: { label: ReactNode; children: ReactNode;
   <label className="block">
     <span className="mb-1 block text-[11px] font-medium text-zinc-500">{label}</span>
     {children}
-    {hint && <span className="mt-1 block text-[11px] text-zinc-400">{hint}</span>}
+    {hint && <span className="mt-1 block text-[11px] text-zinc-500 dark:text-zinc-400">{hint}</span>}
   </label>
 );
 const Sel = ({
@@ -403,7 +403,7 @@ function TxtInput({
             type="button"
             title={t('Write a separate text for English and German')}
             onClick={() => onChange({ en: String(value ?? ''), de: String(value ?? '') })}
-            className="bg-white px-1.5 py-0.5 text-zinc-400 hover:text-zinc-700 dark:bg-zinc-900"
+            className="bg-white px-1.5 py-0.5 text-zinc-500 hover:text-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
           >
             EN/DE
           </button>
@@ -448,7 +448,7 @@ function FilterButton({
           {count(value) ? (
             `${count(value)} ${t(count(value) === 1 ? 'condition' : 'conditions')}`
           ) : (
-            <span className="text-zinc-400">{t('All items')}</span>
+            <span className="text-zinc-500 dark:text-zinc-400">{t('All items')}</span>
           )}
           <span className="text-xs text-brand-600">{t('Change')}</span>
         </button>
@@ -532,7 +532,7 @@ function CalcButton({
             {measures?.length ? (
               formula || measures[0].name
             ) : (
-              <span className="font-sans text-zinc-400">{t('Not set')}</span>
+              <span className="font-sans text-zinc-500 dark:text-zinc-400">{t('Not set')}</span>
             )}
           </span>
           <span className="text-xs text-brand-600">{t('Change')}</span>
@@ -2212,8 +2212,10 @@ export function ReportTypeEditor() {
                       setSel(null);
                     }}
                   >
-                    <span className="w-4 shrink-0 text-right text-xs text-zinc-400 tabular-nums">{i + 1}</span>
-                    <span className={cx('truncate', !tx(p.title) && 'text-zinc-400')}>
+                    <span className="w-4 shrink-0 text-right text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                      {i + 1}
+                    </span>
+                    <span className={cx('truncate', !tx(p.title) && 'text-zinc-500 dark:text-zinc-400')}>
                       {tx(p.title) || t('No title')}
                     </span>
                   </button>
@@ -2285,10 +2287,10 @@ export function ReportTypeEditor() {
           </div>
           <div className="border-t p-3">
             <div className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{t('Modules')}</div>
-            <p className="mb-2 text-[11px] text-zinc-400">{t('Click or drag onto the page.')}</p>
+            <p className="mb-2 text-[11px] text-zinc-500 dark:text-zinc-400">{t('Click or drag onto the page.')}</p>
             {groups.map((g) => (
               <div key={g} className="mb-3">
-                <div className="mb-1 text-[11px] font-medium text-zinc-400">{t(g)}</div>
+                <div className="mb-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">{t(g)}</div>
                 <div className="space-y-0.5">
                   {MODULES.filter((m) => m.group === g).map((m) => (
                     <button
@@ -2313,8 +2315,10 @@ export function ReportTypeEditor() {
           </div>
         </aside>
 
-        {/* the page */}
+        {/* the page. It scrolls, and without a mouse that needs the focus: it has a tab stop. */}
         <main
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+          tabIndex={0}
           className="min-w-0 flex-1 overflow-auto bg-zinc-100 p-6 dark:bg-zinc-950"
           onPointerDown={(e) => {
             if (e.target === e.currentTarget) setSel(null);
@@ -2424,7 +2428,7 @@ export function ReportTypeEditor() {
                     })}
                     {!page.blocks.length && (
                       <div
-                        className="pointer-events-none absolute inset-0 flex items-center justify-center text-zinc-400"
+                        className="pointer-events-none absolute inset-0 flex items-center justify-center text-zinc-500 dark:text-zinc-400"
                         style={{ fontSize: 16 / scale }}
                       >
                         {t('Add a module from the left.')}
@@ -2435,7 +2439,7 @@ export function ReportTypeEditor() {
               }}
             </Scaled>
           </div>
-          <p className="mx-auto mt-3 max-w-3xl text-center text-[11px] text-zinc-400">
+          <p className="mx-auto mt-3 max-w-3xl text-center text-[11px] text-zinc-600 dark:text-zinc-400">
             {t('Page')} {pageIdx + 1} / {def.pages.length} · {data.periodLabel || '…'} ·{' '}
             {t('Arrow keys move the selected block, Shift with arrows resizes it, Delete removes it.')}
           </p>
@@ -2458,7 +2462,7 @@ export function ReportTypeEditor() {
               >
                 {t(l)}
                 {k === 'fields' && def.fields.length > 0 && (
-                  <span className="ml-1 text-xs text-zinc-400">{def.fields.length}</span>
+                  <span className="ml-1 text-xs text-zinc-500 dark:text-zinc-400">{def.fields.length}</span>
                 )}
               </button>
             ))}
@@ -2529,7 +2533,7 @@ export function ReportTypeEditor() {
                         ] as const
                       ).map(([k, l, min, max]) => (
                         <label key={k} className="block">
-                          <span className="mb-0.5 block text-[10px] text-zinc-400">{t(l)}</span>
+                          <span className="mb-0.5 block text-[10px] text-zinc-500 dark:text-zinc-400">{t(l)}</span>
                           <input
                             type="number"
                             className="input px-2 py-1 text-sm"
@@ -2629,7 +2633,9 @@ export function ReportTypeEditor() {
                         >
                           <List className="size-3.5 shrink-0 text-zinc-400" />
                           <span className="min-w-0 flex-1 truncate font-medium">{tx(fd.label) || fd.key}</span>
-                          <span className="shrink-0 text-[11px] text-zinc-400">{t(FIELD_LABEL[fd.type])}</span>
+                          <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {t(FIELD_LABEL[fd.type])}
+                          </span>
                         </button>
                         <button
                           type="button"

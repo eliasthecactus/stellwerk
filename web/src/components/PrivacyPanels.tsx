@@ -370,14 +370,14 @@ export function ProtectionNeedsCard({ rec, editable }: { rec: Rec; editable: boo
                             <span className="font-mono">{s.ref}</span> {s.title}
                           </Link>
                           {s.via && (
-                            <span className="text-zinc-400">
+                            <span className="text-zinc-500 dark:text-zinc-400">
                               {' '}
                               ({t('from')} {s.via})
                             </span>
                           )}
                         </>
                       ) : (
-                        <span className="text-zinc-400">{t('a record you cannot see')}</span>
+                        <span className="text-zinc-500 dark:text-zinc-400">{t('a record you cannot see')}</span>
                       )}
                     </div>
                   ))}

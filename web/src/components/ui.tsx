@@ -256,14 +256,17 @@ export function FormRow({
   );
 }
 
+/** `name` says what a switch without a `label` switches, for a screen reader: the title next to it, as a rule. */
 export function Toggle({
   checked,
   onChange,
   label,
+  name,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   label?: ReactNode;
+  name?: string;
 }) {
   return (
     <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm">
@@ -271,6 +274,7 @@ export function Toggle({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={name}
         onClick={() => onChange(!checked)}
         className={cx(
           'relative h-5 w-9 shrink-0 rounded-full transition',
@@ -497,12 +501,14 @@ export function Markdown({ text }: { text: string }) {
   return <div className="prose-sm text-sm" dangerouslySetInnerHTML={{ __html: out.join('') }} />;
 }
 
-export function CopyField({ value, mono = true }: { value: string; mono?: boolean }) {
+/** `label` says what the value is, for a screen reader, where the field does not sit inside the label of a form row. */
+export function CopyField({ value, mono = true, label }: { value: string; mono?: boolean; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex gap-2">
       <input
         className={cx('input', mono && 'font-mono text-xs')}
+        aria-label={label}
         readOnly
         value={value}
         onFocus={(e) => e.target.select()}

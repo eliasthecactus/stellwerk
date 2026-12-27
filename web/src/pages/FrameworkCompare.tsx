@@ -186,7 +186,7 @@ export function FrameworkCompare() {
       <div className="mb-4 flex flex-wrap gap-2">
         {tabs.map(([k, label, n]) => (
           <Button key={k} size="sm" variant={show === k ? 'primary' : 'secondary'} onClick={() => setShow(k)}>
-            {label} <span className="tabular-nums opacity-70">{n}</span>
+            {label} <span className="tabular-nums opacity-80">{n}</span>
           </Button>
         ))}
       </div>
