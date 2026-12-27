@@ -96,6 +96,24 @@ describe('API description', () => {
     expect(spec.paths['/api/views/{id}'].delete.parameters).toEqual([
       { name: 'id', in: 'path', required: true, schema: { type: 'string', minLength: 1, maxLength: 100 } },
     ]);
+    // What a route answers with is said for the reader alone; without it the answer is a plain result.
+    expect(spec.paths['/api/auth/oidc/login'].get).toMatchObject({
+      security: [],
+      responses: { 302: { description: 'Redirect' } },
+    });
+    expect(spec.paths['/api/auth/oidc/login'].get.parameters.map((p: { name: string }) => p.name)).toEqual([
+      'login_hint',
+      'next',
+    ]);
+    expect(spec.paths['/api/me/tokens'].post.responses[200]).toEqual({
+      description: 'Token',
+      content: {
+        'application/json': {
+          schema: { type: 'object', properties: { id: { type: 'string' }, token: { type: 'string' } } },
+        },
+      },
+    });
+    expect(spec.paths['/api/me/password'].post.responses[200].description).toBe('Result');
     // The interactive reference shows the same.
     const live = JSON.parse((await app.inject({ method: 'GET', url: '/api/docs/json' })).body);
     expect(live.paths['/api/views']).toEqual(spec.paths['/api/views']);
@@ -106,7 +124,7 @@ describe('API description', () => {
     // this number falls: lower it here. It must never rise. It ends at the routes that take a file, which a schema
     // does not check.
     const unchecked = operations(buildOpenApi([])).filter((o) => o.op.requestBody).length;
-    expect(unchecked).toBe(112);
+    expect(unchecked).toBe(104);
   });
 
   it('serves the interactive reference, with registers added later', async () => {

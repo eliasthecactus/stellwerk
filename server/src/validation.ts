@@ -28,6 +28,8 @@ function withFormats(ajv: Ajv): Ajv {
     type: 'string',
     validate: (s: string) => DAY_AND_TIME.test(s) && !Number.isNaN(Date.parse(s)),
   });
+  // Says how to show the text, not what it may be: the API reference hides it while it is typed.
+  ajv.addFormat('password', true);
   return ajv;
 }
 
@@ -36,8 +38,29 @@ const address = withFormats(new Ajv({ coerceTypes: true, useDefaults: true, remo
 // Headers keep what the schema does not name: the rest of the server reads them too.
 const headers = withFormats(new Ajv({ coerceTypes: true, useDefaults: true, removeAdditional: false, verbose: true }));
 
-export const validatorCompiler: FastifySchemaCompiler<unknown> = ({ schema, httpPart }) =>
-  (httpPart === 'body' ? body : httpPart === 'headers' ? headers : address).compile(schema as object);
+/**
+ * A choice between two objects does not go together with dropping what a schema does not name: the check drops what
+ * the first object does not name, finds that the first does not fit, and hands the second one what is left. Such a
+ * schema stops the server at its start. Say it as one object with the properties of both, and let the handler look
+ * at which belong together.
+ */
+function noChoiceBetweenObjects(schema: unknown, at: string): void {
+  if (!schema || typeof schema !== 'object') return;
+  const s = schema as Record<string, unknown>;
+  for (const choice of [s.anyOf, s.oneOf]) {
+    const objects = (Array.isArray(choice) ? (choice as Record<string, unknown>[]) : []).filter(
+      (b) => b.properties && b.additionalProperties === undefined,
+    );
+    if (objects.length > 1)
+      throw new Error(`The schema of ${at} offers a choice between objects, which would lose what they hold`);
+  }
+  for (const part of Object.values(s)) noChoiceBetweenObjects(part, at);
+}
+
+export const validatorCompiler: FastifySchemaCompiler<unknown> = ({ schema, httpPart, method, url }) => {
+  if (httpPart !== 'headers') noChoiceBetweenObjects(schema, `${method} ${url}`);
+  return (httpPart === 'body' ? body : httpPart === 'headers' ? headers : address).compile(schema as object);
+};
 
 /** `steps[0].title`, the way the hand-written checks name a part of a request. */
 function nameOf(e: ErrorObject): string {
@@ -64,10 +87,25 @@ const kinds = (types: unknown[]): string => {
 
 type Branch = { const?: unknown; type?: unknown };
 
-function problemOf(errors: ErrorObject[], where: string): string {
-  // A choice reports every branch that did not fit and then itself. The last one stands for all of them.
+/** What says that a value is of another kind than a branch of a choice takes, and nothing about the value beyond that. */
+const OTHER_KIND = ['type', 'const', 'enum'];
+
+/**
+ * The one problem to report. A choice, such as "a date or nothing", reports every branch that did not fit and then
+ * itself. If the value was of the kind one branch takes and failed further in, that says the most: text that is not
+ * a date "must be a date", not "must be text". Otherwise the choice stands for all its branches.
+ */
+function worst(errors: ErrorObject[]): ErrorObject {
   const last = errors[errors.length - 1];
-  const e = last.keyword === 'anyOf' || last.keyword === 'oneOf' ? last : errors[0];
+  if (last.keyword !== 'anyOf' && last.keyword !== 'oneOf') return errors[0];
+  const further = `${last.instancePath}/`;
+  const telling = (x: ErrorObject) =>
+    x.instancePath.startsWith(further) || (x.instancePath === last.instancePath && !OTHER_KIND.includes(x.keyword));
+  return errors.slice(0, -1).find(telling) ?? last;
+}
+
+function problemOf(errors: ErrorObject[], where: string): string {
+  const e = worst(errors);
   const name = nameOf(e);
   if (!name) {
     // A request without a body is asked for what it lacks first, as the checks in the routes did.
@@ -99,8 +137,10 @@ function problemOf(errors: ErrorObject[], where: string): string {
     case 'anyOf':
     case 'oneOf': {
       const branches = (Array.isArray(e.schema) ? e.schema : []) as Branch[];
-      if (branches.length && branches.every((b) => 'const' in b))
-        return `${name} must be one of ${branches.map((b) => String(b.const)).join(', ')}`;
+      // "One of en, de" also where nothing at all is taken too: a list of values is what the reader is after.
+      const values = branches.filter((b) => b.type !== 'null');
+      if (values.length && values.every((b) => 'const' in b && b.const !== ''))
+        return `${name} must be one of ${values.map((b) => String(b.const)).join(', ')}`;
       const types = branches.flatMap((b) => b.type ?? []);
       return types.length ? `${name} must be ${kinds(types)}` : `${name} is not valid`;
     }

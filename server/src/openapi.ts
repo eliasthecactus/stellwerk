@@ -89,9 +89,16 @@ function describeFromSchemas(paths: Record<string, Record<string, unknown>>, rou
       ...(schema.description ? { description: schema.description } : {}),
       ...(parameters.length ? { parameters } : {}),
       ...(schema.body ? { requestBody: json(schema.body) } : {}),
-      responses: schema.produces?.includes('text/csv')
-        ? { 200: { description: 'CSV file', content: { 'text/csv': {} } } }
-        : ok('Result'),
+      responses: schema.answers
+        ? Object.fromEntries(
+            Object.entries(schema.answers).map(([status, a]) => [
+              status,
+              typeof a === 'string' ? { description: a } : ok(a.description, a.schema)[200],
+            ]),
+          )
+        : schema.produces?.includes('text/csv')
+          ? { 200: { description: 'CSV file', content: { 'text/csv': {} } } }
+          : ok('Result'),
       ...(schema.security ? { security: schema.security } : {}),
     };
     (paths[path] ??= {})[verb] = operation;
@@ -1418,35 +1425,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
               },
             },
           ],
-          [
-            'post',
-            '/api/me/totp/setup',
-            'Start setting up a second factor: returns the secret for the authenticator app (browser session only)',
-            { required: ['password'], properties: { password: { type: 'string', format: 'password' } } },
-          ],
-          [
-            'post',
-            '/api/me/totp/enable',
-            'Confirm the setup with a code; returns the recovery codes once',
-            { required: ['code'], properties: { code: { type: 'string' } } },
-          ],
-          [
-            'post',
-            '/api/me/totp/disable',
-            'Remove the second factor',
-            {
-              required: ['password', 'code'],
-              properties: {
-                password: { type: 'string', format: 'password' },
-                code: { type: 'string', description: 'A code from the app or a recovery code' },
-              },
-            },
-          ],
-          [
-            'delete',
-            '/api/admin/users/{id}/totp',
-            'Remove the second factor of a user who lost it, and end their sessions',
-          ],
           ['get', '/api/records/{module}/{id}/check', 'Gaps of one record'],
           [
             'post',
@@ -1643,73 +1621,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
               },
             },
           ],
-          [
-            'get',
-            '/api/auth/config',
-            'What the sign-in page needs: name, branding, language and the sign-in methods',
-            undefined,
-            open,
-          ],
-          [
-            'post',
-            '/api/auth/discover',
-            'How someone with this address signs in: password or single sign-on',
-            { required: ['email'], properties: { email: { type: 'string', format: 'email' } } },
-            open,
-          ],
-          [
-            'post',
-            '/api/auth/login',
-            'Sign in with email and password; sets the session cookie',
-            {
-              required: ['email', 'password'],
-              properties: {
-                email: { type: 'string', format: 'email' },
-                password: { type: 'string', format: 'password' },
-                code: {
-                  type: 'string',
-                  description:
-                    'Code from the authenticator app or a recovery code, for accounts with a second factor. Without it the answer is 401 with `details.totp`.',
-                },
-              },
-            },
-            open,
-          ],
-          ['post', '/api/auth/logout', 'End the browser session'],
-          [
-            'get',
-            '/api/auth/oidc/login',
-            'Start single sign-on: redirects to the identity provider',
-            undefined,
-            {
-              ...open,
-              parameters: [{ name: 'login_hint', in: 'query', schema: { type: 'string', format: 'email' } }],
-              responses: { 302: { description: 'Redirect' } },
-            },
-          ],
-          [
-            'get',
-            '/api/auth/oidc/callback',
-            'Where the identity provider sends the browser back to',
-            undefined,
-            {
-              ...open,
-              responses: { 302: { description: 'Redirect into the app, or to the sign-in page with an error' } },
-            },
-          ],
-          [
-            'post',
-            '/api/me/password',
-            'Change the own password (browser session only)',
-            {
-              required: ['newPassword'],
-              properties: {
-                currentPassword: { type: 'string', format: 'password' },
-                newPassword: { type: 'string', format: 'password', minLength: 10 },
-              },
-            },
-          ],
-          ['delete', '/api/me/tokens/{id}', 'Revoke a personal API token'],
           ['get', '/api/public/forms/{token}', 'A sent form as its recipient sees it', undefined, open],
           [
             'put',
@@ -2174,43 +2085,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
       '/api/admin/backup-schedules/{id}/run': {
         parameters: [idParam],
         post: { tags: ['Backup'], summary: 'Run a backup schedule now', responses: ok('Schedule') },
-      },
-      '/api/me': {
-        get: { tags: ['Account'], summary: 'Current user and permissions', responses: ok('User') },
-        patch: {
-          tags: ['Account'],
-          summary: 'Change name, language and whether assignments are mailed',
-          requestBody: json({
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              locale: { enum: ['en', 'de', null] },
-              notifyAssigned: { type: 'boolean' },
-              notifyDue: { type: 'boolean', description: 'Reminders and the weekly summary' },
-            },
-          }),
-          responses: ok('User'),
-        },
-      },
-      '/api/me/tokens': {
-        get: {
-          tags: ['Account'],
-          summary: 'List personal API tokens',
-          responses: ok('Tokens', { type: 'array', items: { type: 'object' } }),
-        },
-        post: {
-          tags: ['Account'],
-          summary: 'Create a personal API token (browser session only); the answer shows it once',
-          requestBody: json({
-            type: 'object',
-            required: ['name'],
-            properties: {
-              name: { type: 'string' },
-              expiresInDays: { type: 'integer', description: '0 or left out: never expires' },
-            },
-          }),
-          responses: ok('Token', { type: 'object', properties: { id: { type: 'string' }, token: { type: 'string' } } }),
-        },
       },
     },
     components: {
