@@ -66,6 +66,15 @@ Before you upgrade, read the sections between your version and the new one, and 
 - Changing a campaign with `null` as its title or message is refused. Before, the text "null" was stored. An option of a campaign such as `selfDeclare` must be `true` or `false`: `"no"` counted as yes.
 - A decision of an access review that is no object answers 400 with the number of the entry. `null` in the list ended in an error of the server.
 - The API reference lists the options of each kind of campaign and every value a line of completions takes, and says 201 for a new campaign and a follow-up.
+- Workflows, their runs, approvals and the test of a request say in their schema what they take. A value of the wrong kind is refused with a message that names it, such as `definition.steps[0].description must be text`. What a trigger and a step need, Stellwerk goes on saying in its own words.
+- A workflow step whose description, assignee, priority, approver or message is no text is refused. Before, it was saved as it came, and every run of the workflow then failed with "template.replace is not a function" or a similar message.
+- A request to another system, in a workflow step and in the test of the editors, takes its method, address, headers and body as text only. A body given as an object was saved as the text "[object Object]", and a number as the name of a header was sent as that header.
+- Switching a workflow on or off takes `true` or `false`. For a new workflow anything but `false` switched it on, also `"no"` and 0. A change switched it off for `null` and 0, and on for `"false"`.
+- The conditions of a workflow must be a list. Anything else used to count as no condition, so the workflow ran for every record. Days (`daysBefore`, `dueInDays`) must be a number, and `failOnError` must be `true` or `false`: `"no"` and 0 counted as true.
+- Starting a workflow by hand or testing a request for a record named with 0 or `false` is refused. Before, the workflow started without any record. A list with one reference counted as that record.
+- A decision on an approval with a comment that is no text is refused. Before, the approval was decided and the comment dropped without a word.
+- The runs of a workflow refuse a page that is not said in whole numbers. `limit=2.5` and `offset=1.5` ended in an error of the server before. Restoring a version of a workflow by something that is no whole number answers 400, where it said that there is no such version.
+- The API reference describes a workflow: its trigger, its conditions, and every property of a step with the step types that read it. It lists approvals, the HTTP connections and the test of a request under *Workflows*.
 
 ## 0.37.2 - 2026-12-26
 

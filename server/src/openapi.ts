@@ -809,7 +809,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
               ],
             },
           ],
-          ['get', '/api/workflows/meta', 'Triggers, step types and condition operators the workflow editor offers'],
           ['get', '/api/forms/meta', 'Question types a form can have'],
           [
             'get',
@@ -922,120 +921,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
         parameters: [idParam],
         post: { tags: ['Forms'], summary: 'Withdraw a request that was not submitted yet', responses: ok('Revoked') },
       },
-      ...crud('Workflows', '/api/workflows', 'workflow', {
-        get: { tags: ['Workflows'], summary: 'Get a workflow', responses: ok('Workflow') },
-        put: {
-          tags: ['Workflows'],
-          summary: 'Update a workflow',
-          requestBody: json(ref('WorkflowInput')),
-          responses: ok('Workflow'),
-        },
-        delete: { tags: ['Workflows'], summary: 'Delete a workflow', responses: ok('Deleted') },
-      }),
-      '/api/workflows/{id}/runs': {
-        parameters: [idParam],
-        get: {
-          tags: ['Workflows'],
-          summary: 'Runs of a workflow with their log',
-          responses: ok('Runs', { type: 'array', items: { type: 'object' } }),
-        },
-      },
-      '/api/workflows/{id}/versions': {
-        parameters: [idParam],
-        get: {
-          tags: ['Workflows'],
-          summary: 'Every saved state of a workflow, newest first',
-          responses: ok('Versions', { type: 'array', items: { type: 'object' } }),
-        },
-      },
-      '/api/workflows/{id}/versions/{version}/restore': {
-        parameters: [idParam, { name: 'version', in: 'path', required: true, schema: { type: 'integer' } }],
-        post: {
-          tags: ['Workflows'],
-          summary: 'Make an earlier version the current one',
-          description:
-            'The restored state becomes a new version. Runs that are under way keep the version they started with.',
-          responses: ok('Workflow'),
-        },
-      },
-      '/api/workflow-runs/{id}/retry': {
-        parameters: [idParam],
-        post: {
-          tags: ['Workflows'],
-          summary: 'Run a failed run again from the step that failed',
-          description:
-            'Uses the definition and the data the run started with. Steps before the failed one are not repeated.',
-          responses: ok('Run'),
-        },
-      },
-      '/api/workflows/{id}/run': {
-        parameters: [idParam],
-        post: {
-          tags: ['Workflows'],
-          summary: 'Start a workflow by hand',
-          requestBody: json({ type: 'object', properties: { recordId: { type: 'string' } } }),
-          responses: ok('Run'),
-        },
-      },
-      '/api/approvals': {
-        get: {
-          tags: ['Workflows'],
-          summary: 'List approvals',
-          parameters: [
-            { name: 'status', in: 'query', schema: { type: 'string', enum: ['pending', 'approved', 'rejected'] } },
-          ],
-          responses: ok('Approvals', { type: 'array', items: { type: 'object' } }),
-        },
-      },
-      '/api/approvals/{id}/decide': {
-        parameters: [idParam],
-        post: {
-          tags: ['Workflows'],
-          summary: 'Approve or reject',
-          requestBody: json({
-            type: 'object',
-            required: ['decision'],
-            properties: { decision: { type: 'string', enum: ['approved', 'rejected'] }, comment: { type: 'string' } },
-          }),
-          responses: ok('Decided'),
-        },
-      },
-      '/api/http-connections': {
-        get: {
-          tags: ['Workflows'],
-          summary: 'Names and addresses of the HTTP connections, for KPI and workflow editors',
-          responses: ok('Connections', { type: 'array', items: { type: 'object' } }),
-        },
-      },
-      '/api/http/test': {
-        post: {
-          tags: ['Workflows'],
-          summary: 'Send a request as a test and return the answer; recordId fills the placeholders',
-          requestBody: json({
-            type: 'object',
-            required: ['request'],
-            properties: {
-              request: {
-                type: 'object',
-                required: ['method'],
-                properties: {
-                  connection: { type: 'string', description: 'ID of an HTTP connection' },
-                  method: { enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
-                  url: { type: 'string', description: 'Path below the connection, or a full URL without one' },
-                  headers: {
-                    type: 'array',
-                    items: { type: 'object', properties: { name: { type: 'string' }, value: { type: 'string' } } },
-                  },
-                  bodyType: { enum: ['json', 'form', 'text', 'none'] },
-                  body: { type: 'string' },
-                },
-              },
-              recordId: { type: 'string' },
-            },
-          }),
-          responses: ok('Answer'),
-        },
-      },
     },
     components: {
       securitySchemes: {
@@ -1140,22 +1025,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
                   from: { type: 'array', description: 'Network ids. Empty: any address', items: { type: 'string' } },
                   areas: { type: 'array', description: 'Empty: all areas', items: { enum: [...AREAS] } },
                 },
-              },
-            },
-          },
-        },
-        WorkflowInput: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            description: { type: 'string' },
-            enabled: { type: 'boolean' },
-            definition: {
-              type: 'object',
-              properties: {
-                trigger: { type: 'object' },
-                conditions: { type: 'array', items: { type: 'object' } },
-                steps: { type: 'array', items: { type: 'object' } },
               },
             },
           },
