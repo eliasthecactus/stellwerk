@@ -1,8 +1,10 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyRequest } from 'fastify';
+import { Type } from 'typebox';
 import { all, one, parse, run } from '../db.js';
+import type { SavedViewRow } from '../rows.js';
 import { now, uuid, verifyPassword } from '../crypto.js';
 import { config } from '../config.js';
-import { HttpError, actorOf, authed, badRequest, can, forbidden, need, notFound, str } from '../http.js';
+import { HttpError, actorOf, authed, badRequest, can, forbidden, need, notFound } from '../http.js';
 import { audit } from '../services/audit.js';
 import { deadlinesOf, markDeadline } from '../services/deadlines.js';
 import { importRecords } from '../services/import.js';
@@ -22,11 +24,30 @@ import {
   storeSecret,
   verifySecondFactor,
 } from '../services/totp.js';
+import { IdParams, Text, type App } from '../schemas.js';
 import { readable } from './records.js';
 
 const VIEW_KEYS = ['search', 'status', 'owner', 'open', 'sort', 'order'] as const;
 
-export function registerExtraRoutes(app: FastifyInstance): void {
+/** A list view as somebody saves it. What `query` holds is what the list of a register takes as its own query. */
+const NewView = Type.Object({
+  module: Type.String({ description: 'The key of the register' }),
+  name: Text(80),
+  shared: Type.Optional(Type.Boolean({ description: 'Everybody who may read the register sees the view' })),
+  query: Type.Optional(
+    Type.Object({
+      search: Type.Optional(Type.String()),
+      status: Type.Optional(Type.String()),
+      owner: Type.Optional(Type.String()),
+      open: Type.Optional(Type.Boolean()),
+      sort: Type.Optional(Type.String()),
+      order: Type.Optional(Type.Union([Type.Literal('asc'), Type.Literal('desc')])),
+      filters: Type.Optional(Type.Record(Type.String(), Type.String(), { description: 'Field key and value' })),
+    }),
+  ),
+});
+
+export function registerExtraRoutes(app: App): void {
   // ----- threats and the controls they suggest -----
   app.get('/api/risks/:id/control-suggestions', async (req) => {
     const user = need(req, 'risks.read');
@@ -96,9 +117,13 @@ export function registerExtraRoutes(app: FastifyInstance): void {
   });
 
   // ----- saved views -----
-  app.get('/api/views', async (req) => {
+  const viewsOf = {
+    summary: 'Saved list views of a register: the own ones and the shared ones',
+    querystring: Type.Object({ module: Type.String({ description: 'The key of the register' }) }),
+  };
+  app.get('/api/views', { schema: viewsOf }, async (req) => {
     const user = authed(req);
-    const module = String((req.query as any).module ?? '');
+    const { module } = req.query;
     getModule(module);
     return all<any>(
       'SELECT v.id, v.name, v.query, v.shared, v.user_id, u.name AS owner FROM saved_views v LEFT JOIN users u ON u.id = v.user_id WHERE v.module = ? AND (v.user_id = ? OR v.shared = 1) ORDER BY v.name COLLATE NOCASE',
@@ -114,14 +139,13 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     }));
   });
 
-  app.post('/api/views', async (req, reply) => {
+  app.post('/api/views', { schema: { summary: 'Save a list view', body: NewView } }, async (req, reply) => {
     const user = authed(req);
-    const body = (req.body || {}) as any;
-    const module = String(body.module ?? '');
+    const { module } = req.body;
     getModule(module);
     if (!can(user, `${module}.read`) && !can(user, `${module}.create`)) throw forbidden();
-    const name = str(body.name, 'name', { max: 80 });
-    const q = (body.query && typeof body.query === 'object' ? body.query : {}) as Record<string, unknown>;
+    const name = req.body.name.trim();
+    const q: Record<string, unknown> = req.body.query ?? {};
     const query: Record<string, unknown> = {};
     for (const k of VIEW_KEYS)
       if (typeof q[k] === 'string' && q[k] !== '') query[k] = (q[k] as string).slice(0, 300);
@@ -133,7 +157,7 @@ export function registerExtraRoutes(app: FastifyInstance): void {
           .slice(0, 20),
       );
     // A view everybody sees is for people who look after the register.
-    const shared = body.shared === true;
+    const shared = req.body.shared === true;
     if (shared && !can(user, `${module}.update`))
       throw forbidden('Only people who may edit this register can share a view');
     if (
@@ -156,9 +180,9 @@ export function registerExtraRoutes(app: FastifyInstance): void {
     return { id, name, query, shared, mine: true, owner: user.name };
   });
 
-  app.delete('/api/views/:id', async (req) => {
+  app.delete('/api/views/:id', { schema: { summary: 'Delete a saved view', params: IdParams } }, async (req) => {
     const user = authed(req);
-    const v = one<any>('SELECT * FROM saved_views WHERE id = ?', (req.params as any).id);
+    const v = one<SavedViewRow>('SELECT * FROM saved_views WHERE id = ?', req.params.id);
     if (!v || (v.user_id !== user.id && !v.shared)) throw notFound('View not found');
     if (v.user_id !== user.id && !can(user, 'admin.settings')) throw forbidden();
     run('DELETE FROM saved_views WHERE id = ?', v.id);
