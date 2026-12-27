@@ -265,6 +265,16 @@ describe('training', () => {
       training: { title: 'Security awareness' },
     });
     expect((await anon.post(`/api/public/campaigns/${tokenIn(mail)}/complete`, { confirm: true })).status).toBe(400);
+    // The page keeps its own words for a name left empty, a tick that is not set, and a day that has not come.
+    const said = async (body: object) =>
+      (await anon.post(`/api/public/campaigns/${tokenIn(mail)}/complete`, body)).body.error;
+    expect(await said({ confirm: true, name: '  ' })).toBe('Please enter your full name');
+    expect(await said({ confirm: false, name: 'Mara Keller' })).toBe(
+      'Please confirm that you have completed the training',
+    );
+    expect(await said({ confirm: true, name: 'Mara Keller', completedOn: '2999-01-01' })).toBe(
+      'The completion date must be a date that has passed (YYYY-MM-DD)',
+    );
     expect(
       (await anon.post(`/api/public/campaigns/${tokenIn(mail)}/complete`, { confirm: true, name: 'Mara Keller' }))
         .status,
@@ -621,6 +631,17 @@ describe('access reviews', () => {
       400,
     );
     const f = page.items.find((i: any) => i.account === 'f.graf');
+    // What is to be decided is still checked where it is decided, in the words it had.
+    const said = async (body: object) =>
+      (await anon.post(`/api/public/campaigns/${tokenIn(mail)}/decide`, body)).body.error;
+    expect(await said({ name: '  ', keepRemaining: true })).toBe('Please enter your full name');
+    expect(await said({ name: 'Ida Partner' })).toBe('Nothing to decide');
+    expect(await said({ name: 'Ida Partner', decisions: [{ id: f.id, decision: 'perhaps' }] })).toBe(
+      'The decision must be keep, remove, change or not_sure',
+    );
+    expect(await said({ name: 'Ida Partner', decisions: [{ id: f.id, decision: 'change', note: null }] })).toBe(
+      'Say what is to change',
+    );
     expect(
       (
         await anon.post(`/api/public/campaigns/${tokenIn(mail)}/decide`, {

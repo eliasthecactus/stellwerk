@@ -1,4 +1,5 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyRequest } from 'fastify';
+import { Type } from 'typebox';
 import { actorOf, authed, badRequest, forbidden, need, notFound, type AuthUser } from '../http.js';
 import { all } from '../db.js';
 import {
@@ -45,6 +46,7 @@ import {
   reviewView,
 } from '../services/accessReviews.js';
 import { readable } from './records.js';
+import { Emptyable, IsoDate, Nullable, TokenParams, everybody, type App } from '../schemas.js';
 
 const meta = (req: FastifyRequest) => ({ ip: req.ip, userAgent: String(req.headers['user-agent'] || '') });
 type Level = 'read' | 'manage';
@@ -59,7 +61,34 @@ const csv = (reply: any, name: string, body: string) => {
  * Training campaigns and access reviews. Each kind has its own permissions: campaigns.read and campaigns.manage for
  * training campaigns, access_reviews.read and access_reviews.manage for access reviews.
  */
-export function registerCampaignRoutes(app: FastifyInstance): void {
+// Through a personal link. The name is asked for in the words of the page, so it is plain text here.
+const Signer = Type.String({ description: 'Full name of the person, as it is sealed with what they declare' });
+
+const Completion = Type.Object({
+  confirm: Type.Boolean({ description: 'Must be true: the person says they completed the training' }),
+  name: Signer,
+  completedOn: Type.Optional(
+    Emptyable(IsoDate, 'The day the training was completed, not after today. Left out: today'),
+  ),
+});
+
+const Decisions = Type.Object({
+  name: Signer,
+  decisions: Type.Optional(
+    Type.Array(
+      Type.Object({
+        id: Type.String({ description: 'The account to decide, as the view of the link lists it' }),
+        decision: Type.String({ description: 'keep, remove, change or not_sure' }),
+        note: Type.Optional(
+          Nullable(Type.String(), 'Needed for change and not_sure: what is to change, or what is unclear'),
+        ),
+      }),
+    ),
+  ),
+  keepRemaining: Type.Optional(Type.Boolean({ description: 'true keeps every account that is not decided yet' })),
+});
+
+export function registerCampaignRoutes(app: App): void {
   const may = (user: AuthUser, kind: string, level: Level) =>
     level === 'manage' ? mayManageKind(user, kind) : mayReadKind(user, kind);
   /**
@@ -230,30 +259,56 @@ export function registerCampaignRoutes(app: FastifyInstance): void {
 
   // ----- personal links (/c/:token): no sign-in, rate limited, the link is the secret -----
   const limit = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
-  const linkName = (b: any) => {
-    const name = typeof b?.name === 'string' ? b.name.trim().slice(0, 200) : '';
+  const link = { security: everybody, params: TokenParams };
+  const linkName = (typed: string) => {
+    const name = typed.trim().slice(0, 200);
     if (!name) throw badRequest('Please enter your full name');
     return name;
   };
-  app.get('/api/public/campaigns/:token', limit, async (req) => {
-    const t = byToken((req.params as any).token);
+  const view = {
+    ...limit,
+    schema: {
+      summary: 'A training or an access review as its recipient sees it through the personal link',
+      ...link,
+    },
+  };
+  app.get('/api/public/campaigns/:token', view, async (req) => {
+    const t = byToken(req.params.token);
     if (t.item) return trainingView(t.item);
     return reviewView(t.campaign, [t.reviewer!.id]);
   });
-  app.post('/api/public/campaigns/:token/complete', limit, async (req) => {
-    const t = byToken((req.params as any).token);
+  const complete = {
+    ...limit,
+    schema: {
+      summary: 'Declare a training completed through the personal link (sealed)',
+      ...link,
+      body: Completion,
+    },
+  };
+  app.post('/api/public/campaigns/:token/complete', complete, async (req) => {
+    const t = byToken(req.params.token);
     if (!t.item) throw notFound('Not found');
-    const b = (req.body || {}) as any;
-    const name = linkName(b);
-    if (b.confirm !== true) throw badRequest('Please confirm that you have completed the training');
+    const b = req.body;
+    const name = linkName(b.name);
+    if (!b.confirm) throw badRequest('Please confirm that you have completed the training');
     return selfDeclare(t.item.id, { id: t.item.user_id, name, method: 'link', ...meta(req) }, b.completedOn);
   });
-  app.post('/api/public/campaigns/:token/decide', limit, async (req) => {
-    const t = byToken((req.params as any).token);
+  const decideByLink = {
+    ...limit,
+    schema: {
+      summary:
+        'Decide accounts through the personal link of a reviewer outside the organisation (sealed with the name given)',
+      ...link,
+      body: Decisions,
+    },
+  };
+  app.post('/api/public/campaigns/:token/decide', decideByLink, async (req) => {
+    const t = byToken(req.params.token);
     if (!t.reviewer) throw notFound('Not found');
-    const b = (req.body || {}) as any;
-    const by = { user_id: null, name: linkName(b), method: 'link' as const, ...meta(req) };
+    const b = req.body;
+    const by = { user_id: null, name: linkName(b.name), method: 'link' as const, ...meta(req) };
     if (b.keepRemaining === true) return keepRemaining(t.campaign.id, [t.reviewer.id], by);
-    return decide(t.campaign.id, [t.reviewer.id], b.decisions, by);
+    // Without decisions the service says that there is nothing to decide.
+    return decide(t.campaign.id, [t.reviewer.id], b.decisions ?? [], by);
   });
 }

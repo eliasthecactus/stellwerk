@@ -38,27 +38,46 @@ const address = withFormats(new Ajv({ coerceTypes: true, useDefaults: true, remo
 // Headers keep what the schema does not name: the rest of the server reads them too.
 const headers = withFormats(new Ajv({ coerceTypes: true, useDefaults: true, removeAdditional: false, verbose: true }));
 
-/**
- * A choice between two objects does not go together with dropping what a schema does not name: the check drops what
- * the first object does not name, finds that the first does not fit, and hands the second one what is left. Such a
- * schema stops the server at its start. Say it as one object with the properties of both, and let the handler look
- * at which belong together.
- */
-function noChoiceBetweenObjects(schema: unknown, at: string): void {
-  if (!schema || typeof schema !== 'object') return;
-  const s = schema as Record<string, unknown>;
-  for (const choice of [s.anyOf, s.oneOf]) {
-    const objects = (Array.isArray(choice) ? (choice as Record<string, unknown>[]) : []).filter(
-      (b) => b.properties && b.additionalProperties === undefined,
-    );
-    if (objects.length > 1)
-      throw new Error(`The schema of ${at} offers a choice between objects, which would lose what they hold`);
+type Part = Record<string, unknown>;
+const EVERY_KIND = ['string', 'number', 'integer', 'boolean', 'null', 'array', 'object'];
+
+/** The kinds of value a branch of a choice takes. One that names none takes them all. */
+function kindsOf(branch: Part): unknown[] {
+  if ('const' in branch) {
+    const v = branch.const;
+    return [v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v];
   }
-  for (const part of Object.values(s)) noChoiceBetweenObjects(part, at);
+  return branch.type === undefined ? EVERY_KIND : [branch.type].flat();
+}
+
+/** Whether checking against this part drops something: it names the properties of an object, here or further in. */
+const drops = (part: unknown): boolean =>
+  !!part && typeof part === 'object' && ('properties' in part || Object.values(part).some(drops));
+
+/**
+ * A choice does not go together with dropping what a schema does not name, where two of its branches take the same
+ * kind of value and one of them names the properties of an object: the check drops what that branch does not name,
+ * finds that the branch does not fit, and hands the next one what is left. So a choice between two objects, between
+ * an object and a free-form one, or between two lists of objects stops the server at its start. Say it as one object
+ * with the properties of both, and let the handler look at which belong together. A value or nothing is fine: null
+ * is not an object.
+ */
+function noChoiceThatDrops(schema: unknown, at: string): void {
+  if (!schema || typeof schema !== 'object') return;
+  const s = schema as Part;
+  for (const choice of [s.anyOf, s.oneOf]) {
+    const branches = Array.isArray(choice) ? (choice as Part[]) : [];
+    const clash = branches.some(
+      (one, i) =>
+        drops(one) && branches.some((other, j) => j !== i && kindsOf(other).some((k) => kindsOf(one).includes(k))),
+    );
+    if (clash) throw new Error(`The schema of ${at} offers a choice between objects, which would lose what they hold`);
+  }
+  for (const part of Object.values(s)) noChoiceThatDrops(part, at);
 }
 
 export const validatorCompiler: FastifySchemaCompiler<unknown> = ({ schema, httpPart, method, url }) => {
-  if (httpPart !== 'headers') noChoiceBetweenObjects(schema, `${method} ${url}`);
+  if (httpPart !== 'headers') noChoiceThatDrops(schema, `${method} ${url}`);
   return (httpPart === 'body' ? body : httpPart === 'headers' ? headers : address).compile(schema as object);
 };
 

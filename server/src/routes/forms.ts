@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import { Type } from 'typebox';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { actorOf, need, notFound, str, type AuthUser } from '../http.js';
@@ -14,8 +14,25 @@ import {
   submitForm,
 } from '../services/forms.js';
 import { mayRead } from '../services/records.js';
+import { TokenParams, everybody, type App } from '../schemas.js';
 
-export function registerFormRoutes(app: FastifyInstance): void {
+// What a form looks like is decided by whoever built it, so the answers are checked against the form, not here.
+const Answers = Type.Record(Type.String(), Type.Unknown(), { description: 'The answers, by the key of their field' });
+
+const Draft = Type.Object({ answers: Type.Optional(Answers) });
+
+// Name and drawing are looked at only if the form asks for a signature, and then in the words of the page.
+const Submission = Type.Object({
+  answers: Type.Optional(Answers),
+  signature: Type.Optional(
+    Type.Object({
+      name: Type.Optional(Type.String({ description: 'Full name of the person who signs' })),
+      image: Type.Optional(Type.String({ description: 'The drawn signature, a PNG as a data URL' })),
+    }),
+  ),
+});
+
+export function registerFormRoutes(app: App): void {
   const READ = ['forms.read', 'forms.manage'];
   // A request that belongs to a record is part of it, with its recipient and its answers. For somebody who may not
   // read the record it does not exist.
@@ -211,16 +228,27 @@ export function registerFormRoutes(app: FastifyInstance): void {
 
   // ----- public, reached with the personal link only -----
   const limit = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
+  const link = { security: everybody, params: TokenParams };
 
-  app.get('/api/public/forms/:token', limit, async (req) => publicView((req.params as any).token));
+  const view = { ...limit, schema: { summary: 'A sent form as its recipient sees it', ...link } };
+  app.get('/api/public/forms/:token', view, async (req) => publicView(req.params.token));
 
-  app.put('/api/public/forms/:token', limit, async (req) => {
-    saveDraft((req.params as any).token, (req.body as any)?.answers);
+  const draft = { ...limit, schema: { summary: 'Save the answers as a draft', ...link, body: Draft } };
+  app.put('/api/public/forms/:token', draft, async (req) => {
+    saveDraft(req.params.token, req.body.answers);
     return { ok: true };
   });
 
-  app.post('/api/public/forms/:token/submit', limit, async (req) =>
-    submitForm((req.params as any).token, (req.body || {}) as any, {
+  const submit = {
+    ...limit,
+    schema: {
+      summary: 'Submit the answers, with the signature if the form asks for one',
+      ...link,
+      body: Submission,
+    },
+  };
+  app.post('/api/public/forms/:token/submit', submit, async (req) =>
+    submitForm(req.params.token, req.body, {
       ip: req.ip,
       userAgent: String(req.headers['user-agent'] || ''),
     }),

@@ -61,6 +61,12 @@ export const Text = (max = 500, description?: string) =>
 export const Id = Type.String({ minLength: 1, maxLength: 100 });
 /** The `:id` of an address. */
 export const IdParams = Type.Object({ id: Id });
+/** The `:token` of a personal link: the link is the secret, so a route that takes it is one for everybody. */
+export const TokenParams = Type.Object({
+  token: Type.String({ minLength: 1, maxLength: 100, description: 'The secret part of the personal link' }),
+});
+/** What a route for everybody says under `security`: none is needed. */
+export const everybody = [] as const;
 
 export const Email = Type.String({ format: 'email', maxLength: 320 });
 /** A day, as `2026-12-27`. */

@@ -124,7 +124,7 @@ describe('API description', () => {
     // this number falls: lower it here. It must never rise. It ends at the routes that take a file, which a schema
     // does not check.
     const unchecked = operations(buildOpenApi([])).filter((o) => o.op.requestBody).length;
-    expect(unchecked).toBe(104);
+    expect(unchecked).toBe(99);
   });
 
   it('serves the interactive reference, with registers added later', async () => {
