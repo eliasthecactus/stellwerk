@@ -5,7 +5,7 @@ import { AREAS } from './services/acl.js';
 import type { RouteEntry } from './schemas.js';
 
 function fieldSchema(f: Field): object {
-  const base: any = { description: f.label.en };
+  const base = { description: f.label.en };
   switch (f.type) {
     case 'number':
       return { ...base, type: ['number', 'null'] };
@@ -147,7 +147,7 @@ function describeFromSchemas(paths: Record<string, Record<string, unknown>>, rou
  * record from the module registry, and from here what is said once for all of them: the groups, how to sign in, and
  * the shapes more than one route answers with.
  */
-export function buildOpenApi(routes: RouteEntry[] = []): object {
+export function buildOpenApi(routes: RouteEntry[] = []): Record<string, unknown> {
   const dataSchemas = Object.fromEntries(
     modules.map((m) => [
       `${m.key}_data`,

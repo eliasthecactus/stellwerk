@@ -13,8 +13,12 @@
     "react/exhaustive-deps": "error",
     "no-unused-vars": "error",
 
-    // Debt, to become errors folder by folder as the types arrive (db rows, web answers, request schemas).
-    "typescript/no-explicit-any": "warn",
+    // A row comes from `server/src/rows.ts`, a request has the types of the schema of its route, which is also what the
+    // server checks it against, an answer is described in `server/src/shared.ts` for both sides, and anything else is
+    // `unknown` until it is read.
+    "typescript/no-explicit-any": "error",
+
+    // Debt, to become errors.
     "typescript/no-base-to-string": "warn",
     "typescript/restrict-template-expressions": "warn",
     "typescript/no-redundant-type-constituents": "warn",
@@ -42,30 +46,7 @@
   },
   "overrides": [
     {
-      // These are free of `any` and stay so: a row comes from `server/src/rows.ts`, anything else is `unknown` until read.
-      "files": ["server/src/db.ts", "server/src/rows.ts", "server/src/services/**"],
-      "rules": { "typescript/no-explicit-any": "error" }
-    },
-    {
-      // So are the routes, wherever they live: a request has the types of the schema of its route, which is also
-      // what the server checks it against. A cast to `any` would read what nothing checked.
-      "files": [
-        "server/src/routes/**",
-        "server/src/auth.ts",
-        "server/src/access.ts",
-        "server/src/schemas.ts",
-        "server/src/validation.ts"
-      ],
-      "rules": { "typescript/no-explicit-any": "error" }
-    },
-    {
-      // So is the web app: what the server answers with is described in `server/src/shared.ts`, which both sides
-      // read, and a page reads an answer as that type.
-      "files": ["server/src/shared.ts", "web/src/**"],
-      "rules": { "typescript/no-explicit-any": "error" }
-    },
-    {
-      // Tests read answers of any shape and compare them. Last, so that it holds whatever a folder says above.
+      // Tests read answers of any shape and compare them.
       "files": ["**/*.test.ts", "**/*.test.tsx", "server/test/**"],
       "rules": { "typescript/no-explicit-any": "off", "typescript/require-array-sort-compare": "off" }
     }

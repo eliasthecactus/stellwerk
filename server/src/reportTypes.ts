@@ -3,6 +3,7 @@
  * Texts are given in both languages and a report shows the one it was created in.
  */
 import type { Label } from './modules.js';
+import type { DefinitionInput } from './services/reports.js';
 
 const L = (en: string, de: string): Label => ({ en, de });
 let n = 0;
@@ -12,10 +13,15 @@ const b = (
   y: number,
   w: number,
   h: number,
-  options: Record<string, any> = {},
+  options: Record<string, unknown> = {},
   title?: Label,
 ) => ({ id: `b${++n}`, type, x, y, w, h, title: title ?? '', options });
-const page = (title: Label | '', blocks: any[], hideIfEmpty = false) => ({ id: `p${++n}`, title, hideIfEmpty, blocks });
+const page = (title: Label | '', blocks: ReturnType<typeof b>[], hideIfEmpty = false) => ({
+  id: `p${++n}`,
+  title,
+  hideIfEmpty,
+  blocks,
+});
 const footer = { text: L('{{org}} · Confidential', '{{org}} · Vertraulich'), pageNumbers: true, period: true };
 
 const summary = {
@@ -928,7 +934,7 @@ const awareness = {
   },
 };
 
-export const BUILTIN_TYPES: { key: string; name: string; description: string; definition: any }[] = [
+export const BUILTIN_TYPES: { key: string; name: string; description: string; definition: DefinitionInput }[] = [
   board,
   brief,
   review,

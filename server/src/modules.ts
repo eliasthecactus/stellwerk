@@ -80,9 +80,9 @@ export type ModuleDef = {
   statuses: Option[];
   closedStatuses: string[];
   fields: Field[];
-  compute?: (data: Record<string, any>) => void;
+  compute?: (data: Record<string, unknown>) => void;
   /** Further checks of the data, after the field types. Returns what is wrong. */
-  validate?: (data: Record<string, any>) => string[];
+  validate?: (data: Record<string, unknown>) => string[];
   /**
    * Statuses only an action may set (an approval with a sealed decision), never an edit. While a record is in one of
    * `resetFrom`, a change to one of `resetFields` sends it back to `resetTo`: what was approved is no longer what it says.
@@ -455,8 +455,10 @@ const builtin: ModuleDef[] = [
       { key: 'review_date', label: L('Next review', 'Nächste Überprüfung'), type: 'date', list: true },
     ],
     compute(d) {
-      d.score = d.likelihood && d.impact ? d.likelihood * d.impact : null;
-      d.residual_score = d.residual_likelihood && d.residual_impact ? d.residual_likelihood * d.residual_impact : null;
+      const score = (likelihood: unknown, impact: unknown) =>
+        likelihood && impact ? Number(likelihood) * Number(impact) : null;
+      d.score = score(d.likelihood, d.impact);
+      d.residual_score = score(d.residual_likelihood, d.residual_impact);
     },
   },
   {
@@ -2417,7 +2419,7 @@ const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
  * Whether a processing activity needs a data protection impact assessment, after DSG Art. 22 para. 2 and GDPR Art. 35
  * para. 3: a hint with its reasons, people decide in the end. Not assessed until the risk questions are answered.
  */
-export function dpiaRule(d: Record<string, any>): {
+export function dpiaRule(d: Record<string, unknown>): {
   needed: 'required' | 'recommended' | 'not_required' | 'not_assessed';
   reasons: Label[];
 } {
@@ -2459,8 +2461,8 @@ export function validateData(
   mod: ModuleDef,
   input: Record<string, unknown>,
   existing?: Record<string, unknown>,
-): Record<string, any> {
-  const out: Record<string, any> = { ...existing };
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...existing };
   const issues: string[] = [];
   for (const f of mod.fields) {
     if (f.computed) continue;

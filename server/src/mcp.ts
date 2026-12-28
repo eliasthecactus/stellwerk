@@ -34,10 +34,18 @@ import {
   linksOf,
   listRecords,
   updateRecord,
+  type Rec,
 } from './services/records.js';
 import { createFormRequest } from './services/forms.js';
 import { startRun } from './services/workflows.js';
-import { addRef, integrationStatus, refsOf, searchExternal, setRefRole } from './services/integrations.js';
+import {
+  addRef,
+  integrationStatus,
+  refsOf,
+  searchExternal,
+  setRefRole,
+  type ExternalRef,
+} from './services/integrations.js';
 import { canEditSomething } from './routes/integrations.js';
 import { assuranceSummary, recordEvidenceWith } from './services/assurance.js';
 import { assessRequirement, getFramework, listFrameworks } from './services/frameworks.js';
@@ -71,7 +79,12 @@ type Tool = {
   description: string;
   inputSchema: object;
   annotations?: object;
-  run: (args: any, user: AuthUser, actor: Actor) => unknown;
+  /**
+   * `args` is what the assistant sent. `inputSchema` tells it what belongs there, but nothing checks that it kept to
+   * it, so a tool reads each argument before it uses it: `String` for one that names something (what is not found is
+   * refused), `text` for one that is stored, sent or searched for. A service that takes `unknown` checks for itself.
+   */
+  run: (args: Record<string, unknown>, user: AuthUser, actor: Actor) => unknown;
 };
 
 const obj = (properties: object, required: string[] = []) => ({
@@ -80,7 +93,14 @@ const obj = (properties: object, required: string[] = []) => ({
   required,
   additionalProperties: false,
 });
-const brief = (r: any) => ({
+/** An argument that is text and may be left out. Anything else is refused, as in a route, and never turned into text. */
+function text(args: Record<string, unknown>, name: string): string | undefined {
+  const v = args[name];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'string') throw badRequest(`${name} must be text`);
+  return v;
+}
+const brief = (r: Rec) => ({
   id: r.id,
   ref: r.ref,
   module: r.module,
@@ -92,7 +112,7 @@ const brief = (r: any) => ({
   url: `${config.baseUrl}/m/${r.module}/${r.id}`,
 });
 
-const refBrief = (r: any) => ({
+const refBrief = (r: ExternalRef) => ({
   id: r.id,
   source: r.source,
   kind: r.kind,
@@ -104,7 +124,7 @@ const refBrief = (r: any) => ({
   gone_at: r.gone_at ?? null,
 });
 
-function readableRecord(user: AuthUser, idOrRef: string) {
+function readableRecord(user: AuthUser, idOrRef: unknown) {
   const rec = getRecord(String(idOrRef));
   if (readScope(user, rec.module) === 'own' && rec.created_by !== user.id && rec.owner_id !== user.id)
     throw notFound('Record not found');
@@ -163,15 +183,15 @@ export const tools: Tool[] = [
     ),
     annotations: { readOnlyHint: true },
     run: (a, user) => {
-      getModule(a.module);
-      const r = listRecords(a.module, {
-        search: a.search,
-        status: a.status,
-        open: a.open,
+      const module = getModule(String(a.module)).key;
+      const r = listRecords(module, {
+        search: text(a, 'search'),
+        status: text(a, 'status'),
+        open: !!a.open,
         owner: a.mine ? user.id : undefined,
-        limit: a.limit ?? 50,
+        limit: Number(a.limit ?? 50),
         viewer: user,
-        restrictToUser: readScope(user, a.module) === 'own' ? user.id : undefined,
+        restrictToUser: readScope(user, module) === 'own' ? user.id : undefined,
       });
       return { total: r.total, records: r.items.map(brief) };
     },
@@ -234,12 +254,12 @@ export const tools: Tool[] = [
       ['module', 'title'],
     ),
     run: (a, user, actor) => {
-      getModule(a.module);
-      if (!can(user, `${a.module}.create`)) throw forbidden();
-      const full = can(user, `${a.module}.update`);
+      const module = getModule(String(a.module)).key;
+      if (!can(user, `${module}.create`)) throw forbidden();
+      const full = can(user, `${module}.update`);
       return brief(
         createRecord(
-          a.module,
+          module,
           { title: a.title, data: a.data, ...(full ? { status: a.status, owner_id: ownerId(a.owner_email) } : {}) },
           actor,
         ),
@@ -282,7 +302,7 @@ export const tools: Tool[] = [
       const from = readableRecord(user, a.from),
         to = readableRecord(user, a.to);
       if (!can(user, `${from.module}.update`) || !can(user, `${to.module}.read`)) throw forbidden();
-      const l = linkRecords(from.id, to.id, a.relation || 'related', actor);
+      const l = linkRecords(from.id, to.id, String(a.relation || 'related'), actor);
       return { id: l.id, from: from.ref, to: to.ref, relation: l.relation };
     },
   },
@@ -307,7 +327,10 @@ export const tools: Tool[] = [
     annotations: { readOnlyHint: true, openWorldHint: true },
     run: async (a, user) => {
       if (!canEditSomething(user)) throw forbidden();
-      return { connected: integrationStatus(), items: await searchExternal(a.source, a.kind, a.query) };
+      return {
+        connected: integrationStatus(),
+        items: await searchExternal(String(a.source), String(a.kind), text(a, 'query') ?? ''),
+      };
     },
   },
   {
@@ -432,8 +455,8 @@ export const tools: Tool[] = [
     ),
     run: (a, user, actor) => {
       if (!can(user, 'exceptions.create')) throw forbidden();
-      const targets = (Array.isArray(a.exempts) ? a.exempts : []).map((x: string) => readableRecord(user, x));
-      if (!targets.length || targets.some((t: any) => !['policies', 'controls', 'vulnerabilities'].includes(t.module)))
+      const targets = (Array.isArray(a.exempts) ? a.exempts : []).map((x: unknown) => readableRecord(user, x));
+      if (!targets.length || targets.some((t) => !['policies', 'controls', 'vulnerabilities'].includes(t.module)))
         throw badRequest('exempts: give at least one policy, control or vulnerability');
       const risk = a.risk ? readableRecord(user, a.risk) : null;
       if (risk && risk.module !== 'risks') throw badRequest('risk: not a risk');
@@ -599,7 +622,7 @@ export const tools: Tool[] = [
         };
       }
       const rank = { high: 0, medium: 1, low: 2 } as Record<string, number>;
-      const min = rank[a.severity] ?? 2;
+      const min = rank[String(a.severity)] ?? 2;
       const all = checkAll((m) => can(user, `${m.key}.read`), user);
       return {
         counts: all.counts,
@@ -775,8 +798,9 @@ export const tools: Tool[] = [
     annotations: { readOnlyHint: true },
     run: (a, user) => {
       const kinds = KINDS.filter((k) => mayReadKind(user, k));
-      if (a.kind ? !kinds.includes(a.kind) : !kinds.length) throw forbidden();
-      return listCampaigns2({ kind: a.kind }, user)
+      const kind = kinds.find((k) => k === a.kind);
+      if (a.kind ? !kind : !kinds.length) throw forbidden();
+      return listCampaigns2({ kind }, user)
         .filter((c) => kinds.includes(c.kind))
         .map((c) => ({
           id: c.id,
@@ -835,7 +859,9 @@ export const tools: Tool[] = [
     run: (a, user, actor) => {
       if (!can(user, 'campaigns.manage')) throw forbidden();
       if (!campaignVisible(user, getCampaign(String(a.campaign)))) throw notFound('Campaign not found');
-      return recordCompletions(String(a.campaign), a.items, {
+      // Each line is read by the service, which says what is wrong with it. One that is no object has nothing to read.
+      const items = (Array.isArray(a.items) ? a.items : []).map((x: unknown) => (x && typeof x === 'object' ? x : {}));
+      return recordCompletions(String(a.campaign), items, {
         source: 'api',
         actor,
         addMissing: a.addMissing === true,
@@ -872,7 +898,7 @@ export const tools: Tool[] = [
       })
         .items.filter(
           (r) =>
-            (!sev || sev.includes(r.data.severity)) &&
+            (!sev || sev.includes(String(r.data.severity))) &&
             (a.kev === undefined || (r.data.kev === true) === a.kev) &&
             (a.overdue === undefined ||
               (typeof r.data.due_date === 'string' &&
@@ -1048,9 +1074,10 @@ export const tools: Tool[] = [
     ),
     run: async (a, user) => {
       if (!can(user, 'workflows.manage')) throw forbidden();
-      if (!one('SELECT 1 FROM workflows WHERE id = ?', a.workflow_id)) throw notFound('Workflow not found');
+      const workflow = String(a.workflow_id);
+      if (!one('SELECT 1 FROM workflows WHERE id = ?', workflow)) throw notFound('Workflow not found');
       const rec = a.record ? getRecord(String(a.record)) : null;
-      const runId = await startRun(a.workflow_id, {
+      const runId = await startRun(workflow, {
         recordId: rec?.id ?? null,
         depth: 0,
         trigger: 'manual',
@@ -1094,12 +1121,12 @@ export const tools: Tool[] = [
       const rec = a.record ? getRecord(String(a.record)) : null;
       const r = createFormRequest(
         {
-          formId: a.form_id,
+          formId: String(a.form_id),
           recordId: rec?.id,
-          recipientEmail: a.recipient_email,
-          recipientName: a.recipient_name,
-          dueDate: a.due_date,
-          message: a.message,
+          recipientEmail: text(a, 'recipient_email'),
+          recipientName: text(a, 'recipient_name'),
+          dueDate: text(a, 'due_date'),
+          message: text(a, 'message'),
         },
         actor,
         user,
@@ -1109,7 +1136,7 @@ export const tools: Tool[] = [
   },
 ];
 
-type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
+type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
 
 async function handle(msg: Rpc, user: AuthUser, ip: string): Promise<object | null> {
   const isNotification = msg.id === undefined || msg.id === null;
@@ -1121,7 +1148,7 @@ async function handle(msg: Rpc, user: AuthUser, ip: string): Promise<object | nu
     case 'initialize': {
       const asked = msg.params?.protocolVersion;
       return ok({
-        protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
+        protocolVersion: PROTOCOLS.find((p) => p === asked) ?? PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'stellwerk', title: `${productName()} ISMS`, version: config.version },
         instructions: `${productName()} is an information security management system. Start with list_modules to learn the registers and their fields. Records are addressed by id or by reference such as RSK-0001.`,
@@ -1137,17 +1164,18 @@ async function handle(msg: Rpc, user: AuthUser, ip: string): Promise<object | nu
       return ok({ prompts: [] });
     case 'tools/call': {
       const tool = tools.find((t) => t.name === msg.params?.name);
-      if (!tool) return fail(-32602, `Unknown tool: ${msg.params?.name}`);
+      if (!tool) return fail(-32602, `Unknown tool: ${String(msg.params?.name)}`);
+      const given = msg.params?.arguments;
       try {
-        const result = await tool.run(msg.params?.arguments || {}, user, {
+        const result = await tool.run(given && typeof given === 'object' ? { ...given } : {}, user, {
           id: user.id,
           label: `${user.name} (via MCP)`,
           ip,
         });
         return ok({ content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], isError: false });
-      } catch (err: any) {
+      } catch (err) {
         if (!(err instanceof HttpError)) throw err;
-        const detail = err.details ? `: ${[].concat(err.details as any).join('; ')}` : '';
+        const detail = err.details ? `: ${[err.details].flat().join('; ')}` : '';
         return ok({ content: [{ type: 'text', text: `${err.message}${detail}` }], isError: true });
       }
     }
