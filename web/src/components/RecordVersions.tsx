@@ -25,7 +25,7 @@ export function fieldLabel(mod: ModuleDef, key: string): string {
 }
 
 /** A value from the history as people read it: the log keeps ids and option keys. */
-export function showValue(mod: ModuleDef, directory: Directory, key: string, v: any): string {
+export function showValue(mod: ModuleDef, directory: Directory, key: string, v: unknown): string {
   if (key === 'restricted_to') {
     return Array.isArray(v)
       ? v.map((g) => directory.groups.find((x) => x.id === g)?.name ?? t('Former group')).join(', ') ||

@@ -13,7 +13,8 @@ import { cleanAudience, resolve, type Audience, type Person } from './audience.j
 import { enqueueMail } from './mail.js';
 import { getRecord } from './records.js';
 import { getSettings, productName } from './settings.js';
-import type { AckCampaignRow, AckRecipientRow, DocumentVersionRow, UserRow } from '../rows.js';
+import type { AckCampaignRow, AckRecipientRow, UserRow } from '../rows.js';
+import type { PolicyVersionBrief } from '../shared.js';
 
 type Locale = 'en' | 'de';
 type Version = {
@@ -33,19 +34,7 @@ type Ack = { name?: string; method?: 'link' | 'session'; ip?: string };
 /** A recipient with the account it belongs to, if it belongs to one. */
 type RecipientWithUser = AckRecipientRow & { locale: UserRow['locale']; active: UserRow['active'] | null };
 /** A version in the list of a policy: without its text, with the number of campaigns that ask for it. */
-type ListedVersion = Pick<
-  DocumentVersionRow,
-  | 'id'
-  | 'version'
-  | 'title'
-  | 'approved_by'
-  | 'created_at'
-  | 'content_hash'
-  | 'state'
-  | 'major'
-  | 'change_note'
-  | 'effective_from'
-> & { campaigns: number };
+type ListedVersion = PolicyVersionBrief;
 
 const today = () => new Date().toISOString().slice(0, 10);
 const swissDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
@@ -54,7 +43,7 @@ const swissDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0
 
 // Versions are published by the approval of a document (services/documents.ts), no longer on every save.
 
-export function versionsOf(policyId: string) {
+export function versionsOf(policyId: string): PolicyVersionBrief[] {
   return all<ListedVersion>(
     `SELECT v.id, v.version, v.title, v.approved_by, v.created_at, v.content_hash, v.state, v.major, v.change_note, v.effective_from,
        (SELECT COUNT(*) FROM ack_campaigns c WHERE c.version_id = v.id) AS campaigns

@@ -5,33 +5,15 @@ import { audit } from './audit.js';
 import { getSettings } from './settings.js';
 import { lookupTenable, searchTenable } from './tenable.js';
 import type { ExternalRefRow } from '../rows.js';
-import type { ConnectionTest } from '../shared.js';
+import type { ConnectionTest, ExternalItem, ExternalRef, ExternalSource } from '../shared.js';
 
 /**
  * References from records to objects in other systems: documents in d.velop documents (d.3, cloud tenant or
  * on-premises d.3one), assets and incidents in TOPdesk, and vulnerabilities and assets in Tenable. Only the reference is stored (id, title, link);
  * the object itself stays in its system.
  */
-export type Source = 'd3' | 'topdesk' | 'tenable';
-export type ExternalItem = {
-  source: Source;
-  kind: string;
-  external_id: string;
-  title: string;
-  url: string;
-  meta: Record<string, string>;
-};
-/** `seen_at`: when the object was last found in the other system. `gone_at`: since when it is missing there; title and details are then the copy kept here. */
-/** `role`: 'source' marks the d.3 document a policy is kept in. */
-export type ExternalRef = ExternalItem & {
-  id: string;
-  record_id: string;
-  role: 'source' | null;
-  created_at: string;
-  created_by_name: string | null;
-  seen_at: string | null;
-  gone_at: string | null;
-};
+export type Source = ExternalSource;
+export type { ExternalItem, ExternalRef };
 
 export const SOURCES: Record<Source, { label: string; kinds: { key: string; label: { en: string; de: string } }[] }> = {
   d3: { label: 'd.3', kinds: [{ key: 'document', label: { en: 'Document', de: 'Dokument' } }] },

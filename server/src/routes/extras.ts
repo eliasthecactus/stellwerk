@@ -13,7 +13,7 @@ import { addDecision, decisionsOf, isManagementReview } from '../services/review
 import { acceptRisk, acceptancesOf, revokeAcceptance } from '../services/riskAcceptance.js';
 import { applyControlSuggestions, controlSuggestions } from '../services/threats.js';
 import { getSettings, productName } from '../services/settings.js';
-import type { RiskHistory } from '../shared.js';
+import type { RiskHistory, SavedView, ViewQuery } from '../shared.js';
 import {
   clearTotp,
   matchStep,
@@ -281,7 +281,7 @@ export function registerExtraRoutes(app: App): void {
     summary: 'Saved list views of a register: the own ones and the shared ones',
     querystring: Type.Object({ module: Type.String({ description: 'The key of the register' }) }),
   };
-  app.get('/api/views', { schema: viewsOf }, async (req) => {
+  app.get('/api/views', { schema: viewsOf }, async (req): Promise<SavedView[]> => {
     const user = authed(req);
     const { module } = req.query;
     getModule(module);
@@ -292,7 +292,7 @@ export function registerExtraRoutes(app: App): void {
     ).map((v) => ({
       id: v.id,
       name: v.name,
-      query: parse(v.query, {}),
+      query: parse<ViewQuery>(v.query, {}),
       shared: !!v.shared,
       mine: v.user_id === user.id,
       owner: v.owner,

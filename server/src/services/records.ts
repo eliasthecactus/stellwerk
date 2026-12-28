@@ -6,7 +6,7 @@ import { audit } from './audit.js';
 import { emit } from './events.js';
 import { notify } from './inbox.js';
 import type { LinkRow, RecordRow } from '../rows.js';
-import type { DeletedRecord, EditConflict, RecordVersion } from '../shared.js';
+import type { DeletedRecord, EditConflict, RecordComment, RecordLink, RecordVersion } from '../shared.js';
 
 export type { RecordRow } from '../rows.js';
 /** The fields of a record. Which ones there are is the business of its register, so here they are of no known type. */
@@ -669,12 +669,7 @@ export function unlink(linkId: string, actor: Actor): void {
   if (a && b) emit({ type: 'link.changed', a, b, relation: l.relation, depth: 0 });
 }
 
-export type LinkView = {
-  id: string;
-  relation: string;
-  direction: 'out' | 'in';
-  record: Pick<Rec, 'id' | 'module' | 'ref' | 'title' | 'status'>;
-};
+export type LinkView = RecordLink;
 
 export function linksOf(recordId: string, viewer?: Viewer): LinkView[] {
   const v = viewer ? visibleSql(viewer) : { sql: '1 = 1', params: [] };
@@ -735,8 +730,8 @@ export function addComment(recordId: string, body: unknown, actor: Actor) {
   return { ...c, user_name: actor.label };
 }
 
-export function commentsOf(recordId: string) {
-  return all(
+export function commentsOf(recordId: string): RecordComment[] {
+  return all<RecordComment>(
     "SELECT c.id, c.body, c.created_at, c.user_id, COALESCE(u.name, 'System') AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.record_id = ? ORDER BY c.created_at",
     recordId,
   );

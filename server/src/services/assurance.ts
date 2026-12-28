@@ -10,7 +10,7 @@ import { subscribe, type AppEvent } from './events.js';
 import { createRecord, getRecord, linkRecords, updateRecord, type Rec, type RecData } from './records.js';
 import { insertRef, resolveRef, type RefInput } from './integrations.js';
 import type { RecordRow } from '../rows.js';
-import type { Assurance, AssuranceSummary, ControlBrief } from '../shared.js';
+import type { Assurance, AssuranceSummary, ControlBrief, ControlEvidenceItem } from '../shared.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (date: string, days: number) =>
@@ -25,9 +25,9 @@ export function addMonths(date: string, months: number): string {
 const monthsOf = (frequency: unknown) => TEST_FREQUENCIES.find((f) => f[0] === frequency)?.[3] ?? null;
 
 export type { Assurance };
-type EvidenceData = RecData & { collected_on?: string; valid_until?: string; result?: string };
+type EvidenceData = ControlEvidenceItem['data'];
 type EvidenceRow = Pick<RecordRow, 'id' | 'ref' | 'title' | 'status' | 'data' | 'created_at'>;
-type Row = Omit<EvidenceRow, 'data'> & { data: EvidenceData };
+type Row = ControlEvidenceItem;
 /** The fields of a control this module derives or plans with. */
 type ControlData = RecData & {
   assurance?: Assurance;
