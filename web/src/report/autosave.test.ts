@@ -11,11 +11,34 @@ function setup() {
   let release: (() => void) | null = null;
   const send = async (body: Record<string, unknown>) => {
     sent.push(body);
-    if (release === null) await new Promise<void>((r) => { release = r; });
+    if (release === null)
+      await new Promise<void>((r) => {
+        release = r;
+      });
     if (fail) throw new Error('offline');
   };
-  const saver = createSaver(send, (s) => states.push(s), (e) => errors.push(e), 5);
-  return { saver, sent, states, errors, failing: (v: boolean) => { fail = v; }, open: () => { release?.(); release = () => undefined; }, hold: () => { release = null; } };
+  const saver = createSaver(
+    send,
+    (s) => states.push(s),
+    (e) => errors.push(e),
+    5,
+  );
+  return {
+    saver,
+    sent,
+    states,
+    errors,
+    failing: (v: boolean) => {
+      fail = v;
+    },
+    open: () => {
+      release?.();
+      release = () => undefined;
+    },
+    hold: () => {
+      release = null;
+    },
+  };
 }
 
 describe('report autosave', () => {
@@ -26,7 +49,9 @@ describe('report autosave', () => {
     await tick();
     x.saver.change('b', 2);
     let done = false;
-    const second = x.saver.flush().then(() => { done = true; });
+    const second = x.saver.flush().then(() => {
+      done = true;
+    });
     await tick();
     // The second save has not started: publishing now would miss "b".
     expect(x.sent).toEqual([{ a: 1 }]);

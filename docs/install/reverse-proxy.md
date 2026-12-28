@@ -15,6 +15,8 @@ A reverse proxy in front of Stellwerk gives browsers a certificate they trust, l
 
 No WebSocket settings are needed.
 
+No compression settings are needed either. Stellwerk sends the files of the web app (the page, scripts, styles) compressed itself, with Brotli or gzip, whichever the browser accepts, and marks them with `Content-Encoding` and `Vary: Accept-Encoding`. The proxy passes them on as they are. Answers of the API and downloads are not compressed, on purpose: an answer can hold a record next to text that somebody else wrote, and the length of a compressed answer tells somebody who watches the encrypted connection when the two agree. The one exception is the definitions of the registers (`/api/meta`), which hold no records. Compression that you switch on in the proxy applies to these answers too, so that decision is then yours.
+
 ## The client address matters
 
 Stellwerk uses the client address in several places: in the audit log, in the stored session, in the seal of a signed form or an acknowledgement, and for the rate limits (for example 10 sign-in attempts in 5 minutes per address).

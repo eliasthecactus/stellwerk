@@ -10,21 +10,32 @@ import { decrypt, encrypt, sha256 } from '../crypto.js';
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 export function base32(buf: Buffer): string {
-  let bits = 0, value = 0, out = '';
+  let bits = 0,
+    value = 0,
+    out = '';
   for (const byte of buf) {
-    value = (value << 8) | byte; bits += 8;
-    while (bits >= 5) { out += ALPHABET[(value >>> (bits - 5)) & 31]; bits -= 5; }
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
   }
   if (bits > 0) out += ALPHABET[(value << (5 - bits)) & 31];
   return out;
 }
 
 export function fromBase32(s: string): Buffer {
-  let bits = 0, value = 0;
+  let bits = 0,
+    value = 0;
   const out: number[] = [];
   for (const ch of s.toUpperCase().replace(/[^A-Z2-7]/g, '')) {
-    value = (value << 5) | ALPHABET.indexOf(ch); bits += 5;
-    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+    value = (value << 5) | ALPHABET.indexOf(ch);
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
   }
   return Buffer.from(out);
 }
@@ -57,22 +68,49 @@ export const otpauthUri = (secret: string, account: string, issuer: string) =>
 
 const recoveryHash = (code: string) => sha256('recovery:' + code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
 export function newRecoveryCodes(): { plain: string[]; hashed: string[] } {
-  const plain = Array.from({ length: 10 }, () => { const s = base32(crypto.randomBytes(7)).slice(0, 10); return `${s.slice(0, 5)}-${s.slice(5)}`; });
+  const plain = Array.from({ length: 10 }, () => {
+    const s = base32(crypto.randomBytes(7)).slice(0, 10);
+    return `${s.slice(0, 5)}-${s.slice(5)}`;
+  });
   return { plain, hashed: plain.map(recoveryHash) };
 }
 
-type UserRow = { id: string; totp_secret: string | null; totp_enabled: number; totp_recovery: string; totp_last_step: number };
+type UserRow = {
+  id: string;
+  totp_secret: string | null;
+  totp_enabled: number;
+  totp_recovery: string;
+  totp_last_step: number;
+};
 
-export const storeSecret = (userId: string, secret: string) => run("UPDATE users SET totp_secret = ?, totp_enabled = 0, totp_recovery = '[]', totp_last_step = 0 WHERE id = ?", encrypt(secret), userId);
-export const pendingSecret = (u: Pick<UserRow, 'totp_secret'>): string | null => { try { return u.totp_secret ? decrypt(u.totp_secret) : null; } catch { return null; } };
-export const clearTotp = (userId: string) => run("UPDATE users SET totp_secret = NULL, totp_enabled = 0, totp_recovery = '[]', totp_last_step = 0 WHERE id = ?", userId);
+export const storeSecret = (userId: string, secret: string) =>
+  run(
+    "UPDATE users SET totp_secret = ?, totp_enabled = 0, totp_recovery = '[]', totp_last_step = 0 WHERE id = ?",
+    encrypt(secret),
+    userId,
+  );
+export const pendingSecret = (u: Pick<UserRow, 'totp_secret'>): string | null => {
+  try {
+    return u.totp_secret ? decrypt(u.totp_secret) : null;
+  } catch {
+    return null;
+  }
+};
+export const clearTotp = (userId: string) =>
+  run(
+    "UPDATE users SET totp_secret = NULL, totp_enabled = 0, totp_recovery = '[]', totp_last_step = 0 WHERE id = ?",
+    userId,
+  );
 
 /**
  * Checks a code from the app or a recovery code. A code from the app counts once: the step it belongs to is
  * remembered, so a code somebody watched being typed cannot be used again. A recovery code is used up.
  */
 export function verifySecondFactor(userId: string, input: unknown, ms = Date.now()): 'totp' | 'recovery' | null {
-  const u = one<UserRow>('SELECT id, totp_secret, totp_enabled, totp_recovery, totp_last_step FROM users WHERE id = ?', userId);
+  const u = one<UserRow>(
+    'SELECT id, totp_secret, totp_enabled, totp_recovery, totp_last_step FROM users WHERE id = ?',
+    userId,
+  );
   const secret = u ? pendingSecret(u) : null;
   const code = typeof input === 'string' ? input.trim() : '';
   if (!u || !secret || !code) return null;
