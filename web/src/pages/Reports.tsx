@@ -1119,14 +1119,17 @@ function Present({ report, onClose }: { report: Report; onClose: () => void }) {
   );
 }
 
-/** All pages at their real size, shown only when printing. The print dialog turns them into a PDF with selectable text. */
+/**
+ * All pages at their real size, shown only when printing. The print dialog turns them into a PDF with selectable text.
+ * Nothing else of the document goes on paper: not the app, and not a dialog that is open, which stands beside the app.
+ */
 export function PrintPages({ def, data }: { def: Definition; data: Resolved }) {
   const { branding } = useApp();
   const pages = useMemo(() => layout(def, data), [def, data]);
   const f = FORMATS[def.format];
   return createPortal(
     <div className="report-print">
-      <style>{`@media print { @page { size: ${f.w}px ${f.h}px; margin: 0; } html, body { background: #fff !important; } #root { display: none !important; } .report-print { display: block !important; } .report-print .report-page { break-after: page; break-inside: avoid; } * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }`}</style>
+      <style>{`@media print { @page { size: ${f.w}px ${f.h}px; margin: 0; } html, body { background: #fff !important; } body > :not(.report-print) { display: none !important; } .report-print { display: block !important; } .report-print .report-page { break-after: page; break-inside: avoid; } * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }`}</style>
       {pages.map((p) => (
         <PageView key={p.key} def={def} page={p} data={data} branding={branding} pages={pages} />
       ))}
