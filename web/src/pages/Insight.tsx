@@ -47,7 +47,7 @@ export function Gaps() {
                 severity === s && 'border-brand-400 ring-2 ring-brand-500/20',
               )}
             >
-              <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
                 <S.icon className={cx('size-4', S.tone)} />
                 {t(S.label)}
               </div>
@@ -70,7 +70,7 @@ export function Gaps() {
             </option>
           ))}
         </select>
-        <span className="text-xs text-zinc-500">
+        <span className="text-xs text-zinc-500 dark:text-zinc-400">
           {t(
             severity === 'high'
               ? 'Showing serious gaps'
@@ -98,7 +98,7 @@ export function Gaps() {
       )}
       <Card pad={false}>
         {items.length === 0 && !system.length ? (
-          <div className="flex flex-col items-center gap-2 p-10 text-sm text-zinc-500">
+          <div className="flex flex-col items-center gap-2 p-10 text-sm text-zinc-500 dark:text-zinc-400">
             <CheckCircle2 className="size-6 text-emerald-500" />
             {t('The checks found nothing.')}
           </div>
@@ -111,9 +111,11 @@ export function Gaps() {
                   className="block px-5 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
                 >
                   <div className="flex items-center gap-2 text-sm">
-                    <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{i.record.ref}</span>
+                    <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                      {i.record.ref}
+                    </span>
                     <span className="min-w-0 flex-1 truncate font-medium">{i.record.title}</span>
-                    <span className="text-xs text-zinc-400">{name(i.record.module)}</span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">{name(i.record.module)}</span>
                   </div>
                   <ul className="mt-1.5 space-y-1 pl-22">
                     {i.findings.map((f) => {
@@ -223,7 +225,7 @@ function ProposalCard({ p, onApply, onDiscard }: { p: Proposal; onApply: () => v
         <dl className="mt-2 grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-3 gap-y-1 text-sm">
           {p.fields.map((f, i) => (
             <div key={i} className="contents">
-              <dt className="text-zinc-500">{label(f.label)}</dt>
+              <dt className="text-zinc-500 dark:text-zinc-400">{label(f.label)}</dt>
               <dd className="break-words whitespace-pre-wrap">{value(f.label, f.value)}</dd>
             </div>
           ))}
@@ -287,7 +289,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       type="button"
-      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
           setDone(true);
@@ -309,12 +311,12 @@ function Working({ label }: { label: string }) {
     return () => clearInterval(id);
   }, []);
   return (
-    <div className="flex items-center gap-3 px-1 text-sm text-zinc-500" role="status">
+    <div className="flex items-center gap-3 px-1 text-sm text-zinc-500 dark:text-zinc-400" role="status">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
         <Sparkles className="size-3.5 animate-pulse" />
       </span>
       <span>{label}</span>
-      {seconds >= 3 && <span className="text-xs tabular-nums text-zinc-400">{seconds} s</span>}
+      {seconds >= 3 && <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{seconds} s</span>}
     </div>
   );
 }
@@ -451,7 +453,7 @@ export function Ask() {
               <Sparkles className="size-6" />
             </span>
             <h2 className="text-lg font-semibold">{t('What would you like to know?')}</h2>
-            <p className="mt-1 max-w-md text-sm text-zinc-500">
+            <p className="mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
               {t('Ask in your own words, or start with one of these.')}
             </p>
             <div className="mt-6 grid w-full gap-2 sm:grid-cols-2">
@@ -559,7 +561,7 @@ export function Ask() {
                 </span>
               }
             />
-            <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">
+            <span className="min-w-0 flex-1 truncate text-xs text-zinc-500 dark:text-zinc-400">
               {q.length > max * 0.9 ? (
                 `${q.length} / ${max}`
               ) : (
@@ -578,7 +580,7 @@ export function Ask() {
             </Button>
           </div>
         </form>
-        <p className="mt-2 px-1 text-center text-xs text-zinc-500">
+        <p className="mt-2 px-1 text-center text-xs text-zinc-500 dark:text-zinc-400">
           {allowChanges
             ? t(
                 'The assistant may propose new records and changes. Nothing changes until you apply a proposal; it is then done with your permissions and logged.',

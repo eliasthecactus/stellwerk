@@ -77,7 +77,10 @@ type TestResult = {
 function Chart({ k }: { k: Kpi }) {
   const [hover, setHover] = useState<number | null>(null);
   const pts = k.trend;
-  if (pts.length < 2) return <p className="text-sm text-zinc-500">{t('A chart appears once there are two values.')}</p>;
+  if (pts.length < 2)
+    return (
+      <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('A chart appears once there are two values.')}</p>
+    );
   const W = 720,
     H = 220,
     P = { l: 48, r: 16, t: 12, b: 26 };
@@ -177,7 +180,7 @@ function Chart({ k }: { k: Kpi }) {
           style={{ left: `min(calc(${(x(h.ts) / W) * 100}% + 8px), calc(100% - 9rem))` }}
         >
           <div className="font-semibold tabular-nums">{kpiValue(k, h.value)}</div>
-          <div className="text-zinc-500">{fmtDateTime(h.ts)}</div>
+          <div className="text-zinc-500 dark:text-zinc-400">{fmtDateTime(h.ts)}</div>
         </div>
       )}
     </div>
@@ -292,7 +295,7 @@ export function KpiDetail() {
     <>
       <Link
         to="/kpis"
-        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t('KPIs')}
@@ -330,33 +333,35 @@ export function KpiDetail() {
         </Card>
         <Card>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-500">{t('Latest value')}</span>
+            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{t('Latest value')}</span>
             <KpiStatus k={k} />
           </div>
           <div className="mt-1 text-3xl font-semibold tabular-nums">{kpiValue(k, k.latest?.value)}</div>
-          <div className="text-xs text-zinc-500">{k.latest ? fmtDateTime(k.latest.ts) : t('No value yet')}</div>
+          <div className="text-xs text-zinc-500 dark:text-zinc-400">
+            {k.latest ? fmtDateTime(k.latest.ts) : t('No value yet')}
+          </div>
           <dl className="mt-4 space-y-2 border-t pt-4 text-sm">
             <div className="flex justify-between gap-3">
-              <dt className="text-zinc-500">{t('Target')}</dt>
+              <dt className="text-zinc-500 dark:text-zinc-400">{t('Target')}</dt>
               <dd className="tabular-nums">
                 {k.target !== null ? `${k.direction === 'up' ? '≥' : '≤'} ${kpiValue(k, k.target)}` : '—'}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-zinc-500">{t('Warning from')}</dt>
+              <dt className="text-zinc-500 dark:text-zinc-400">{t('Warning from')}</dt>
               <dd className="tabular-nums">{kpiValue(k, k.warn)}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-zinc-500">{t('Source')}</dt>
+              <dt className="text-zinc-500 dark:text-zinc-400">{t('Source')}</dt>
               <dd>{computed ? `${t('Computed')} · ${t(k.frequency)}` : t('Recorded by hand')}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-zinc-500">{t('Owner')}</dt>
+              <dt className="text-zinc-500 dark:text-zinc-400">{t('Owner')}</dt>
               <dd>{k.owner || '—'}</dd>
             </div>
             {computed && (
               <div className="flex justify-between gap-3">
-                <dt className="text-zinc-500">{t('Last run')}</dt>
+                <dt className="text-zinc-500 dark:text-zinc-400">{t('Last run')}</dt>
                 <dd>{k.last_run_at ? fmtDateTime(k.last_run_at) : '—'}</dd>
               </div>
             )}
@@ -367,7 +372,9 @@ export function KpiDetail() {
             </p>
           )}
           {computed && k.definition.type === 'computed' && (
-            <p className="mt-3 font-mono text-xs break-words text-zinc-500">= {k.definition.formula}</p>
+            <p className="mt-3 font-mono text-xs break-words text-zinc-500 dark:text-zinc-400">
+              = {k.definition.formula}
+            </p>
           )}
         </Card>
         <Card className="lg:col-span-3" title={t('Values')} pad={false}>
@@ -401,7 +408,7 @@ export function KpiDetail() {
             </form>
           )}
           {!k.values?.length ? (
-            <p className="p-5 text-sm text-zinc-500">{t('No value yet')}</p>
+            <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('No value yet')}</p>
           ) : (
             <div className="max-h-96 overflow-y-auto">
               <table className="w-full">
@@ -419,10 +426,10 @@ export function KpiDetail() {
                     <tr key={v.id}>
                       <td className="td tabular-nums">{fmtDateTime(v.ts)}</td>
                       <td className="td text-right font-medium tabular-nums">{kpiValue(k, v.value)}</td>
-                      <td className="td text-zinc-500">
+                      <td className="td text-zinc-500 dark:text-zinc-400">
                         {v.source === 'manual' ? v.created_by || t('Recorded by hand') : t('Computed')}
                       </td>
-                      <td className="td text-zinc-500">{v.note}</td>
+                      <td className="td text-zinc-500 dark:text-zinc-400">{v.note}</td>
                       <td className="td text-right">
                         {editable && (
                           <button
@@ -596,7 +603,9 @@ export function CondEditor({
         </div>
       </div>
       <div className="space-y-2">
-        {items.length === 0 && <p className="text-xs text-zinc-500">{t('No condition: every item counts.')}</p>}
+        {items.length === 0 && (
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('No condition: every item counts.')}</p>
+        )}
         {items.map((c, i) => (
           <CondEditor
             key={i}
@@ -784,7 +793,7 @@ export function MeasureEditor({
               />
             </FormRow>
           </div>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t(
               'Every item of the list can be filtered and counted below. To read a single number, leave the list path empty and use Largest value with the field of the number.',
             )}
@@ -867,7 +876,7 @@ export function MeasureEditor({
         {result && (
           <p className="mb-2 text-sm">
             <span className="font-semibold tabular-nums">{result.value.toLocaleString('de-CH')}</span>{' '}
-            <span className="text-zinc-500">
+            <span className="text-zinc-500 dark:text-zinc-400">
               · {result.matched} {t('of')} {result.total} {t('items match')}
             </span>
           </p>
@@ -875,7 +884,9 @@ export function MeasureEditor({
       </div>
       {result && result.sample.length > 0 && (
         <details className="mt-3 text-xs">
-          <summary className="cursor-pointer text-zinc-500">{t('Sample of matching items and their fields')}</summary>
+          <summary className="cursor-pointer text-zinc-500 dark:text-zinc-400">
+            {t('Sample of matching items and their fields')}
+          </summary>
           <pre className="mt-2 max-h-56 overflow-auto rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
             {JSON.stringify(result.sample.slice(0, 3), null, 2)}
           </pre>
@@ -1119,7 +1130,7 @@ function KpiEditor({ kpi, onClose, onSaved }: { kpi?: Kpi; onClose: () => void; 
                   }}
                   className={cx(
                     'rounded-md px-3 py-1.5',
-                    def.type === ty ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500',
+                    def.type === ty ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500 dark:text-zinc-400',
                   )}
                 >
                   {t(ty === 'manual' ? 'Recorded by hand' : 'Computed')}
@@ -1165,7 +1176,7 @@ function KpiEditor({ kpi, onClose, onSaved }: { kpi?: Kpi; onClose: () => void; 
             )}
           </div>
           {def.type === 'manual' && (
-            <p className="text-sm text-zinc-500">
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
               {t('Values are entered on the page of the KPI, or through the API and MCP.')}
             </p>
           )}

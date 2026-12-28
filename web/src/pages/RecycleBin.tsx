@@ -69,7 +69,9 @@ export function RecycleBin() {
                   const mod = meta.modules.find((m) => m.key === r.module);
                   return (
                     <tr key={r.id}>
-                      <td className="td font-mono text-xs whitespace-nowrap text-zinc-500">{r.ref}</td>
+                      <td className="td font-mono text-xs whitespace-nowrap text-zinc-500 dark:text-zinc-400">
+                        {r.ref}
+                      </td>
                       <td className="td max-w-md">
                         <span className="line-clamp-1 font-medium">{r.title}</span>
                       </td>
@@ -79,7 +81,7 @@ export function RecycleBin() {
                       <td className="td">
                         <StatusBadge mod={mod} status={r.status} />
                       </td>
-                      <td className="td whitespace-nowrap text-zinc-500 tabular-nums">
+                      <td className="td whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">
                         {fmtDateTime(r.deleted_at)}
                         {r.deleted_by ? `, ${r.deleted_by}` : ''}
                       </td>
@@ -114,7 +116,7 @@ export function RecycleBin() {
           </div>
         )}
         {data.total > data.items.length && (
-          <p className="border-t px-5 py-2 text-xs text-zinc-500">
+          <p className="border-t px-5 py-2 text-xs text-zinc-500 dark:text-zinc-400">
             {t('Showing')} {data.items.length} {t('of')} {data.total}.
           </p>
         )}

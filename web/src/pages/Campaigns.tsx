@@ -203,7 +203,7 @@ function Bar({ value, total, label }: { value: number; total: number; label?: st
       >
         <div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} />
       </div>
-      <span className="w-28 shrink-0 text-right text-xs text-zinc-500 tabular-nums">
+      <span className="w-28 shrink-0 text-right text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
         <span className="font-medium text-zinc-900 dark:text-zinc-100">{value}</span> / {total}
         {label ? ` ${label}` : ` · ${pct}%`}
       </span>
@@ -216,9 +216,9 @@ function Figures({ c }: { c: CampaignBrief }) {
   const n = c.counts as Record<string, number>;
   if (c.kind === 'access_review') return <Bar value={n.decided ?? 0} total={n.total ?? 0} label={t('decided')} />;
   if (isPhishing(c)) {
-    if (!n.sent) return <p className="text-xs text-zinc-500">{t('No results imported yet.')}</p>;
+    if (!n.sent) return <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('No results imported yet.')}</p>;
     return (
-      <p className="text-xs text-zinc-500 tabular-nums">
+      <p className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
         {n.sent} {t('sent')} · {n.clicked} {t('clicked')} ({n.clickRate}%) · {n.submitted} {t('entered data')} ·{' '}
         {n.reported} {t('reported')} ({n.reportRate}%)
       </p>
@@ -235,7 +235,7 @@ export function CampaignRows({ items, compact }: { items: CampaignBrief[]; compa
           <li key={c.id}>
             <Link to={campaignPath(c)} className="block px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
               <div className="font-medium">{c.title}</div>
-              <div className="mt-1 flex items-center gap-2 text-xs text-zinc-500">
+              <div className="mt-1 flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
                 <CampaignStatus c={c} />
                 <span>
                   {c.status === 'closed'
@@ -254,10 +254,10 @@ export function CampaignRows({ items, compact }: { items: CampaignBrief[]; compa
           <li key={c.id}>
             <Link to={campaignPath(c)} className="block px-5 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                {c.record && <span className="font-mono text-xs text-zinc-500">{c.record.ref}</span>}
+                {c.record && <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{c.record.ref}</span>}
                 {isPhishing(c) && <Fish className="size-4 text-zinc-400" aria-label={t('Phishing simulation')} />}
                 <span className="min-w-0 flex-1 truncate font-medium">{c.title}</span>
-                <span className="text-xs text-zinc-500">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">
                   {c.status === 'closed'
                     ? `${t('Closed')} ${fmtDate(c.closed_at)}`
                     : c.due_date
@@ -572,7 +572,7 @@ export function StartReviewModal({ onClose, asset }: { onClose: () => void; asse
                     checked={assets.includes(r.id)}
                     onChange={(e) => setAssets(e.target.checked ? [...assets, r.id] : assets.filter((x) => x !== r.id))}
                   />
-                  <span className="font-mono text-xs text-zinc-500">{r.ref}</span>
+                  <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{r.ref}</span>
                   {r.title}
                 </label>
               ))}
@@ -742,10 +742,10 @@ function ImportModal({ c, onClose }: { c: Detail; onClose: () => void }) {
                     <tbody className="divide-y">
                       {preview.rows.map((r) => (
                         <tr key={r.line}>
-                          <td className="td w-10 text-zinc-500">{r.line}</td>
+                          <td className="td w-10 text-zinc-500 dark:text-zinc-400">{r.line}</td>
                           <td className="td">
                             {r.email}
-                            {r.name && <span className="text-zinc-500"> · {r.name}</span>}
+                            {r.name && <span className="text-zinc-500 dark:text-zinc-400"> · {r.name}</span>}
                           </td>
                           <td className="td">
                             <Badge color={ACTIONS[r.action]?.[0]}>{t(ACTIONS[r.action]?.[1] ?? r.action)}</Badge>
@@ -894,7 +894,7 @@ function LoadAccountsModal({ c, onClose }: { c: Detail; onClose: () => void }) {
           </>
         )}
         {source === 'copy' && (
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
             {t(
               "Takes the accounts of the last closed review, without those that were removed, and shows each one's earlier decision.",
             )}
@@ -943,7 +943,7 @@ function DefenderModal({ c, onClose }: { c: Detail; onClose: () => void }) {
       ) : !data ? (
         <Spinner />
       ) : data.length === 0 ? (
-        <p className="text-sm text-zinc-500">{t('No simulations found.')}</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('No simulations found.')}</p>
       ) : (
         <div className="space-y-1">
           {data.map((s) => (
@@ -959,14 +959,14 @@ function DefenderModal({ c, onClose }: { c: Detail; onClose: () => void }) {
                 onChange={() => setSim(s.id)}
               />
               <span className="flex-1">{s.name}</span>
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {fmtDate(s.launched)} · {s.status}
               </span>
             </label>
           ))}
         </div>
       )}
-      <p className="mt-3 text-xs text-zinc-500">
+      <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
         {t('Needs the Microsoft 365 connection with the permission AttackSimulation.Read.All.')}
       </p>
     </Modal>
@@ -1134,7 +1134,7 @@ export function CampaignPage() {
     <>
       <Link
         to={listPath(c.kind)}
-        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t(listTitle(c.kind))}
@@ -1146,7 +1146,7 @@ export function CampaignPage() {
             {c.record && (
               <>
                 <Link
-                  className="text-brand-600 hover:underline dark:text-brand-400"
+                  className="text-brand-600 underline dark:text-brand-400"
                   to={`/m/${c.record.module}/${c.record.id}`}
                 >
                   {c.record.ref} {c.record.title}
@@ -1333,14 +1333,14 @@ export function CampaignPage() {
               <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
                 <span className="min-w-0 flex-1">
                   <span className="font-medium">{r.name || r.email}</span>{' '}
-                  <span className="text-xs text-zinc-500">{r.email}</span>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">{r.email}</span>
                   {r.external && (
                     <span className="ml-2">
                       <Badge color="purple">{t('External')}</Badge>
                     </span>
                   )}
                 </span>
-                <span className="text-xs text-zinc-500">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">
                   {r.pending ? `${r.pending} ${t('open')}` : t('Done')}
                   {r.reminders > 0 ? ` · ${r.reminders} × ${t('reminded')}` : ''}
                 </span>
@@ -1371,7 +1371,7 @@ export function CampaignPage() {
                 onClick={() => setOnly(k)}
                 className={cx(
                   'rounded-md px-2.5 py-1',
-                  only === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500',
+                  only === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500 dark:text-zinc-400',
                 )}
               >
                 {t(k === 'all' ? 'All' : k === 'open' ? 'Open' : 'Done')}
@@ -1417,7 +1417,7 @@ export function CampaignPage() {
                     <tr key={i.id}>
                       <td className="td">
                         <div className="font-medium">{i.name || i.email}</div>
-                        <div className="text-xs text-zinc-500">{i.email}</div>
+                        <div className="text-xs text-zinc-500 dark:text-zinc-400">{i.email}</div>
                       </td>
                       <td className="td">
                         <ItemStatus i={i} />
@@ -1442,7 +1442,7 @@ export function CampaignPage() {
                             {fmtDate(i.completed_on)}
                             {i.score !== null && ` · ${i.score}%`}
                           </td>
-                          <td className="td text-xs text-zinc-500">
+                          <td className="td text-xs text-zinc-500 dark:text-zinc-400">
                             {i.sealed ? (
                               <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                                 <ShieldCheck className="size-3.5" />
@@ -1518,7 +1518,7 @@ export function CampaignPage() {
 const Stat = ({ value, label, warn }: { value: number | string; label: string; warn?: boolean }) => (
   <div>
     <div className={cx('text-2xl font-semibold tabular-nums', warn && 'text-red-600 dark:text-red-400')}>{value}</div>
-    <div className="text-xs text-zinc-500">{label}</div>
+    <div className="text-xs text-zinc-500 dark:text-zinc-400">{label}</div>
   </div>
 );
 
@@ -1574,11 +1574,11 @@ function ReviewTable({
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-zinc-500">
+                <div className="text-xs text-zinc-500 dark:text-zinc-400">
                   {i.account} · {i.asset.ref} {i.asset.title}
                 </div>
                 {i.previous && (
-                  <div className="text-xs text-zinc-500">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     {t('Last review')}: {t(DECISIONS[i.previous.decision]?.[1] ?? i.previous.decision)}
                     {i.previous.note ? `, ${i.previous.note}` : ''}
                   </div>
@@ -1590,18 +1590,20 @@ function ReviewTable({
                 ))}
               </td>
               <td className="td text-sm">{i.entitlement ?? '—'}</td>
-              <td className="td text-xs text-zinc-500 tabular-nums">
+              <td className="td text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                 {i.last_sign_in ? fmtDate(i.last_sign_in) : '—'}
               </td>
               {showReviewer && (
-                <td className="td text-xs text-zinc-500">{i.reviewer?.name || i.reviewer?.email || '—'}</td>
+                <td className="td text-xs text-zinc-500 dark:text-zinc-400">
+                  {i.reviewer?.name || i.reviewer?.email || '—'}
+                </td>
               )}
               <td className="td">
                 {i.status === 'decided' ? (
                   <div className="text-xs">
                     <Badge color={DECISIONS[i.decision!]?.[0]}>{t(DECISIONS[i.decision!]?.[1] ?? i.decision!)}</Badge>
                     {i.note && <div className="mt-1 text-zinc-600 dark:text-zinc-400">{i.note}</div>}
-                    <div className="mt-1 text-zinc-500">
+                    <div className="mt-1 text-zinc-500 dark:text-zinc-400">
                       {i.decided_by} · {fmtDateTime(i.decided_at)}
                       {i.sealed && (
                         <ShieldCheck className="ml-1 inline size-3.5 text-emerald-600" aria-label={t('Sealed')} />
@@ -1614,7 +1616,9 @@ function ReviewTable({
                     )}
                   </div>
                 ) : own ? (
-                  <span className="text-xs text-zinc-500">{t('Your own account: somebody else decides it.')}</span>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {t('Your own account: somebody else decides it.')}
+                  </span>
                 ) : pick ? (
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap gap-1">
@@ -1710,7 +1714,7 @@ function Reviewing({
               onClick={() => setFilter(k)}
               className={cx(
                 'rounded-md px-2.5 py-1',
-                filter === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500',
+                filter === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500 dark:text-zinc-400',
               )}
             >
               {t(
@@ -1725,7 +1729,7 @@ function Reviewing({
             </button>
           ))}
         </div>
-        <span className="text-sm text-zinc-500">
+        <span className="text-sm text-zinc-500 dark:text-zinc-400">
           {open} {t('open')}
           {view.due ? ` · ${t('Due')} ${fmtDate(view.due)}` : ''}
         </span>
@@ -1767,7 +1771,7 @@ function Reviewing({
               autoComplete="name"
             />
           )}
-          <span className="text-sm text-zinc-500">
+          <span className="text-sm text-zinc-500 dark:text-zinc-400">
             {chosen.length} {t('chosen')}
             {missingNote ? ` · ${t('a note is missing')}` : ''}
           </span>
@@ -1793,7 +1797,9 @@ function Reviewing({
           </div>
         </div>
       )}
-      {view.closed && <div className="card p-5 text-sm text-zinc-500">{t('This review has been closed.')}</div>}
+      {view.closed && (
+        <div className="card p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('This review has been closed.')}</div>
+      )}
       {!view.closed && open === 0 && (
         <div className="card flex items-center gap-2 p-5 text-sm">
           <CheckCircle2 className="size-5 text-emerald-600" />
@@ -1842,7 +1848,7 @@ export function ReviewPage() {
     <>
       <Link
         to="/work"
-        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t('My work')}
@@ -1886,7 +1892,7 @@ function TrainingReader({
     <div className="space-y-6">
       <article className="card p-6 sm:p-8">
         <h1 className="text-xl font-semibold tracking-tight">{tr?.title ?? t('Training')}</h1>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
           {tr?.duration ? `${tr.duration} ${t('minutes')}` : ''}
           {view.due && view.status !== 'completed'
             ? `${tr?.duration ? ' · ' : ''}${t('Please complete by')} ${fmtDate(view.due)}`
@@ -1912,9 +1918,11 @@ function TrainingReader({
           </p>
         </div>
       ) : view.closed ? (
-        <div className="card p-5 text-sm text-zinc-500">{t('This assignment has been closed.')}</div>
+        <div className="card p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('This assignment has been closed.')}</div>
       ) : !view.selfDeclare ? (
-        <div className="card p-5 text-sm text-zinc-500">{t('The trainer records your completion.')}</div>
+        <div className="card p-5 text-sm text-zinc-500 dark:text-zinc-400">
+          {t('The trainer records your completion.')}
+        </div>
       ) : (
         <form
           className="card space-y-4 p-5"
@@ -1985,7 +1993,7 @@ export function MyTraining() {
     <div className="mx-auto max-w-3xl">
       <Link
         to="/work"
-        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t('My work')}
@@ -2058,7 +2066,7 @@ export function PublicCampaign() {
       ) : (
         <>
           <h1 className="mb-1 text-xl font-semibold tracking-tight">{view.title}</h1>
-          <p className="mb-5 text-sm text-zinc-500">
+          <p className="mb-5 text-sm text-zinc-500 dark:text-zinc-400">
             {view.systems.map((s) => s.title).join(', ')} ·{' '}
             {t(
               'Decide for each access whether it stays, is removed or is changed. Each decision is sealed with your name.',
@@ -2116,7 +2124,7 @@ export function RecordCampaignsCard({ rec }: { rec: Rec }) {
             'border-b px-5 py-2 text-xs',
             rec.data.next_access_review && rec.data.next_access_review < days(0)
               ? 'text-red-600 dark:text-red-400'
-              : 'text-zinc-500',
+              : 'text-zinc-500 dark:text-zinc-400',
           )}
         >
           {t('Last review')}: {fmtDate(rec.data.last_access_review) || '—'} · {t('Next review')}:{' '}
@@ -2125,7 +2133,7 @@ export function RecordCampaignsCard({ rec }: { rec: Rec }) {
         </p>
       )}
       {shown.length === 0 ? (
-        <p className="px-5 py-3 text-sm text-zinc-500">
+        <p className="px-5 py-3 text-sm text-zinc-500 dark:text-zinc-400">
           {review ? t('No access review yet.') : t('Not assigned yet.')}
         </p>
       ) : (
@@ -2177,7 +2185,7 @@ export function MyTrainingRecord() {
       <ul className="divide-y">
         {[...latest.values()].map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
-            <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{r.ref}</span>
+            <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{r.ref}</span>
             <span className="min-w-0 flex-1 truncate">
               {r.title}
               {r.mandatory && (
@@ -2187,12 +2195,12 @@ export function MyTrainingRecord() {
               )}
             </span>
             {r.completedOn ? (
-              <span className="text-xs text-zinc-500 tabular-nums">
+              <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                 {t('Completed')} {fmtDate(r.completedOn)}
                 {r.validUntil ? ` · ${t('valid until')} ${fmtDate(r.validUntil)}` : ''}
               </span>
             ) : r.due ? (
-              <span className="text-xs text-zinc-500 tabular-nums">
+              <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                 {t('Due')} {fmtDate(r.due)}
               </span>
             ) : null}

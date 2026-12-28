@@ -395,7 +395,7 @@ export function ModuleList() {
                         />
                       </td>
                     )}
-                    <td className="td font-mono text-xs whitespace-nowrap text-zinc-500">{r.ref}</td>
+                    <td className="td font-mono text-xs whitespace-nowrap text-zinc-500 dark:text-zinc-400">{r.ref}</td>
                     <td className="td max-w-md">
                       <Link
                         to={`/m/${mod.key}/${r.id}`}
@@ -420,7 +420,9 @@ export function ModuleList() {
                     <td className="td whitespace-nowrap text-zinc-600 dark:text-zinc-400">
                       {r.owner?.name || <span className="text-zinc-400">—</span>}
                     </td>
-                    <td className="td whitespace-nowrap text-zinc-500 tabular-nums">{fmtDate(r.updated_at)}</td>
+                    <td className="td whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">
+                      {fmtDate(r.updated_at)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -428,7 +430,7 @@ export function ModuleList() {
           </div>
         )}
         {data && data.total > 0 && (
-          <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-zinc-500">
+          <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-zinc-500 dark:text-zinc-400">
             <span className="tabular-nums">
               {offset + 1}–{Math.min(offset + PAGE, data.total)} {t('of')} {data.total} {t('records')}
             </span>
