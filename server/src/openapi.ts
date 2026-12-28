@@ -451,23 +451,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
           ['delete', '/api/risks/{id}/acceptance/{aid}', 'Revoke an acceptance'],
           [
             'get',
-            '/api/exceptions/{id}/approval',
-            'What an exception exempts, its sealed decisions with seal check, and whether the current user may decide',
-          ],
-          [
-            'post',
-            '/api/exceptions/{id}/decision',
-            'Approve or reject a requested exception (permission exceptions.approve; not the requester or owner unless the settings allow it). Writes a sealed decision',
-            {
-              required: ['outcome'],
-              properties: {
-                outcome: { enum: ['approved', 'rejected'] },
-                reason: { type: 'string', description: 'Required when rejecting' },
-              },
-            },
-          ],
-          [
-            'get',
             '/api/vulnerabilities/summary',
             'Vulnerability figures: open by severity, past the deadline, known exploited, fixed in time over 90 days, hosts not in the asset register',
           ],
@@ -553,66 +536,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
             '/api/admin/vulnerability-feeds/refresh',
             'Fetch CISA KEV and EPSS now and look up CVEs of open records in the NVD',
           ],
-          [
-            'get',
-            '/api/bia/{id}/readiness',
-            'Recovery readiness of a process: target RTO and RPO, covering plans with their designed capability, the last exercise that measured the recovery, and the verdict',
-          ],
-          ['get', '/api/bc_plans/{id}/exercises', 'The exercises that test a continuity plan, the newest first'],
-          [
-            'post',
-            '/api/bc_plans/{id}/exercises',
-            'Plan or record an exercise of a continuity plan: creates it and links it with "tests"',
-            {
-              properties: {
-                title: { type: 'string' },
-                status: { enum: ['planned', 'held'] },
-                data: { type: 'object' },
-              },
-            },
-          ],
-          [
-            'get',
-            '/api/dpias/{id}/sign-off',
-            'A DPIA: the processing activities and risks it covers, its sealed sign-offs, the fields changed since the last sign-off, what is missing for one, and whether the current user may sign off',
-          ],
-          [
-            'post',
-            '/api/dpias/{id}/sign-off',
-            'Sign off a DPIA (permission dpias.sign_off): a sealed decision over its text, activities and risks. With a high residual risk and no answer of the FDPIC it goes to consultation',
-            { properties: { reason: { type: 'string' } } },
-          ],
-          [
-            'get',
-            '/api/processing_activities/{id}/dpia',
-            'Whether a processing activity needs a DPIA, by which rule, and the DPIAs linked to it with their sign-off',
-          ],
-          [
-            'get',
-            '/api/assets/{id}/protection',
-            'Protection needs of an asset per goal: the value set, the derived value and the records it comes from',
-          ],
-          [
-            'post',
-            '/api/exceptions/{id}/renew',
-            'A new request with the same content and links, for an approved or expired exception that is still needed',
-          ],
-          [
-            'get',
-            '/api/records/{module}/{id}/exceptions',
-            'The exceptions that exempt a policy or control, those in force first',
-          ],
-          [
-            'get',
-            '/api/obligations/{id}/coverage',
-            'For an obligation that names a framework: how far its requirements are rated and covered',
-          ],
-          [
-            'get',
-            '/api/obligations/starter',
-            'The starter list of Swiss and EU obligations, with the day it was last checked',
-          ],
-          ['post', '/api/obligations/starter', 'Add the obligations of the starter list that are not there yet'],
           ['get', '/api/incidents/{id}/deadlines', 'Reporting deadlines of an incident and their state'],
           [
             'put',
