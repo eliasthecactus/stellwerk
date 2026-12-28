@@ -24,7 +24,11 @@ export function applyPendingRestore(log: (msg: string) => void = (m) => console.
     return false;
   }
   let info: Record<string, unknown> = {};
-  try { info = JSON.parse(fs.readFileSync(marker, 'utf8')); } catch { /* keep going without details */ }
+  try {
+    info = JSON.parse(fs.readFileSync(marker, 'utf8'));
+  } catch {
+    /* keep going without details */
+  }
   const restoredDb = path.join(stage, '_backup', 'stellwerk.db');
   if (!fs.existsSync(restoredDb)) {
     log('A staged restore has no database. It is skipped.');
@@ -37,14 +41,17 @@ export function applyPendingRestore(log: (msg: string) => void = (m) => console.
   fs.rmSync(keep, { recursive: true, force: true });
   fs.mkdirSync(keep, { recursive: true });
   const move = (from: string, to: string) => {
-    try { fs.renameSync(from, to); } catch (err: any) {
-      if (err.code !== 'EXDEV') throw err;
+    try {
+      fs.renameSync(from, to);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
       fs.cpSync(from, to, { recursive: true });
       fs.rmSync(from, { recursive: true, force: true });
     }
   };
 
-  for (const suffix of ['', '-wal', '-shm']) if (fs.existsSync(dbFile + suffix)) move(dbFile + suffix, path.join(keep, path.basename(dbFile) + suffix));
+  for (const suffix of ['', '-wal', '-shm'])
+    if (fs.existsSync(dbFile + suffix)) move(dbFile + suffix, path.join(keep, path.basename(dbFile) + suffix));
   move(restoredDb, dbFile);
   // Only what the backup contains is replaced. A backup made with SECRET_KEY set carries no secret.key, for example.
   for (const name of ['files', 'secret.key', 'tls']) {
@@ -55,7 +62,10 @@ export function applyPendingRestore(log: (msg: string) => void = (m) => console.
     move(from, current);
   }
   fs.mkdirSync(path.join(dataDir, 'files'), { recursive: true });
-  fs.writeFileSync(path.join(dataDir, '_restored.json'), JSON.stringify({ ...info, appliedAt: new Date().toISOString() }));
+  fs.writeFileSync(
+    path.join(dataDir, '_restored.json'),
+    JSON.stringify({ ...info, appliedAt: new Date().toISOString() }),
+  );
   fs.rmSync(stage, { recursive: true, force: true });
   fs.rmSync(marker, { force: true });
   log(`Restored the backup ${String(info.name ?? '')}. The previous data is in ${keep} until the next start.`);

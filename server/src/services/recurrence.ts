@@ -7,7 +7,11 @@ import { createRecord, linkRecords } from './records.js';
 
 /** The step from one due date to the next, per value of the task field "Repeats" (see modules.ts). */
 const STEPS: Record<string, { days?: number; months?: number }> = {
-  weekly: { days: 7 }, monthly: { months: 1 }, quarterly: { months: 3 }, half_yearly: { months: 6 }, yearly: { months: 12 },
+  weekly: { days: 7 },
+  monthly: { months: 1 },
+  quarterly: { months: 3 },
+  half_yearly: { months: 6 },
+  yearly: { months: 12 },
 };
 
 /**
@@ -22,7 +26,8 @@ const STEPS: Record<string, { days?: number; months?: number }> = {
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
 type Step = { days?: number; months?: number };
 // Always counted from the first date, so the 31st does not drift to the 28th for good after a February.
-const series = (step: Step, start: string, n: number) => (step.days ? addDays(start, step.days * n) : addMonths(start, step.months! * n));
+const series = (step: Step, start: string, n: number) =>
+  step.days ? addDays(start, step.days * n) : addMonths(start, step.months! * n);
 
 /** The date the rhythm is counted from: the anchor while the planned date is one of its dates, else the planned date. */
 export function rhythmStart(planned: string | null, recurrence: string, anchor?: string | null): string | null {
@@ -37,7 +42,12 @@ export function rhythmStart(planned: string | null, recurrence: string, anchor?:
   return planned;
 }
 
-export function nextDue(from: string | null, recurrence: string, asOf = today(), anchor?: string | null): string | null {
+export function nextDue(
+  from: string | null,
+  recurrence: string,
+  asOf = today(),
+  anchor?: string | null,
+): string | null {
   const step = Object.hasOwn(STEPS, recurrence) ? STEPS[recurrence] : undefined;
   if (!step) return null;
   const planned = isDate(from) ? from.slice(0, 10) : null;
@@ -54,12 +64,20 @@ export function nextDue(from: string | null, recurrence: string, asOf = today(),
 function anchorOf(taskId: string): string | null {
   const made = one<{ details: string; entity_id: string }>(
     `SELECT a.details, a.entity_id FROM audit_log a WHERE a.action = 'task.recurred' AND json_extract(a.details, '$.next') = ?
-     AND a.entity_id IN (SELECT CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END FROM links l WHERE l.a_id = ? OR l.b_id = ?) LIMIT 1`, taskId, taskId, taskId, taskId);
+     AND a.entity_id IN (SELECT CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END FROM links l WHERE l.a_id = ? OR l.b_id = ?) LIMIT 1`,
+    taskId,
+    taskId,
+    taskId,
+    taskId,
+  );
   if (!made) return null;
   const d = parse<{ anchor?: string }>(made.details, {});
   if (d.anchor) return d.anchor;
   // Follow-ups made before 0.26.1 did not note the anchor: the task before this one is the best that is known.
-  const before = one<{ due: string | null }>("SELECT json_extract(data, '$.due_date') AS due FROM records WHERE id = ?", made.entity_id);
+  const before = one<{ due: string | null }>(
+    "SELECT json_extract(data, '$.due_date') AS due FROM records WHERE id = ?",
+    made.entity_id,
+  );
   return before?.due ?? null;
 }
 
@@ -69,7 +87,8 @@ function anchorOf(taskId: string): string | null {
  * is reopened and closed again.
  */
 function onEvent(e: AppEvent): void {
-  if (e.type !== 'record.updated' || e.record.module !== 'tasks' || !e.changes.status || e.record.status !== 'done') return;
+  if (e.type !== 'record.updated' || e.record.module !== 'tasks' || !e.changes.status || e.record.status !== 'done')
+    return;
   const task = e.record;
   const recurrence = typeof task.data.recurrence === 'string' ? task.data.recurrence : '';
   const planned = typeof task.data.due_date === 'string' ? task.data.due_date : null;
@@ -79,21 +98,43 @@ function onEvent(e: AppEvent): void {
   if (one("SELECT 1 AS x FROM audit_log WHERE entity_id = ? AND action = 'task.recurred' LIMIT 1", task.id)) return;
   const name = e.actorId ? one<{ name: string }>('SELECT name FROM users WHERE id = ?', e.actorId)?.name : null;
   const actor: Actor = { id: e.actorId, label: name ?? 'Recurring tasks' };
-  const next = createRecord('tasks', {
-    title: task.title, owner_id: task.owner_id, restricted_to: task.restricted_to,
-    data: { ...task.data, due_date: due },
-  }, actor, { depth: e.depth + 1 });
+  const next = createRecord(
+    'tasks',
+    {
+      title: task.title,
+      owner_id: task.owner_id,
+      restricted_to: task.restricted_to,
+      data: { ...task.data, due_date: due },
+    },
+    actor,
+    { depth: e.depth + 1 },
+  );
   // What the task was about (a control, a supplier) is what the next one is about. The two tasks are linked as well.
   for (const l of all<{ a_id: string; b_id: string; relation: string }>(
     'SELECT l.a_id, l.b_id, l.relation FROM links l JOIN records r ON r.id = CASE WHEN l.a_id = ? THEN l.b_id ELSE l.a_id END WHERE (l.a_id = ? OR l.b_id = ?) AND r.deleted_at IS NULL AND r.module != ?',
-    task.id, task.id, task.id, 'tasks')) {
-    if (l.a_id === task.id) linkRecords(next.id, l.b_id, l.relation, actor); else linkRecords(l.a_id, next.id, l.relation, actor);
+    task.id,
+    task.id,
+    task.id,
+    'tasks',
+  )) {
+    if (l.a_id === task.id) linkRecords(next.id, l.b_id, l.relation, actor);
+    else linkRecords(l.a_id, next.id, l.relation, actor);
   }
   linkRecords(next.id, task.id, 'related', actor);
-  audit({ actor, action: 'task.recurred', entityType: 'tasks', entityId: task.id, summary: `${task.ref} → ${next.ref}, ${due}`, details: { next: next.id, due, anchor: rhythmStart(planned?.slice(0, 10) ?? null, recurrence, anchor) ?? due } });
+  audit({
+    actor,
+    action: 'task.recurred',
+    entityType: 'tasks',
+    entityId: task.id,
+    summary: `${task.ref} → ${next.ref}, ${due}`,
+    details: { next: next.id, due, anchor: rhythmStart(planned?.slice(0, 10) ?? null, recurrence, anchor) ?? due },
+  });
 }
 
 let ready = false;
 export function initRecurrence(): void {
-  if (!ready) { subscribe(onEvent); ready = true; }
+  if (!ready) {
+    subscribe(onEvent);
+    ready = true;
+  }
 }

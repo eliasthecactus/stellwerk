@@ -9,6 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { setup, type Client } from './helpers.js';
 import tls from 'node:tls';
 import { processOutbox, setTestSender, type Mail } from '../src/services/mail.js';
+import { send } from '../src/services/requests.js';
 
 let app: FastifyInstance;
 let admin: Client;
@@ -21,26 +22,79 @@ const pem = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8');
 function makePki() {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stellwerk-pki-'));
   const ssl = (...args: string[]) => execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
-  ssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'ca.key', '-out', 'ca.pem', '-days', '30', '-subj', '/CN=Stellwerk Test Root CA');
+  ssl(
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-keyout',
+    'ca.key',
+    '-out',
+    'ca.pem',
+    '-days',
+    '30',
+    '-subj',
+    '/CN=Stellwerk Test Root CA',
+  );
   ssl('req', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'srv.key', '-out', 'srv.csr', '-subj', '/CN=localhost');
   fs.writeFileSync(path.join(dir, 'ext'), 'subjectAltName=DNS:localhost,IP:127.0.0.1\n');
-  ssl('x509', '-req', '-in', 'srv.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-out', 'srv.pem', '-days', '30', '-extfile', 'ext');
+  ssl(
+    'x509',
+    '-req',
+    '-in',
+    'srv.csr',
+    '-CA',
+    'ca.pem',
+    '-CAkey',
+    'ca.key',
+    '-CAcreateserial',
+    '-out',
+    'srv.pem',
+    '-days',
+    '30',
+    '-extfile',
+    'ext',
+  );
 }
 
 beforeAll(async () => {
   ({ app, admin } = await setup());
   makePki();
-  server = https.createServer({ key: pem('srv.key'), cert: pem('srv.pem') }, (_req, res) => { res.setHeader('connection', 'close'); res.end('hello'); });
+  server = https.createServer({ key: pem('srv.key'), cert: pem('srv.pem') }, (_req, res) => {
+    res.setHeader('connection', 'close');
+    res.end('hello');
+  });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   url = `https://localhost:${(server.address() as AddressInfo).port}`;
 });
-afterAll(async () => { server.close(); await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+afterAll(async () => {
+  server.close();
+  await app.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
-const reach = async () => { try { return await (await fetch(url)).text(); } catch (e: any) { return `fail ${e.cause?.code ?? e.message}`; } };
+const reach = async () => {
+  try {
+    return await (await fetch(url)).text();
+  } catch (e: any) {
+    return `fail ${e.cause?.code ?? e.message}`;
+  }
+};
+
+/** The same through a request of a KPI or a workflow step, which makes its own connections. */
+const request = async () => {
+  try {
+    return (await send({ method: 'GET', url, headers: [], bodyType: 'none' })).text;
+  } catch (e: any) {
+    return `fail ${e.message}`;
+  }
+};
 
 describe('trusted certificates', () => {
   it('accepts an internal CA for every outgoing connection once it is uploaded', async () => {
     expect(await reach()).toMatch(/^fail/);
+    expect(await request()).toMatch(/^fail localhost:\d+ could not be reached \(UNABLE_TO_VERIFY_LEAF_SIGNATURE\)/);
     const before = (await admin.post('/api/admin/certificates/check', { target: url })).body;
     expect(before.trusted).toBe(false);
     expect(before.chain[0].subject).toContain('CN=localhost');
@@ -50,10 +104,16 @@ describe('trusted certificates', () => {
 
     const added = await admin.post('/api/admin/certificates', { content: pem('ca.pem') });
     expect(added.status).toBe(201);
-    expect(added.body.added[0]).toMatchObject({ name: 'Stellwerk Test Root CA', ca: true, selfSigned: true, expired: false });
+    expect(added.body.added[0]).toMatchObject({
+      name: 'Stellwerk Test Root CA',
+      ca: true,
+      selfSigned: true,
+      expired: false,
+    });
     expect((await admin.post('/api/admin/certificates', { content: pem('ca.pem') })).body.added).toEqual([]);
 
     expect(await reach()).toBe('hello');
+    expect(await request()).toBe('hello');
     expect((await admin.post('/api/admin/certificates/check', { target: url })).body.trusted).toBe(true);
 
     // DER works as well, sent as base64.
@@ -64,6 +124,7 @@ describe('trusted certificates', () => {
     expect(list).toHaveLength(1);
     expect((await admin.del(`/api/admin/certificates/${list[0].id}`)).status).toBe(200);
     expect(await reach()).toMatch(/^fail/);
+    expect(await request()).toMatch(/^fail/);
 
     const log = (await admin.get('/api/admin/audit')).body;
     expect(JSON.stringify(log)).toContain('certificate.added');
@@ -76,7 +137,8 @@ describe('trusted certificates', () => {
 });
 
 describe('branding', () => {
-  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const png =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
   it('uses the own product name and the dark logo, and puts the logo into mails', async () => {
     const s = (await admin.get('/api/admin/settings')).body.settings;
@@ -88,7 +150,9 @@ describe('branding', () => {
     expect((await admin.get('/api/openapi.json')).body.info.title).toBe('Muster ISMS ISMS API');
 
     const sent: Mail[] = [];
-    setTestSender(async (m) => { sent.push(m); });
+    setTestSender(async (m) => {
+      sent.push(m);
+    });
     await admin.post('/api/admin/settings/test-mail', { to: 'someone@test.example' });
     expect(sent[0].subject).toBe('Test mail from Muster ISMS');
     expect(sent[0].html).toContain('src="cid:brand-logo"');
@@ -109,7 +173,11 @@ describe('branding', () => {
 /** What the running server answers with right now. */
 async function liveCertificate(port: number): Promise<string> {
   return new Promise((ok, fail) => {
-    const s = tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false, servername: 'isms.test' }, () => { const c = s.getPeerCertificate(); s.end(); ok(c.subject.CN as string); });
+    const s = tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false, servername: 'isms.test' }, () => {
+      const c = s.getPeerCertificate();
+      s.end();
+      ok(c.subject.CN as string);
+    });
     s.on('error', fail);
   });
 }
@@ -126,7 +194,14 @@ describe('server certificate', () => {
     expect(await liveCertificate(port)).toBe('isms.test');
 
     expect((await admin.post('/api/admin/server-certificate/csr', { commonName: 'bad name!' })).status).toBe(400);
-    const req = (await admin.post('/api/admin/server-certificate/csr', { commonName: 'ISMS.example.ch', altNames: 'isms, 10.0.0.15', organization: 'Muster AG', country: 'ch' })).body;
+    const req = (
+      await admin.post('/api/admin/server-certificate/csr', {
+        commonName: 'ISMS.example.ch',
+        altNames: 'isms, 10.0.0.15',
+        organization: 'Muster AG',
+        country: 'ch',
+      })
+    ).body;
     expect(req.pending.subject).toBe('CN=isms.example.ch, O=Muster AG, C=CH');
     expect(req.pending.altNames).toEqual(['isms.example.ch', 'isms', '10.0.0.15']);
     expect(req.pending.csr).toContain('BEGIN CERTIFICATE REQUEST');
@@ -134,17 +209,46 @@ describe('server certificate', () => {
     // The CA signs the request.
     fs.writeFileSync(path.join(dir, 'req.csr'), req.pending.csr);
     fs.writeFileSync(path.join(dir, 'san'), 'subjectAltName=DNS:isms.example.ch,DNS:isms,IP:10.0.0.15\n');
-    execFileSync('openssl', ['x509', '-req', '-in', 'req.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-out', 'signed.pem', '-days', '90', '-extfile', 'san'], { cwd: dir, stdio: 'pipe' });
+    execFileSync(
+      'openssl',
+      [
+        'x509',
+        '-req',
+        '-in',
+        'req.csr',
+        '-CA',
+        'ca.pem',
+        '-CAkey',
+        'ca.key',
+        '-CAcreateserial',
+        '-out',
+        'signed.pem',
+        '-days',
+        '90',
+        '-extfile',
+        'san',
+      ],
+      { cwd: dir, stdio: 'pipe' },
+    );
 
     expect((await admin.post('/api/admin/server-certificate', { certificate: pem('srv.pem') })).status).toBe(400);
     const done = await admin.post('/api/admin/server-certificate', { certificate: pem('ca.pem') + pem('signed.pem') });
     expect(done.status).toBe(200);
-    expect(done.body).toMatchObject({ source: 'uploaded', pending: null, certificate: { subject: 'CN=isms.example.ch, O=Muster AG, C=CH', chainLength: 2 } });
+    expect(done.body).toMatchObject({
+      source: 'uploaded',
+      pending: null,
+      certificate: { subject: 'CN=isms.example.ch, O=Muster AG, C=CH', chainLength: 2 },
+    });
     expect(await liveCertificate(port)).toBe('isms.example.ch');
 
     // A certificate with its own key, for example a wildcard certificate.
-    expect((await admin.post('/api/admin/server-certificate', { certificate: pem('srv.pem'), key: pem('ca.key') })).status).toBe(400);
-    expect((await admin.post('/api/admin/server-certificate', { certificate: pem('srv.pem'), key: pem('srv.key') })).body.certificate.subject).toBe('CN=localhost');
+    expect(
+      (await admin.post('/api/admin/server-certificate', { certificate: pem('srv.pem'), key: pem('ca.key') })).status,
+    ).toBe(400);
+    expect(
+      (await admin.post('/api/admin/server-certificate', { certificate: pem('srv.pem'), key: pem('srv.key') })).body
+        .certificate.subject,
+    ).toBe('CN=localhost');
     expect(await liveCertificate(port)).toBe('localhost');
 
     const back = (await admin.post('/api/admin/server-certificate/self-signed', {})).body;

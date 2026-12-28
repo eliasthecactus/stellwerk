@@ -13,12 +13,46 @@ export const TONES: Record<RiskBand['color'], { cell: string; badge: string; fil
 };
 export const BAND_COLORS = Object.keys(TONES) as RiskBand['color'][];
 
-const n = (k: number): ScaleLevel[] => Array.from({ length: k }, (_x, i) => ({ value: i + 1, label: { en: String(i + 1), de: String(i + 1) }, description: { en: '', de: '' } }));
-const band = (min: number, en: string, de: string, color: RiskBand['color']): RiskBand => ({ min, label: { en, de }, color });
+const n = (k: number): ScaleLevel[] =>
+  Array.from({ length: k }, (_x, i) => ({
+    value: i + 1,
+    label: { en: String(i + 1), de: String(i + 1) },
+    description: { en: '', de: '' },
+  }));
+const band = (min: number, en: string, de: string, color: RiskBand['color']): RiskBand => ({
+  min,
+  label: { en, de },
+  color,
+});
 
 /** Before 0.29 the dashboard and the reports banded scores differently. A report published then keeps its colours. */
-export const LEGACY_REPORT_SCALE: RiskMethod = { likelihood: n(5), impact: n(5), dimensions: [], high: 15, bands: [band(1, 'Low', 'Tief', 'green'), band(4, 'Moderate', 'Mässig', 'amber'), band(8, 'Significant', 'Erheblich', 'orange'), band(15, 'High', 'Hoch', 'red')] };
-const FALLBACK: RiskMeta = { likelihood: n(5), impact: n(5), dimensions: [], high: 15, protection: n(5), appetite: 0, max: 25, bands: [band(1, 'Low', 'Tief', 'green'), band(5, 'Moderate', 'Mässig', 'amber'), band(10, 'Significant', 'Erheblich', 'orange'), band(15, 'High', 'Hoch', 'red')] };
+export const LEGACY_REPORT_SCALE: RiskMethod = {
+  likelihood: n(5),
+  impact: n(5),
+  dimensions: [],
+  high: 15,
+  bands: [
+    band(1, 'Low', 'Tief', 'green'),
+    band(4, 'Moderate', 'Mässig', 'amber'),
+    band(8, 'Significant', 'Erheblich', 'orange'),
+    band(15, 'High', 'Hoch', 'red'),
+  ],
+};
+const FALLBACK: RiskMeta = {
+  likelihood: n(5),
+  impact: n(5),
+  dimensions: [],
+  high: 15,
+  protection: n(5),
+  appetite: 0,
+  max: 25,
+  bands: [
+    band(1, 'Low', 'Tief', 'green'),
+    band(5, 'Moderate', 'Mässig', 'amber'),
+    band(10, 'Significant', 'Erheblich', 'orange'),
+    band(15, 'High', 'Hoch', 'red'),
+  ],
+};
 
 /** The band a score falls in: the last one whose start it reaches. */
 export function bandOf(score: number | null | undefined, bands: RiskBand[]): RiskBand | null {
@@ -34,4 +68,5 @@ export function useRiskMethod(): RiskMeta {
 }
 
 /** The levels of a rating field: its scale, or 1 to 5. */
-export const levelsOf = (field: Pick<Field, 'scale'>, risk: RiskMeta): ScaleLevel[] => (field.scale ? (field.scale === 'protection' ? risk.protection : risk[field.scale]) : n(5));
+export const levelsOf = (field: Pick<Field, 'scale'>, risk: RiskMeta): ScaleLevel[] =>
+  field.scale ? (field.scale === 'protection' ? risk.protection : risk[field.scale]) : n(5);

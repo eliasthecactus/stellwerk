@@ -203,7 +203,7 @@ The switch *Stop the workflow when the answer is an error (status 400 or higher)
 | Size of the answer | 10 MB |
 | Redirects | Not followed |
 | Headers | At most 30. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding` and `Cookie` cannot be set. |
-| Addresses | Link-local and cloud metadata addresses are refused |
+| Addresses | Link-local and cloud metadata addresses are refused, and so are ports of other protocols, such as 25 for mail |
 
 ## Running and following workflows
 
