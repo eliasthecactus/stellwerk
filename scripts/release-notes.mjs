@@ -14,7 +14,10 @@ export function notesFor(changelog, version) {
   if (start < 0) return null;
   let end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
   if (end < 0) end = lines.length;
-  return lines.slice(start + 1, end).join('\n').trim();
+  return lines
+    .slice(start + 1, end)
+    .join('\n')
+    .trim();
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -22,7 +25,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'CHANGELOG.md');
   const notes = version ? notesFor(fs.readFileSync(file, 'utf8'), version) : null;
   if (!notes) {
-    console.error(version ? `CHANGELOG.md has no section "## ${version}", or it is empty. Write it before the release.` : 'Usage: node scripts/release-notes.mjs <version>');
+    console.error(
+      version
+        ? `CHANGELOG.md has no section "## ${version}", or it is empty. Write it before the release.`
+        : 'Usage: node scripts/release-notes.mjs <version>',
+    );
     process.exit(1);
   }
   console.log(notes);

@@ -16,7 +16,11 @@ const stop = async (reason: string, code: number) => {
   closing = true;
   app.log.info(`${reason}, shutting down`);
   stopScheduler();
-  try { await shutdown(app); } finally { process.exit(code); }
+  try {
+    await shutdown(app);
+  } finally {
+    process.exit(code);
+  }
 };
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void stop(`${signal} received`, 0));
 // After a restore is staged the process ends. The container's restart policy starts it again, and the start applies it.

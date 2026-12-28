@@ -6,8 +6,12 @@ import { setup, userWithRole, type Client } from './helpers.js';
 let app: FastifyInstance;
 let admin: Client;
 
-beforeAll(async () => { ({ app, admin } = await setup()); });
-afterAll(async () => { await app.close(); });
+beforeAll(async () => {
+  ({ app, admin } = await setup());
+});
+afterAll(async () => {
+  await app.close();
+});
 
 const make = async (module: string, title: string, data: Record<string, unknown>, status?: string) => {
   const r = await admin.post(`/api/records/${module}`, { title, data, ...(status ? { status } : {}) });
@@ -15,18 +19,34 @@ const make = async (module: string, title: string, data: Record<string, unknown>
   return r.body;
 };
 const get = async (module: string, id: string) => (await admin.get(`/api/records/${module}/${id}`)).body;
-const link = async (a: string, b: string, relation: string) => { expect((await admin.post('/api/links', { a, b, relation })).status).toBeLessThan(300); await settle(); };
-const codes = async (module: string, id: string) => ((await admin.get(`/api/records/${module}/${id}/check`)).body as any[]).map((f) => f.code);
+const link = async (a: string, b: string, relation: string) => {
+  expect((await admin.post('/api/links', { a, b, relation })).status).toBeLessThan(300);
+  await settle();
+};
+const codes = async (module: string, id: string) =>
+  ((await admin.get(`/api/records/${module}/${id}/check`)).body as any[]).map((f) => f.code);
 const base = { role: 'controller', purpose: 'Testing' };
 
 describe('processing activities', () => {
   it('say by rule whether a DPIA is needed', async () => {
     expect((await make('processing_activities', 'Unassessed', base)).data.dpia_needed).toBe('not_assessed');
-    expect((await make('processing_activities', 'Plain', { ...base, sensitive: false, scale: 'small' })).data.dpia_needed).toBe('not_required');
-    expect((await make('processing_activities', 'Health, few', { ...base, sensitive: true, scale: 'small' })).data.dpia_needed).toBe('recommended');
-    expect((await make('processing_activities', 'Health, many', { ...base, sensitive: true, scale: 'large' })).data.dpia_needed).toBe('required');
-    expect((await make('processing_activities', 'Scoring', { ...base, profiling: 'high_risk' })).data.dpia_needed).toBe('required');
-    expect((await make('processing_activities', 'Camera', { ...base, monitoring: true, scale: 'medium' })).data.dpia_needed).toBe('recommended');
+    expect(
+      (await make('processing_activities', 'Plain', { ...base, sensitive: false, scale: 'small' })).data.dpia_needed,
+    ).toBe('not_required');
+    expect(
+      (await make('processing_activities', 'Health, few', { ...base, sensitive: true, scale: 'small' })).data
+        .dpia_needed,
+    ).toBe('recommended');
+    expect(
+      (await make('processing_activities', 'Health, many', { ...base, sensitive: true, scale: 'large' })).data
+        .dpia_needed,
+    ).toBe('required');
+    expect((await make('processing_activities', 'Scoring', { ...base, profiling: 'high_risk' })).data.dpia_needed).toBe(
+      'required',
+    );
+    expect(
+      (await make('processing_activities', 'Camera', { ...base, monitoring: true, scale: 'medium' })).data.dpia_needed,
+    ).toBe('recommended');
     const cam = await make('processing_activities', 'Square', { ...base, monitoring: true, scale: 'large' });
     const why = (await admin.get(`/api/processing_activities/${cam.id}/dpia`)).body;
     expect(why.needed).toBe('required');
@@ -35,7 +55,9 @@ describe('processing activities', () => {
 
   it('are checked for safeguards, retention and measures', async () => {
     const p = await make('processing_activities', 'Abroad', { ...base, abroad: true, countries: 'USA' });
-    expect(await codes('processing_activities', p.id)).toEqual(expect.arrayContaining(['processing.no_safeguard', 'processing.no_retention', 'processing.no_measures']));
+    expect(await codes('processing_activities', p.id)).toEqual(
+      expect.arrayContaining(['processing.no_safeguard', 'processing.no_retention', 'processing.no_measures']),
+    );
     const sup = await make('suppliers', 'Cloud CRM Inc.', { data_access: 'personal' });
     await link(p.id, sup.id, 'provided_by');
     expect(await codes('processing_activities', p.id)).toContain('processing.processor_unassessed');
@@ -46,9 +68,17 @@ describe('DPIAs', () => {
   let activity: any, dpia: any;
 
   it('are signed off only with the permission, and seal what was signed', async () => {
-    activity = await make('processing_activities', 'Credit scoring', { ...base, profiling: 'high_risk', retention: '2 years' });
+    activity = await make('processing_activities', 'Credit scoring', {
+      ...base,
+      profiling: 'high_risk',
+      retention: '2 years',
+    });
     expect(await codes('processing_activities', activity.id)).toContain('processing.dpia_missing');
-    dpia = await make('dpias', 'DPIA credit scoring', { necessity: 'Needed for limits.', risks_to_subjects: 'Wrong refusals.', measures: 'Human review.' });
+    dpia = await make('dpias', 'DPIA credit scoring', {
+      necessity: 'Needed for limits.',
+      risks_to_subjects: 'Wrong refusals.',
+      measures: 'Human review.',
+    });
     // A signed status is not set by editing.
     expect((await admin.patch(`/api/records/dpias/${dpia.id}`, { status: 'signed_off' })).status).toBe(400);
     let s = (await admin.post(`/api/dpias/${dpia.id}/sign-off`, {})).body;
@@ -88,7 +118,12 @@ describe('DPIAs', () => {
   });
 
   it('go to the FDPIC with a high residual risk', async () => {
-    const d = await make('dpias', 'DPIA health app', { necessity: 'n', risks_to_subjects: 'r', measures: 'm', residual_risk: 'high' });
+    const d = await make('dpias', 'DPIA health app', {
+      necessity: 'n',
+      risks_to_subjects: 'r',
+      measures: 'm',
+      residual_risk: 'high',
+    });
     await link(d.id, activity.id, 'related');
     expect(await codes('dpias', d.id)).toContain('dpia.high_without_consultation');
     await admin.post(`/api/dpias/${d.id}/sign-off`, {});
@@ -101,16 +136,30 @@ describe('DPIAs', () => {
 
   it('raise an incident with sensitive data to high', async () => {
     const health = await make('processing_activities', 'Sick leave', { ...base, sensitive: true, scale: 'small' });
-    const inc = await make('incidents', 'Lost laptop', { type: 'data_breach', severity: 'medium', description: 'Laptop lost on the train.' });
+    const inc = await make('incidents', 'Lost laptop', {
+      type: 'data_breach',
+      severity: 'medium',
+      description: 'Laptop lost on the train.',
+    });
     await link(inc.id, health.id, 'related');
-    const f = ((await admin.get(`/api/records/incidents/${inc.id}/check`)).body as any[]).find((x) => x.code === 'incident.notification');
+    const f = ((await admin.get(`/api/records/incidents/${inc.id}/check`)).body as any[]).find(
+      (x) => x.code === 'incident.notification',
+    );
     expect(f.severity).toBe('high');
   });
 
   it('are counted in the AI overview', async () => {
     const token = (await admin.post('/api/me/tokens', { name: 'mcp' })).body.token;
-    const r = await app.inject({ method: 'POST', url: '/mcp', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'isms_overview', arguments: {} } } });
+    const r = await app.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'isms_overview', arguments: {} } },
+    });
     const body = JSON.parse(r.body.startsWith('{') ? r.body : r.body.split('data: ')[1]);
     const overview = JSON.parse(body.result.content[0].text);
     expect(overview.dataProtection.dpiaRequired).toBeGreaterThanOrEqual(3);
@@ -130,7 +179,9 @@ describe('protection needs that flow', () => {
     await link(health.id, app_.id, 'depends_on');
     const bia = await make('bia', 'HR service', { criticality: 'medium', rto_hours: 4 });
     await link(server.id, bia.id, 'depends_on'); // drawn the other way round: still the process depends on the asset
-    let a = await get('assets', app_.id), s = await get('assets', server.id), st = await get('assets', storage.id);
+    let a = await get('assets', app_.id),
+      s = await get('assets', server.id),
+      st = await get('assets', storage.id);
     expect(a.data.derived_confidentiality).toBe(4); // sensitive personal data
     expect(a.data.confidentiality).toBe(2); // never overwritten
     expect(s.data.derived_confidentiality).toBe(4);
@@ -138,7 +189,9 @@ describe('protection needs that flow', () => {
     expect(st.data.derived_availability).toBe(5);
     expect(st.data.derived_from).toMatch(/A: /);
     expect(await codes('assets', server.id)).toContain('asset.below_derived');
-    await admin.patch(`/api/records/assets/${server.id}`, { data: { protection_note: 'Replicated, so availability is spread.' } });
+    await admin.patch(`/api/records/assets/${server.id}`, {
+      data: { protection_note: 'Replicated, so availability is spread.' },
+    });
     expect(await codes('assets', server.id)).not.toContain('asset.below_derived');
     const why = (await admin.get(`/api/assets/${server.id}/protection`)).body;
     expect(why.availability).toMatchObject({ set: 1, derived: 5 });
@@ -167,11 +220,22 @@ describe('protection needs that flow', () => {
     await link(bia.id, asset.id, 'depends_on');
     expect((await get('assets', asset.id)).data.derived_availability).toBe(5);
     const s = (await admin.get('/api/admin/settings')).body.settings;
-    expect((await admin.put('/api/admin/settings', { ...s, protectionFlow: { ...s.protectionFlow, criticality: { ...s.protectionFlow.criticality, critical: 3 } } })).status).toBe(200);
+    expect(
+      (
+        await admin.put('/api/admin/settings', {
+          ...s,
+          protectionFlow: { ...s.protectionFlow, criticality: { ...s.protectionFlow.criticality, critical: 3 } },
+        })
+      ).status,
+    ).toBe(200);
     expect((await get('assets', asset.id)).data.derived_availability).toBe(3);
     // Down to three levels: the rules and the derived values move with the mapping.
     const m = (await admin.get('/api/admin/risk-method')).body;
-    const r = await admin.put('/api/admin/risk-method', { method: { likelihood: m.likelihood, impact: m.impact, dimensions: m.dimensions, bands: m.bands, high: m.high }, protection: m.protection.slice(0, 3), mapping: { protection: [1, 1, 2, 3, 3] } });
+    const r = await admin.put('/api/admin/risk-method', {
+      method: { likelihood: m.likelihood, impact: m.impact, dimensions: m.dimensions, bands: m.bands, high: m.high },
+      protection: m.protection.slice(0, 3),
+      mapping: { protection: [1, 1, 2, 3, 3] },
+    });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const after = (await admin.get('/api/admin/settings')).body.settings.protectionFlow;
     expect(after.criticality.critical).toBe(2);
