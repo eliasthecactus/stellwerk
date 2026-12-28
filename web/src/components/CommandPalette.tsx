@@ -88,8 +88,9 @@ export function CommandPalette({
     }
   };
 
+  // Above a dialog (z-50, drawn at the end of the page): the keys open the palette while a dialog is open as well.
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]" onMouseDown={onClose}>
+    <div className="no-print fixed inset-0 z-[55] flex items-start justify-center px-4 pt-[12vh]" onMouseDown={onClose}>
       <div className="absolute inset-0 bg-zinc-950/40" />
       <div
         role="dialog"

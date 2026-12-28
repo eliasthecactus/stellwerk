@@ -8,6 +8,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import { Check, CheckCircle2, Copy, Loader2, X, XCircle } from 'lucide-react';
 import { ApiError, errorText } from '../api';
@@ -146,7 +147,10 @@ export function Modal({
       openDialogs.splice(openDialogs.indexOf(me), 1);
     };
   }, [close]);
-  return (
+  // Drawn at the end of the page and not where it is opened. A part of the page that is a layer of its own (a column
+  // that stays in view while the rest scrolls, a row that is dimmed) would keep the dialog inside that layer, under
+  // whatever is drawn after it: the sidebar, the top bar, the next column.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-zinc-950/50 p-4 backdrop-blur-xs sm:p-8"
       onMouseDown={(e) => {
@@ -169,7 +173,8 @@ export function Modal({
         )}
         {footer && <footer className="flex justify-end gap-2 border-t px-5 py-3.5">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
