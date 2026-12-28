@@ -123,7 +123,7 @@ Failed attempts bring the person back to the sign-in page with a message. The se
 
 | Message | Likely cause |
 | --- | --- |
-| "Single sign-on is not reachable right now. Try again later." | The server cannot load the discovery document: wrong *Issuer*, no network route, or a certificate that is not trusted. Check the address under *Settings → Certificates → Check a connection*. |
+| "Single sign-on is not reachable right now. Try again later." | The server cannot load the discovery document: wrong *Issuer*, no network route, a certificate that is not trusted, or an address that redirects, which is not followed. The server log names the reason ("Identity provider not reachable"). Check the address under *Settings → Certificates → Check a connection*. |
 | Microsoft shows *Approval required* or *Need admin approval* instead of signing in | Your organisation does not let people consent to applications themselves, and nobody has consented for all yet. An administrator of Entra ID opens the application under *App registrations → API permissions* and chooses *Grant admin consent*, see step 5 above. |
 | Microsoft says the person is not assigned to a role for the application (AADSTS50105) | *Assignment required* is on under *Enterprise applications → Properties*, and the person or their group is not listed under *Users and groups*. Add them, or switch the setting off. |
 | A message from the provider, for example about the redirect URI | The redirect URI registered in the provider differs from the one shown in Stellwerk. Check `BASE_URL`. |

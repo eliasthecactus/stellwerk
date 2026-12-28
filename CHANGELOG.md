@@ -6,6 +6,9 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+- Single sign-on and the connections to the AI provider, d.3 and TOPdesk refuse link-local and cloud metadata addresses, as Tenable, workflows and KPIs did already. For single sign-on this includes the addresses the identity provider names for tokens and keys.
+- Single sign-on and the AI provider no longer follow redirects. If the address you entered only redirects to another one, such as from `http` to `https`, enter the final address before you upgrade. For all these connections the message now names where the redirect leads.
+
 ## 0.38.1 - 2026-12-28
 
 Two gaps are closed: a stored secret no longer goes to an address it was not entered for, and a removed certificate is no longer trusted by the requests of KPIs and workflow steps.

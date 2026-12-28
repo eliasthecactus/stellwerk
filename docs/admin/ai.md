@@ -56,6 +56,8 @@ Enter the address of the resource itself. If you paste it with the path of one o
 | The API key may not use this model | The key is valid but has no access to this model. |
 | The AI provider does not know the model "…" | A typing error in the model name. With Foundry: the deployment name, not the model name, belongs here. |
 | The AI provider could not be reached | Wrong address, no network route from the server, or a certificate that is not trusted. |
+| … answered with a redirect (…) to …. Use the final address. | The address leads to another one, and redirects are not followed. Enter the address the message names, without the path that Stellwerk adds. |
+| … is a link-local or metadata address and cannot be called | The address, or what its name resolves to, belongs to the machine or the cloud platform itself. Such addresses are never called, see [Security](../install/security.md#outgoing-requests-from-the-server). |
 | The AI provider did not answer in time | No answer within two minutes. |
 | The AI provider is rate limiting requests | Too many requests for your plan. Try again in a moment. |
 | No AI connection is set up | Provider, model, key or a required address is missing. |
