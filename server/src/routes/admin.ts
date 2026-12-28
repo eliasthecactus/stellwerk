@@ -39,7 +39,7 @@ import {
 } from '../services/tls.js';
 import { renderMail, sendNow } from '../services/mail.js';
 import { createApiToken } from '../auth.js';
-import { Email, Emptyable, Id, IdParams, IsoDate, Nullable, Text, type App } from '../schemas.js';
+import { Email, Emptyable, Id, IdParams, Ids, IsoDate, Loose, Nullable, Text, created, type App } from '../schemas.js';
 
 const validPermSet = () =>
   new Set([
@@ -118,11 +118,8 @@ function assertAdminRemains(): void {
 // missing, an address that is none, a number out of its range), the schema says the kind of the value alone, and the
 // service goes on saying what is wrong with it.
 
-/** Text that may be left out, and where null says the same as empty text. */
-const Loose = (description?: string) => Type.Optional(Nullable(Type.String(), description));
 /** A secret, which the API reference hides while it is typed. */
 const Secret = (description: string) => Type.Optional(Nullable(Type.String({ format: 'password' }), description));
-const Ids = (description: string) => Type.Array(Id, { description });
 const PasswordToSet = (description: string) =>
   Type.Optional(Nullable(Type.String({ maxLength: 1000, format: 'password' }), description));
 
@@ -324,7 +321,6 @@ const ScheduleChange = Type.Object({ name: Loose('At most 60 characters'), ...sc
 
 // What a route answers with, for the API reference.
 const answer = (description: string) => ({ 200: { description } });
-const created = (description = 'Created') => ({ 201: description });
 const list = { 200: { description: 'List', schema: { type: 'array', items: { type: 'object' } } } };
 
 export function registerAdminRoutes(app: App): void {

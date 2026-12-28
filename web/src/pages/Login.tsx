@@ -65,7 +65,9 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
             <Logo branding={cfg.branding} size={48} />
           </span>
           <h1 className="text-xl font-semibold tracking-tight">{cfg.orgName || productName(cfg.branding)}</h1>
-          <p className="mt-1 text-sm text-zinc-500">{t('Sign in to the information security management system.')}</p>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            {t('Sign in to the information security management system.')}
+          </p>
         </div>
         <div className="card space-y-4 p-6 shadow-lg">
           {error && (
@@ -97,7 +99,7 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
               </form>
               {cfg.oidc.enabled && (
                 <>
-                  <div className="flex items-center gap-3 text-xs text-zinc-400">
+                  <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                     <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
                     {t('or')}
                     <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
@@ -164,7 +166,7 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
               </Button>
               <button
                 type="button"
-                className="w-full text-center text-xs text-zinc-500 hover:underline"
+                className="w-full text-center text-xs text-zinc-500 hover:underline dark:text-zinc-400"
                 onClick={() => {
                   setStep('email');
                   setPassword('');
@@ -177,10 +179,12 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
             </form>
           )}
           {step === 'redirect' && (
-            <p className="py-2 text-center text-sm text-zinc-500">{t('Taking you to single sign-on…')}</p>
+            <p className="py-2 text-center text-sm text-zinc-500 dark:text-zinc-400">
+              {t('Taking you to single sign-on…')}
+            </p>
           )}
         </div>
-        <p className="mt-4 text-center text-xs text-zinc-400">
+        <p className="mt-4 text-center text-xs text-zinc-500 dark:text-zinc-400">
           {productName(cfg.branding)} v{cfg.version}
         </p>
       </div>

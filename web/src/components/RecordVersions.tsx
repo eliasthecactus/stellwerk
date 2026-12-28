@@ -104,7 +104,7 @@ export function VersionModal({
       {!data ? (
         <Spinner />
       ) : data.fields.length === 0 ? (
-        <p className="text-sm text-zinc-500">{t('This version is the same as today.')}</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('This version is the same as today.')}</p>
       ) : (
         <>
           <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
@@ -113,7 +113,7 @@ export function VersionModal({
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b text-left text-xs text-zinc-500">
+                <tr className="border-b text-left text-xs text-zinc-500 dark:text-zinc-400">
                   <th className="w-8 py-2" />
                   <th className="py-2 pr-3 font-medium">{t('Field')}</th>
                   <th className="py-2 pr-3 font-medium">{t('Then')}</th>
@@ -137,7 +137,9 @@ export function VersionModal({
                     <td className="max-w-xs py-2 pr-3 break-words whitespace-pre-wrap">
                       {showValue(mod, directory, f.key, f.then)}
                       {!f.restorable && (
-                        <span className="mt-1 block text-xs text-zinc-500">{t('Cannot be restored from here.')}</span>
+                        <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
+                          {t('Cannot be restored from here.')}
+                        </span>
                       )}
                     </td>
                     <td className="max-w-xs py-2 break-words whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">

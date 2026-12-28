@@ -2,12 +2,15 @@
  * Writes a report as a PowerPoint file in the browser. Text stays text, tables stay tables and charts are real
  * PowerPoint charts, so the file can be edited afterwards. Positions come from the same layout as the screen view.
  */
+import type PptxGenJS from 'pptxgenjs';
 import { TONES } from '../scales';
 import {
   FORMATS,
   FOOTER,
   INK,
   TYPE,
+  errorOf,
+  filled,
   fmtNumber,
   scaleOf,
   scoreFill,
@@ -15,8 +18,11 @@ import {
   seriesColors,
   type Branding,
   type Definition,
+  type Figure,
   type Rect,
   type Resolved,
+  type RiskMoved,
+  type RiskRow,
 } from './model';
 import { toPngDataUrl } from '../branding';
 import {
@@ -37,6 +43,15 @@ const PT = (px: number) => Math.round(px * 0.75 * 10) / 10;
 const hex = (c: string) => c.replace('#', '').toUpperCase();
 const FONT = 'Arial';
 const tr = (lang: string, en: string, de: string) => (lang === 'de' ? de : en);
+type Cell = PptxGenJS.TableCell;
+type Run = PptxGenJS.TextProps;
+/** A line under a cell and nothing on its other sides. */
+const under = (color: string): NonNullable<PptxGenJS.TableCellProps['border']> => [
+  { type: 'none' },
+  { type: 'none' },
+  { type: 'solid', color: hex(color), pt: 0.5 },
+  { type: 'none' },
+];
 
 /** PowerPoint cannot be trusted with SVG or WebP, so every image goes in as PNG, with its size known for fitting. */
 async function toPng(src: string): Promise<{ data: string; w: number; h: number } | null> {
@@ -73,7 +88,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
     const slide = pptx.addSlide();
     slide.background = { color: 'FFFFFF' };
     const box = (r: Rect) => ({ x: I(r.x), y: I(r.y), w: I(r.w), h: I(r.h) });
-    const text = (s: any, r: Rect, o: Record<string, any> = {}) =>
+    const text = (s: string | Run[], r: Rect, o: PptxGenJS.TextPropsOptions = {}) =>
       slide.addText(s, {
         ...box(r),
         fontFace: FONT,
@@ -83,7 +98,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
         valign: 'top',
         ...o,
       });
-    const rect = (r: Rect, fill: string | null, o: Record<string, any> = {}) =>
+    const rect = (r: Rect, fill: string | null, o: PptxGenJS.ShapeProps = {}) =>
       slide.addShape(pptx.ShapeType.roundRect, {
         ...box(r),
         rectRadius: Math.min(0.08, I(Math.min(r.w, r.h)) / 2),
@@ -146,7 +161,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
 
     async function block(placed: Placed) {
       const { block: b, rect: outer } = placed;
-      const d = data.blocks[b.id],
+      const filling = data.blocks[b.id],
         o = b.options ?? {},
         pad = padOf(b);
       if (pad) rect(outer, '#ffffff', { line: { color: hex(INK.line), width: 0.75 } });
@@ -162,39 +177,34 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
       }
       const hint = (s: string) =>
         text(s, r, { fontSize: PT(TYPE.small), color: hex(INK.faint), align: 'center', valign: 'middle' });
-      if (d?.error) return hint(d.error);
-      if (!d && !['divider', 'toc'].includes(b.type)) return;
+      const error = errorOf(filling);
+      if (error) return hint(error);
+      if (!filling && !['divider', 'toc'].includes(b.type)) return;
       const more = (n: number) => (n > 0 ? tr(lang, `and ${n} more`, `und ${n} weitere`) : '');
 
-      const table = tableOf(b, d, lang);
+      const table = tableOf(b, filling, lang);
       if (table) {
         if (!table.rows.length) return hint(tr(lang, 'Nothing to show', 'Keine Einträge'));
         const widths = columnWidths(table.columns, r.w);
-        const border = (color: string) => [
-          { type: 'none' },
-          { type: 'none' },
-          { type: 'solid', color: hex(color), pt: 0.5 },
-          { type: 'none' },
-        ];
-        const head = table.columns.map((c) => ({
+        const head = table.columns.map((c): Cell => ({
           text: c.label.toUpperCase(),
           options: {
             bold: true,
             fontSize: 7.5,
             color: hex(INK.soft),
             align: c.align ?? 'left',
-            border: border(INK.line),
+            border: under(INK.line),
           },
         }));
         const body = table.rows.slice(placed.from, placed.to < 0 ? undefined : placed.to).map((cells) =>
-          cells.map((v, j) => {
+          cells.map((v, j): Cell => {
             const c = table.columns[j];
-            const base: Record<string, any> = {
+            const base: PptxGenJS.TableCellProps = {
               fontSize: PT(TYPE.small),
               color: hex(INK.text),
               align: c.align ?? 'left',
               valign: 'top',
-              border: border(INK.wash),
+              border: under(INK.wash),
             };
             if (c.kind === 'score' && v !== '–')
               return {
@@ -235,7 +245,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
               : { text: v, options: base };
           }),
         );
-        slide.addTable([head, ...body] as any, {
+        slide.addTable([head, ...body], {
           x: I(r.x),
           y: I(r.y),
           w: I(r.w),
@@ -258,7 +268,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
           r,
           { color: hex(color), lineSpacingMultiple: 1.2 },
         );
-      const stat = (s: any, at: Rect) => {
+      const stat = (s: Figure, at: Rect) => {
         const big = Math.max(22, Math.min(50, at.h * 0.36, at.w * 0.2));
         const delta = s.value !== null && s.previous !== null && s.previous !== undefined ? s.value - s.previous : null;
         const good = delta === null || delta === 0 || s.good === 'none' ? null : delta > 0 === (s.good !== 'down');
@@ -286,17 +296,18 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
         rect({ x: at.x, y: top + 22 + big * 1.15, w: 28, h: 3 }, accent);
       };
 
-      switch (b.type) {
+      const f = filled(b, filling);
+      switch (f.type) {
         case 'heading':
-          text(d.text, r, {
-            fontSize: PT(({ xl: 44, lg: 30, md: 20 } as any)[o.size ?? 'lg'] ?? 30),
+          text(f.d.text, r, {
+            fontSize: PT({ xl: 44, lg: 30, md: 20 }[o.size ?? 'lg'] ?? 30),
             bold: true,
             valign: 'middle',
             align: o.align === 'center' ? 'center' : 'left',
           });
           break;
         case 'text': {
-          const ps = paragraphsOf(d.text);
+          const ps = paragraphsOf(f.d.text);
           paras(placed.to < 0 ? ps : ps.slice(placed.from, placed.to), o.muted ? INK.soft : INK.text);
           break;
         }
@@ -307,13 +318,13 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
             o.tone === 'warn' ? INK.warn : o.tone === 'neutral' ? INK.faint : accent,
           );
           text(
-            d.text,
+            f.d.text,
             { x: r.x + 18, y: r.y, w: r.w - 30, h: r.h },
             { fontSize: PT(16), bold: true, valign: 'middle' },
           );
           break;
         case 'image': {
-          const img = d.src ? await toPng(d.src) : null;
+          const img = f.d.src ? await toPng(f.d.src) : null;
           if (img) slide.addImage({ data: img.data, ...box(contain(img, r)) });
           break;
         }
@@ -335,8 +346,10 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
             { lineSpacingMultiple: 1.5 },
           );
           break;
-        case 'field':
-          if (d.type === 'missing') break;
+        case 'field': {
+          const d = f.d;
+          // A list and chosen records are tables, written above.
+          if (d.type === 'missing' || d.type === 'list' || d.type === 'records') break;
           if (d.type === 'longtext') {
             const ps = paragraphsOf(d.value ?? '');
             if (ps.length) paras(placed.to < 0 ? ps : ps.slice(placed.from, placed.to));
@@ -357,12 +370,13 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
               r,
             );
           break;
+        }
         case 'stat':
-          stat(d, r);
+          stat(f.d, r);
           break;
         case 'chart': {
-          const cats: string[] = d.categories ?? [],
-            series: any[] = d.series ?? [];
+          const cats = f.d.categories ?? [],
+            series = f.d.series ?? [];
           if (!cats.length || !series.length) {
             hint('–');
             break;
@@ -378,7 +392,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
           if (kind === 'donut')
             slide.addChart(
               pptx.ChartType.doughnut,
-              [{ name: series[0].name, labels: cats, values: series[0].values.map((v: number | null) => v ?? 0) }],
+              [{ name: series[0].name, labels: cats, values: series[0].values.map((v) => v ?? 0) }],
               {
                 ...base,
                 holeSize: 62,
@@ -394,7 +408,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
           else
             slide.addChart(
               kind === 'line' ? pptx.ChartType.line : pptx.ChartType.bar,
-              series.map((s) => ({ name: s.name, labels: cats, values: s.values.map((v: number | null) => v ?? 0) })),
+              series.map((s) => ({ name: s.name, labels: cats, values: s.values.map((v) => v ?? 0) })),
               {
                 ...base,
                 barDir: 'col',
@@ -419,7 +433,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
                 dataLabelFontSize: 8,
                 dataLabelColor: hex(INK.text),
                 dataLabelPosition: 'outEnd',
-              } as any,
+              },
             );
           break;
         }
@@ -429,8 +443,8 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
             cell = side / Math.max(scale.likelihood.length, scale.impact.length),
             x0 = r.x + (r.w - side - axis) / 2 + axis,
             y0 = r.y;
-          const at = new Map<string, any[]>();
-          for (const row of d.rows ?? [])
+          const at = new Map<string, RiskRow[]>();
+          for (const row of f.d.rows ?? [])
             if (row.likelihood && row.impact) {
               const k = `${row.likelihood}-${row.impact}`;
               at.set(k, [...(at.get(k) ?? []), row]);
@@ -483,22 +497,17 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
           // The risk criteria as the report was made: levels of both scales, then the score bands.
           const T = (v: { en: string; de: string }) => (lang === 'de' ? v.de : v.en) || v.en;
           const max = scale.likelihood.length * scale.impact.length;
-          const cellOpt = {
+          const cellOpt: PptxGenJS.TableCellProps = {
             fontSize: PT(TYPE.small),
             color: hex(INK.text),
-            valign: 'top' as const,
-            border: [
-              { type: 'none' },
-              { type: 'none' },
-              { type: 'solid', color: hex(INK.wash), pt: 0.5 },
-              { type: 'none' },
-            ],
+            valign: 'top',
+            border: under(INK.wash),
           };
-          const head = (s: string) => ({
+          const head = (s: string): Cell => ({
             text: s.toUpperCase(),
             options: { ...cellOpt, bold: true, fontSize: 7.5, color: hex(INK.soft) },
           });
-          const rows: any[] = [];
+          const rows: Cell[][] = [];
           for (const [title, levels] of [
             [tr(lang, 'Likelihood', 'Wahrscheinlichkeit'), scale.likelihood],
             [tr(lang, 'Impact', 'Auswirkung'), scale.impact],
@@ -522,15 +531,15 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
               },
             ]),
           );
-          slide.addTable(rows, { ...box(r), colW: [0.3, I(r.w) * 0.3, I(r.w) * 0.7 - 0.3], autoPage: false } as any);
+          slide.addTable(rows, { ...box(r), colW: [0.3, I(r.w) * 0.3, I(r.w) * 0.7 - 0.3], autoPage: false });
           break;
         }
         case 'riskMovement': {
-          const groups: [string, string, any[], string][] = [
-            [tr(lang, 'New', 'Neu'), '#1d4ed8', d.added ?? [], ''],
-            [tr(lang, 'Higher', 'Höher'), INK.bad, d.worsened ?? [], '▲'],
-            [tr(lang, 'Lower', 'Tiefer'), INK.good, d.improved ?? [], '▼'],
-            [tr(lang, 'Closed', 'Geschlossen'), INK.soft, d.closed ?? [], ''],
+          const groups: [string, string, RiskMoved[], string][] = [
+            [tr(lang, 'New', 'Neu'), '#1d4ed8', f.d.added ?? [], ''],
+            [tr(lang, 'Higher', 'Höher'), INK.bad, f.d.worsened ?? [], '▲'],
+            [tr(lang, 'Lower', 'Tiefer'), INK.good, f.d.improved ?? [], '▼'],
+            [tr(lang, 'Closed', 'Geschlossen'), INK.soft, f.d.closed ?? [], ''],
           ];
           const cols = r.w < 520 ? 2 : 4,
             cw = (r.w - (cols - 1) * 12) / cols,
@@ -548,7 +557,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
               { valign: 'bottom' },
             );
             rect({ x: gx, y: gy + 30, w: cw, h: 2 }, color);
-            const runs = items.slice(0, fit).flatMap((it: any) => [
+            const runs = items.slice(0, fit).flatMap((it): Run[] => [
               { text: it.title, options: { bold: true, breakLine: true } },
               {
                 text: `${it.ref}${it.from !== null && it.to !== null && it.from !== it.to ? ` · ${arrow} ${it.from} → ${it.to}` : it.to !== null ? ` · ${it.to}` : ''}`,
@@ -558,7 +567,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
             if (items.length > fit)
               runs.push({
                 text: `+${items.length - fit}`,
-                options: { color: hex(INK.faint), breakLine: false } as any,
+                options: { color: hex(INK.faint), breakLine: false },
               });
             if (runs.length) text(runs, { x: gx, y: gy + 38, w: cw, h: ch - 38 }, { fontSize: PT(TYPE.label) });
           });
@@ -567,7 +576,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
         case 'kpis': {
           const per = tilesPerRow(r.w),
             tw = (r.w - (per - 1) * 12) / per;
-          const rows: any[] = placed.to < 0 ? d.rows : d.rows.slice(placed.from * per, placed.to * per);
+          const rows = placed.to < 0 ? f.d.rows : f.d.rows.slice(placed.from * per, placed.to * per);
           if (!rows.length) {
             hint(tr(lang, 'No key figures chosen', 'Keine Kennzahlen gewählt'));
             break;
@@ -605,7 +614,8 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
           break;
         }
         case 'maturity': {
-          const rows: any[] = d.rows ?? [];
+          const d = f.d;
+          const rows = d.rows ?? [];
           if (!rows.length) {
             hint('–');
             break;
@@ -666,15 +676,18 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
           break;
         }
         case 'assurance': {
+          const d = f.d;
+          // Confirmations of policies are a table, written above.
+          if (d.kind === 'acknowledgements') break;
           if (d.kind === 'gaps') {
-            const c = d.counts ?? {};
+            const c: Partial<Record<string, number>> = d.counts ?? {};
             text(
               [
                 ['high', tr(lang, 'Serious', 'Schwer'), INK.bad],
                 ['medium', tr(lang, 'Medium', 'Mittel'), INK.warn],
                 ['low', tr(lang, 'Minor', 'Gering'), INK.soft],
               ]
-                .flatMap(([k, label, color]) => [
+                .flatMap(([k, label, color]): Run[] => [
                   { text: `${c[k] ?? 0} `, options: { fontSize: PT(24), bold: true, color: hex(color) } },
                   { text: `${label}     `, options: { fontSize: PT(TYPE.label), color: hex(INK.soft) } },
                 ])
@@ -689,7 +702,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
             const items = (d.rows ?? []).slice(0, Math.max(0, Math.floor((r.h - 56) / 32)));
             if (items.length)
               text(
-                items.flatMap((it: any, i: number) => [
+                items.flatMap((it, i): Run[] => [
                   { text: `${it.ref} ${it.title}`, options: { bold: true, breakLine: true } },
                   { text: it.text, options: { color: hex(INK.soft), breakLine: i < items.length - 1 } },
                 ]),
@@ -698,7 +711,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
               );
             break;
           }
-          const counts = d.counts ?? {},
+          const counts: Partial<Record<string, number>> = d.counts ?? {},
             total = d.applicable || 0;
           if (!total) {
             hint('–');
@@ -743,7 +756,7 @@ export async function exportPptx(def: Definition, data: Resolved, branding: Bran
       }
       if (placed.more && ['text', 'field', 'kpis'].includes(b.type))
         text(
-          more(b.type === 'kpis' ? d.rows.length - placed.to * tilesPerRow(r.w) : placed.more),
+          more(f.type === 'kpis' ? f.d.rows.length - placed.to * tilesPerRow(r.w) : placed.more),
           { x: r.x, y: outer.y + outer.h - pad - 14, w: r.w, h: 14 },
           { fontSize: PT(TYPE.label), color: hex(INK.faint) },
         );

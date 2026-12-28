@@ -30,9 +30,24 @@ import { assess } from './assurance.js';
 import type { CampaignRow } from './campaigns.js';
 import type { RecData } from './records.js';
 import type { AckCampaignRow, KpiRow, RecordRow } from '../rows.js';
+import type {
+  AssuranceData,
+  ChartData,
+  KpiLine,
+  ListRow,
+  MaturityData,
+  RecordTable,
+  ReportPeriod,
+  RiskMoved,
+  RiskMovement,
+  RiskRow,
+} from '../shared.js';
+
+// What a report answers with is described once, for the server and for the web app that draws it.
+export type { ChartData, ListRow, RecordTable, RiskMovement, RiskRow };
 
 export type Lang = 'en' | 'de';
-export type Period = { start: string; end: string; compareStart: string | null; compareEnd: string | null };
+export type Period = ReportPeriod;
 /** A record on a day, its fields next to its own columns. Who reads some of the fields names them: `ctx.at<{ due_date?: string }>(…)`. */
 export type Item = RecData & {
   id: string;
@@ -369,26 +384,6 @@ export async function calculate(
 
 // ----- risks -----
 
-export type RiskRow = {
-  id: string;
-  ref: string;
-  n: number;
-  title: string;
-  likelihood: number | null;
-  impact: number | null;
-  score: number | null;
-  previous: number | null;
-  movement: 'new' | 'worse' | 'better' | 'same';
-  treatment: string;
-  plan: string;
-  owner: string;
-  description: string;
-  status: string;
-  category: string;
-  /** The codes of the threats and weaknesses from the catalogue linked to the risk, for example "G 0.39, W 8". */
-  threats: string;
-};
-
 const rating = (r: Item | undefined, basis: string) => {
   if (!r) return { l: null, i: null, s: null };
   const res = basis !== 'inherent' && r.residual_likelihood && r.residual_impact;
@@ -504,9 +499,7 @@ function policiesOf(ctx: Ctx, controlId: string): string {
     .join('\n');
 }
 
-/** A risk in the comparison of two days, with its score on each. */
-type Moved = { ref: string; title: string; from: number | null; to: number | null };
-export type RiskMovement = { added: Moved[]; worsened: Moved[]; improved: Moved[]; closed: Moved[] };
+type Moved = RiskMoved;
 
 export function riskMovement(ctx: Ctx, o: { basis?: string; filter?: Cond }): RiskMovement {
   if (!ctx.allowed('risks.read')) return { added: [], worsened: [], improved: [], closed: [] };
@@ -548,7 +541,7 @@ export function riskMovement(ctx: Ctx, o: { basis?: string; filter?: Cond }): Ri
 
 // ----- KPIs -----
 
-export function kpiRows(ctx: Ctx, o: { ids?: string[]; limit?: number; all?: boolean }) {
+export function kpiRows(ctx: Ctx, o: { ids?: string[]; limit?: number; all?: boolean }): KpiLine[] {
   if (!ctx.allowed('kpis.read') && !ctx.allowed('kpis.manage')) return [];
   const { end, compareEnd } = ctx.period;
   const rows = o.ids?.length
@@ -598,12 +591,6 @@ export type TableOptions = {
   sort?: string;
   dir?: string;
   limit?: number;
-};
-export type RecordTable = {
-  module: string;
-  total: number;
-  columns: { key: string; long: boolean; label: string }[];
-  rows: { id: string; ref: string; cells: string[] }[];
 };
 
 export function recordTable(ctx: Ctx, o: TableOptions): RecordTable {
@@ -679,9 +666,6 @@ export type ChartOptions = {
   aggregate?: Measure['aggregate'];
   valueField?: string;
 };
-/** One entry of a list field: the values by the keys of its columns. */
-export type ListRow = Record<string, string | number | null>;
-export type ChartData = { categories: string[]; series: { name: string; values: (number | null)[] }[]; unit?: string };
 
 const monthsBetween = (start: string, end: string, step: number) => {
   const out: string[] = [];
@@ -859,21 +843,15 @@ export function chartData(ctx: Ctx, o: ChartOptions, fieldValues: Record<string,
 
 // ----- frameworks and assurance -----
 
-export function maturity(ctx: Ctx, o: { framework?: string; level?: string }) {
-  const empty = {
+export function maturity(ctx: Ctx, o: { framework?: string; level?: string }): MaturityData {
+  const empty: MaturityData = {
     name: '',
     max: 4,
-    average: null as number | null,
-    previous: null as number | null,
-    target: null as number | null,
-    snapshot: null as string | null,
-    rows: [] as {
-      code: string;
-      title: string;
-      average: number | null;
-      target: number | null;
-      previous: number | null;
-    }[],
+    average: null,
+    previous: null,
+    target: null,
+    snapshot: null,
+    rows: [],
   };
   if (!ctx.allowed('frameworks.read') && !ctx.allowed('frameworks.manage')) return empty;
   const key = String(o.framework || 'ikt-minimalstandard');
@@ -914,7 +892,7 @@ type AckCampaign = Pick<AckCampaignRow, 'id' | 'status' | 'due_date' | 'created_
   title?: string;
 };
 
-export function assuranceData(ctx: Ctx, kind: string) {
+export function assuranceData(ctx: Ctx, kind: string): AssuranceData {
   if (kind === 'acknowledgements') {
     if (!ctx.allowed('acknowledgements.read') && !ctx.allowed('acknowledgements.manage')) return { kind, rows: [] };
     // Confirmations and recipients carry their time, so both counts are those at the end of the period: people

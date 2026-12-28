@@ -7,6 +7,11 @@ db.pragma('foreign_keys = ON');
 db.pragma('busy_timeout = 5000');
 db.pragma('synchronous = NORMAL');
 
+/**
+ * The values of a statement, in the order of its `?`. They can also be given as one list, `all(sql, [a, b])`: the
+ * database binds the entries of a list one by one. That reads better where the values are collected first, and it
+ * keeps the statement apart from them for the code scanning, which loses track of what is what behind a `...`.
+ */
 type P = unknown[];
 export const all = <T = unknown>(sql: string, ...p: P): T[] => db.prepare(sql).all(...p) as T[];
 export const one = <T = unknown>(sql: string, ...p: P): T | undefined => db.prepare(sql).get(...p) as T | undefined;

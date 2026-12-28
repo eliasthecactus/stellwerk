@@ -67,13 +67,13 @@ export function MyWork() {
         to={`/m/${r.module}/${r.id}`}
         className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
       >
-        <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{r.ref}</span>
+        <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{r.ref}</span>
         <span className="flex-1 truncate">{r.title}</span>
         {r.due_date && (
           <span
             className={cx(
               'text-xs tabular-nums',
-              r.due_date < today ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500',
+              r.due_date < today ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400',
             )}
           >
             {t('Due')} {fmtDate(r.due_date)}
@@ -102,13 +102,13 @@ export function MyWork() {
                     className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
                   >
                     <span className="flex-1 truncate font-medium">
-                      {a.title} <span className="font-normal text-zinc-500">v{a.version}</span>
+                      {a.title} <span className="font-normal text-zinc-500 dark:text-zinc-400">v{a.version}</span>
                     </span>
                     {a.due_date && (
                       <span
                         className={cx(
                           'text-xs tabular-nums',
-                          a.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500',
+                          a.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400',
                         )}
                       >
                         {t('Due')} {fmtDate(a.due_date)}
@@ -132,13 +132,15 @@ export function MyWork() {
                     to={`/training-campaigns/mine/${x.id}`}
                     className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
                   >
-                    {x.ref && <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{x.ref}</span>}
+                    {x.ref && (
+                      <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{x.ref}</span>
+                    )}
                     <span className="flex-1 truncate font-medium">{x.title}</span>
                     {x.due && (
                       <span
                         className={cx(
                           'text-xs tabular-nums',
-                          x.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500',
+                          x.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400',
                         )}
                       >
                         {t('Due')} {fmtDate(x.due)}
@@ -163,14 +165,14 @@ export function MyWork() {
                     className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
                   >
                     <span className="flex-1 truncate font-medium">{r.title}</span>
-                    <span className="text-xs text-zinc-500 tabular-nums">
+                    <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                       {r.pending} / {r.total} {t('open')}
                     </span>
                     {r.due_date && (
                       <span
                         className={cx(
                           'text-xs tabular-nums',
-                          r.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500',
+                          r.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400',
                         )}
                       >
                         {t('Due')} {fmtDate(r.due_date)}
@@ -201,7 +203,7 @@ export function MyWork() {
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 text-xs text-zinc-500">
+                    <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                       {a.record_id && (
                         <Link
                           className="text-brand-600 hover:underline dark:text-brand-400"
@@ -247,14 +249,14 @@ export function MyWork() {
                       <span
                         className={cx(
                           'w-24 shrink-0 text-xs tabular-nums',
-                          d.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500',
+                          d.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400',
                         )}
                       >
                         {fmtDate(d.date)}
                       </span>
-                      <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{d.ref}</span>
+                      <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{d.ref}</span>
                       <span className="flex-1 truncate">{d.title}</span>
-                      <span className="shrink-0 text-xs text-zinc-500">
+                      <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
                         {L(m?.fields.find((f) => f.key === d.field)?.label)}
                         {d.overdue ? ` · ${t('overdue')}` : ''}
                       </span>
@@ -273,15 +275,9 @@ export function MyWork() {
         )}
         {data.owned.length > 0 && (
           <Card title={`${t('Records I own')} (${data.ownedTotal ?? data.owned.length})`} pad={false}>
-            <ul className="divide-y">
-              {data.owned.map((r) => (
-                <div key={r.id} className="contents">
-                  {row({ ...r, due_date: null })}
-                </div>
-              ))}
-            </ul>
+            <ul className="divide-y">{data.owned.map((r) => row({ ...r, due_date: null }))}</ul>
             {more(data.owned.length, data.ownedTotal)}
-            <p className="border-t px-5 py-2 text-xs text-zinc-500">
+            <p className="border-t px-5 py-2 text-xs text-zinc-500 dark:text-zinc-400">
               {[...new Set(data.owned.map((r) => r.module))]
                 .map((k) => L(meta.modules.find((m) => m.key === k)?.labelPlural))
                 .join(' · ')}

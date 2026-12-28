@@ -6,12 +6,13 @@
 import { all, one, parse, run } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, systemActor, type Actor } from '../http.js';
-import { moduleMap, type Label } from '../modules.js';
+import { isDate, moduleMap, type Label } from '../modules.js';
 import { audit } from './audit.js';
 import { getJson, topdeskConfig, topdeskHeaders } from './integrations.js';
 import { getSettings } from './settings.js';
 import { cleanRequest, connectionChoices, fetchItems, type RequestInput, type RequestSpec } from './requests.js';
 import type { KpiRow, KpiValueRow, RecordRow } from '../rows.js';
+import type { KpiStatus } from '../shared.js';
 
 // ----- definition -----
 
@@ -635,7 +636,7 @@ export async function evaluate(def: Definition): Promise<{ value: number; measur
 
 // ----- storage -----
 
-export type KpiStatus = 'good' | 'warn' | 'bad' | 'none';
+export type { KpiStatus };
 export function statusOf(
   k: { direction: string; target: number | null; warn: number | null },
   value: number | null | undefined,
@@ -835,7 +836,9 @@ export function addValue(id: string, input: { value?: unknown; date?: unknown; n
     if (
       typeof input.date !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}/.test(input.date) ||
-      !Number.isFinite(Date.parse(input.date))
+      !Number.isFinite(Date.parse(input.date)) ||
+      // Reading alone takes the 30th of February, as the 2nd of March.
+      !isDate(input.date.slice(0, 10))
     )
       throw badRequest('date must be a date (YYYY-MM-DD)');
     if (Date.parse(input.date) > Date.now() + 86_400_000) throw badRequest('date cannot be in the future');

@@ -94,10 +94,12 @@ export const slug = (s: string, max = 40) =>
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/ß/g, 'ss')
+    // Every run of other characters becomes one underscore, so no two of them stand next to each other: at an end
+    // there is one to take off, never several.
     .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
+    .replace(/^_|_$/g, '')
     .slice(0, max)
-    .replace(/_+$/, '');
+    .replace(/_$/, '');
 
 function label(v: unknown, what: string, optional = false): Label | undefined {
   const en =
@@ -232,7 +234,7 @@ export type RegisterInput = {
   group?: unknown;
   statuses?: unknown;
   fields?: unknown;
-  roles?: { full?: unknown; read?: unknown };
+  roles?: { full?: unknown; read?: unknown } | null;
 };
 
 function cleanStatuses(input: unknown, existing: Option[] = []): { statuses: Option[]; closedStatuses: string[] } {

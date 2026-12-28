@@ -29,7 +29,7 @@ function Frameworks({ use }: { use: EvidenceUse }) {
           title={f.requirements.join(', ')}
           className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-xs hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"
         >
-          {f.name} <span className="tabular-nums text-zinc-500">{f.requirements.length}</span>
+          {f.name} <span className="tabular-nums text-zinc-500 dark:text-zinc-400">{f.requirements.length}</span>
         </Link>
       ))}
     </div>
@@ -98,7 +98,7 @@ export function EvidenceReuse() {
                           className="block hover:text-brand-600 dark:hover:text-brand-400"
                         >
                           <span className="line-clamp-2 font-medium">{e.title}</span>
-                          <span className="font-mono text-xs text-zinc-500">{e.ref}</span>
+                          <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{e.ref}</span>
                         </Link>
                       </td>
                       <td className="td">
@@ -136,7 +136,7 @@ export function EvidenceReuse() {
           </div>
         )}
         {data.total > data.items.length && (
-          <p className="border-t px-5 py-2 text-xs text-zinc-500">
+          <p className="border-t px-5 py-2 text-xs text-zinc-500 dark:text-zinc-400">
             {t('Showing')} {data.items.length} {t('of')} {data.total}.
           </p>
         )}

@@ -183,9 +183,15 @@ function problemOf(errors: ErrorObject[], where: string): string {
       const branches = (Array.isArray(e.schema) ? e.schema : []) as Branch[];
       // "One of en, de" also where nothing at all is taken too: a list of values is what the reader is after.
       const values = branches.filter((b) => b.type !== 'null');
-      if (values.length && values.every((b) => 'const' in b && b.const !== ''))
-        return `${name} must be one of ${values.map((b) => String(b.const)).join(', ')}`;
-      const types = branches.flatMap((b) => b.type ?? []);
+      if (values.length && values.every((b) => 'const' in b && b.const !== '')) {
+        const words = values.map((b) => String(b.const));
+        // One value alone is named with what else is taken: "role must be source or null".
+        if (words.length === 1)
+          return `${name} must be ${words[0]}${values.length < branches.length ? ' or null' : ''}`;
+        return `${name} must be one of ${words.join(', ')}`;
+      }
+      // A branch that takes only `false` is named by that: "a list or false" and not "a list or true or false".
+      const types = branches.flatMap((b) => (typeof b.const === 'boolean' ? String(b.const) : (b.type ?? [])));
       return types.length ? `${name} must be ${kinds(types)}` : `${name} is not valid`;
     }
     case 'minimum':
@@ -207,6 +213,15 @@ function problemOf(errors: ErrorObject[], where: string): string {
 /** What Fastify calls when a request does not fit the schema of its route. The answer is a 400 with `{ error }`. */
 export const schemaError = (errors: unknown[], where: string): Error =>
   badRequest(problemOf(errors as ErrorObject[], where));
+
+/**
+ * Whether a body asks for nothing: an object none of whose properties must be there. A request that comes without
+ * any body is then read as an empty one, as the routes read it before they had a schema.
+ */
+export function asksForNothing(schema: unknown): boolean {
+  const s = schema as { type?: unknown; required?: unknown } | null | undefined;
+  return !!s && s.type === 'object' && !(Array.isArray(s.required) && s.required.length);
+}
 
 const checks = new WeakMap<object, ValidateFunction>();
 

@@ -89,7 +89,7 @@ export function ExceptionApprovalCard({ rec }: { rec: Rec }) {
     >
       <div className="space-y-3 p-5 text-sm">
         {data.hidden > 0 && (
-          <p className="text-zinc-500">
+          <p className="text-zinc-500 dark:text-zinc-400">
             {t('It also exempts records you may not see:')} {data.hidden}
           </p>
         )}
@@ -106,7 +106,7 @@ export function ExceptionApprovalCard({ rec }: { rec: Rec }) {
               {data.exempts.map((x) => (
                 <li key={x.id}>
                   <Link className="hover:text-brand-600" to={`/m/${x.module}/${x.id}`}>
-                    <span className="font-mono text-xs text-zinc-500">{x.ref}</span> {x.title}
+                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{x.ref}</span> {x.title}
                   </Link>
                 </li>
               ))}
@@ -130,7 +130,7 @@ export function ExceptionApprovalCard({ rec }: { rec: Rec }) {
               </Button>
             </div>
           ) : (
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {data.blocked === 'four_eyes'
                 ? t('Somebody other than the requester and the owner decides on this exception.')
                 : t('Waiting for a decision by somebody who may approve exceptions.')}
@@ -144,14 +144,14 @@ export function ExceptionApprovalCard({ rec }: { rec: Rec }) {
               </Badge>
               {d.revoked_at && <Badge color="gray">{t('no longer in force')}</Badge>}
               {!d.sealValid && <Badge color="red">{t('Seal broken')}</Badge>}
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {d.decided_by_name} · {fmtDateTime(d.decided_at)}
                 {d.valid_until ? ` · ${t('until')} ${fmtDate(d.valid_until)}` : ''}
               </span>
             </div>
             {d.reason && <p className="whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">{d.reason}</p>}
             {d.revoked_at && (
-              <p className="mt-1 text-xs text-zinc-500">
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {t('Ended')} {fmtDateTime(d.revoked_at)}
                 {d.revoked_by ? ` · ${d.revoked_by}` : ''}
               </p>
@@ -220,7 +220,7 @@ export function ExceptionsForCard({ rec }: { rec: Rec }) {
         {data.map((x) => (
           <li key={x.id} className="px-5 py-2.5 text-sm">
             <Link to={`/m/exceptions/${x.id}`} className="block hover:text-brand-600">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+              <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="font-mono">{x.ref}</span>
                 {x.valid_until && (
                   <span>
@@ -268,7 +268,7 @@ export function ObligationCoverageCard({ rec }: { rec: Rec }) {
     <Card
       title={t('Framework')}
       actions={
-        <Link className="text-xs text-brand-600 hover:underline" to={`/frameworks/${data.key}`}>
+        <Link className="text-xs text-brand-600 hover:underline dark:text-brand-400" to={`/frameworks/${data.key}`}>
           {t('Open')}
         </Link>
       }
@@ -283,7 +283,7 @@ export function ObligationCoverageCard({ rec }: { rec: Rec }) {
           {data.average !== null ? `, ${t('average')} ${data.average} ${t('of')} ${data.max}` : ''}
           {data.belowTarget ? `, ${data.belowTarget} ${t('below target')}` : ''}.
         </p>
-        <p className="text-xs text-zinc-500">{`${data.coverage.proven ?? 0} ${t('proven by evidence')}, ${data.coverage.none ?? 0} ${t('without a control')}`}</p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">{`${data.coverage.proven ?? 0} ${t('proven by evidence')}, ${data.coverage.none ?? 0} ${t('without a control')}`}</p>
       </div>
     </Card>
   );
@@ -343,7 +343,7 @@ export function StarterObligations() {
               {data?.items.map((i) => (
                 <li key={i.title} className="px-3 py-2">
                   <div className="font-medium">{i.title}</div>
-                  <div className="text-xs text-zinc-500">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     {i.jurisdiction} · {i.reference}
                   </div>
                 </li>

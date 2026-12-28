@@ -7,7 +7,7 @@ import { api } from '../api';
 import { t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { productName } from '../branding';
-import { Badge, Button, Card, CopyField, FormRow, Modal, PageHeader, Toggle, useToast } from '../components/ui';
+import { Badge, Button, Card, CopyField, FormRow, Modal, PageHeader, Toggle, cx, useToast } from '../components/ui';
 import { MyTrainingRecord } from './Campaigns';
 
 function Tokens() {
@@ -32,7 +32,7 @@ function Tokens() {
   });
   return (
     <Card title={t('API tokens')}>
-      <p className="mb-4 text-sm text-zinc-500">
+      <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
         A token acts with your permissions, for the REST API and for MCP clients. Treat it like a password.
       </p>
       <form
@@ -63,9 +63,11 @@ function Tokens() {
         {(tokens.data || []).map((tk) => (
           <li key={tk.id} className="flex items-center gap-3 px-3 py-2 text-sm">
             <span className="flex-1">
-              {tk.name} <span className="font-mono text-xs text-zinc-500">{tk.prefix}…</span>
+              {tk.name} <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{tk.prefix}…</span>
             </span>
-            <span className="text-xs text-zinc-500">{tk.last_used_at ? fmtDateTime(tk.last_used_at) : t('Never')}</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              {tk.last_used_at ? fmtDateTime(tk.last_used_at) : t('Never')}
+            </span>
             <button
               aria-label={t('Revoke')}
               className="rounded p-1 text-zinc-400 hover:text-red-600"
@@ -75,7 +77,7 @@ function Tokens() {
             </button>
           </li>
         ))}
-        {!tokens.data?.length && <li className="px-3 py-2 text-sm text-zinc-500">—</li>}
+        {!tokens.data?.length && <li className="px-3 py-2 text-sm text-zinc-500 dark:text-zinc-400">—</li>}
       </ul>
       {fresh && (
         <Modal
@@ -90,7 +92,7 @@ function Tokens() {
           <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
             {t('Copy the token now. It is not shown again.')}
           </p>
-          <CopyField value={fresh} />
+          <CopyField label={t('Token')} value={fresh} />
         </Modal>
       )}
     </Card>
@@ -258,7 +260,7 @@ function SecondFactor() {
               width={196}
               height={196}
             />
-            <CopyField value={setup.secret} />
+            <CopyField label={t('Key')} value={setup.secret} />
             <FormRow label={t('Code')}>
               <input
                 className="input text-center font-mono tracking-widest"
@@ -344,7 +346,7 @@ export function Profile() {
             </FormRow>
             <div>
               <Toggle checked={notify} onChange={setNotify} label={t('Mail me when something is assigned to me')} />
-              <p className="mt-1 text-xs text-zinc-500">
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {t(
                   'A task, risk, finding or any other record of which you become the owner. Not for what you assign to yourself.',
                 )}
@@ -352,7 +354,7 @@ export function Profile() {
             </div>
             <div>
               <Toggle checked={due} onChange={setDue} label={t('Mail me about what is due')} />
-              <p className="mt-1 text-xs text-zinc-500">
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {t(
                   'A reminder when a date of one of your records comes close or has passed, and a summary once a week.',
                 )}
@@ -409,6 +411,22 @@ export function Profile() {
   );
 }
 
+/** An example to copy. A line that is too long scrolls, and without a mouse that needs the focus: it has a tab stop. */
+function Code({ children, className }: { children: string; className?: string }) {
+  return (
+    <pre
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={0}
+      className={cx(
+        'overflow-x-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100',
+        className,
+      )}
+    >
+      {children}
+    </pre>
+  );
+}
+
 export function Developers() {
   const { branding } = useApp();
   const origin = window.location.origin;
@@ -419,7 +437,6 @@ export function Developers() {
   );
   const curl = `curl -H "Authorization: Bearer swk_…" \\\n  "${origin}/api/records/risks?open=true"`;
   const create = `curl -X POST -H "Authorization: Bearer swk_…" -H "Content-Type: application/json" \\\n  -d '{"title":"Lost notebook","data":{"type":"security","severity":"medium","description":"Left on the train."}}' \\\n  "${origin}/api/records/incidents"`;
-  const pre = 'overflow-x-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100';
   return (
     <>
       <PageHeader
@@ -439,7 +456,7 @@ export function Developers() {
             </a>
           }
         >
-          <p className="mb-3 text-sm text-zinc-500">
+          <p className="mb-3 text-sm text-zinc-500 dark:text-zinc-400">
             {t('Create a token in your profile and send it as bearer token. The OpenAPI document is at')}{' '}
             <a
               className="text-brand-600 underline dark:text-brand-400"
@@ -457,11 +474,11 @@ export function Developers() {
               {t('Documentation')}
             </Link>
           </p>
-          <pre className={pre}>{curl}</pre>
-          <pre className={`${pre} mt-3`}>{create}</pre>
+          <Code>{curl}</Code>
+          <Code className="mt-3">{create}</Code>
         </Card>
         <Card title="MCP">
-          <p className="mb-3 text-sm text-zinc-500">
+          <p className="mb-3 text-sm text-zinc-500 dark:text-zinc-400">
             {t(
               'Streamable HTTP endpoint for MCP clients such as Claude. The assistant acts with the permissions of the token owner, and every change is in the audit log.',
             )}{' '}
@@ -469,11 +486,9 @@ export function Developers() {
               {t('Documentation')}
             </Link>
           </p>
-          <CopyField value={`${origin}/mcp`} />
-          <pre className={`${pre} mt-3`}>{mcp}</pre>
-          <pre
-            className={`${pre} mt-3`}
-          >{`claude mcp add --transport http stellwerk ${origin}/mcp \\\n  --header "Authorization: Bearer swk_…"`}</pre>
+          <CopyField label={t('Address')} value={`${origin}/mcp`} />
+          <Code className="mt-3">{mcp}</Code>
+          <Code className="mt-3">{`claude mcp add --transport http stellwerk ${origin}/mcp \\\n  --header "Authorization: Bearer swk_…"`}</Code>
         </Card>
         <div className="lg:col-span-2">
           <Tokens />

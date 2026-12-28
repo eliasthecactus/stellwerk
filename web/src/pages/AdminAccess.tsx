@@ -143,7 +143,7 @@ const Verdict = ({ action }: { action: 'allow' | 'deny' }) => (
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid gap-1.5 sm:grid-cols-[7rem_1fr] sm:items-start">
-    <span className="pt-0.5 text-xs font-medium text-zinc-500">{label}</span>
+    <span className="pt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</span>
     {children}
   </div>
 );
@@ -204,10 +204,10 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
     <>
       <Card
         title={t('Access rules')}
-        actions={<Toggle checked={access.enabled} onChange={(v) => set({ enabled: v })} />}
+        actions={<Toggle name={t('Access rules')} checked={access.enabled} onChange={(v) => set({ enabled: v })} />}
       >
         <div className="space-y-3 text-sm">
-          <p className="text-zinc-500">
+          <p className="text-zinc-500 dark:text-zinc-400">
             {t(
               'Decide which networks may reach which part of the server, and through which reverse proxy. A request that is refused gets no further: not to the sign-in page, not to the API.',
             )}{' '}
@@ -234,7 +234,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
             )}
             .
             {!connection.via && connection.forwardedFor && !trustProxy && (
-              <span className="mt-1 block text-xs text-zinc-500">
+              <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
                 {t(
                   'The request carries a forwarding header ({header}) that is not believed, because it does not come from a proxy listed below.',
                 ).replace('{header}', `X-Forwarded-For: ${connection.forwardedFor}`)}
@@ -257,7 +257,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
               )}
             </p>
           )}
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t(
               'Rules that would shut out your own connection are not saved. If you lock yourself out anyway, for example by moving to another network: run the command access-off in the container, or start it with ACCESS_CONTROL=off.',
             )}
@@ -277,7 +277,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
           </Button>
         }
       >
-        <p className="mb-3 text-sm text-zinc-500">
+        <p className="mb-3 text-sm text-zinc-500 dark:text-zinc-400">
           {t(
             'The addresses your reverse proxies connect from. Only they are believed when they say who the client is (X-Forwarded-For), and rules can tell them apart: an internal proxy may open everything, one in the DMZ only the personal links.',
           )}
@@ -301,7 +301,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
             </div>
           ))}
           {!access.proxies.length && (
-            <p className="text-sm text-zinc-500">
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
               {t('No proxy listed: every request counts as a direct connection.')}
             </p>
           )}
@@ -320,7 +320,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
           </Button>
         }
       >
-        <p className="mb-3 text-sm text-zinc-500">
+        <p className="mb-3 text-sm text-zinc-500 dark:text-zinc-400">
           {t(
             'Named sets of client addresses for the rules: single addresses or ranges, IPv4 or IPv6, separated by commas.',
           )}
@@ -344,7 +344,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
             </div>
           ))}
           {!access.networks.length && (
-            <p className="text-sm text-zinc-500">
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
               {t('No network yet. Without one, a rule applies to every address.')}
             </p>
           )}
@@ -370,7 +370,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
           </Button>
         }
       >
-        <p className="mb-3 text-sm text-zinc-500">
+        <p className="mb-3 text-sm text-zinc-500 dark:text-zinc-400">
           {t(
             'Rules are read from top to bottom. The first one that matches a request decides, the rest is not looked at.',
           )}
@@ -379,8 +379,12 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
           {access.rules.map((r, i) => (
             <li key={r.id} className={cx('rounded-lg border p-3', !r.enabled && 'opacity-60')}>
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className="w-5 text-center text-xs font-semibold text-zinc-400">{i + 1}</span>
-                <Toggle checked={r.enabled} onChange={(v) => edit('rules', i, { enabled: v })} />
+                <span className="w-5 text-center text-xs font-semibold text-zinc-500 dark:text-zinc-400">{i + 1}</span>
+                <Toggle
+                  name={`${t('Enabled')}: ${r.name || i + 1}`}
+                  checked={r.enabled}
+                  onChange={(v) => edit('rules', i, { enabled: v })}
+                />
                 <input
                   className="input min-w-40 flex-1"
                   placeholder={t('Name of the rule')}
@@ -464,7 +468,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
             <option value="deny">{t('refused')}</option>
           </select>
         </div>
-        <dl className="mt-4 grid gap-x-6 gap-y-1.5 border-t pt-3 text-xs text-zinc-500 sm:grid-cols-2">
+        <dl className="mt-4 grid gap-x-6 gap-y-1.5 border-t pt-3 text-xs text-zinc-500 sm:grid-cols-2 dark:text-zinc-400">
           {areas.map((a) => (
             <div key={a.id}>
               <dt className="inline font-medium text-zinc-700 dark:text-zinc-300">{a.name}: </dt>
@@ -475,7 +479,7 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
       </Card>
 
       <Card title={t('Try an address')}>
-        <p className="mb-3 text-sm text-zinc-500">
+        <p className="mb-3 text-sm text-zinc-500 dark:text-zinc-400">
           {t('Shows what the rules above would do, saved or not, for a client address and the way it arrives.')}
         </p>
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -509,7 +513,9 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
                   <td className="py-1.5 pr-3">
                     <Verdict action={r.action} />
                   </td>
-                  <td className="py-1.5 text-xs text-zinc-500">{r.rule ? r.rule.name : t('No rule matches')}</td>
+                  <td className="py-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    {r.rule ? r.rule.name : t('No rule matches')}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -527,11 +533,13 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
         pad={false}
       >
         {blocked.length === 0 ? (
-          <p className="p-5 text-sm text-zinc-500">{t('Nothing was refused since the server started.')}</p>
+          <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">
+            {t('Nothing was refused since the server started.')}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs text-zinc-500">
+              <thead className="text-left text-xs text-zinc-500 dark:text-zinc-400">
                 <tr>
                   <th className="px-5 py-2 font-medium">{t('Time')}</th>
                   <th className="px-3 py-2 font-medium">{t('Client address')}</th>
@@ -551,7 +559,9 @@ export function AccessSettings({ access, onChange }: { access: Access; onChange:
                     <td className="px-3 py-1.5 font-mono text-xs">
                       {b.method} {b.path}
                     </td>
-                    <td className="px-3 py-1.5 text-xs text-zinc-500">{b.rule ?? t('No rule matches')}</td>
+                    <td className="px-3 py-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      {b.rule ?? t('No rule matches')}
+                    </td>
                   </tr>
                 ))}
               </tbody>
