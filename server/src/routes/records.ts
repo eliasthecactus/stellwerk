@@ -156,7 +156,7 @@ function queryOf(q: Static<typeof ListQuery>, user: AuthUser, module: string) {
  * `createRecord` and `updateRecord` say in their own words what a schema cannot: which statuses a register has,
  * whether a user or a group exists.
  */
-const record = {
+export const record = {
   title: Loose('Needed for a new record. At most 300 characters'),
   status: Loose('One of the statuses of the register. A new record without one gets the first'),
   owner_id: Loose('A user, by id. Null or empty: nobody'),
