@@ -29,7 +29,7 @@ test('a risk is created, edited and linked to another record', async ({ page }) 
   await expect(page.getByRole('main')).toContainText('Mitigate');
 
   await page.getByRole('button', { name: 'Add link' }).click();
-  const link = page.getByRole('dialog');
+  const link = page.getByRole('dialog', { name: 'Add link' });
   await link.getByLabel('Relation').selectOption('affects');
   await link.getByPlaceholder('Search for a record…').fill(other.title);
   await link.getByRole('button', { name: new RegExp(other.ref) }).click();

@@ -2141,4 +2141,6 @@ export const more: Record<string, string> = {
   'Reload the page': 'Seite neu laden',
   'Go to the dashboard': 'Zum Dashboard',
   'Technical details': 'Technische Details',
+  // the title of a dialog while the name in it is empty
+  Role: 'Rolle',
 };

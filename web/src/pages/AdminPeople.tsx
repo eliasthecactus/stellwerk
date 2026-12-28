@@ -189,7 +189,7 @@ export function AdminUsers() {
       </Card>
       {edit && (
         <Modal
-          title={edit.id ? edit.name : t('New user')}
+          title={edit.id ? edit.name.trim() || t('User') : t('New user')}
           onClose={() => setEdit(null)}
           footer={
             <>
@@ -466,7 +466,7 @@ export function AdminGroups() {
       </Card>
       {edit && (
         <Modal
-          title={edit.id ? edit.name : t('New group')}
+          title={edit.id ? edit.name.trim() || t('Group') : t('New group')}
           onClose={() => setEdit(null)}
           footer={
             <>
@@ -607,7 +607,7 @@ export function AdminRoles() {
       {edit && (
         <Modal
           wide
-          title={edit.id ? edit.name : t('New role')}
+          title={edit.id ? edit.name.trim() || t('Role') : t('New role')}
           onClose={() => setEdit(null)}
           footer={
             <>

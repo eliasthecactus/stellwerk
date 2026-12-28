@@ -54,7 +54,7 @@ test('a dialog that is open is left off the paper and lies under the search', as
   const report = await draftWithRecords(page.request);
   await page.goto(`/reports/${report.id}`);
   await page.getByRole('button', { name: 'Choose', exact: true }).click();
-  const picker = page.getByRole('dialog').filter({ hasText: 'Choose records' });
+  const picker = page.getByRole('dialog', { name: 'Choose records' });
   await expect(picker).toBeVisible();
 
   // On paper there are the pages of the report and nothing else.

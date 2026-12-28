@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useState,
   useSyncExternalStore,
   type ButtonHTMLAttributes,
@@ -132,6 +133,9 @@ export function Modal({
   wide?: boolean;
   confirmClose?: string | false | null;
 }) {
+  // The title is the name of the dialog: what a screen reader says when the dialog opens, and what tells two open
+  // dialogs apart. It is tied to the heading and not copied as text, because a title may be more than text.
+  const titleId = useId();
   const close = useCallback(async () => {
     if (!confirmClose || (await ask({ title: confirmClose, action: t('Discard'), danger: true }))) onClose();
   }, [confirmClose, onClose]);
@@ -157,9 +161,16 @@ export function Modal({
         if (e.target === e.currentTarget) void close();
       }}
     >
-      <div role="dialog" aria-modal="true" className={cx('card w-full shadow-2xl', wide ? 'max-w-3xl' : 'max-w-xl')}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={cx('card w-full shadow-2xl', wide ? 'max-w-3xl' : 'max-w-xl')}
+      >
         <header className="flex items-center justify-between border-b px-5 py-3.5">
-          <h2 className="text-base font-semibold">{title}</h2>
+          <h2 id={titleId} className="text-base font-semibold">
+            {title}
+          </h2>
           <button
             onClick={() => void close()}
             aria-label={t('Close')}
