@@ -5,6 +5,7 @@ import { audit } from './audit.js';
 import { getSettings } from './settings.js';
 import { lookupTenable, searchTenable } from './tenable.js';
 import type { ExternalRefRow } from '../rows.js';
+import type { ConnectionTest } from '../shared.js';
 
 /**
  * References from records to objects in other systems: documents in d.velop documents (d.3, cloud tenant or
@@ -463,7 +464,7 @@ export async function lookupExternal(source: string, kind: string, idOrUrl: stri
   return source === 'd3' ? d3Lookup(idOrUrl) : topdeskLookup(kind, idOrUrl);
 }
 
-export async function testIntegration(source: string): Promise<{ ok: true; message: string }> {
+export async function testIntegration(source: string): Promise<ConnectionTest> {
   if (source === 'd3') {
     const repos = await d3Repositories();
     if (!repos.length) throw new HttpError(502, 'Connected to d.3, but the API key sees no repository');

@@ -12,7 +12,7 @@ import { getJson, topdeskConfig, topdeskHeaders } from './integrations.js';
 import { getSettings } from './settings.js';
 import { cleanRequest, connectionChoices, fetchItems, type RequestInput, type RequestSpec } from './requests.js';
 import type { KpiRow, KpiValueRow, RecordRow } from '../rows.js';
-import type { KpiStatus } from '../shared.js';
+import type { ConnectionTest, KpiStatus } from '../shared.js';
 
 // ----- definition -----
 
@@ -933,7 +933,7 @@ export async function runDueKpis(): Promise<void> {
   }
 }
 
-export async function testM365(): Promise<{ ok: true; message: string }> {
+export async function testM365(): Promise<ConnectionTest> {
   graphToken = null;
   await graphAccessToken();
   return {

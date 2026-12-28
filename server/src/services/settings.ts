@@ -2,137 +2,19 @@ import { all, run, parse } from '../db.js';
 import { encrypt, decrypt } from '../crypto.js';
 import { HttpError, isEmail, noTrailingSlash } from '../http.js';
 import { accessDefaults, normalizeAccess, type Access } from './acl.js';
-import type { RiskMethod, ScaleLevel } from '../shared.js';
+import type { AiProvider, Approvers, IncidentDeadline, People, Settings } from '../shared.js';
 import { DEFAULT_METHOD, DEFAULT_PROTECTION } from './riskDefaults.js';
 
-export type People = { users: string[]; groups: string[] };
-/** Approvers of a document type. With `all`, every user and one member of every group must approve before it is published. */
-export type Approvers = People & { all?: boolean };
-export type Settings = {
-  general: { orgName: string; locale: 'en' | 'de' };
-  /**
-   * Look of the site, mails and reports. Logos are data URLs, so they travel with the settings and need no file store.
-   * `mailLogo` is a PNG the browser renders from the light logo, because mail clients do not show SVG or WebP.
-   */
-  branding: { name: string; accent: string; logo: string; logoDark: string; mailLogo: string };
-  auth: {
-    localEnabled: boolean;
-    oidc: {
-      enabled: boolean;
-      issuer: string;
-      clientId: string;
-      clientSecret: string;
-      scopes: string;
-      groupsClaim: string;
-      autoProvision: boolean;
-      buttonLabel: string;
-      defaultGroupId: string;
-      domains: string;
-    };
-  };
-  scim: { enabled: boolean };
-  mail: {
-    transport: 'none' | 'smtp' | 'graph';
-    from: string;
-    smtp: { host: string; port: number; security: 'tls' | 'starttls' | 'none'; user: string; password: string };
-    graph: { tenantId: string; clientId: string; clientSecret: string; sender: string };
-  };
-  /** Password for encrypted backups (empty: backups are not encrypted) and who hears about failed ones. */
-  backup: { password: string; notify: string };
-  ai: {
-    provider: AiProvider;
-    baseUrl: string;
-    apiKey: string;
-    model: string;
-    shareContext: boolean;
-    foundryApi: 'auto' | 'openai' | 'anthropic';
-  };
-  integrations: {
-    d3: { enabled: boolean; baseUrl: string; apiKey: string; repositoryId: string };
-    topdesk: {
-      enabled: boolean;
-      baseUrl: string;
-      username: string;
-      password: string;
-      /** Keeps the asset register in line with TOPdesk asset management. */
-    };
-    m365: { enabled: boolean; tenantId: string; clientId: string; clientSecret: string };
-    /** Tenable Vulnerability Management (cloud) or Tenable Security Center (on premises): searched to link its vulnerabilities and assets, read only. */
-    tenable: { enabled: boolean; product: 'vm' | 'sc'; baseUrl: string; accessKey: string; secretKey: string };
-  };
-  /** Trusted reverse proxies and the rules for who may reach which part of the server. */
-  access: Access;
-  /** Mails about what is due: one when a date comes close or passes, and a summary once a week. */
-  notifications: {
-    reminders: boolean;
-    reminderDays: number;
-    digest: boolean;
-    digestWeekday: number;
-    digestHour: number;
-  };
-  /** The highest risk score that needs no formal acceptance. 0: no appetite is set. The method is saved through services/riskMethod.ts. */
-  risk: { appetite: number; method: RiskMethod; protection: ScaleLevel[] };
-  /** Exceptions to policies and controls: the longest an exception may run, and whether its requester or owner may approve it (small teams). */
-  exceptions: { maxMonths: number; selfApproval: boolean };
-  /**
-   * Protection needs that flow (services/protection.ts): which level of the protection scale a business process asks
-   * for availability (by criticality and RTO), and a processing activity for confidentiality and integrity. 0: none.
-   */
-  protectionFlow: {
-    criticality: { low: number; medium: number; high: number; critical: number };
-    rto: { hours: number; level: number }[];
-    sensitive: number;
-    personal: number;
-    integrity: number;
-  };
-  /** Data protection: the data protection advisor (DSG Art. 10), shown on DPIAs and in the register. */
-  privacy: { advisorName: string; advisorEmail: string };
-  /** Training: below this completion a campaign is a gap. Per-person phishing results only where a staff agreement allows them. */
-  training: { completionThreshold: number; phishingPerPerson: boolean };
-  /**
-   * Vulnerability management: the deadlines for fixing by severity (shorter when listed as known exploited, or when an
-   * affected asset is reachable from the internet), who owns a record when no asset says so, and the public sources of
-   * CVE data. The sources are off until an administrator allows the server to reach them; only CVE IDs are sent.
-   */
-  vulnerabilities: {
-    sla: {
-      critical: number;
-      high: number;
-      medium: number;
-      low: number;
-      kevDays: number;
-      internetFacingFactor: number;
-      from: 'first_seen' | 'record_created';
-    };
-    defaultOwnerId: string;
-    feeds: { nvd: { enabled: boolean; apiKey: string }; kev: { enabled: boolean }; epss: { enabled: boolean } };
-  };
-  /**
-   * Document control. Per document type (or '*' for every type): who reviews and who may approve, in addition to the
-   * permission <register>.approve. Empty: nobody reviews, everyone with the permission approves.
-   */
-  documents: {
-    reviewers: Record<string, People>;
-    approvers: Record<string, Approvers>;
-    selfApproval: boolean;
-    freezeSource: boolean;
-    checkSource: boolean;
-    /** The d.3 states that count as released, compared without regard to case. */
-    releasedStates: string[];
-  };
-  /** Deadlines for reporting an incident to an authority, counted from the moment it was detected. */
-  incidents: { deadlines: IncidentDeadline[] };
-};
-export type IncidentDeadline = {
-  id: string;
-  name: string;
-  hours: number;
-  enabled: boolean;
-  /** Which incidents the deadline is for. */
-  applies: 'all' | 'severe' | 'personal_data' | 'security_severe';
-};
-export const AI_PROVIDERS = ['none', 'anthropic', 'openai', 'openrouter', 'litellm', 'foundry'] as const;
-export type AiProvider = (typeof AI_PROVIDERS)[number];
+// What the settings hold is described once, for the server and for the page that edits them.
+export type { AiProvider, Approvers, IncidentDeadline, People, Settings };
+export const AI_PROVIDERS = [
+  'none',
+  'anthropic',
+  'openai',
+  'openrouter',
+  'litellm',
+  'foundry',
+] as const satisfies readonly AiProvider[];
 
 const defaults: Settings = {
   general: { orgName: '', locale: 'en' },

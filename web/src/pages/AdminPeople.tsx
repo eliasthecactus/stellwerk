@@ -17,6 +17,7 @@ import {
   ask,
   useToast,
 } from '../components/ui';
+import type { AdminGroup, AdminRole, AdminUser } from '../../../server/src/shared';
 
 function useCrud(base: string, keys: string[]) {
   const qc = useQueryClient();
@@ -26,7 +27,8 @@ function useCrud(base: string, keys: string[]) {
       void qc.invalidateQueries({ queryKey: [k] });
   };
   const save = useMutation({
-    mutationFn: (d: any) => api(d.id ? `${base}/${d.id}` : base, { method: d.id ? 'PATCH' : 'POST', body: d }),
+    mutationFn: (d: { id?: string }) =>
+      api(d.id ? `${base}/${d.id}` : base, { method: d.id ? 'PATCH' : 'POST', body: d }),
     onSuccess: () => {
       done();
       toast.ok(t('Saved'));
@@ -53,15 +55,35 @@ const SourceBadge = ({ source }: { source: string }) => (
   </Badge>
 );
 
+/**
+ * A user as the dialog edits them. `synced` and `secondFactor` are shown and not sent. A new user has no id, and
+ * none of what only an existing one can have: a deputy, an absence, a manager.
+ */
+type UserDraft = {
+  id?: string;
+  secondFactor?: boolean;
+  name: string;
+  email: string;
+  active: boolean;
+  deputyId?: string;
+  managerId?: string;
+  absentFrom?: string;
+  absentUntil?: string;
+  password?: string;
+  roleIds: string[];
+  groupIds: string[];
+  synced: AdminUser['groups'];
+};
+
 export function AdminUsers() {
   const { me } = useApp();
-  const users = useQuery({ queryKey: ['admin-users'], queryFn: () => api<any[]>('/api/admin/users') });
-  const roles = useQuery({ queryKey: ['admin-roles'], queryFn: () => api<any[]>('/api/admin/roles') });
-  const groups = useQuery({ queryKey: ['admin-groups'], queryFn: () => api<any[]>('/api/admin/groups') });
+  const users = useQuery({ queryKey: ['admin-users'], queryFn: () => api<AdminUser[]>('/api/admin/users') });
+  const roles = useQuery({ queryKey: ['admin-roles'], queryFn: () => api<AdminRole[]>('/api/admin/roles') });
+  const groups = useQuery({ queryKey: ['admin-groups'], queryFn: () => api<AdminGroup[]>('/api/admin/groups') });
   const { save, remove } = useCrud('/api/admin/users', []);
-  const [edit, setEdit] = useState<any>(null);
+  const [edit, setEdit] = useState<UserDraft | null>(null);
   if (!users.data || !roles.data || !groups.data) return <Spinner />;
-  const open = (u?: any) =>
+  const open = (u?: AdminUser) =>
     setEdit(
       u
         ? {
@@ -75,13 +97,14 @@ export function AdminUsers() {
             absentFrom: u.absentFrom ?? '',
             absentUntil: u.absentUntil ?? '',
             password: '',
-            roleIds: u.roles.map((r: any) => r.id),
-            groupIds: u.groups.filter((g: any) => g.source === 'local').map((g: any) => g.id),
-            synced: u.groups.filter((g: any) => g.source !== 'local'),
+            roleIds: u.roles.map((r) => r.id),
+            groupIds: u.groups.filter((g) => g.source === 'local').map((g) => g.id),
+            synced: u.groups.filter((g) => g.source !== 'local'),
           }
         : { name: '', email: '', password: '', active: true, roleIds: [], groupIds: [], synced: [] },
     );
   const submit = () => {
+    if (!edit) return;
     const { synced: _s, secondFactor: _f, ...d } = edit;
     if (!d.password) delete d.password;
     save.mutate(d, { onSuccess: () => setEdit(null) });
@@ -125,7 +148,7 @@ export function AdminUsers() {
                   </td>
                   <td className="td">
                     <div className="flex flex-wrap gap-1">
-                      {u.roles.map((r: any) => (
+                      {u.roles.map((r) => (
                         <Badge key={r.id} color="blue">
                           {r.name}
                         </Badge>
@@ -134,7 +157,7 @@ export function AdminUsers() {
                   </td>
                   <td className="td">
                     <div className="flex flex-wrap gap-1">
-                      {u.groups.map((g: any) => (
+                      {u.groups.map((g) => (
                         <Badge key={g.id}>{g.name}</Badge>
                       ))}
                     </div>
@@ -177,13 +200,14 @@ export function AdminUsers() {
                   icon={<Trash2 className="size-4" />}
                   onClick={async () => {
                     if (
-                      await ask({
+                      edit.id &&
+                      (await ask({
                         title: `${t('Delete')}: ${edit.name}?`,
                         body: t(
                           'This person can no longer sign in. Records they own stay and lose their owner, open approvals assigned to them reach nobody.',
                         ),
                         action: t('Delete'),
-                      })
+                      }))
                     )
                       remove.mutate(edit.id, { onSuccess: () => setEdit(null) });
                   }}
@@ -254,8 +278,8 @@ export function AdminUsers() {
                   >
                     <option value="">—</option>
                     {(users.data ?? [])
-                      .filter((u: any) => u.id !== edit.id && u.active)
-                      .map((u: any) => (
+                      .filter((u) => u.id !== edit.id && u.active)
+                      .map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name}
                         </option>
@@ -290,8 +314,8 @@ export function AdminUsers() {
                   >
                     <option value="">—</option>
                     {(users.data ?? [])
-                      .filter((u: any) => u.id !== edit.id && u.active)
-                      .map((u: any) => (
+                      .filter((u) => u.id !== edit.id && u.active)
+                      .map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name}
                         </option>
@@ -334,14 +358,25 @@ export function AdminUsers() {
   );
 }
 
+/** A group as the dialog edits it. `synced` is shown and not sent. */
+type GroupDraft = {
+  id?: string;
+  name: string;
+  description: string;
+  external_id: string;
+  roleIds: string[];
+  memberIds: string[];
+  synced: AdminGroup['members'];
+};
+
 export function AdminGroups() {
   const { directory } = useApp();
-  const groups = useQuery({ queryKey: ['admin-groups'], queryFn: () => api<any[]>('/api/admin/groups') });
-  const roles = useQuery({ queryKey: ['admin-roles'], queryFn: () => api<any[]>('/api/admin/roles') });
+  const groups = useQuery({ queryKey: ['admin-groups'], queryFn: () => api<AdminGroup[]>('/api/admin/groups') });
+  const roles = useQuery({ queryKey: ['admin-roles'], queryFn: () => api<AdminRole[]>('/api/admin/roles') });
   const { save, remove } = useCrud('/api/admin/groups', []);
-  const [edit, setEdit] = useState<any>(null);
+  const [edit, setEdit] = useState<GroupDraft | null>(null);
   if (!groups.data || !roles.data) return <Spinner />;
-  const open = (g?: any) =>
+  const open = (g?: AdminGroup) =>
     setEdit(
       g
         ? {
@@ -349,20 +384,21 @@ export function AdminGroups() {
             name: g.name,
             description: g.description,
             external_id: g.external_id || '',
-            roleIds: g.roles.map((r: any) => r.id),
-            memberIds: g.members.filter((m: any) => m.source === 'local').map((m: any) => m.id),
-            synced: g.members.filter((m: any) => m.source !== 'local'),
+            roleIds: g.roles.map((r) => r.id),
+            memberIds: g.members.filter((m) => m.source === 'local').map((m) => m.id),
+            synced: g.members.filter((m) => m.source !== 'local'),
           }
         : { name: '', description: '', external_id: '', roleIds: [], memberIds: [], synced: [] },
     );
   const submit = () => {
+    if (!edit) return;
     const { synced: _s, ...d } = edit;
     save.mutate(d, { onSuccess: () => setEdit(null) });
   };
   // The directory holds active users only. A member from the identity provider who is disabled is still a member.
   const members = edit
-    ? [...directory.users, ...edit.synced.filter((m: any) => !directory.users.some((u) => u.id === m.id))].sort(
-        (a, b) => a.name.localeCompare(b.name),
+    ? [...directory.users, ...edit.synced.filter((m) => !directory.users.some((u) => u.id === m.id))].sort((a, b) =>
+        a.name.localeCompare(b.name),
       )
     : [];
   return (
@@ -402,7 +438,7 @@ export function AdminGroups() {
                 <td className="td">
                   <div className="flex flex-wrap gap-1">
                     {g.roles.length ? (
-                      g.roles.map((r: any) => (
+                      g.roles.map((r) => (
                         <Badge key={r.id} color="blue">
                           {r.name}
                         </Badge>
@@ -441,13 +477,14 @@ export function AdminGroups() {
                   icon={<Trash2 className="size-4" />}
                   onClick={async () => {
                     if (
-                      await ask({
+                      edit.id &&
+                      (await ask({
                         title: `${t('Delete')}: ${edit.name}?`,
                         body: t(
                           'Its members lose the roles they have through this group. Approvals and restricted records that name it reach nobody.',
                         ),
                         action: t('Delete'),
-                      })
+                      }))
                     )
                       remove.mutate(edit.id, { onSuccess: () => setEdit(null) });
                   }}
@@ -510,21 +547,24 @@ const ACTIONS = ['read', 'create', 'update', 'delete'];
 
 export function AdminRoles() {
   const { meta } = useApp();
-  const roles = useQuery({ queryKey: ['admin-roles'], queryFn: () => api<any[]>('/api/admin/roles') });
+  const roles = useQuery({ queryKey: ['admin-roles'], queryFn: () => api<AdminRole[]>('/api/admin/roles') });
   const { save, remove } = useCrud('/api/admin/roles', []);
-  const [edit, setEdit] = useState<any>(null);
+  // A new role has no id yet and is not built in.
+  const [edit, setEdit] = useState<(Omit<AdminRole, 'id' | 'builtin'> & Partial<AdminRole>) | null>(null);
   if (!roles.data) return <Spinner />;
-  const has = (p: string) => edit.permissions.includes(p) || edit.permissions.includes(p.split('.')[0] + '.*');
+  const granted = edit?.permissions ?? [];
+  const has = (p: string) => granted.includes(p) || granted.includes(p.split('.')[0] + '.*');
   const toggle = (p: string) => {
+    if (!edit) return;
     // A wildcard is expanded first into every right it stands for, so single rights can be taken away again.
     const [m] = p.split('.');
-    let list: string[] = edit.permissions.flatMap((x: string) =>
+    let list = granted.flatMap((x) =>
       x === `${m}.*` ? meta.permissions.filter((c) => c.key.startsWith(`${m}.`)).map((c) => c.key) : [x],
     );
     list = list.includes(p) ? list.filter((x) => x !== p) : [...list, p];
     setEdit({ ...edit, permissions: list });
   };
-  const all = edit?.permissions.includes('*');
+  const all = granted.includes('*');
   // Everything the table above has no box for. That includes rights of a register beyond the four actions, such as accepting a risk.
   const other = meta.permissions.filter(
     (p) => !meta.modules.some((m) => ACTIONS.some((a) => p.key === `${m.key}.${a}`)),
@@ -578,11 +618,12 @@ export function AdminRoles() {
                   icon={<Trash2 className="size-4" />}
                   onClick={async () => {
                     if (
-                      await ask({
+                      edit.id &&
+                      (await ask({
                         title: `${t('Delete')}: ${edit.name}?`,
                         body: t('Everyone who has this role loses its permissions.'),
                         action: t('Delete'),
-                      })
+                      }))
                     )
                       remove.mutate(edit.id, { onSuccess: () => setEdit(null) });
                   }}

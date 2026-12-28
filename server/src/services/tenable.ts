@@ -7,6 +7,7 @@ import { HttpError, badRequest, noTrailingSlash } from '../http.js';
 import type { ExternalItem } from './integrations.js';
 import { checkHost } from './requests.js';
 import { getSettings } from './settings.js';
+import type { ConnectionTest } from '../shared.js';
 
 type Config = ReturnType<typeof getSettings>['integrations']['tenable'];
 const PRODUCT_NAME: Record<Config['product'], string> = {
@@ -89,7 +90,7 @@ async function call<T>(
 }
 
 /** Save and test: who the keys belong to. */
-export async function testTenable(): Promise<{ ok: true; message: string }> {
+export async function testTenable(): Promise<ConnectionTest> {
   const c = tenableConfig();
   if (c.product === 'sc') {
     const u = (await call<ScUser>(c, 'GET', '/rest/currentUser'))?.response ?? {};

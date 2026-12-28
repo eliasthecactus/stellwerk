@@ -1,6 +1,7 @@
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { HttpError } from '../http.js';
+import type { Access, AccessNetwork, AccessProxy, AccessRule, Area } from '../shared.js';
 
 /**
  * Network access rules: which addresses, through which reverse proxy, may reach which part of the server.
@@ -9,33 +10,9 @@ import { HttpError } from '../http.js';
  */
 
 /** The parts of the server a rule can open or close. */
-export const AREAS = ['portal', 'api', 'mcp', 'scim', 'docs', 'public', 'health'] as const;
-export type Area = (typeof AREAS)[number];
-
-/** A reverse proxy in front of the server, known by the addresses its connections come from. */
-export type AccessProxy = { id: string; name: string; addresses: string[] };
-/** A named set of client addresses. */
-export type AccessNetwork = { id: string; name: string; ranges: string[] };
-export type AccessRule = {
-  id: string;
-  name: string;
-  enabled: boolean;
-  action: 'allow' | 'deny';
-  /** How the request arrived: `direct` or the id of a proxy. Empty means any way. */
-  via: string[];
-  /** Ids of networks the client address must be in. Empty means any address. */
-  from: string[];
-  /** Areas the rule covers. Empty means all of them. */
-  areas: Area[];
-};
-export type Access = {
-  enabled: boolean;
-  /** What happens to a request no rule matches. */
-  defaultAction: 'allow' | 'deny';
-  proxies: AccessProxy[];
-  networks: AccessNetwork[];
-  rules: AccessRule[];
-};
+export const AREAS = ['portal', 'api', 'mcp', 'scim', 'docs', 'public', 'health'] as const satisfies readonly Area[];
+// The shape of the rules is described once, for the server and for the pages that edit them.
+export type { Access, AccessNetwork, AccessProxy, AccessRule, Area };
 
 export const DIRECT = 'direct';
 export const accessDefaults: Access = { enabled: false, defaultAction: 'allow', proxies: [], networks: [], rules: [] };
