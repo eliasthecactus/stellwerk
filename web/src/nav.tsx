@@ -134,7 +134,7 @@ export const iconFor = (name: string) => {
     .split('-')
     .map((p) => p[0].toUpperCase() + p.slice(1))
     .join('');
-  return ((Icons as any)[key] || Icons.Circle) as LucideIcon;
+  return (Icons as Record<string, LucideIcon | undefined>)[key] || Icons.Circle;
 };
 
 export type NavEntry = { id: string; to: string; label: string; icon: string };

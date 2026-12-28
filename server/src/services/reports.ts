@@ -10,7 +10,7 @@ import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor, type AuthUser } from '../http.js';
 import { audit } from './audit.js';
 import type { ReportRow as StoredReport, ReportTypeRow } from '../rows.js';
-import type { RiskMethod } from '../shared.js';
+import type { BlockData, BlockType, CalcField, RecordsField, ResolvedField, ResolvedReport } from '../shared.js';
 import { getSettings, productName } from './settings.js';
 import { aiStatus, complete } from './ai.js';
 import type { Label } from '../modules.js';
@@ -30,15 +30,12 @@ import {
   riskMovement,
   riskRows,
   shiftDays,
-  type ChartData,
   type ChartOptions,
   type Lang,
   type ListRow,
   type Period,
   type RecordTable,
   type ReportMeasure,
-  type RiskMovement,
-  type RiskRow,
   type TableOptions,
 } from './reportData.js';
 import type { Cond } from './kpis.js';
@@ -62,6 +59,7 @@ export const FIELD_TYPES = [
   'records',
   'calc',
 ] as const;
+// The data of each type of block is described in `shared.ts`, for the web app that draws it.
 export const BLOCK_TYPES = [
   'heading',
   'text',
@@ -80,7 +78,7 @@ export const BLOCK_TYPES = [
   'records',
   'maturity',
   'assurance',
-] as const;
+] as const satisfies readonly BlockType[];
 
 export type Column = { key: string; label: Txt; type: 'text' | 'longtext' | 'number' | 'choice'; options?: string[] };
 export type FieldDef = {
@@ -335,75 +333,11 @@ export type FieldValue = string | number | boolean | null | string[] | ListRow[]
 /** What an author filled in, by the key of the field. */
 export type Values = Record<string, FieldValue>;
 
-type CalcField = {
-  type: 'calc';
-  label: string;
-  value: number | null;
-  previous: number | null;
-  unit: string;
-  decimals: number;
-  error?: string;
-};
-type Selected = {
-  type: 'records';
-  label: string;
-  module?: string;
-  chosen: boolean;
-  ids: string[];
-  table: RecordTable;
-};
-type TextField = { type: 'text' | 'longtext' | 'date' | 'choice'; label: string; value: string | null };
-/** A field with its value, as the pages show it. */
-export type ResolvedField =
-  | CalcField
-  | Selected
-  | {
-      type: 'list';
-      label: string;
-      columns: { key: string; label: string; type: Column['type'] }[];
-      rows: ListRow[];
-    }
-  | TextField
-  | { type: 'number'; label: string; value: number | null }
-  | { type: 'boolean'; label: string; value: boolean };
-
-/** The data of a block. Which one it is depends on the type of the block. */
-export type BlockData =
-  | { text: string }
-  | { src: string }
-  | Record<string, never>
-  | ResolvedField
-  | { type: 'missing' }
-  | {
-      value: number | null;
-      previous: number | null;
-      unit: string;
-      decimals: number;
-      good: 'up' | 'down';
-      label?: string;
-    }
-  | ChartData
-  | { basis: string; rows: RiskRow[] }
-  | RiskMovement
-  | { rows: ReturnType<typeof kpiRows> }
-  | RecordTable
-  | ReturnType<typeof maturity>
-  | ReturnType<typeof assuranceData>
-  | { error: string };
-
-export type Resolved = {
-  period: Period;
-  periodLabel: string;
-  language: Lang;
-  title: string;
-  org: string;
-  fields: Record<string, ResolvedField>;
-  blocks: Record<string, BlockData>;
-  texts: { pages: Record<string, string>; blocks: Record<string, string>; footer: string };
-  denied: string[];
-  /** The risk method when the report was made: heat maps and bands of a published report keep it. */
-  scale: RiskMethod;
-};
+// What a filled report answers with is described once, for the server and for the web app that draws it.
+type Selected = RecordsField;
+type TextField = Extract<ResolvedField, { type: 'text' | 'longtext' | 'date' | 'choice' }>;
+export type { BlockData, ResolvedField };
+export type Resolved = ResolvedReport;
 
 function cleanValue(f: FieldDef, v: unknown): FieldValue {
   switch (f.type) {

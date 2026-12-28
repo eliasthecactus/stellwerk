@@ -12,6 +12,7 @@ import { MyWork } from './pages/MyWork';
 import { ModuleList } from './pages/ModuleList';
 import { RecordDetail } from './pages/RecordDetail';
 import { applyBranding, type Branding } from './branding';
+import type { SearchHit } from '../../server/src/shared';
 
 // Sign-in, the dashboard, My work, the registers and a record are part of the first download: almost every visit
 // opens one of them. Every other page is loaded when somebody opens it, and so are the three public pages, so that a
@@ -82,7 +83,7 @@ function ByReference() {
   const ref = useLocation().pathname.split('/').pop() ?? '';
   const { data } = useQuery({
     queryKey: ['search', ref],
-    queryFn: () => api<any[]>(`/api/search?q=${encodeURIComponent(ref)}`),
+    queryFn: () => api<SearchHit[]>(`/api/search?q=${encodeURIComponent(ref)}`),
   });
   if (!data) return <Spinner />;
   const hit = data.find((r) => r.ref === ref);

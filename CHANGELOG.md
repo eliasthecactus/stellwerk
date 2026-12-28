@@ -130,6 +130,8 @@ Before you upgrade, read the sections between your version and the new one, and 
 - A change to a form whose body is a list, text or a number is refused. It answered 200 and changed nothing.
 - Some refusals of these routes have other words: `fields[0] must be an object` for a question that is none, `fields[0].label must be text`, `fields[0].type is required`, `fields[0].options must be a list`, `dueDate must be text`, and `name must be text` or `formId must be text` for `null`. What a form says in its own words stays: `fields[0] needs at least one option`, `A form can have at most 200 fields`, `This form is archived`, `recipientEmail must be an email address`. All of these come before the look at the form and at the permission: 400 where it was 404 or 403.
 - The API reference describes the questions of a form, what every part of sending one means, and what deleting a form answers. Every operation in it is now written from the schema of its route, which is what the server checks a request against: none is described by hand any more.
+- The report builder, the PowerPoint export and the public form read what the server answers with as described types, no longer as anything: the data of every block of a report, a form as it was sent, and a search hit are described once in `server/src/shared.ts`, and the server answers with those types. A change to one of them is now a type error where a page draws it. Nothing changes on screen or in an exported file.
+- A personal link to a form whose stored copy cannot be read says "This link is not valid". The page failed to render.
 
 ## 0.37.2 - 2026-12-26
 

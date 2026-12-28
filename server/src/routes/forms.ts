@@ -3,6 +3,7 @@ import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { actorOf, need, notFound, str, type AuthUser } from '../http.js';
 import type { FormRequestRow, FormRow } from '../rows.js';
+import type { FormSummary } from '../shared.js';
 import { audit } from '../services/audit.js';
 import {
   FORM_FIELD_TYPES,
@@ -176,7 +177,7 @@ export function registerFormRoutes(app: App): void {
     return all<FormRow & { requests: number; submitted: number }>(
       `SELECT f.*, (SELECT COUNT(*) FROM form_requests r WHERE r.form_id = f.id) AS requests,
               (SELECT COUNT(*) FROM form_requests r WHERE r.form_id = f.id AND r.status = 'submitted') AS submitted FROM forms f ORDER BY f.active DESC, f.name`,
-    ).map((f) => ({
+    ).map((f): FormSummary => ({
       ...f,
       fields: parse<FormField[]>(f.fields, []),
       require_signature: !!f.require_signature,

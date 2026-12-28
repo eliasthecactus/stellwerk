@@ -62,6 +62,20 @@
         "server/src/validation.ts"
       ],
       "rules": { "typescript/no-explicit-any": "error" }
+    },
+    {
+      // And the first of the web app: what the server answers with is described in `server/src/shared.ts`, which
+      // both sides read. The pages follow, and then this is all of `web/src`.
+      "files": [
+        "server/src/shared.ts",
+        "web/src/report/*.ts",
+        "web/src/report/*.tsx",
+        "web/src/App.tsx",
+        "web/src/nav.tsx",
+        "web/src/pages/PublicForm.tsx",
+        "web/src/components/SendFormModal.tsx"
+      ],
+      "rules": { "typescript/no-explicit-any": "error" }
     }
   ],
   "ignorePatterns": ["**/dist/**", "docs/.vitepress/**", "data/**"]

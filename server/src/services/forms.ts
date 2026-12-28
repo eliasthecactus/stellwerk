@@ -3,6 +3,7 @@ import { canonical, hmac, now, randomToken, sha256, uuid } from '../crypto.js';
 import { config } from '../config.js';
 import { badRequest, notFound, HttpError, isEmail, type Actor } from '../http.js';
 import type { FormRequestRow, FormRow } from '../rows.js';
+import type { FormAnswer, FormQuestion, FormQuestionType, FormSnapshot, PublicFormView } from '../shared.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
 import { enqueueMail } from './mail.js';
@@ -21,22 +22,10 @@ export const FORM_FIELD_TYPES = [
   'email',
   'section',
   'info',
-] as const;
-export type FormField = {
-  key: string;
-  label: string;
-  type: (typeof FORM_FIELD_TYPES)[number];
-  help?: string;
-  required?: boolean;
-  options?: string[];
-};
-export type Snapshot = {
-  name: string;
-  description: string;
-  intro: string;
-  fields: FormField[];
-  require_signature: boolean;
-};
+] as const satisfies readonly FormQuestionType[];
+// What a form looks like is described once, for the server and for the web app that shows it.
+export type FormField = FormQuestion;
+export type Snapshot = FormSnapshot;
 /** A signature as it is stored with the answers. The seal covers its name, time, address and the hash of the image. */
 type Signature = { name: string; image: string; imageHash: string; signedAt: string; ip: string; userAgent: string };
 
@@ -205,7 +194,7 @@ function byToken(token: string) {
   return r;
 }
 
-export function publicView(token: string) {
+export function publicView(token: string): PublicFormView {
   const r = byToken(token);
   if (r.status === 'sent') {
     run("UPDATE form_requests SET status = 'opened', opened_at = ? WHERE id = ?", now(), r.id);
@@ -215,7 +204,7 @@ export function publicView(token: string) {
   return {
     status: r.status,
     form: parse<Snapshot | null>(r.snapshot, null),
-    answers: parse(r.answers, {}),
+    answers: parse<Record<string, FormAnswer>>(r.answers, {}),
     recipientName: r.recipient_name,
     message: r.message,
     dueDate: r.due_date,

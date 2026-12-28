@@ -57,7 +57,7 @@ The linter is [Oxlint](https://oxc.rs/docs/guide/usage/linter) with type informa
 | Error | Stops continuous integration. `npm run lint` shows only these. |
 | Warning | Known debt, listed in the configuration with its reason. `npm run lint:all` shows these too, and so does an editor with the Oxc extension. |
 
-`any` is such a debt. It is a warning in general and an error where the code is free of it: `server/src/services`, `server/src/db.ts`, and the routes with what checks their requests (`server/src/routes`, `auth.ts`, `access.ts`, `schemas.ts`, `validation.ts`). A request has the types of the schema of its route, so a route needs no cast to read one. The web app follows.
+`any` is such a debt. It is a warning in general and an error where the code is free of it: `server/src/services`, `server/src/db.ts`, and the routes with what checks their requests (`server/src/routes`, `auth.ts`, `access.ts`, `schemas.ts`, `validation.ts`). A request has the types of the schema of its route, so a route needs no cast to read one. The first of the web app is free of it as well: the report builder (`web/src/report`), the public form and a few files more. The pages follow, and the list in `.oxlintrc.json` grows with them.
 
 A promise that is started and left alone on purpose is marked with `void`, as in `void qc.invalidateQueries(...)`. To switch a rule off for one line, write the reason next to it:
 
@@ -137,6 +137,7 @@ The integrations (Microsoft 365, d.3, TOPdesk, Tenable) and mail are not exercis
 | `server/src/services/` | The logic behind them |
 | `server/src/schemas.ts`, `server/src/validation.ts` | What a route expects: the pieces of a schema that more than one route uses, and the check of a request against the schema of its route |
 | `server/src/openapi.ts` | The OpenAPI description: every operation is written from the schema of its route. What is said once for all of them is here: the groups, how to sign in, and the shapes more than one route answers with. A test fails when a route is missing from it. |
+| `server/src/shared.ts` | What the API answers with, as types that the server and the web app both read: a change to an answer is a type error where a page uses it. Types only, and no import of its own, because the web app reads it too. |
 | `server/src/mcp.ts` | The MCP endpoint and its tools |
 | `server/src/access.ts`, `server/src/services/acl.ts` | The access rules: the request hook, and the rule logic |
 | `server/test/` | Tests |
@@ -224,6 +225,7 @@ No route is described by hand: `server/src/openapi.ts` holds no operation of its
 2. Register it there with `lazy()`, as the others are. The browser then fetches it when somebody opens it. Only sign-in, the dashboard, My work, the registers and a record are part of the first download, because almost every visit opens one of them.
 3. A piece that an always-loaded page shows as well, such as a tile on the dashboard or a card on a record, belongs in `web/src/components/`. If the dashboard imports it from the file of a page, that whole page is part of the first download again. The test `web/src/first-download.test.ts` fails and names both files. A type is imported with `import type`, which the build removes.
 4. Add the German texts to `web/src/i18n.de.ts`. A test fails when one is missing.
+5. Describe what the page reads from the API in `server/src/shared.ts`, let the server answer with that type, and read it with `api<TheType>('/api/…')`. An answer that is not described is `any` in the browser, and nothing notices when it changes.
 
 The build prints the size of every file and warns above 600 kB. React, the router and the query cache are in a file of their own (`vendor`), which keeps its name as long as those libraries stay the same, so browsers do not fetch it again after an update.
 

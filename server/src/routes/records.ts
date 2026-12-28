@@ -63,7 +63,15 @@ import { refsOf } from '../services/integrations.js';
 import { mine } from '../services/acknowledgements.js';
 import { mine as myCampaigns } from '../services/campaigns.js';
 import { dueItems } from '../services/reminders.js';
-import type { MyWork, Notifications, OwnedRecord, PendingApproval, RecordVersion, RecycleBin } from '../shared.js';
+import type {
+  MyWork,
+  Notifications,
+  OwnedRecord,
+  PendingApproval,
+  RecordVersion,
+  RecycleBin,
+  SearchHit,
+} from '../shared.js';
 import type { AttachmentRow, AuditLogRow, LinkRow } from '../rows.js';
 import { markRead, notificationsOf } from '../services/inbox.js';
 import { standsInFor } from '../services/absence.js';
@@ -632,7 +640,7 @@ export function registerRecordRoutes(app: App): void {
     if (!mods.length) return [];
     const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
     const v = visibleSql(user, '');
-    return all(
+    return all<SearchHit>(
       `SELECT id, module, ref, title, status FROM records WHERE deleted_at IS NULL AND module IN (${mods.map(() => '?').join(',')})
        AND (title LIKE ? ESCAPE '\\' OR ref LIKE ? ESCAPE '\\') AND ${v.sql} ORDER BY updated_at DESC LIMIT 20`,
       [...mods, like, like, ...v.params],

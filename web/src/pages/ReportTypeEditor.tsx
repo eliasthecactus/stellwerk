@@ -743,13 +743,13 @@ function BlockOptions({
 }) {
   const o = block.options ?? {};
   const mods: [string, string][] = sources.modules.map((m) => [m.key, m.label]);
-  const fieldsOf = (key: string) => sources.modules.find((m) => m.key === key)?.fields ?? [];
-  const all = (key: string): [string, string][] => fieldsOf(key).map((f) => [f.key, f.label]);
-  const dates = (key: string): [string, string][] =>
+  const fieldsOf = (key?: string) => sources.modules.find((m) => m.key === key)?.fields ?? [];
+  const all = (key?: string): [string, string][] => fieldsOf(key).map((f) => [f.key, f.label]);
+  const dates = (key?: string): [string, string][] =>
     fieldsOf(key)
       .filter((f) => f.type === 'date' || f.key.endsWith('_at'))
       .map((f) => [f.key, f.label]);
-  const groupable = (key: string): [string, string][] =>
+  const groupable = (key?: string): [string, string][] =>
     fieldsOf(key)
       .filter(
         (f) => ['select', 'user', 'boolean', 'text', 'number'].includes(f.type) && !['ref', 'title'].includes(f.key),

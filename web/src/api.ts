@@ -27,19 +27,22 @@ export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
   });
   if (res.status === 204 || res.status === 202) return undefined as T;
   const text = await res.text();
-  let data: any = text;
+  let data: unknown = text;
   try {
     data = JSON.parse(text);
   } catch {
     /* plain text */
   }
-  if (!res.ok)
+  if (!res.ok) {
+    // A refusal says why in `error`, and a record that does not validate lists what is wrong in `details`.
+    const said: { error?: unknown; details?: unknown } = data && typeof data === 'object' ? data : {};
     throw new ApiError(
       res.status,
-      data?.error || `Request failed (${res.status})`,
-      Array.isArray(data?.details) ? data.details.filter((d: unknown) => typeof d === 'string') : undefined,
+      (typeof said.error === 'string' && said.error) || `Request failed (${res.status})`,
+      Array.isArray(said.details) ? said.details.filter((d): d is string => typeof d === 'string') : undefined,
       data,
     );
+  }
   return data as T;
 }
 
