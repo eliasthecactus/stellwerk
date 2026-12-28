@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # The base image is pinned by digest (the multi-platform index). Dependabot updates the digest in both stages.
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json server/
@@ -10,9 +10,11 @@ COPY server server
 COPY web web
 # The documentation is built into the web app.
 COPY docs docs
-RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
+# npm puts most packages into node_modules of the project and some into the one of the server. The folder is made so that
+# the image can take both, whether there are any there or not.
+RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund && mkdir -p server/node_modules
 
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ARG APP_VERSION=0.0.0-dev
 ENV NODE_ENV=production \
     APP_VERSION=$APP_VERSION \
@@ -23,9 +25,14 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/server/package.json server/
+COPY --from=build /app/server/node_modules server/node_modules
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
-RUN mkdir -p /data /backup && chown node:node /data /backup
+# The application is started with node alone. The package managers of the base image bring libraries of their own, with
+# known vulnerabilities that only a new base image fixes.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
+    && mkdir -p /data /backup && chown node:node /data /backup
 USER node
 VOLUME /data
 EXPOSE 8080

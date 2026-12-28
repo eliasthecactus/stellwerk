@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run lint
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
@@ -72,6 +72,16 @@ jobs:
           tags: stellwerk:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # The scan of the release, here before anything is pushed: a known vulnerability of high or critical severity that
+      # has a fix. A new base image or an update of the package it names is the way out.
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: stellwerk:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
       - name: Smoke test
         run: |
           docker run -d --name stellwerk --read-only --tmpfs /tmp -p 8080:8080 \

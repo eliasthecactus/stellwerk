@@ -10,6 +10,8 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
+// Has to come first: since version 2 the library below expects this one to be loaded and stops without it.
+import 'reflect-metadata';
 import * as x509 from '@peculiar/x509';
 import { config } from '../config.js';
 import { badRequest, HttpError } from '../http.js';
