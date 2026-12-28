@@ -10,19 +10,20 @@ import { publish, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { all, one, run } from '../src/db.js';
 import { safeNext } from '../src/auth.js';
-import { addDays, expireEvidence } from '../src/services/assurance.js';
+import { addDays } from '../src/day.js';
+import { expireEvidence } from '../src/services/assurance.js';
 import { sendDigests, sendReminders } from '../src/services/reminders.js';
 import { nextDue } from '../src/services/recurrence.js';
 import { lastPeriod, runDueReports } from '../src/services/reportSchedules.js';
 import { settle } from '../src/services/events.js';
 import { nextReview, startReassessments } from '../src/services/supplierCycle.js';
+import { day } from './day.js';
 
 // Regressions for the findings of the review of 0.9.0.
 // The server counts days on two clocks, and a test has to take the one of the code it checks. Review cycles,
-// evidence and reports go by the day in UTC (`today()` in assurance.ts): that is `day`. Reminders, what is due in
+// evidence and reports go by the day in UTC (`day(0)` in assurance.ts): that is `day`. Reminders, what is due in
 // "my work", absences and report schedules go by the day of the server's own clock (`localDay` in absence.ts): that
 // is `localDay`. The two differ for the hours around midnight by which the time zone is off UTC.
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const localDay = (n: number) => {
   const d = new Date();
   d.setDate(d.getDate() + n);
@@ -82,7 +83,7 @@ describe('review findings', () => {
     expect(
       (await admin.post(`/api/controls/${c.id}/evidence`, { result: 'pass', description: 'Morning run.' })).status,
     ).toBe(201);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = day(0);
     let control = (await admin.get(`/api/records/controls/${c.id}`)).body;
     expect(control.data.next_test > addDays(today, 300)).toBe(true);
     const failed = (
@@ -308,7 +309,7 @@ describe('review findings', () => {
       data: { description: 'All systems', priority: 'high', recurrence: 'monthly' },
     });
     // Passed dates are skipped, and the day of the month is kept where the month has it.
-    const today = new Date().toISOString().slice(0, 10);
+    const today = day(0);
     expect(made.data.due_date > today).toBe(true);
     expect(nextDue('2020-01-31', 'monthly', '2020-02-10')).toBe('2020-02-29');
     expect(nextDue('2020-01-31', 'monthly', '2020-03-01')).toBe('2020-03-31');
@@ -1164,7 +1165,7 @@ describe('review findings', () => {
         failed: 0,
         missing: 1,
       });
-      expect(past.gaps.asOf).toBe(new Date().toISOString().slice(0, 10));
+      expect(past.gaps.asOf).toBe(day(0));
       expect((await report({ start: day(-30), end: day(0) })).gaps.asOf).toBeNull();
     });
 

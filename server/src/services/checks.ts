@@ -2,6 +2,7 @@
  * "What is missing" checks. Plain rules that look at a record together with its links, evidence, mappings and
  * campaigns, and name what an auditor would ask about. They need no AI connection.
  */
+import { addMonths, dayOf, today } from '../day.js';
 import { all, parse } from '../db.js';
 import { moduleMap, modules, type Label, type ModuleDef } from '../modules.js';
 import { deadlinesOf } from './deadlines.js';
@@ -113,7 +114,7 @@ export function buildContext(): Ctx {
     push(l.a_id, { id: l.b_id, relation: l.relation, module: l.bm, status: l.bst });
     push(l.b_id, { id: l.a_id, relation: l.relation, module: l.am, status: l.ast });
   }
-  const ids = (sql: string) => new Set(all<{ id: string }>(sql).map((r) => r.id));
+  const ids = (sql: string, ...params: string[]) => new Set(all<{ id: string }>(sql, ...params).map((r) => r.id));
   const refs = new Map<string, RefBrief[]>();
   for (const r of all<Pick<ExternalRefRow, 'record_id' | 'source' | 'kind' | 'title' | 'role' | 'gone_at' | 'meta'>>(
     'SELECT record_id, source, kind, title, role, gone_at, meta FROM external_refs',
@@ -133,7 +134,7 @@ export function buildContext(): Ctx {
     high: getSettings().risk.method.high,
     protectionHigh: Math.max(2, getSettings().risk.protection.length - 1),
     accepted: acceptanceIndex(),
-    today: new Date().toISOString().slice(0, 10),
+    today: today(),
     links,
     mapped: ids('SELECT DISTINCT control_id AS id FROM requirement_controls'),
     campaigns: ids('SELECT DISTINCT policy_id AS id FROM ack_campaigns'),
@@ -166,9 +167,11 @@ export function buildContext(): Ctx {
       ),
     ),
     completionThreshold: getSettings().training.completionThreshold,
-    vulnAccepted:
-      ids(`SELECT DISTINCT CASE WHEN e.id = l.a_id THEN l.b_id ELSE l.a_id END AS id FROM links l JOIN records e ON e.id IN (l.a_id, l.b_id)
-      WHERE l.relation = 'exempts' AND e.module = 'exceptions' AND e.deleted_at IS NULL AND e.status = 'approved' AND COALESCE(json_extract(e.data, '$.valid_until'), '9999') >= date('now')`),
+    vulnAccepted: ids(
+      `SELECT DISTINCT CASE WHEN e.id = l.a_id THEN l.b_id ELSE l.a_id END AS id FROM links l JOIN records e ON e.id IN (l.a_id, l.b_id)
+      WHERE l.relation = 'exempts' AND e.module = 'exceptions' AND e.deleted_at IS NULL AND e.status = 'approved' AND COALESCE(json_extract(e.data, '$.valid_until'), '9999') >= ?`,
+      today(),
+    ),
     mappedVulns: ids(
       'SELECT DISTINCT record_id AS id FROM vuln_findings WHERE record_id IS NOT NULL AND asset_record_id IS NOT NULL',
     ),
@@ -215,8 +218,7 @@ function documentIndex(): Ctx['docs'] {
   return out;
 }
 
-const daysSince = (ts: string, today: string) =>
-  Math.floor((Date.parse(today) - Date.parse(ts.slice(0, 10))) / 86_400_000);
+const daysSince = (ts: string, today: string) => Math.floor((Date.parse(today) - Date.parse(dayOf(ts))) / 86_400_000);
 
 /** Rules for every controlled document (document control). */
 function documentRules(r: Row, c: Ctx, add: (code: string, severity: Severity, en: string, de: string) => void): void {
@@ -476,7 +478,7 @@ const RULES: Record<
         !d.gone &&
         isDay(d.meta.modified) &&
         !empty(r.data.collected_on) &&
-        d.meta.modified.slice(0, 10) > r.data.collected_on!,
+        dayOf(d.meta.modified) > r.data.collected_on!,
     );
     if (changed.length)
       add(
@@ -865,7 +867,7 @@ const RULES: Record<
         `Approved, but ended on ${d.valid_until}.`,
         `Genehmigt, aber am ${date(d.valid_until!)} abgelaufen.`,
       );
-    const from = isDay(d.valid_from) ? d.valid_from : r.created_at.slice(0, 10);
+    const from = isDay(d.valid_from) ? d.valid_from : dayOf(r.created_at);
     if (isDay(d.valid_until) && monthsBetween(from, d.valid_until) > c.maxExceptionMonths)
       add(
         'exception.long',
@@ -1207,9 +1209,11 @@ export function systemChecks(readable: (m: ModuleDef) => boolean = () => true): 
     )[0].n &&
     !all<{
       n: number;
-    }>(`SELECT COUNT(*) AS n FROM campaign_items i JOIN campaigns c ON c.id = i.campaign_id JOIN records r ON r.id = c.record_id
-      WHERE r.deleted_at IS NULL AND json_extract(r.data, '$.management') = 1 AND i.status = 'completed' AND json_extract(i.result, '$.completed_on') >= date('now', '-12 months')`)[0]
-      .n
+    }>(
+      `SELECT COUNT(*) AS n FROM campaign_items i JOIN campaigns c ON c.id = i.campaign_id JOIN records r ON r.id = c.record_id
+      WHERE r.deleted_at IS NULL AND json_extract(r.data, '$.management') = 1 AND i.status = 'completed' AND json_extract(i.result, '$.completed_on') >= ?`,
+      addMonths(today(), -12),
+    )[0].n
   ) {
     add(
       'isms.no_management_training',

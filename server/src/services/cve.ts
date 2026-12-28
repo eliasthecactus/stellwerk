@@ -7,6 +7,7 @@
  * Answers are kept in cve_catalog. The NVD is asked again after 7 days at the earliest, and never faster than it
  * allows: 5 requests in 30 seconds without an API key, 50 with one.
  */
+import { today } from '../day.js';
 import { all, one, parse, run, tx } from '../db.js';
 import { HttpError, badRequest } from '../http.js';
 import { getSettings } from './settings.js';
@@ -471,13 +472,12 @@ async function storeEpss(cves: string[]): Promise<number> {
         cve,
         e.score,
         e.percentile,
-        e.date ?? now().slice(0, 10),
+        e.date ?? today(),
       );
     }
     // A CVE without a score is noted as asked, so it is not asked again before the next day.
     for (const cve of cves)
-      if (!got.has(cve))
-        run('UPDATE cve_catalog SET epss_date = ? WHERE cve = ? AND epss IS NULL', now().slice(0, 10), cve);
+      if (!got.has(cve)) run('UPDATE cve_catalog SET epss_date = ? WHERE cve = ? AND epss IS NULL', today(), cve);
   });
   return got.size;
 }

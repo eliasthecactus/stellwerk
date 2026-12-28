@@ -9,6 +9,7 @@ import { campaignHousekeeping } from '../src/services/campaigns.js';
 import { migrateDocuments } from '../src/services/documents.js';
 import { purgeRecord } from '../src/services/records.js';
 import { assignContinuously } from '../src/services/training.js';
+import { day } from './day.js';
 
 /** Findings of the review of document control, continuity, campaigns and vulnerabilities, each with what went wrong. */
 let app: FastifyInstance;
@@ -17,7 +18,6 @@ let adminId: string;
 let group: string;
 let staff: { id: string; client: Client };
 let auditor: { id: string; client: Client };
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const create = async (module: string, title: string, data: object = {}, extra: object = {}) => {
   const r = await admin.post(`/api/records/${module}`, { title, data, ...extra });
   expect(r.status, JSON.stringify(r.body)).toBe(201);

@@ -1,3 +1,4 @@
+import { addDays, today } from '../day.js';
 import { cleanRequest, exchange, pick, send, type RequestInput } from './requests.js';
 import { reviewDecided } from './documents.js';
 import { all, one, run, parse } from '../db.js';
@@ -262,7 +263,7 @@ function scopeOf(ctx: Ctx) {
       }
     : null;
   const url = record ? `${config.baseUrl}/m/${record.module}/${record.id}` : config.baseUrl;
-  return { record, answers, form, url, today: new Date().toISOString().slice(0, 10) };
+  return { record, answers, form, url, today: today() };
 }
 
 export function render(template: string, scope: object, mode: 'text' | 'url' | 'json' = 'text'): string {
@@ -314,8 +315,6 @@ function resolveUser(expr: string, record: Rec | null): string | null {
   return null;
 }
 
-const addDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-
 async function executeStep(
   step: Step,
   ctx: Ctx,
@@ -335,7 +334,7 @@ async function executeStep(
           data: {
             description: render(step.description || '', scope),
             priority: step.priority,
-            due_date: step.dueInDays ? addDays(step.dueInDays) : null,
+            due_date: step.dueInDays ? addDays(today(), step.dueInDays) : null,
           },
           // The task names the record it is about, so it is seen by the same people.
           restricted_to: record?.restricted_to ?? null,
@@ -376,7 +375,7 @@ async function executeStep(
         {
           formId: step.formId,
           recordId: record?.id,
-          dueDate: step.dueInDays ? addDays(step.dueInDays) : null,
+          dueDate: step.dueInDays ? addDays(today(), step.dueInDays) : null,
           message: render(step.message || '', scope),
         },
         systemActor,
@@ -664,7 +663,7 @@ export async function runDateTriggers(): Promise<void> {
   for (const { id, def } of enabledWorkflows()) {
     const t = def.trigger;
     if (t.type !== 'date_reached' || !t.module || !t.field) continue;
-    const limit = addDays(t.daysBefore || 0);
+    const limit = addDays(today(), t.daysBefore || 0);
     const mod = moduleMap.get(t.module);
     if (!mod) continue;
     const rows = all<{ id: string; d: string }>(

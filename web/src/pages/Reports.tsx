@@ -1,3 +1,4 @@
+import { today as currentDay } from '../day';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -90,7 +91,7 @@ export const PRESETS: [string, string][] = [
 /** Start and end of a named span, and the span of the same kind right before it for comparison. */
 export function presetPeriod(
   key: string,
-  today = new Date(),
+  today = new Date(`${currentDay()}T00:00:00`),
 ): { start: string; end: string; compareStart: string; compareEnd: string; name: string } | null {
   const y = today.getFullYear(),
     m = today.getMonth();

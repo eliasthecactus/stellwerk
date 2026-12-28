@@ -1,3 +1,4 @@
+import { timeZone } from './day.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -400,7 +401,7 @@ export function registerAuth(app: App): void {
 
   const signInPage = {
     schema: {
-      summary: 'What the sign-in page needs: name, branding, language and the sign-in methods',
+      summary: 'What the sign-in page needs: name, branding, language, time zone and the sign-in methods',
       security: everybody,
     },
   };
@@ -411,6 +412,8 @@ export function registerAuth(app: App): void {
       orgName: s.general.orgName,
       branding: publicBranding(),
       locale: s.general.locale,
+      // Which day it is for the server. The web app marks what is overdue by the same day.
+      timeZone: timeZone(),
       localEnabled: s.auth.localEnabled,
       oidc: {
         enabled: s.auth.oidc.enabled && !!s.auth.oidc.issuer && !!s.auth.oidc.clientId,

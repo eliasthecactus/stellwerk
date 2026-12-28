@@ -2,6 +2,7 @@
  * Questions across the whole ISMS, and an AI review of one record. The model gets a digest of what the asking person
  * may read: every record in one line, the records that match the question in full, and the current figures.
  */
+import { dayOf, today } from '../day.js';
 import { all, parse } from '../db.js';
 import { HttpError, badRequest, can, type AuthUser } from '../http.js';
 import { visibleSql } from './records.js';
@@ -89,7 +90,7 @@ export function ismsDigest(user: AuthUser, question: string): string {
   const words = [
     ...new Set((question.toLowerCase().match(/[\p{L}\d][\p{L}\d.-]{2,}/gu) ?? []).filter((w) => !STOP.has(w))),
   ].slice(0, 30);
-  const parts: string[] = [`Today is ${new Date().toISOString().slice(0, 10)}.`];
+  const parts: string[] = [`Today is ${today()}.`];
   const scored: { score: number; text: string }[] = [];
   let budget = 110_000;
   for (const m of readable) {
@@ -172,7 +173,7 @@ export function ismsDigest(user: AuthUser, question: string): string {
           kpis
             .map(
               (k) =>
-                `${k.name}: ${k.latest ? `${k.latest.value}${k.unit} on ${k.latest.ts.slice(0, 10)}` : 'no value yet'}${k.target !== null ? `, target ${k.target}${k.unit} (${k.status})` : ''}`,
+                `${k.name}: ${k.latest ? `${k.latest.value}${k.unit} on ${dayOf(k.latest.ts)}` : 'no value yet'}${k.target !== null ? `, target ${k.target}${k.unit} (${k.status})` : ''}`,
             )
             .join('\n'),
       );

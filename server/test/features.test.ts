@@ -3,8 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { all, run } from '../src/db.js';
-
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+import { day } from './day.js';
 
 describe('registers', () => {
   let app: FastifyInstance;

@@ -1,3 +1,4 @@
+import { today } from '../day';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -150,12 +151,12 @@ export function PlanExercisesCard({ rec: given }: { rec: Rec }) {
   const kind = useOption('bc_exercises', 'kind');
   const result = useOption('bc_exercises', 'result');
   const [open, setOpen] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  const now = today();
   const blank = {
     title: '',
     held: true,
     kind: 'tabletop',
-    date: today,
+    date: now,
     rto: '',
     rpo: '',
     result: 'passed',
@@ -218,9 +219,7 @@ export function PlanExercisesCard({ rec: given }: { rec: Rec }) {
           </span>
           <span
             className={
-              rec.data.next_exercise && rec.data.next_exercise < today
-                ? 'font-medium text-red-600 dark:text-red-400'
-                : ''
+              rec.data.next_exercise && rec.data.next_exercise < now ? 'font-medium text-red-600 dark:text-red-400' : ''
             }
           >
             {t('Next exercise')}: {fmtDate(rec.data.next_exercise) || '—'}
@@ -277,7 +276,7 @@ export function PlanExercisesCard({ rec: given }: { rec: Rec }) {
               <Button
                 size="sm"
                 variant={f.held ? 'primary' : 'secondary'}
-                onClick={() => setF({ ...f, held: true, date: today })}
+                onClick={() => setF({ ...f, held: true, date: now })}
               >
                 {t('Held')}
               </Button>
@@ -312,7 +311,7 @@ export function PlanExercisesCard({ rec: given }: { rec: Rec }) {
                   type="date"
                   className="input"
                   value={f.date}
-                  max={f.held ? today : undefined}
+                  max={f.held ? now : undefined}
                   onChange={set('date')}
                 />
               </FormRow>

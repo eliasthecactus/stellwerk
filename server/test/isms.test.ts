@@ -9,6 +9,7 @@ import { setTestCompletion } from '../src/services/ai.js';
 import { evaluateFormula, matches, setGraphEndpoints } from '../src/services/kpis.js';
 import { expireEvidence, testReminders } from '../src/services/assurance.js';
 import { acknowledgementHousekeeping } from '../src/services/acknowledgements.js';
+import { day } from './day.js';
 
 let app: FastifyInstance;
 let admin: Client;
@@ -16,7 +17,6 @@ let mock: http.Server;
 let base = '';
 const sent: Mail[] = [];
 const seen: string[] = [];
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 const users = [
   {

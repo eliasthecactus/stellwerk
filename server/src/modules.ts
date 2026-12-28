@@ -1,3 +1,4 @@
+import { today } from './day.js';
 import { one } from './db.js';
 import { isEmail } from './http.js';
 
@@ -1868,8 +1869,7 @@ const builtin: ModuleDef[] = [
       const out: string[] = [];
       for (const k of ['achieved_rto_hours', 'achieved_rpo_hours'])
         if (typeof d[k] === 'number' && d[k] < 0) out.push(`${k}: must not be negative`);
-      if (isDate(d.held_on) && d.held_on > new Date().toISOString().slice(0, 10))
-        out.push('held_on: cannot be in the future');
+      if (isDate(d.held_on) && d.held_on > today()) out.push('held_on: cannot be in the future');
       return out;
     },
   },

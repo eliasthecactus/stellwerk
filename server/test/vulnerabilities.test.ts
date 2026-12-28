@@ -7,12 +7,12 @@ import { all, one, run } from '../src/db.js';
 import { lookupCve, setFeedClock, setFeedEndpoints } from '../src/services/cve.js';
 import { vulnerabilityHousekeeping } from '../src/services/vulnerabilities.js';
 import { Ctx, metric } from '../src/services/reportData.js';
+import { day } from './day.js';
 
 let app: FastifyInstance;
 let admin: Client;
 let mock: http.Server;
 let base = '';
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const addDays = (d: string, n: number) =>
   new Date(Date.parse(d + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
 

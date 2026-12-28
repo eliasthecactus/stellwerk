@@ -1,3 +1,4 @@
+import { setTimeZone } from './day';
 import { Suspense, lazy, useEffect, useMemo } from 'react';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -101,6 +102,7 @@ export type AuthConfig = {
   orgName: string;
   branding: Branding;
   locale: Locale;
+  timeZone: string;
   localEnabled: boolean;
   oidc: { enabled: boolean; buttonLabel: string };
 };
@@ -202,6 +204,9 @@ export function App() {
   useEffect(() => {
     applyBranding(cfg.data?.branding);
   }, [cfg.data?.branding?.accent, cfg.data?.branding?.name]); // oxlint-disable-line react/exhaustive-deps
+  // Also the public pages wait for it: a day they suggest has to be one the server takes. Without an answer they go on.
+  if (cfg.isPending) return <Spinner />;
+  setTimeZone(cfg.data?.timeZone);
   if (isPublicForm)
     return (
       <Suspense fallback={<Spinner />}>

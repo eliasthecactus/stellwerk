@@ -1,3 +1,4 @@
+import { today } from '../day';
 import { useState } from 'react';
 import { useRiskMethod } from '../scales';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -428,7 +429,6 @@ export function RiskHistoryCard({ rec }: { rec: Rec }) {
 
 function DecisionRow({ d }: { d: ReviewDecision }) {
   const { meta } = useApp();
-  const today = new Date().toISOString().slice(0, 10);
   return (
     <li>
       <Link
@@ -442,7 +442,7 @@ function DecisionRow({ d }: { d: ReviewDecision }) {
             {d.owner ? ` · ${d.owner}` : ''}
             {d.due_date && (
               <span
-                className={d.open && d.due_date < today ? 'font-medium text-red-600 dark:text-red-400' : ''}
+                className={d.open && d.due_date < today() ? 'font-medium text-red-600 dark:text-red-400' : ''}
               >{` · ${t('due')} ${fmtDate(d.due_date)}`}</span>
             )}
             {d.review && ` · ${t('from')} ${d.review.ref}, ${fmtDate(d.review.date)}`}

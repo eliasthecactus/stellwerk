@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import { client, publish, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { slug } from '../src/services/customize.js';
+import { day } from './day.js';
+import { noonOf } from '../src/day.js';
 
 // Registers, evidence, frameworks, acknowledgements, KPIs and the assistant say in their schema what they take. A
 // value of the wrong kind is refused before anything is read or changed. What a service behind a route says in its
@@ -319,7 +321,7 @@ describe('schemas of registers, evidence, frameworks, acknowledgements and KPIs'
     });
 
     it('takes empty text and null for a day that is left open', async () => {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = day(0);
       for (const open of ['', null]) {
         const ev = await made(
           record({ result: 'pass', collected_on: open, valid_until: open, title: open, reference: null }),
@@ -745,7 +747,7 @@ describe('schemas of registers, evidence, frameworks, acknowledgements and KPIs'
       expect(last.values.map((v: any) => [v.value, v.ts.slice(0, 16)]).slice(1)).toEqual([
         [7, '2026-02-05T08:00'],
         [5.5, '2026-02-04T08:00'],
-        [5, '2026-02-03T12:00'],
+        [5, noonOf('2026-02-03').slice(0, 16)],
       ]);
       expect((await admin.del(`/api/kpis/${k.id}/values/nothing`)).status).toBe(404);
       expect((await admin.post('/api/kpis/nothing/run')).status).toBe(404);

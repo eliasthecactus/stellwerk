@@ -8,6 +8,7 @@
  * connection, a CSV, or a copy of the last review. A review by manager covers several systems and sends each line
  * manager the accounts of their own people.
  */
+import { addDays, addMonths, dayOf, today } from '../day.js';
 import { all, one, parse, run, tx } from '../db.js';
 import { config } from '../config.js';
 import { now, sha256, uuid } from '../crypto.js';
@@ -21,7 +22,7 @@ import {
   type Actor,
   type AuthUser,
 } from '../http.js';
-import { addDays, addMonths, recordEvidence } from './assurance.js';
+import { recordEvidence } from './assurance.js';
 import { audit } from './audit.js';
 import {
   MONTHS,
@@ -40,7 +41,6 @@ import {
   reviewerToken,
   sendCampaign,
   swissDate,
-  today,
   type CampaignRow,
   type ItemRow,
   type ReviewerRow,
@@ -923,12 +923,13 @@ export function refreshAccessFields(assetId: string): void {
   if (!rec || rec.deleted_at) return;
   const data = parse<RecData>(rec.data, {});
   const months = MONTHS[String(data.access_review)];
-  const last = one<{ d: string | null }>(
-    `SELECT MAX(substr(closed_at, 1, 10)) AS d FROM campaigns WHERE kind = 'access_review' AND status = 'closed'
+  const closed = one<{ at: string | null }>(
+    `SELECT MAX(closed_at) AS at FROM campaigns WHERE kind = 'access_review' AND status = 'closed'
     AND (record_id = ? OR EXISTS (SELECT 1 FROM json_each(json_extract(options, '$.assets')) WHERE value = ?))`,
     assetId,
     assetId,
-  )!.d;
+  )!.at;
+  const last = closed && dayOf(closed);
   const open = one<{ n: number }>(
     `SELECT COUNT(*) AS n FROM campaign_items i JOIN campaigns c ON c.id = i.campaign_id JOIN records t ON t.id = i.task_id
     WHERE c.kind = 'access_review' AND json_extract(i.subject, '$.asset.id') = ? AND t.deleted_at IS NULL AND t.status NOT IN ('done', 'cancelled')`,

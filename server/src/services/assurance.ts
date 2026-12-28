@@ -3,6 +3,7 @@
  * expires. From the evidence linked to a control this module derives whether the control is proven, and keeps that
  * answer on the control itself so lists, filters, exports and the dashboard can use it.
  */
+import { addDays, addMonths, dayOf, today } from '../day.js';
 import { all, one, parse, run } from '../db.js';
 import { TEST_FREQUENCIES, isDate } from '../modules.js';
 import { badRequest, systemActor, type Actor } from '../http.js';
@@ -12,16 +13,6 @@ import { insertRef, resolveRef, type RefInput } from './integrations.js';
 import type { RecordRow } from '../rows.js';
 import type { Assurance, AssuranceSummary, ControlBrief, ControlEvidenceItem } from '../shared.js';
 
-export const today = () => new Date().toISOString().slice(0, 10);
-export const addDays = (date: string, days: number) =>
-  new Date(Date.parse(date + 'T00:00:00Z') + days * 86_400_000).toISOString().slice(0, 10);
-export function addMonths(date: string, months: number): string {
-  const d = new Date(date + 'T00:00:00Z');
-  const day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + months);
-  if (d.getUTCDate() !== day) d.setUTCDate(0); // 31 January plus one month is the last day of February
-  return d.toISOString().slice(0, 10);
-}
 const monthsOf = (frequency: unknown) => TEST_FREQUENCIES.find((f) => f[0] === frequency)?.[3] ?? null;
 
 export type { Assurance };
@@ -241,7 +232,7 @@ export async function recordEvidenceWith(
   const item =
     input.reference && typeof input.reference === 'object' ? await resolveRef(input.reference as RefInput) : null;
   const values = { ...input };
-  const changed = item?.meta.modified?.slice(0, 10);
+  const changed = item?.meta.modified && dayOf(item.meta.modified);
   if (item && !values.collected_on && isDate(changed) && changed <= today()) values.collected_on = changed;
   const rec = recordEvidence(controlId, values, actor);
   if (item) insertRef(rec.id, item, actor);

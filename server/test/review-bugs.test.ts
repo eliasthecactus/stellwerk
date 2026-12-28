@@ -15,6 +15,7 @@ import { getRecord } from '../src/services/records.js';
 import { Ctx, chartData, scoped } from '../src/services/reportData.js';
 import { getSettings, resetSettingsCache } from '../src/services/settings.js';
 import { matches } from '../src/services/workflows.js';
+import { day } from './day.js';
 
 /** Findings of the review of the whole repository at version 0.36.1, each with what went wrong. */
 let app: FastifyInstance;
@@ -23,7 +24,6 @@ let adminId: string;
 let cookie = '';
 let mock: http.Server;
 const seen: string[] = [];
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const create = async (module: string, title: string, data: object = {}, extra: object = {}) => {
   const r = await admin.post(`/api/records/${module}`, { title, data, ...extra });
   expect(r.status, JSON.stringify(r.body)).toBe(201);

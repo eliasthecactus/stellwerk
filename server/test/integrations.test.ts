@@ -5,6 +5,8 @@ import type { FastifyInstance } from 'fastify';
 import { publish, setup, userWithRole, type Client } from './helpers.js';
 import { one } from '../src/db.js';
 import { setTestCompletion } from '../src/services/ai.js';
+import { day } from './day.js';
+import { noonOf } from '../src/day.js';
 
 let app: FastifyInstance;
 let admin: Client;
@@ -34,21 +36,21 @@ const incident = {
 
 let ticketGone = false,
   ticket: Record<string, unknown> = {};
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const daysAgo = (n: number) => day(-n);
 /** A test report and a policy file in d.3, both changeable from the tests. */
 const docs: Record<string, { caption: string; version: string; state: string; modified: string; gone: boolean }> = {
   D000000456: {
     caption: 'Restore test report',
     version: '1',
     state: 'Fr',
-    modified: `${daysAgo(30)}T10:00:00.000+01:00`,
+    modified: noonOf(daysAgo(30)),
     gone: false,
   },
   D000000789: {
     caption: 'Password policy',
     version: '3',
     state: 'Fr',
-    modified: `${daysAgo(60)}T08:00:00.000+01:00`,
+    modified: noonOf(daysAgo(60)),
     gone: false,
   },
 };
@@ -648,7 +650,7 @@ describe('d.3 and TOPdesk references', () => {
     expect((await admin.get(`/api/controls/${control.id}/evidence`)).body.evidence).toHaveLength(1);
 
     // Changed in d.3 after the test: the evidence no longer shows what was found.
-    docs.D000000456.modified = `${daysAgo(2)}T09:00:00.000+01:00`;
+    docs.D000000456.modified = noonOf(daysAgo(2));
     run("UPDATE external_refs SET checked_at = '2020-01-01T00:00:00.000Z'");
     await refreshStaleRefs();
     expect(await codes()).toContain('evidence.document_changed');

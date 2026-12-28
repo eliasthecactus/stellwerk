@@ -4,6 +4,7 @@ import { settle } from '../src/services/events.js';
 import { continuityHousekeeping, exerciseReminders } from '../src/services/continuity.js';
 import { run } from '../src/db.js';
 import { publish, setup, type Client } from './helpers.js';
+import { day } from './day.js';
 
 let app: FastifyInstance;
 let admin: Client;
@@ -15,7 +16,6 @@ afterAll(async () => {
   await app.close();
 });
 
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const make = async (module: string, title: string, data: Record<string, unknown>, status?: string) => {
   const r = await admin.post(`/api/records/${module}`, { title, data, ...(status ? { status } : {}) });
   expect(r.status, JSON.stringify(r.body)).toBe(201);

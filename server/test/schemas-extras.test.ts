@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { client, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { settle } from '../src/services/events.js';
+import { day } from './day.js';
 
 // The routes next to the records say in their schema what they take: the controls a risk suggests, the import, the
 // change of several records at once, the decisions of a management review, the acceptance of a risk and the
@@ -59,7 +60,6 @@ describe('schemas of the routes next to the records', () => {
   const NOT_TEXT = [5, true, [], { a: 1 }];
   const kinds = (property: string, message: string, values: unknown[], more: object = {}): [unknown, string][] =>
     values.map((value) => [{ ...more, [property]: value }, message]);
-  const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
   const make = async (module: string, title: string, data: object = {}) =>
     (await done(admin.post(`/api/records/${module}`, { title, data }), 201)) as { id: string; ref: string };
 

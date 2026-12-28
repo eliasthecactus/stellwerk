@@ -6,6 +6,7 @@
  * made after that day is undone in reverse order. Nothing has to be snapshotted in advance, so a report can cover
  * any period, also one that ended before reports existed.
  */
+import { addDays, dayOf, endOfDay, today } from '../day.js';
 import { getSettings } from './settings.js';
 import { all, one, parse } from '../db.js';
 import { HttpError, badRequest, can, type AuthUser } from '../http.js';
@@ -62,11 +63,6 @@ export type Item = RecData & {
 const DAY = 86_400_000;
 export const isDate = (v: unknown): v is string =>
   typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v));
-export const shiftDays = (date: string, days: number) =>
-  new Date(Date.parse(date + 'T00:00:00Z') + days * DAY).toISOString().slice(0, 10);
-const todayStr = () => new Date().toISOString().slice(0, 10);
-const endOf = (date: string) => date + 'T23:59:59.999Z';
-
 /** What `Ctx.at` reads of a record. */
 type Read = Pick<RecordRow, 'id' | 'ref' | 'title' | 'status' | 'owner_id' | 'data' | 'created_at' | 'updated_at'> & {
   restricted: number;
@@ -103,7 +99,7 @@ export class Ctx {
     const hit = this.cache.get(key);
     if (hit) return hit as (Item & D)[];
     const mod = this.module(module);
-    const until = endOf(date);
+    const until = endOfDay(date);
     const rows = all<Read>(
       `SELECT r.id, r.ref, r.title, r.restricted_to IS NOT NULL AS restricted, r.status, r.owner_id, r.data, r.created_at, r.updated_at FROM records r
        WHERE r.module = ? AND r.created_at <= ?`,
@@ -131,7 +127,7 @@ export class Ctx {
     const byId = new Map<string, Past>(
       rows.filter((r) => there(r.id)).map((r) => [r.id, { ...r, data: parse<RecData>(r.data, {}) }]),
     );
-    if (date < todayStr()) {
+    if (date < today()) {
       for (const a of all<{ entity_id: string; details: string }>(
         "SELECT entity_id, details FROM audit_log WHERE entity_type = ? AND action = 'record.updated' AND ts > ? ORDER BY seq DESC",
         module,
@@ -172,7 +168,7 @@ export class Ctx {
         } as Item;
       })
       .sort((a, b) => a.ref.localeCompare(b.ref));
-    if (module === 'controls' && date < todayStr()) items = this.withAssurance(items, date);
+    if (module === 'controls' && date < today()) items = this.withAssurance(items, date);
     this.cache.set(key, items);
     return items as (Item & D)[];
   }
@@ -182,7 +178,7 @@ export class Ctx {
    * For a past day it is therefore worked out again, from the evidence and the links as they were on that day.
    */
   private withAssurance(controls: Item[], date: string): Item[] {
-    const until = endOf(date);
+    const until = endOfDay(date);
     const evidence = new Map(this.at('evidence', date).map((e) => [e.id, e]));
     const pairs = all<{ a_id: string; b_id: string }>(
       "SELECT a_id, b_id FROM links WHERE relation = 'evidence_for' AND created_at <= ?",
@@ -236,7 +232,7 @@ export class Ctx {
   }
   /** What the period is measured against: the end of the comparison period, or without one the day before the period began. */
   atStart(module: string) {
-    return this.at(module, this.period.compareEnd ?? shiftDays(this.period.start, -1));
+    return this.at(module, this.period.compareEnd ?? addDays(this.period.start, -1));
   }
 }
 
@@ -251,7 +247,7 @@ function derived(mod: ModuleDef, data: RecData) {
 }
 
 const inSpan = (v: unknown, start: string, end: string) =>
-  typeof v === 'string' && v.slice(0, 10) >= start && v.slice(0, 10) <= end;
+  typeof v === 'string' && dayOf(v) >= start && dayOf(v) <= end;
 
 // ----- values for display -----
 
@@ -268,7 +264,7 @@ export const fieldLabel = (mod: ModuleDef, key: string, lang: Lang) =>
   L(mod.fields.find((f) => f.key === key)?.label ?? BUILTIN[key], lang) || key;
 
 const fmtDate = (v: string, lang: Lang) => {
-  const [y, m, d] = v.slice(0, 10).split('-');
+  const [y, m, d] = dayOf(v).split('-');
   return lang === 'de' ? `${d}.${m}.${y}` : `${d}/${m}/${y}`;
 };
 
@@ -344,7 +340,7 @@ export function scoped(
       : null
     : { start: p.start, end: p.end };
   if (!span) return [];
-  const day = o.at === 'start' ? shiftDays(span.start, -1) : span.end;
+  const day = o.at === 'start' ? addDays(span.start, -1) : span.end;
   let items = ctx.at(module, day);
   if (o.scope === 'period' || o.scope === 'compare') {
     const s =
@@ -468,7 +464,7 @@ function versionAt(recordId: string, date: string): { version: string; since: st
   const v = one<{ version: string; effective_from: string | null; created_at: string }>(
     'SELECT version, effective_from, created_at FROM document_versions WHERE record_id = ? AND created_at <= ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
     recordId,
-    endOf(date),
+    endOfDay(date),
   );
   return v ? { version: v.version, since: v.effective_from ?? v.created_at } : null;
 }
@@ -489,7 +485,7 @@ function policiesOf(ctx: Ctx, controlId: string): string {
     controlId,
     controlId,
   )
-    .filter((p) => !p.restricted && p.created_at <= endOf(end))
+    .filter((p) => !p.restricted && p.created_at <= endOfDay(end))
     .map((p) => {
       const v = ctx.at('policies', end).find((x) => x.id === p.id)?.status === 'retired' ? null : versionAt(p.id, end);
       return v
@@ -553,14 +549,14 @@ export function kpiRows(ctx: Ctx, o: { ids?: string[]; limit?: number; all?: boo
     const upTo = all<{ ts: string; value: number }>(
       'SELECT ts, value FROM kpi_values WHERE kpi_id = ? AND ts <= ? ORDER BY ts DESC LIMIT 60',
       k.id,
-      endOf(end),
+      endOfDay(end),
     ).reverse();
     const latest = upTo.at(-1) ?? null;
     const before = compareEnd
       ? (one<{ value: number }>(
           'SELECT value FROM kpi_values WHERE kpi_id = ? AND ts <= ? ORDER BY ts DESC LIMIT 1',
           k.id,
-          endOf(compareEnd),
+          endOfDay(compareEnd),
         ) ?? null)
       : null;
     return {
@@ -574,7 +570,7 @@ export function kpiRows(ctx: Ctx, o: { ids?: string[]; limit?: number; all?: boo
       value: latest?.value ?? null,
       previous: before?.value ?? null,
       status: statusOf(k, latest?.value),
-      series: upTo.map((v) => ({ date: v.ts.slice(0, 10), value: v.value })),
+      series: upTo.map((v) => ({ date: dayOf(v.ts), value: v.value })),
     };
   });
 }
@@ -741,7 +737,7 @@ export function chartData(ctx: Ctx, o: ChartOptions, fieldValues: Record<string,
     const step = o.interval === 'quarter' ? 3 : o.interval === 'year' ? 12 : 1;
     const field = String(o.dateField || 'created_at');
     // The trend may look further back than the period, so a short report still shows a line.
-    const from = o.lookback ? shiftDays(ctx.period.start, -Math.min(Number(o.lookback) || 0, 1500)) : ctx.period.start;
+    const from = o.lookback ? addDays(ctx.period.start, -Math.min(Number(o.lookback) || 0, 1500)) : ctx.period.start;
     const buckets = monthsBetween(from, ctx.period.end, step);
     const items = ctx
       .atEnd(mod.key)
@@ -762,7 +758,7 @@ export function chartData(ctx: Ctx, o: ChartOptions, fieldValues: Record<string,
             items.filter(
               (i) =>
                 // The month of the date the filter above went by: an incident nobody dated counts in the month it was recorded.
-                bucketOf(String(dateOf(i, field))) === b &&
+                bucketOf(dayOf(String(dateOf(i, field)))) === b &&
                 (!o.groupBy || (display(mod, o.groupBy, i[o.groupBy], ctx.lang) || '–') === gname),
             ).length,
         ),
@@ -772,7 +768,7 @@ export function chartData(ctx: Ctx, o: ChartOptions, fieldValues: Record<string,
   if (src === 'records_open') {
     // How many were open at the end of each month (or quarter, year): the register as it was on that day.
     const step = o.interval === 'quarter' ? 3 : o.interval === 'year' ? 12 : 1;
-    const from = o.lookback ? shiftDays(ctx.period.start, -Math.min(Number(o.lookback) || 0, 1500)) : ctx.period.start;
+    const from = o.lookback ? addDays(ctx.period.start, -Math.min(Number(o.lookback) || 0, 1500)) : ctx.period.start;
     const buckets = monthsBetween(from, ctx.period.end, step);
     const endOfBucket = (b: string) => {
       const d = new Date(Date.UTC(Number(b.slice(0, 4)), Number(b.slice(5, 7)) - 1 + step, 0))
@@ -859,8 +855,8 @@ export function maturity(ctx: Ctx, o: { framework?: string; level?: string }): M
   const { end, compareEnd } = ctx.period;
   let f: ReturnType<typeof getFramework>, before: ReturnType<typeof getFramework> | null;
   try {
-    f = getFramework(key, end < todayStr() ? endOf(end) : undefined);
-    before = compareEnd ? getFramework(key, endOf(compareEnd)) : null;
+    f = getFramework(key, end < today() ? endOfDay(end) : undefined);
+    before = compareEnd ? getFramework(key, endOfDay(compareEnd)) : null;
   } catch {
     return empty;
   }
@@ -897,7 +893,7 @@ export function assuranceData(ctx: Ctx, kind: string): AssuranceData {
     if (!ctx.allowed('acknowledgements.read') && !ctx.allowed('acknowledgements.manage')) return { kind, rows: [] };
     // Confirmations and recipients carry their time, so both counts are those at the end of the period: people
     // added later change neither. Recipients who were removed since then are gone and no longer counted.
-    const until = endOf(ctx.period.end);
+    const until = endOfDay(ctx.period.end);
     const asked = new Map(
       all<{ id: string; n: number }>(
         'SELECT r.campaign_id AS id, COUNT(*) AS n FROM ack_recipients r JOIN ack_campaigns c ON c.id = r.campaign_id WHERE COALESCE(r.sent_at, c.created_at) <= ? OR (r.acknowledged_at IS NOT NULL AND r.acknowledged_at <= ?) GROUP BY r.campaign_id',
@@ -914,8 +910,8 @@ export function assuranceData(ctx: Ctx, kind: string): AssuranceData {
     const rows = listCampaigns()
       .filter(
         (c: AckCampaign) =>
-          c.created_at.slice(0, 10) <= ctx.period.end &&
-          (c.status === 'active' || (c.closed_at ?? c.created_at).slice(0, 10) >= ctx.period.start),
+          dayOf(c.created_at) <= ctx.period.end &&
+          (c.status === 'active' || dayOf(c.closed_at ?? c.created_at) >= ctx.period.start),
       )
       .slice(0, 30)
       .map((c: AckCampaign) => {
@@ -939,7 +935,7 @@ export function assuranceData(ctx: Ctx, kind: string): AssuranceData {
     // The checks read today's records and cannot be put back in time. A report on a past period says which day it shows.
     return {
       kind,
-      asOf: ctx.period.end < todayStr() ? todayStr() : null,
+      asOf: ctx.period.end < today() ? today() : null,
       counts: res.counts,
       rows: res.items
         .filter((i) => i.findings.some((f) => f.severity === 'high'))
@@ -1124,8 +1120,8 @@ export function metric(ctx: Ctx, key: string, shift: boolean): number | null {
       // Campaigns are not kept as history: the last simulation sent by the day counts.
       if (!day || !(ctx.allowed('campaigns.read') || ctx.allowed('campaigns.manage'))) return null;
       const c = one<CampaignRow>(
-        "SELECT * FROM campaigns WHERE kind = 'training' AND json_extract(options, '$.phishing') = 1 AND sent_at IS NOT NULL AND substr(sent_at, 1, 10) <= ? ORDER BY sent_at DESC",
-        day,
+        "SELECT * FROM campaigns WHERE kind = 'training' AND json_extract(options, '$.phishing') = 1 AND sent_at IS NOT NULL AND sent_at <= ? ORDER BY sent_at DESC",
+        endOfDay(day),
       );
       if (!c) return null;
       const n = handlerOf('training').counts(c) as Record<string, number>;

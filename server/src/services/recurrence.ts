@@ -1,7 +1,7 @@
 import { all, one, parse } from '../db.js';
 import type { Actor } from '../http.js';
 import { audit } from './audit.js';
-import { addDays, addMonths, today } from './assurance.js';
+import { addDays, addMonths, today } from '../day.js';
 import { subscribe, type AppEvent } from './events.js';
 import { createRecord, linkRecords } from './records.js';
 

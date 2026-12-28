@@ -1,3 +1,4 @@
+import { today } from '../day';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, CheckCheck, FilePen, GitCompare, RotateCcw, Send, ShieldCheck, Undo2 } from 'lucide-react';
@@ -477,7 +478,7 @@ function ApproveModal({
   );
   const [major, setMajor] = useState(terms?.major ?? true);
   const [note, setNote] = useState(terms?.changeNote ?? '');
-  const [from, setFrom] = useState(terms?.effectiveFrom ?? new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = useState(terms?.effectiveFrom ?? today());
   const [override, setOverride] = useState('');
   const action = t(last ? 'Approve and publish' : 'Approve');
   return (
@@ -533,7 +534,7 @@ function ApproveModal({
             <input
               type="date"
               className="input"
-              max={new Date().toISOString().slice(0, 10)}
+              max={today()}
               value={from}
               disabled={!!terms}
               onChange={(e) => setFrom(e.target.value)}
@@ -621,8 +622,8 @@ function ConfirmModal({
   onSubmit: (body: object) => void;
 }) {
   const [next, setNext] = useState(() => {
-    const d = new Date();
-    d.setFullYear(d.getFullYear() + 1);
+    const d = new Date(`${today()}T00:00:00Z`);
+    d.setUTCFullYear(d.getUTCFullYear() + 1);
     return d.toISOString().slice(0, 10);
   });
   const [note, setNote] = useState('');

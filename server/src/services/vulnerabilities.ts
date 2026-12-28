@@ -11,10 +11,10 @@
  * - a record whose findings are all fixed is fixed, and one whose finding comes back is reopened;
  * - an approved exception that exempts a record accepts its risk; when the exception ends, the record is open again.
  */
+import { addDays, dayOf, today } from '../day.js';
 import { all, one, parse, run, tx } from '../db.js';
 import { uuid } from '../crypto.js';
 import { badRequest, notFound, systemActor, type Actor, type AuthUser } from '../http.js';
-import { addDays, today } from './assurance.js';
 import { audit } from './audit.js';
 import { catalogOf, cvesIn, feedsOn, lookupCve, nvdQueue, refreshEpss, refreshKev } from './cve.js';
 import { subscribe, type AppEvent } from './events.js';
@@ -183,7 +183,7 @@ export function deadline(input: {
   earlier?: unknown;
 }): string {
   const s = getSettings().vulnerabilities.sla;
-  const base = s.from === 'first_seen' && isDay(input.firstSeen) ? input.firstSeen : input.createdAt.slice(0, 10);
+  const base = s.from === 'first_seen' && isDay(input.firstSeen) ? input.firstSeen : dayOf(input.createdAt);
   // Without a severity, or with one the rules do not know, there is no such entry.
   let days = s[String(input.severity) as Severity] ?? s.medium;
   if (input.kev) days = Math.min(days, s.kevDays);
@@ -217,16 +217,16 @@ export function refreshVulnerabilities(ids?: string[]): number {
       const intel = [...catalogOf(cves).values()];
       const patch: Record<string, unknown> = {};
       const firsts = findings
-        .map((f) => f.first_seen?.slice(0, 10))
+        .map((f) => f.first_seen && dayOf(f.first_seen))
         .filter(isDay)
         .sort();
       // A sighting from the findings moves the first sighting earlier, never later. Without one, the day it was recorded.
-      const first = [d.first_seen, firsts[0]].filter(isDay).sort()[0] ?? r.created_at.slice(0, 10);
+      const first = [d.first_seen, firsts[0]].filter(isDay).sort()[0] ?? dayOf(r.created_at);
       patch.first_seen = first;
       patch.affected_count = findings.length ? findings.filter((f) => f.state !== 'fixed').length : null;
       patch.last_seen =
         findings
-          .map((f) => f.last_seen?.slice(0, 10))
+          .map((f) => f.last_seen && dayOf(f.last_seen))
           .filter(isDay)
           .sort()
           .pop() ?? null;
@@ -284,10 +284,11 @@ function syncStatus(recordId: string, depth = 0): void {
   if (!n.total) return;
   if (!n.open && ['open', 'in_progress', 'reopened'].includes(r.status)) {
     // Fixed on the day the last host was fixed.
-    const last = one<{ at: string | null }>(
+    const at = one<{ at: string | null }>(
       'SELECT MAX(fixed_at) AS at FROM vuln_findings WHERE record_id = ?',
       recordId,
-    )?.at?.slice(0, 10);
+    )?.at;
+    const last = at && dayOf(at);
     updateRecord(recordId, { status: 'fixed', data: isDay(last) ? { fixed_on: last } : {} }, systemActor, {
       depth: depth + 1,
     });

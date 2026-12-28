@@ -3,6 +3,7 @@
  * year, year) has ended, a draft for that period is created and the person who set up the schedule is told.
  * The draft is an ordinary report: somebody still reads it, writes the texts and publishes it.
  */
+import { today } from '../day.js';
 import { all, one, run } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { badRequest, notFound, type Actor } from '../http.js';
@@ -86,9 +87,6 @@ export type ScheduleInput = {
   enabled?: unknown;
   startNow?: unknown;
 };
-const localDay = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
 const view = (r: Listed): ReportSchedule => ({
   id: r.id,
   typeId: r.type_id,
@@ -105,9 +103,9 @@ const view = (r: Listed): ReportSchedule => ({
   nextOn: nextRun(r.cadence),
 });
 
-function nextRun(cadence: Cadence, today = localDay()): string {
+function nextRun(cadence: Cadence, asOf = today()): string {
   const months = CADENCES[cadence];
-  const [y, m] = today.split('-').map(Number);
+  const [y, m] = asOf.split('-').map(Number);
   return iso(y, Math.floor((m - 1) / months) * months + months, 1);
 }
 
@@ -140,7 +138,7 @@ export function createSchedule(input: ScheduleInput, actor: Actor): ReportSchedu
   const id = uuid();
   // The period that has just ended counts as done: the first draft comes when the running period ends.
   // With `startNow` the draft for the period that has just ended is made right away.
-  const done = input?.startNow ? null : lastPeriod(c.cadence, localDay(), 'en').end;
+  const done = input?.startNow ? null : lastPeriod(c.cadence, today(), 'en').end;
   run(
     'INSERT INTO report_schedules (id, type_id, title, language, cadence, copy_previous, enabled, last_period_end, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
     id,
@@ -181,11 +179,7 @@ export function updateSchedule(id: string, input: ScheduleInput, actor: Actor): 
   );
   // A new rhythm starts with its running period, like a new schedule.
   if (c.cadence !== before.cadence)
-    run(
-      'UPDATE report_schedules SET last_period_end = ? WHERE id = ?',
-      lastPeriod(c.cadence, localDay(), 'en').end,
-      id,
-    );
+    run('UPDATE report_schedules SET last_period_end = ? WHERE id = ?', lastPeriod(c.cadence, today(), 'en').end, id);
   audit({
     actor,
     action: 'report_schedule.updated',
@@ -204,11 +198,11 @@ export function deleteSchedule(id: string, actor: Actor): void {
 }
 
 /** Creates the drafts that are due. Called by the scheduler; safe to call any time. Returns the ids of the new reports. */
-export function runDueReports(today = localDay()): string[] {
+export function runDueReports(asOf = today()): string[] {
   const made: string[] = [];
   for (const s of all<Row>('SELECT * FROM report_schedules WHERE enabled = 1')) {
     const lang = s.language === 'de' ? 'de' : 'en';
-    const p = lastPeriod(s.cadence, today, lang);
+    const p = lastPeriod(s.cadence, asOf, lang);
     if (s.last_period_end && s.last_period_end >= p.end) continue;
     try {
       const actor: Actor = { id: null, label: 'Report schedule' };

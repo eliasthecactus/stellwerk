@@ -9,9 +9,9 @@ import { formatPeople, parsePeople } from '../src/modules.js';
 import { nextAssetReview, startAssetReviews } from '../src/services/assetReviews.js';
 import { settle } from '../src/services/events.js';
 import { setGraphEndpoints } from '../src/services/kpis.js';
+import { day } from './day.js';
 
-// The review cycle counts its days in UTC (`today()` in assurance.ts), so the test does too.
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+// The review cycle counts its days in UTC (`day(0)` in assurance.ts), so the test does too.
 const mails = (to: string) =>
   all<{ subject: string }>('SELECT subject FROM outbox WHERE recipient = ? ORDER BY created_at', to).map(
     (m) => m.subject,

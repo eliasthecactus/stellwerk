@@ -1,3 +1,4 @@
+import { addDays, today } from './day.js';
 import { all as rowsOf, one, parse, run, tx } from './db.js';
 import { BSI_THREATS, WEAKNESSES } from './threats.js';
 import { getSettings } from './services/settings.js';
@@ -748,7 +749,7 @@ export function seedDemo(): void {
   if (!admin) return;
   markSeeded('demo');
   const o = admin.id;
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => addDays(today(), n);
   const mk = (module: string, title: string, status: string, data: object) =>
     createRecord(module, { title, status, owner_id: o, data }, systemActor, { depth: 99 });
   // An approved document is published as a version, as the approval would do.
@@ -968,7 +969,7 @@ export function seedDemo(): void {
  * in the catalogue as the public sources give them; the seed calls none of them.
  */
 function seedDemoVulnerabilities(o: string, ctl: (id: string) => string, ids: { erp: string }): void {
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => addDays(today(), n);
   const mk = (module: string, title: string, status: string, data: object, decided = false) =>
     createRecord(module, { title, status, owner_id: o, data }, systemActor, { depth: 99, decided });
   mk('assets', 'VPN gateway', 'active', {
@@ -1165,7 +1166,7 @@ function seedDemoContinuity(
   ctl: (id: string) => string,
   ids: { erp: string; orders: string; supplier: string },
 ): void {
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => addDays(today(), n);
   const mk = (module: string, title: string, status: string, data: object) =>
     createRecord(module, { title, status, owner_id: o, data }, systemActor, { depth: 99 });
   const plan = (title: string, data: object) => {
@@ -1287,7 +1288,7 @@ function seedDemoContinuity(
 
 /** Demo content for data protection and protection needs that flow. */
 function seedDemoPrivacy(o: string, ctl: (id: string) => string, ids: { erp: string; hr: string }): { orders: string } {
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => addDays(today(), n);
   const mk = (module: string, title: string, status: string, data: object) =>
     createRecord(module, { title, status, owner_id: o, data }, systemActor, { depth: 99 });
   const link = (a: string, b: string, relation: string) => linkRecords(a, b, relation, systemActor);
@@ -1419,7 +1420,7 @@ function seedDemoContext(
   ctl: (id: string) => string,
   ids: { risk: string; supplier: string; policy: string },
 ): void {
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => addDays(today(), n);
   const mk = (module: string, title: string, status: string, data: object) =>
     createRecord(module, { title, status, owner_id: o, data }, systemActor, { depth: 99 });
   // An approved document is published as a version, as the approval would do.
@@ -1545,7 +1546,7 @@ function seedDemoContext(
 
 /** Demo content for control testing, the IKT-Minimalstandard, KPIs and acknowledgements. */
 function seedDemoAssurance(o: string, ctl: (id: string) => string, policyId: string): string {
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => addDays(today(), n);
   const admin: Actor = { id: o, label: 'Demo' };
   const plan = (id: string, frequency: string, procedure: string) =>
     updateRecord(ctl(id), { data: { test_frequency: frequency, test_procedure: procedure } }, systemActor, {
@@ -1719,7 +1720,7 @@ function seedDemoAssurance(o: string, ctl: (id: string) => string, policyId: str
 
 /** Demo content for training and access reviews: four trainings, a closed campaign at 92 %, a phishing simulation, two reviews. */
 function seedDemoCampaigns(o: string, ctl: (id: string) => string, ids: { erp: string; staff: string }): void {
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => addDays(today(), n);
   const mk = (module: string, title: string, status: string, data: object) =>
     createRecord(module, { title, status, owner_id: o, data }, systemActor, { depth: 99 });
   const user = { id: o, name: 'Demo' } as AuthUser;

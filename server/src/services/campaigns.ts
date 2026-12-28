@@ -8,6 +8,7 @@
  * Acknowledgement campaigns of policies are older and keep their own tables; both share services/audience.ts.
  * What is common lives here; each kind registers what differs: its mails, how an item is shown, what closing produces.
  */
+import { addMonths, startOfDay, today } from '../day.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { all, one, parse, run, tx } from '../db.js';
@@ -110,7 +111,6 @@ export function handlerOf(kind: string): KindHandlers {
   return h;
 }
 
-export const today = () => new Date().toISOString().slice(0, 10);
 export const swissDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
 export const optionsOf = (c: Pick<CampaignRow, 'options'>) => parse<CampaignOptions>(c.options, {});
 export const resultsOf = (c: Pick<CampaignRow, 'results'>) => parse<CampaignResults>(c.results, {});
@@ -662,10 +662,11 @@ export function mine(user: AuthUser) {
        json_extract(r.data, '$.url') AS url
      FROM campaign_items i JOIN campaigns c ON c.id = i.campaign_id LEFT JOIN records r ON r.id = c.record_id
      WHERE c.kind = 'training' AND i.user_id = ? AND c.status != 'draft' AND (r.id IS NULL OR r.deleted_at IS NULL)
-       AND ((i.status IN ('assigned', 'overdue') AND c.status = 'active') OR (i.status IN ('completed', 'failed') AND i.done_at >= date('now', '-2 years')))
+       AND ((i.status IN ('assigned', 'overdue') AND c.status = 'active') OR (i.status IN ('completed', 'failed') AND i.done_at >= ?))
        AND COALESCE(json_extract(c.options, '$.phishing'), 0) = 0
      ORDER BY CASE WHEN i.status IN ('assigned', 'overdue') THEN 0 ELSE 1 END, COALESCE(i.due_date, c.due_date), i.done_at DESC LIMIT 100`,
     user.id,
+    startOfDay(addMonths(today(), -24)),
   ).map((x) => {
     const o = parse<CampaignOptions>(x.options, {});
     const due = x.due_date ?? x.campaign_due;

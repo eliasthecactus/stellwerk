@@ -7,6 +7,7 @@
  * Versions live in the table document_versions (kept under its old name, see db.ts) and every approval, retirement and
  * confirmation is a sealed decision (decisions.ts).
  */
+import { dayOf, today } from '../day.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { all, one, parse, run, tx } from '../db.js';
@@ -44,7 +45,6 @@ export type VersionRow = {
   attachment_id: string | null;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
 /** The same day a year later; 29 February becomes 28 February. */
 export const plusYear = (d: string) => `${Number(d.slice(0, 4)) + 1}${d.slice(4) === '-02-29' ? '-02-28' : d.slice(4)}`;
 
@@ -926,7 +926,7 @@ export function migrateDocuments(): number {
       run(
         "UPDATE document_versions SET state = 'current', decision_id = ?, effective_from = COALESCE(effective_from, ?), data = CASE WHEN data = '{}' THEN ? ELSE data END WHERE id = ?",
         decision.id,
-        String(rec.data.approved_on ?? v.created_at.slice(0, 10)),
+        String(rec.data.approved_on ?? dayOf(v.created_at)),
         JSON.stringify(rec.data),
         v.id,
       );
