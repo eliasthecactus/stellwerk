@@ -2,7 +2,7 @@ import { testM365 } from '../services/kpis.js';
 import { searchPeople } from '../services/assetReviews.js';
 import { Type } from 'typebox';
 import { actorOf, authed, can, forbidden, need, type AuthUser } from '../http.js';
-import { IdOf, Loose, Nullable, RecordParams, Reference, shape, type App } from '../schemas.js';
+import { IdOf, Loose, Nullable, OneOf, RecordParams, Reference, shape, type App } from '../schemas.js';
 import { audit } from '../services/audit.js';
 import { AI_ACTIONS, aiStatus, assist, testAi } from '../services/ai.js';
 import {
@@ -79,13 +79,6 @@ export function recordContext(
 
 export const canEditSomething = (user: AuthUser) =>
   user.permissions.some((p) => p === '*' || p.endsWith('.*') || p.endsWith('.update'));
-
-/** One of these words. */
-const OneOf = <const T extends readonly string[]>(words: T, description: string) =>
-  Type.Union(
-    words.map((w: T[number]) => Type.Literal(w)),
-    { description },
-  );
 
 const tags = ['Integrations'];
 const SourceParams = Type.Object({

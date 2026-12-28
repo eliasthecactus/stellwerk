@@ -50,6 +50,18 @@
       // These are free of `any` and stay so: a row comes from `server/src/rows.ts`, anything else is `unknown` until read.
       "files": ["server/src/db.ts", "server/src/rows.ts", "server/src/services/**"],
       "rules": { "typescript/no-explicit-any": "error" }
+    },
+    {
+      // So are the routes, wherever they live: a request has the types of the schema of its route, which is also
+      // what the server checks it against. A cast to `any` would read what nothing checked.
+      "files": [
+        "server/src/routes/**",
+        "server/src/auth.ts",
+        "server/src/access.ts",
+        "server/src/schemas.ts",
+        "server/src/validation.ts"
+      ],
+      "rules": { "typescript/no-explicit-any": "error" }
     }
   ],
   "ignorePatterns": ["**/dist/**", "docs/.vitepress/**", "data/**"]

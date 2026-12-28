@@ -27,9 +27,6 @@ function fieldSchema(f: Field): object {
 const json = (schema: object) => ({ content: { 'application/json': { schema } } });
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const ok = (description: string, schema: object = { type: 'object' }) => ({ 200: { description, ...json(schema) } });
-const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
-/** For operations that work without signing in. */
-const open = { security: [] };
 
 /** The group an operation is listed under, from its path. The first match counts. */
 const TAGS: [string, string][] = [
@@ -84,8 +81,8 @@ function withShapes(body: unknown, shapes: Record<string, string> | undefined, r
 }
 
 /**
- * Describes the routes that say in their schema what they take. A route counts as described by its schema once the
- * schema has a `summary`. Its entry by hand, further down, is then taken out: a route is described in one place.
+ * Describes the routes from what they say in their schema. A route is listed once its schema has a `summary`: one
+ * without is not part of the API, such as the pages of the web app and the reference itself.
  */
 function describeFromSchemas(paths: Record<string, Record<string, unknown>>, routes: RouteEntry[]): void {
   for (const { method, url, schema } of routes) {
@@ -146,8 +143,9 @@ function describeFromSchemas(paths: Record<string, Record<string, unknown>>, rou
 }
 
 /**
- * Builds the OpenAPI 3.1 description of the REST API: from the schemas of the routes that have one, from the entries
- * written here for the others, and from the module registry for the fields of a record.
+ * Builds the OpenAPI 3.1 description of the REST API: the operations from the schemas of the routes, the fields of a
+ * record from the module registry, and from here what is said once for all of them: the groups, how to sign in, and
+ * the shapes more than one route answers with.
  */
 export function buildOpenApi(routes: RouteEntry[] = []): object {
   const dataSchemas = Object.fromEntries(
@@ -162,25 +160,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
       },
     ]),
   );
-  const crud = (tag: string, base: string, name: string, extra: object = {}) => ({
-    [base]: {
-      get: {
-        tags: [tag],
-        summary: `List ${name}s`,
-        responses: ok('List', { type: 'array', items: { type: 'object' } }),
-      },
-      post: {
-        tags: [tag],
-        summary: `Create a ${name}`,
-        requestBody: json({ type: 'object' }),
-        responses: { 201: { description: 'Created' } },
-      },
-    },
-    [`${base}/{id}`]: {
-      parameters: [idParam],
-      ...extra,
-    },
-  });
   const spec = {
     openapi: '3.1.0',
     info: {
@@ -228,92 +207,8 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
           'What the personal links in mails use: forms to fill in and sign, and policies to confirm. The token in the link is the only key.',
       },
     ],
-    paths: {
-      ...(
-        [
-          ['get', '/api/forms/meta', 'Question types a form can have'],
-          ['get', '/api/openapi.json', 'This description, with the registers as they are now', undefined, open],
-        ] as [string, string, string, object?, object?][]
-      ).reduce(
-        (acc, [method, path, summary, body, extra]) => {
-          const params = [...path.matchAll(/\{(\w+)\}/g)].map((m) => ({
-            name: m[1],
-            in: 'path',
-            required: true,
-            schema: { type: 'string' },
-          }));
-          (acc[path] ??= params.length ? { parameters: params } : {})[method] = {
-            tags: [tagOf(path)],
-            summary,
-            ...(body ? { requestBody: json({ type: 'object', ...body }) } : {}),
-            responses: path.endsWith('.csv')
-              ? { 200: { description: 'CSV file', content: { 'text/csv': {} } } }
-              : ok('Result'),
-            ...extra,
-          };
-          return acc;
-        },
-        {} as Record<string, any>,
-      ),
-      ...crud('Forms', '/api/forms', 'form', {
-        get: { tags: ['Forms'], summary: 'Get a form', responses: ok('Form') },
-        put: {
-          tags: ['Forms'],
-          summary: 'Update a form',
-          requestBody: json({ type: 'object' }),
-          responses: ok('Form'),
-        },
-        delete: {
-          tags: ['Forms'],
-          summary: 'Archive a form that was sent, or delete it (with ?withRequests=true also every sent copy)',
-          parameters: [{ name: 'withRequests', in: 'query', schema: { type: 'boolean' } }],
-          responses: ok('Deleted'),
-        },
-      }),
-      '/api/form-requests': {
-        get: {
-          tags: ['Forms'],
-          summary: 'List form requests',
-          parameters: ['formId', 'recordId', 'status'].map((n) => ({
-            name: n,
-            in: 'query',
-            schema: { type: 'string' },
-          })),
-          responses: ok('Requests', { type: 'array', items: { type: 'object' } }),
-        },
-        post: {
-          tags: ['Forms'],
-          summary: 'Send a form to a supplier or another person',
-          requestBody: json({
-            type: 'object',
-            required: ['formId'],
-            properties: {
-              formId: { type: 'string' },
-              recordId: { type: 'string', description: 'Record the answers belong to, usually a supplier' },
-              recipientName: { type: 'string' },
-              recipientEmail: { type: 'string' },
-              dueDate: { type: 'string', format: 'date' },
-              message: { type: 'string' },
-              notify: { type: 'boolean', default: true },
-            },
-          }),
-          responses: { 201: { description: 'Created. Contains the personal link.' } },
-        },
-      },
-      '/api/form-requests/{id}': {
-        parameters: [idParam],
-        get: {
-          tags: ['Forms'],
-          summary: 'Get a request with answers, signature and seal check',
-          responses: ok('Request'),
-        },
-        delete: { tags: ['Forms'], summary: 'Delete a sent copy; its link stops working', responses: ok('Deleted') },
-      },
-      '/api/form-requests/{id}/revoke': {
-        parameters: [idParam],
-        post: { tags: ['Forms'], summary: 'Withdraw a request that was not submitted yet', responses: ok('Revoked') },
-      },
-    },
+    // Every route says in its schema what it is and what it takes: `describeFromSchemas` fills this in.
+    paths: {} as Record<string, Record<string, unknown>>,
     components: {
       securitySchemes: {
         bearer: {
