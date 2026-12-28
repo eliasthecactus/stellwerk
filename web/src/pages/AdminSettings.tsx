@@ -113,10 +113,14 @@ export function AdminSettings() {
       gone = true;
     };
   }, [logo, mailLogo]);
+  // The page then shows what is stored: a secret the server removed, because its address changed, leaves an empty field.
+  const saveFirst = async () => {
+    await api('/api/admin/settings', { method: 'PUT', body: s });
+    void qc.invalidateQueries({ queryKey: ['settings'] });
+  };
   const save = useMutation({
-    mutationFn: () => api('/api/admin/settings', { method: 'PUT', body: s }),
+    mutationFn: saveFirst,
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['settings'] });
       void qc.invalidateQueries({ queryKey: ['auth-config'] });
       void qc.invalidateQueries({ queryKey: ['integrations'] });
       void qc.invalidateQueries({ queryKey: ['access-info'] });
@@ -135,7 +139,7 @@ export function AdminSettings() {
   };
   const test = useMutation({
     mutationFn: async () => {
-      await api('/api/admin/settings', { method: 'PUT', body: s });
+      await saveFirst();
       return api<MailTest>('/api/admin/settings/test-mail', { body: { to: testTo } });
     },
     onSuccess: (r) => toast.ok(`${t('Sent')}: ${r.to}`),
@@ -143,7 +147,7 @@ export function AdminSettings() {
   });
   const testAi = useMutation({
     mutationFn: async () => {
-      await api('/api/admin/settings', { method: 'PUT', body: s });
+      await saveFirst();
       return api<AiTest>('/api/admin/settings/test-ai', { body: {} });
     },
     onSuccess: (r) => {
@@ -154,7 +158,7 @@ export function AdminSettings() {
   });
   const testIntegration = useMutation({
     mutationFn: async (source: string) => {
-      await api('/api/admin/settings', { method: 'PUT', body: s });
+      await saveFirst();
       return api<ConnectionTest>('/api/admin/settings/test-integration', { body: { source } });
     },
     onSuccess: (r) => {
@@ -382,7 +386,7 @@ export function AdminSettings() {
                 </FormRow>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <FormRow label={t('Client ID')}>{text('auth.oidc.clientId')}</FormRow>
-                  <FormRow label={t('Client secret')}>
+                  <FormRow label={t('Client secret')} hint={t('Changing the issuer needs the secret entered again.')}>
                     {text('auth.oidc.clientSecret', { type: 'password', autoComplete: 'new-password' })}
                   </FormRow>
                   <FormRow label="Scopes">{text('auth.oidc.scopes')}</FormRow>
@@ -520,7 +524,10 @@ export function AdminSettings() {
                       </FormRow>
                     </div>
                     <FormRow label={t('User name')}>{text('mail.smtp.user', { autoComplete: 'off' })}</FormRow>
-                    <FormRow label={t('Password')}>
+                    <FormRow
+                      label={t('Password')}
+                      hint={t('Changing the host or the port needs the password entered again.')}
+                    >
                       {text('mail.smtp.password', { type: 'password', autoComplete: 'new-password' })}
                     </FormRow>
                   </div>
@@ -598,7 +605,14 @@ export function AdminSettings() {
                   'Adds a menu to long text fields that rewrites, expands, shortens, translates or drafts text. Nothing is changed until the person accepts the suggestion.',
                 )}
               </p>
-              <FormRow label={t('Provider')}>
+              <FormRow
+                label={t('Provider')}
+                hint={
+                  s.ai.provider === 'none' && data.settings.ai.apiKey
+                    ? t('Switching the assistant off removes the stored API key.')
+                    : undefined
+                }
+              >
                 <select className="input sm:w-1/2" value={s.ai.provider} onChange={choose('ai.provider')}>
                   <option value="none">{t('Off')}</option>
                   <option value="anthropic">Claude (Anthropic)</option>
@@ -633,7 +647,10 @@ export function AdminSettings() {
                                 : 'https://api.anthropic.com',
                     })}
                   </FormRow>
-                  <FormRow label={t('API key')}>
+                  <FormRow
+                    label={t('API key')}
+                    hint={t('Changing the provider or the address needs the key entered again.')}
+                  >
                     {text('ai.apiKey', { type: 'password', autoComplete: 'new-password' })}
                   </FormRow>
                   <FormRow
@@ -759,7 +776,7 @@ export function AdminSettings() {
                 <FormRow
                   label={t('API key')}
                   hint={t(
-                    'Created in d.velop under Configuration, Login options, API keys. Searches run with the rights of this user.',
+                    'Created in d.velop under Configuration, Login options, API keys. Searches run with the rights of this user. Changing the address needs the key entered again.',
                   )}
                 >
                   {text('integrations.d3.apiKey', { type: 'password', autoComplete: 'new-password' })}
@@ -803,7 +820,7 @@ export function AdminSettings() {
                 <FormRow
                   label={t('Application password')}
                   hint={t(
-                    'Created in TOPdesk under My settings. The operator needs read access to the REST API, asset management and incidents.',
+                    'Created in TOPdesk under My settings. The operator needs read access to the REST API, asset management and incidents. Changing the address needs the password entered again.',
                   )}
                 >
                   {text('integrations.topdesk.password', { type: 'password', autoComplete: 'new-password' })}
@@ -818,16 +835,8 @@ export function AdminSettings() {
                 </div>
               </div>
             </Card>
-            <TenableSettings
-              value={s.integrations.tenable}
-              onChange={set}
-              saveFirst={() => api('/api/admin/settings', { method: 'PUT', body: s })}
-            />
-            <VulnerabilityFeeds
-              value={s.vulnerabilities.feeds}
-              onChange={set}
-              saveFirst={() => api('/api/admin/settings', { method: 'PUT', body: s })}
-            />
+            <TenableSettings value={s.integrations.tenable} onChange={set} saveFirst={saveFirst} />
+            <VulnerabilityFeeds value={s.vulnerabilities.feeds} onChange={set} saveFirst={saveFirst} />
             <HttpConnections />
           </>
         )}
@@ -2529,7 +2538,11 @@ function HttpConnections() {
     basic: 'User name and password',
     header: 'Key in a header',
   };
-  const secretPlaceholder = edit?.id && edit.hasSecret ? t('Stored. Leave empty to keep it.') : '';
+  // The server keeps a stored secret only while the address stays the same, apart from slashes at its end.
+  const stored = data?.find((c) => c.id === edit?.id);
+  const moved = !!stored?.hasSecret && (edit?.baseUrl ?? '').trim().replace(/\/+$/, '') !== stored.baseUrl;
+  const secretPlaceholder = stored?.hasSecret && !moved ? t('Stored. Leave empty to keep it.') : '';
+  const secretHint = moved ? t('The address has changed, so this must be entered again.') : undefined;
   return (
     <Card
       title={t('HTTP connections')}
@@ -2627,7 +2640,7 @@ function HttpConnections() {
               </select>
             </FormRow>
             {edit.authType === 'bearer' && (
-              <FormRow label={t('Token')}>
+              <FormRow label={t('Token')} hint={secretHint}>
                 <input
                   className="input"
                   type="password"
@@ -2648,7 +2661,7 @@ function HttpConnections() {
                     onChange={(e) => setEdit({ ...edit, username: e.target.value })}
                   />
                 </FormRow>
-                <FormRow label={t('Password')}>
+                <FormRow label={t('Password')} hint={secretHint}>
                   <input
                     className="input"
                     type="password"
@@ -2670,7 +2683,7 @@ function HttpConnections() {
                     onChange={(e) => setEdit({ ...edit, headerName: e.target.value })}
                   />
                 </FormRow>
-                <FormRow label={t('Key')}>
+                <FormRow label={t('Key')} hint={secretHint}>
                   <input
                     className="input"
                     type="password"

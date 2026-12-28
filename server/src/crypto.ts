@@ -62,6 +62,17 @@ export function decrypt(stored: string): string {
   return Buffer.concat([decipher.update(Buffer.from(data, 'base64')), decipher.final()]).toString('utf8');
 }
 
+/**
+ * What is stored of a secret when its connection is saved. A secret only ever goes to the address it was entered for:
+ * when that changes and no new secret comes with the change (`sent` is null), the stored one is removed. Otherwise
+ * whoever may change the address could have the secret sent to one of their own. `was` and `is` are what decides where
+ * the secret goes, before and after, both tidied: the same address written in another way is no change.
+ */
+export function secretToKeep(sent: string | null, stored: string, was: unknown, is: unknown): string {
+  if (sent !== null) return sent;
+  return JSON.stringify(was) === JSON.stringify(is) ? stored : '';
+}
+
 /** Stable JSON serialisation, used for hashes that must be reproducible. */
 export function canonical(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';

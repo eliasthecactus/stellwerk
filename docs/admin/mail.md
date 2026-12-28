@@ -22,7 +22,7 @@ Press *Save* at the top of the page after changing anything. *Send test mail* sa
 | *Port* | 587 by default. Usually 587 for STARTTLS, 465 for SMTPS, 25 for a relay inside the network. |
 | *Security* | *STARTTLS*: the connection starts unencrypted and must switch to TLS, otherwise nothing is sent. *TLS (SMTPS)*: TLS from the first byte. *None*: no encryption, TLS is not used even if the server offers it. |
 | *User* | Leave empty for a relay that needs no sign-in. |
-| *Password* | Stored encrypted. Shown as `********` afterwards. Leave the mask in place to keep it. |
+| *Password* | Stored encrypted. Shown as `********` afterwards. Leave the mask in place to keep it. If *Host* or *Port* changes, the stored password is removed and must be entered again. |
 
 If the mail server uses a certificate of an internal certificate authority, upload its root under *Settings → Certificates*, see [Trusted certificates](./certificates.md). *Check a connection* on that page tests port 25 and 587 with STARTTLS.
 
