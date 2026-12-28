@@ -57,7 +57,7 @@ The linter is [Oxlint](https://oxc.rs/docs/guide/usage/linter) with type informa
 | Error | Stops continuous integration. `npm run lint` shows only these. |
 | Warning | Known debt, listed in the configuration with its reason. `npm run lint:all` shows these too, and so does an editor with the Oxc extension. |
 
-`any` is such a debt. It is a warning in general and an error where the code is free of it: `server/src/services`, `server/src/db.ts`, and the routes with what checks their requests (`server/src/routes`, `auth.ts`, `access.ts`, `schemas.ts`, `validation.ts`). A request has the types of the schema of its route, so a route needs no cast to read one. In the web app it is an error as well, in every file of `web/src`: no page reads an answer as `any`. What is left of the debt is in five files of the server (`app.ts`, `mcp.ts`, `modules.ts`, `openapi.ts`, `reportTypes.ts`).
+`any` is an error everywhere except in tests, which read answers of any shape. A database row comes from `server/src/rows.ts`, a request has the types of the schema of its route, and an answer is described in `server/src/shared.ts` for both sides. Anything else is `unknown` until it is read. That goes for the tools in `server/src/mcp.ts` too: nothing checks what an assistant sends against the schema it was given, so a tool reads each argument before it uses it.
 
 A promise that is started and left alone on purpose is marked with `void`, as in `void qc.invalidateQueries(...)`. To switch a rule off for one line, write the reason next to it:
 
