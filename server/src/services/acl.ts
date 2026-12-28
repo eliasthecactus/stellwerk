@@ -185,15 +185,19 @@ const onOff = (v: unknown, otherwise: boolean, needs: string): boolean => {
   throw bad(`${needs} true or false for enabled, not ${shown(v)}`);
 };
 /**
- * What a rule names under `via`, `from` or `areas`: a list, or text with commas or spaces. Left out or null it names
- * nothing, which means any. A value of another kind is refused: read as "nothing named", it would open the rule to
- * every way in, every address or every area.
+ * A list, or text with commas or spaces. Left out or null it is empty. A value of another kind, such as a number or
+ * one rule without the brackets around it, is refused and not read as an empty list: that would drop every rule, or
+ * open a rule to everything.
  */
-const named = (v: unknown, rule: string, key: 'via' | 'from' | 'areas'): string[] => {
+const listed = (v: unknown, needs: string, key: string): unknown[] => {
   if (!leftOut(v) && !Array.isArray(v) && typeof v !== 'string')
-    throw bad(`The rule "${rule}" needs a list for ${key}, not ${shown(v)}`);
-  return [...new Set(list(v).map(String))];
+    throw bad(`${needs} a list for ${key}, not ${shown(v)}`);
+  return list(v);
 };
+/** What a rule names under `via`, `from` or `areas`. Nothing named means any way in, any address or every area. */
+const named = (v: unknown, rule: string, key: 'via' | 'from' | 'areas'): string[] => [
+  ...new Set(listed(v, `The rule "${rule}" needs`, key).map(String)),
+];
 const ranges = (v: unknown, owner: string): string[] => {
   const out = [
     ...new Set(
@@ -238,6 +242,9 @@ type RuleInput = {
   areas?: unknown;
 };
 
+/** How a message about the rules as a whole begins, where one about a rule begins with its name. */
+const WHOLE = 'The access rules need';
+
 /**
  * Checks rules that came from the interface or the API and returns them in their stored form. A value it cannot read
  * is refused, never replaced by one that lets more through. Left out or null, a rule allows and is switched on, the
@@ -245,17 +252,17 @@ type RuleInput = {
  */
 export function normalizeAccess(input: unknown): Access {
   const a = (input && typeof input === 'object' ? input : {}) as AccessInput;
-  const enabled = onOff(a.enabled, false, 'The access rules need');
+  const enabled = onOff(a.enabled, false, WHOLE);
   const defaultAction = action(a.defaultAction, 'The default action is unknown');
   const proxies = unique(
-    (list(a.proxies) as (ProxyInput | null)[]).map((p) => {
+    (listed(a.proxies, WHOLE, 'proxies') as (ProxyInput | null)[]).map((p) => {
       const n = name(p?.name, 'proxy');
       return { id: id(p?.id), name: n, addresses: ranges(p?.addresses, n) };
     }),
     'proxies',
   );
   const networks = unique(
-    (list(a.networks) as (NetworkInput | null)[]).map((n) => {
+    (listed(a.networks, WHOLE, 'networks') as (NetworkInput | null)[]).map((n) => {
       const nm = name(n?.name, 'network');
       return { id: id(n?.id), name: nm, ranges: ranges(n?.ranges, nm) };
     }),
@@ -266,7 +273,7 @@ export function normalizeAccess(input: unknown): Access {
   const proxyIds = new Set(proxies.map((p) => p.id)),
     networkIds = new Set(networks.map((n) => n.id));
   const rules = unique(
-    (list(a.rules) as (RuleInput | null)[]).map((r): AccessRule => {
+    (listed(a.rules, WHOLE, 'rules') as (RuleInput | null)[]).map((r): AccessRule => {
       const nm = name(r?.name, 'rule');
       const does = action(r?.action, `The rule "${nm}" has an unknown action`);
       const on = onOff(r?.enabled, true, `The rule "${nm}" needs`);

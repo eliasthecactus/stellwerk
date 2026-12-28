@@ -96,6 +96,12 @@ describe('access rules, on their own', () => {
         expect(() => normalizeAccess(rule({ [key]: value })), `${key} ${said(value)}`).toThrow(
           `The rule "R" needs a list for ${key}, not ${said(value)}`,
         );
+    // Each of these was read as an empty list before: no proxies, no networks, no rules.
+    for (const key of ['proxies', 'networks', 'rules'])
+      for (const value of [5, 0, true, false, {}, { name: 'R', action: 'deny' }])
+        expect(() => normalizeAccess({ [key]: value }), `${key} ${said(value)}`).toThrow(
+          `The access rules need a list for ${key}, not ${said(value)}`,
+        );
     // A long value is not repeated in full.
     expect(() => normalizeAccess(rule({ action: 'x'.repeat(500) }))).toThrow(
       /unknown action: "x{39}… \(allow or deny\)$/,
@@ -125,6 +131,14 @@ describe('access rules, on their own', () => {
       enabled: false,
       defaultAction: 'allow',
     });
+    for (const none of [{}, { proxies: null, networks: null, rules: null }, { proxies: [], networks: [], rules: [] }])
+      expect(normalizeAccess(none)).toEqual({
+        enabled: false,
+        defaultAction: 'allow',
+        proxies: [],
+        networks: [],
+        rules: [],
+      });
     expect(normalizeAccess({ enabled: true, defaultAction: 'deny' })).toMatchObject({
       enabled: true,
       defaultAction: 'deny',
@@ -260,8 +274,9 @@ describe('access rules, on requests', () => {
     expect((await admin.get('/api/admin/settings')).body.settings.access.rules).toHaveLength(3);
   });
 
-  // Values a script may write by mistake. Each was taken with 200 before: an action was stored as "allow", the switch
-  // of a rule as switched on, the lists of a rule as "any", and the two values of the rules as a whole were passed over.
+  // Values a script may write by mistake. Each was taken with 200 when saving before: an action was stored as "allow",
+  // the switch of a rule as switched on, the lists of a rule as "any". The values of the rules as a whole were passed
+  // over, their lists included: one rule sent without the brackets of its list was not saved, and nothing said so.
   const R = (more: object) => ({ rules: [{ name: 'R', ...more }] });
   const unreadable: [object, string][] = [
     [{ defaultAction: 'Deny' }, 'The default action is unknown: "Deny" (allow or deny)'],
@@ -282,6 +297,17 @@ describe('access rules, on requests', () => {
     [R({ via: 5 }), 'The rule "R" needs a list for via, not 5'],
     [R({ from: { id: 'office' } }), 'The rule "R" needs a list for from, not {"id":"office"}'],
     [R({ areas: true }), 'The rule "R" needs a list for areas, not true'],
+    [
+      { rules: { name: 'R', action: 'deny' } },
+      'The access rules need a list for rules, not {"name":"R","action":"deny"}',
+    ],
+    [{ rules: 5 }, 'The access rules need a list for rules, not 5'],
+    [{ proxies: true }, 'The access rules need a list for proxies, not true'],
+    [{ networks: 0 }, 'The access rules need a list for networks, not 0'],
+    // Text is read as a list, as it is for addresses. Its entries are no proxies, networks or rules.
+    [{ rules: 'R1, R2' }, 'Every rule needs a name'],
+    [{ proxies: 'dmz' }, 'Every proxy needs a name'],
+    [{ networks: '10.0.0.0/8' }, 'Every network needs a name'],
   ];
   /** The request that showed it: stored as "allow", with a rule that allows and is switched on. */
   const shown = {
