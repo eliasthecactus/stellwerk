@@ -184,6 +184,7 @@ describe('the check of a request against a schema', () => {
       until: Type.Optional(Emptyable(IsoDate)),
       email: Type.Optional(Nullable(Email)),
       locale: Type.Optional(Type.Union([Type.Literal('en'), Type.Literal('de'), Type.Null()])),
+      mark: Type.Optional(Nullable(Type.Literal('source'))),
       days: Type.Optional(Nullable(Type.Integer({ minimum: 0 }))),
       owner: Type.Optional(Nullable(Type.Object({ id: Type.String() }))),
       ownership: Type.Optional(Type.String()),
@@ -197,6 +198,9 @@ describe('the check of a request against a schema', () => {
       [{ email: 'somebody' }, 'email must be an email address'],
       [{ locale: 'fr' }, 'locale must be one of en, de'],
       [{ locale: 7 }, 'locale must be one of en, de'],
+      // One value and nothing: "one of source" would read as if a word were missing.
+      [{ mark: 'other' }, 'mark must be source or null'],
+      [{ mark: 7 }, 'mark must be source or null'],
       [{ days: -1 }, 'days must be at least 0'],
       [{ days: 'many' }, 'days must be a whole number'],
       [{ owner: {} }, 'owner.id is required'],
@@ -205,7 +209,7 @@ describe('the check of a request against a schema', () => {
       [{ ownership: 5, owner: null }, 'ownership must be text'],
     ];
     for (const [data, error] of cases) expect(check(S, 'body', data).error, JSON.stringify(data)).toBe(error);
-    const empty = { day: null, until: '', email: null, locale: null, days: null, owner: null };
+    const empty = { day: null, until: '', email: null, locale: null, mark: null, days: null, owner: null };
     expect(check(S, 'body', empty)).toMatchObject({ fits: true, data: empty });
   });
 
