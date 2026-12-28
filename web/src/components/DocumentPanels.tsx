@@ -16,7 +16,8 @@ type VersionView = {
   approved_by: string | null;
   created_at: string;
   effective_from: string | null;
-  source: Record<string, any>;
+  /** Where the text came from. For a version taken from d.3: the document and its version there. */
+  source: Record<string, unknown> & { document?: string; d3_version?: string };
   attachment_id: string | null;
   intact: boolean;
   campaigns: number;
@@ -38,7 +39,7 @@ type DocDecision = {
   decided_by_name: string;
   decided_at: string;
   sealValid: boolean;
-  statement: Record<string, any>;
+  statement: Record<string, unknown>;
 };
 export type DocumentState = {
   status: string;

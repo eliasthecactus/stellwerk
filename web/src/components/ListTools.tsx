@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Bookmark, Columns3, Trash2, Upload, X } from 'lucide-react';
 import { api, pickableStatuses, type Field, type ModuleDef } from '../api';
+import type { SavedView, ViewQuery } from '../../../server/src/shared';
 import { L, t } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Modal, ask, cx, useToast } from './ui';
@@ -197,14 +198,10 @@ export function ImportModal({ mod, onClose }: { mod: ModuleDef; onClose: () => v
   );
 }
 
-type View = {
-  id: string;
-  name: string;
-  query: Record<string, any>;
-  shared: boolean;
-  mine: boolean;
-  owner: string | null;
-};
+type View = SavedView;
+/** What a view remembers as it stands in the address: one value under one name. */
+const PLAIN = ['search', 'status', 'owner', 'sort', 'order'] as const;
+const isPlain = (k: string): k is (typeof PLAIN)[number] => (PLAIN as readonly string[]).includes(k);
 
 /** Saved filters of a register: the own ones, and the ones somebody shared. */
 export function ViewsMenu({
@@ -234,16 +231,16 @@ export function ViewsMenu({
   const [shared, setShared] = useState(false);
   const views = useQuery({ queryKey: ['views', mod.key], queryFn: () => api<View[]>(`/api/views?module=${mod.key}`) });
   const current = () => {
-    const q: Record<string, any> = {},
+    const q: ViewQuery = {},
       filters: Record<string, string> = {};
     for (const [k, v] of params) {
       if (k.startsWith('f.')) filters[k.slice(2)] = v;
       else if (k === 'open') q.open = true;
-      else if (['search', 'status', 'owner', 'sort', 'order'].includes(k)) q[k] = v;
+      else if (isPlain(k)) q[k] = v;
     }
     return Object.keys(filters).length ? { ...q, filters } : q;
   };
-  const toParams = (q: Record<string, any>) => {
+  const toParams = (q: ViewQuery) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(q)) {
       if (k === 'filters') for (const [f, x] of Object.entries(v as object)) p.set(`f.${f}`, String(x));

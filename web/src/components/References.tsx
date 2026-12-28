@@ -2,26 +2,18 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, BookMarked, ExternalLink, FileText, HardDrive, Plus, ShieldAlert, Ticket, X } from 'lucide-react';
 import { api, errorText, type Rec } from '../api';
+import type { ExternalItem, ExternalRef, ExternalSource } from '../../../server/src/shared';
 import { L, fmtDate, t } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, Modal, Spinner, cx, useToast } from './ui';
 import { useIntegrations, type Integrations } from './AiAssist';
 import { EvidenceModal } from './RecordExtras';
 
-export type ExternalRef = {
-  id: string;
-  source: 'd3' | 'topdesk' | 'tenable';
-  kind: string;
-  external_id: string;
-  title: string;
-  url: string;
-  meta: Record<string, string>;
-  role?: 'source' | null;
-  seen_at?: string | null;
-  gone_at?: string | null;
-  created_at?: string;
-};
-type Item = Omit<ExternalRef, 'id'>;
+export type { ExternalRef };
+/** An object as a search in the other system finds it. */
+type Item = ExternalItem;
+/** What is sent to add a reference: an object that was found, or what to look up in the other system. */
+type NewRef = Item | { source: ExternalSource; kind: string; lookup: string };
 
 const icon = (kind: string) =>
   kind === 'document' ? FileText : kind === 'asset' ? HardDrive : kind === 'vulnerability' ? ShieldAlert : Ticket;
@@ -132,7 +124,7 @@ function AddReference({
       api<{ items: Item[] }>(`/api/integrations/${source}/search?kind=${kind}&q=${encodeURIComponent(term)}`),
   });
   const add = useMutation({
-    mutationFn: (body: object) => api(`/api/records/${module}/${recordId}/references`, { body }),
+    mutationFn: (body: NewRef) => api(`/api/records/${module}/${recordId}/references`, { body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['record'] });
       void qc.invalidateQueries({ queryKey: ['activity'] });
@@ -141,6 +133,11 @@ function AddReference({
     },
     onError: toast.error,
   });
+  /** What the reference that is being added says under a name, where it has it. */
+  const adding = (key: 'external_id' | 'lookup'): string | undefined => {
+    const v: { external_id?: string; lookup?: string } | undefined = add.variables;
+    return v?.[key];
+  };
   const has = (i: Item) =>
     existing.some((e) => e.source === i.source && e.kind === i.kind && e.external_id === i.external_id);
   const hint =
@@ -216,7 +213,7 @@ function AddReference({
                 ) : (
                   <Button
                     size="sm"
-                    loading={add.isPending && (add.variables as any)?.external_id === r.external_id}
+                    loading={add.isPending && adding('external_id') === r.external_id}
                     onClick={() => add.mutate(r)}
                   >
                     {t('Add')}
@@ -239,7 +236,7 @@ function AddReference({
             value={direct}
             onChange={(e) => setDirect(e.target.value)}
           />
-          <Button type="submit" disabled={!direct.trim()} loading={add.isPending && !!(add.variables as any)?.lookup}>
+          <Button type="submit" disabled={!direct.trim()} loading={add.isPending && !!adding('lookup')}>
             {t('Add')}
           </Button>
         </form>

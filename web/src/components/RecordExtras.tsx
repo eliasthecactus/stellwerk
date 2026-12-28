@@ -8,7 +8,8 @@ import { can, useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Markdown, Modal, cx, useToast } from './ui';
 import { CampaignList, StartCampaignModal } from './AcknowledgementCampaigns';
 import type { Campaign } from '../pages/Acknowledgements';
-import { useIntegrations } from './AiAssist';
+import { useIntegrations, type Integrations } from './AiAssist';
+import type { ControlEvidence, MappedRequirement, PolicyVersionBrief } from '../../../server/src/shared';
 
 export type Finding = { code: string; severity: 'high' | 'medium' | 'low'; message: Label };
 export const SEVERITY: Record<string, { label: string; color: string; icon: typeof Info; tone: string }> = {
@@ -29,7 +30,7 @@ export function GapsCard({ rec }: { rec: Rec }) {
   const toast = useToast();
   const integrations = useQuery({
     queryKey: ['integrations'],
-    queryFn: () => api<any>('/api/integrations'),
+    queryFn: () => api<Integrations>('/api/integrations'),
     staleTime: 60_000,
   });
   const { data } = useQuery({
@@ -272,14 +273,11 @@ export function ControlAssuranceCard({ rec }: { rec: Rec }) {
   const [recording, setRecording] = useState(false);
   const { data } = useQuery({
     queryKey: ['record', 'evidence', rec.id, rec.updated_at],
-    queryFn: () =>
-      api<{ evidence: any[]; requirements: any[]; can: { record: boolean; map: boolean } }>(
-        `/api/controls/${rec.id}/evidence`,
-      ),
+    queryFn: () => api<ControlEvidence>(`/api/controls/${rec.id}/evidence`),
   });
   const [label, color] = ASSURANCE[rec.data.assurance] ?? ASSURANCE.missing;
   const today = new Date().toISOString().slice(0, 10);
-  const byFramework = new Map<string, any[]>();
+  const byFramework = new Map<string, MappedRequirement[]>();
   for (const r of data?.requirements ?? []) byFramework.set(r.framework, [...(byFramework.get(r.framework) ?? []), r]);
   return (
     <>
@@ -399,7 +397,9 @@ export function PolicyAcknowledgementCard({ rec }: { rec: Rec }) {
   const { data } = useQuery({
     queryKey: ['policy-versions', rec.id, rec.updated_at],
     queryFn: () =>
-      api<{ versions: any[]; campaigns: Campaign[]; can: { request: boolean } }>(`/api/policies/${rec.id}/versions`),
+      api<{ versions: PolicyVersionBrief[]; campaigns: Campaign[]; can: { request: boolean } }>(
+        `/api/policies/${rec.id}/versions`,
+      ),
   });
   if (!data) return null;
   return (
@@ -418,7 +418,7 @@ export function PolicyAcknowledgementCard({ rec }: { rec: Rec }) {
         >
           {data.campaigns.length === 0 ? (
             <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">
-              {data.versions.some((v: any) => v.state === 'current')
+              {data.versions.some((v) => v.state === 'current')
                 ? t('Nobody has been asked to confirm this policy yet.')
                 : t('A policy can be sent for acknowledgement once a version is in force.')}
             </p>
