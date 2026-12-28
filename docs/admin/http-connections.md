@@ -44,6 +44,7 @@ Do not put secrets into *Headers for every request*: these values are shown agai
 
 - Token, password and key are stored encrypted in the database, with a key derived from `SECRET_KEY`. See [Security](../install/security.md).
 - They are never sent back to the browser. When you edit a connection, the secret field is empty and shows "Stored. Leave empty to keep it." Type a new value only to replace it.
+- They are kept only while the base address stays the same. If you change it, the form asks for the secret again, see [Changing and deleting](#changing-and-deleting).
 - The user name and the name of the key header are not secret and are shown.
 - People with `kpis.manage` or `workflows.manage` get a list with the name and the base address of each connection, nothing else.
 - The answer of a test request never shows `Set-Cookie` headers.
@@ -103,5 +104,6 @@ Servers with a certificate of an internal certificate authority work once its ro
 ## Changing and deleting
 
 - Renaming a connection or changing its base address takes effect for every KPI and workflow step that uses it. Requests refer to the connection itself, not to its name.
+- When you change the base address, enter the token, password or key again. The stored one was entered for the old address and is not sent to the new one: without a new token the change is refused, and a stored password or key is removed. This also holds for another path on the same server. A slash at the end makes no difference.
 - When you change the *Authentication* type, enter the credentials for the new type. The secret of the old type is not carried over.
 - Deleting a connection asks for confirmation. KPIs and workflow steps that use it stop working until another connection is chosen in them.

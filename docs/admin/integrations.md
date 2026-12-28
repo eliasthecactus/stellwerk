@@ -11,6 +11,8 @@ Under *Settings → Integrations* you connect Stellwerk to four other systems: M
 
 Each card has a switch in its title bar and a button *Save and test*, which saves the settings and tries the connection. A connection is active when its switch is on and its address (for Microsoft 365: the tenant ID) is filled in. Secrets are stored encrypted and shown as `********` afterwards.
 
+A secret is only sent to the address it was entered for. If you change the address of d.3, TOPdesk or Tenable, the stored secret is removed: enter it again together with the new address. The same address written in another way, for example with a slash at its end, is no change. Microsoft 365 is always reached at the same address, so its secret stays.
+
 If one of the systems uses a certificate of an internal certificate authority, upload its root first, see [Trusted certificates](./certificates.md).
 
 ## Microsoft 365 (Graph)
@@ -157,7 +159,7 @@ Only the reference is stored: name, ID, severity and VPR of a vulnerability, or 
 
 Stellwerk looks a linked object up again when the record is opened (at most every 15 minutes) and once a day in the background. A new name, severity or VPR is taken over on the reference, never on the record. What Tenable no longer has stays with its last copy and is marked *No longer in Tenable*. If Tenable cannot be reached, nothing changes.
 
-The keys are sent only to the address entered with them. If the address or the product changes, the stored keys are removed and must be entered again.
+As with the other connections, the keys are sent only to the address entered with them. For Tenable the product counts as well: if the address or the product changes, the stored keys are removed and must be entered again.
 
 ## Vulnerability data
 

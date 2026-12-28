@@ -20,7 +20,7 @@ https://stellwerk.example.com/api/auth/oidc/callback
 | --- | --- | --- |
 | *Issuer* | empty | The issuer address of the provider. Stellwerk reads `<issuer>/.well-known/openid-configuration` from it. A trailing slash is removed. |
 | *Client ID* | empty | The ID of the application registered in the provider. |
-| *Client secret* | empty | Its secret. Stored encrypted, shown as `********` afterwards. |
+| *Client secret* | empty | Its secret. Stored encrypted, shown as `********` afterwards. If the *Issuer* changes, the stored secret is removed and must be entered again. |
 | *Scopes* | `openid profile email` | The scopes requested at sign-in, separated by spaces. |
 | *Groups claim* | `groups` | The name of the claim in the ID token that lists the groups of the user. |
 | *Button label* | `Sign in with Microsoft` | The text of the single sign-on button on the sign-in page. |

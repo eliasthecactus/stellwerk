@@ -12,7 +12,7 @@ import net from 'node:net';
 import type { Readable } from 'node:stream';
 import zlib from 'node:zlib';
 import { all, one, parse, run } from '../db.js';
-import { decrypt, encrypt, now, uuid } from '../crypto.js';
+import { decrypt, encrypt, now, secretToKeep, uuid } from '../crypto.js';
 import { HttpError, badRequest, noTrailingSlash, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import type { HttpConnectionRow } from '../rows.js';
@@ -156,8 +156,11 @@ export function saveConnection(id: string | null, b: ConnectionInput | null | un
     throw badRequest(`authType must be one of ${AUTH_TYPES.join(', ')}`);
   const headers = cleanHeaders(b?.headers ?? (current ? parse(current.headers, []) : []), 'Connection');
   const old: Secret = current?.secret ? JSON.parse(decrypt(current.secret)) : {};
-  // An empty secret field keeps the stored value, as with the other secrets in the settings.
-  const keep = (k: SecretKey) => (typeof b?.[k] === 'string' && b[k] !== '' ? String(b[k]) : (old[k] ?? ''));
+  // An empty secret field keeps the stored value while the address stays, as with the other secrets in the settings.
+  const keep = (k: SecretKey) => {
+    const v = b?.[k];
+    return secretToKeep(typeof v === 'string' && v !== '' ? v : null, old[k] ?? '', current?.base_url, baseUrl);
+  };
   const secret: Connection['secret'] =
     authType === 'bearer'
       ? { token: keep('token') }
@@ -168,7 +171,8 @@ export function saveConnection(id: string | null, b: ConnectionInput | null | un
           : {};
   if (authType === 'header' && !HEADER.test(secret.headerName ?? ''))
     throw badRequest('The header for the key needs a valid name, for example X-API-Key');
-  if (authType === 'bearer' && !secret.token) throw badRequest('Enter the token');
+  if (authType === 'bearer' && !secret.token)
+    throw badRequest(old.token ? 'The address has changed. Enter the token again' : 'Enter the token');
   if (authType === 'basic' && !secret.username) throw badRequest('Enter the user name');
   const stored = Object.values(secret).some(Boolean) ? encrypt(JSON.stringify(secret)) : '';
   if (current) {

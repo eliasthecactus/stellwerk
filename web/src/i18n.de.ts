@@ -985,6 +985,16 @@ export const more: Record<string, string> = {
   'A task, risk, finding or any other record of which you become the owner. Not for what you assign to yourself.':
     'Eine Aufgabe, ein Risiko, eine Feststellung oder ein anderer Eintrag, für den Sie verantwortlich werden. Nicht für das, was Sie sich selbst zuweisen.',
   'Stored. Leave empty to keep it.': 'Gespeichert. Leer lassen, um es zu behalten.',
+  'The address has changed, so this must be entered again.':
+    'Die Adresse ist geändert, darum ist dieses Feld neu einzugeben.',
+  'Changing the issuer needs the secret entered again.':
+    'Nach einer Änderung des Issuers ist das Secret neu einzugeben.',
+  'Changing the host or the port needs the password entered again.':
+    'Nach einer Änderung des Hosts oder des Ports ist das Passwort neu einzugeben.',
+  'Changing the provider or the address needs the key entered again.':
+    'Nach einer Änderung des Anbieters oder der Adresse ist der Schlüssel neu einzugeben.',
+  'Switching the assistant off removes the stored API key.':
+    'Beim Ausschalten des Assistenten wird der gespeicherte API-Schlüssel entfernt.',
   'HTTP connections': 'HTTP-Verbindungen',
   'Add connection': 'Verbindung hinzufügen',
   'Edit connection': 'Verbindung bearbeiten',

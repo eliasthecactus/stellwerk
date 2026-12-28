@@ -513,9 +513,9 @@ describe('administration', () => {
     const s = (await admin.get('/api/admin/settings')).body.settings;
     expect(s.mail.smtp.password).toBe('********');
     expect(one<any>("SELECT value FROM settings WHERE key = 'mail'").value).not.toContain('hunter2');
-    await admin.put('/api/admin/settings', { mail: { smtp: { host: 'smtp2.test', password: '********' } } });
+    await admin.put('/api/admin/settings', { mail: { smtp: { user: 'u2', password: '********' } } });
     const { getSettings } = await import('../src/services/settings.js');
-    expect(getSettings().mail.smtp).toMatchObject({ host: 'smtp2.test', password: 'hunter2hunter2', port: 465 });
+    expect(getSettings().mail.smtp).toMatchObject({ user: 'u2', password: 'hunter2hunter2', port: 465 });
   });
 
   it('sends a test mail through the configured transport', async () => {

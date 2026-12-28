@@ -73,14 +73,14 @@ const de: Record<string, string> = {
     'Damit lassen sich d.3-Dokumente bei jedem Eintrag referenzieren. Funktioniert mit einem Cloud-Mandanten und mit d.3one auf eigenen Servern.',
   'Cloud: https://<tenant>.d-velop.cloud. On your own servers: the address of d.3one.':
     'Cloud: https://<mandant>.d-velop.cloud. Auf eigenen Servern: die Adresse von d.3one.',
-  'Created in d.velop under Configuration, Login options, API keys. Searches run with the rights of this user.':
-    'Wird in d.velop unter Konfiguration, Anmeldeoptionen, API-Schlüssel erstellt. Suchen laufen mit den Rechten dieses Benutzers.',
+  'Created in d.velop under Configuration, Login options, API keys. Searches run with the rights of this user. Changing the address needs the key entered again.':
+    'Wird in d.velop unter Konfiguration, Anmeldeoptionen, API-Schlüssel erstellt. Suchen laufen mit den Rechten dieses Benutzers. Nach einer Änderung der Adresse ist der Schlüssel neu einzugeben.',
   'Leave empty to use the first repository. The test lists all of them.':
     'Leer lassen für das erste Repository. Der Test listet alle auf.',
   'Lets people reference TOPdesk assets and tickets on any record.':
     'Damit lassen sich TOPdesk-Assets und -Tickets bei jedem Eintrag referenzieren.',
-  'Created in TOPdesk under My settings. The operator needs read access to the REST API, asset management and incidents.':
-    'Wird in TOPdesk unter Meine Einstellungen erstellt. Der Bearbeiter braucht Lesezugriff auf die REST-API, das Asset Management und die Tickets.',
+  'Created in TOPdesk under My settings. The operator needs read access to the REST API, asset management and incidents. Changing the address needs the password entered again.':
+    'Wird in TOPdesk unter Meine Einstellungen erstellt. Der Bearbeiter braucht Lesezugriff auf die REST-API, das Asset Management und die Tickets. Nach einer Änderung der Adresse ist das Passwort neu einzugeben.',
   Dashboard: 'Dashboard',
   'My work': 'Meine Arbeit',
   Registers: 'Register',

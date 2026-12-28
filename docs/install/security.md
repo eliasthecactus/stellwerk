@@ -66,6 +66,7 @@ There is no general limit on the other endpoints. If you need one, set it in the
 
 - The secret key is generated at the first start into `DATA_DIR/secret.key`, readable only for the user of the server, or given with `SECRET_KEY` (at least 32 characters).
 - Secrets in the settings (SMTP password, client secrets, API keys, credentials of HTTP connections, the backup password) are encrypted at rest with AES-256-GCM and a key derived from the secret key. The API returns them masked.
+- A stored secret is only sent to the address it was entered for, so somebody who may change the settings cannot read it by sending it to an address of their own. It is removed when its address changes and no new secret is entered with it. What counts as the address: the issuer of single sign-on, host and port of the mail server, provider and address of the AI assistant, the address of d.3 and TOPdesk, address and product of Tenable, and the base address of an HTTP connection. The secrets for Microsoft 365, Exchange Online and the NVD always go to the same address.
 - The same key seals submitted supplier forms and acknowledgements with an HMAC, and signs the state of a single sign-on attempt.
 - Whoever has the secret key and the database can read the stored secrets. Protect the data volume and the backups accordingly.
 - The log leaves out the `Authorization` and `Cookie` headers of requests.
