@@ -92,7 +92,7 @@ export function DpiaSignOffCard({ rec }: { rec: Rec }) {
               {data.activities.map((x) => (
                 <li key={x.id}>
                   <Link className="hover:text-brand-600" to={`/m/${x.module}/${x.id}`}>
-                    <span className="font-mono text-xs text-zinc-500">{x.ref}</span> {x.title}
+                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{x.ref}</span> {x.title}
                   </Link>
                 </li>
               ))}
@@ -106,9 +106,11 @@ export function DpiaSignOffCard({ rec }: { rec: Rec }) {
               {data.risks.map((x) => (
                 <li key={x.id} className="flex items-center gap-1.5">
                   <Link className="min-w-0 flex-1 truncate hover:text-brand-600" to={`/m/risks/${x.id}`}>
-                    <span className="font-mono text-xs text-zinc-500">{x.ref}</span> {x.title}
+                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{x.ref}</span> {x.title}
                   </Link>
-                  <span className="text-xs text-zinc-500 tabular-nums">{x.residual_score ?? x.score ?? '—'}</span>
+                  <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                    {x.residual_score ?? x.score ?? '—'}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -121,12 +123,12 @@ export function DpiaSignOffCard({ rec }: { rec: Rec }) {
           </p>
         )}
         {data.missing.length > 0 && rec.status !== 'closed' && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Before the sign-off, fill in:')} {data.missing.map(label).join(', ')}.
           </p>
         )}
         {data.advisor && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Data protection advisor')}: {data.advisor.name}
             {data.advisor.email ? ` · ${data.advisor.email}` : ''}
           </p>
@@ -138,7 +140,7 @@ export function DpiaSignOffCard({ rec }: { rec: Rec }) {
         ) : (
           data.blocked === 'permission' &&
           rec.status !== 'closed' && (
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t('Signed off by somebody with the permission "DPIAs: sign off".')}
             </p>
           )
@@ -151,7 +153,7 @@ export function DpiaSignOffCard({ rec }: { rec: Rec }) {
               </Badge>
               {d.revoked_at && <Badge color="gray">{t('replaced')}</Badge>}
               {!d.sealValid && <Badge color="red">{t('Seal broken')}</Badge>}
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {d.decided_by_name} · {fmtDateTime(d.decided_at)}
               </span>
             </div>
@@ -255,7 +257,7 @@ export function ProcessingDpiaCard({ rec, editable }: { rec: Rec; editable: bool
             ))}
           </ul>
         )}
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
           {data.needed === 'not_assessed'
             ? t('Answer the questions in the section "Risk to the people concerned" to see whether a DPIA is needed.')
             : t(
@@ -267,7 +269,7 @@ export function ProcessingDpiaCard({ rec, editable }: { rec: Rec; editable: bool
             {data.dpias.map((x) => (
               <li key={x.id} className="py-2">
                 <Link to={`/m/dpias/${x.id}`} className="block hover:text-brand-600">
-                  <div className="text-xs text-zinc-500">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     <span className="font-mono">{x.ref}</span>
                     {x.signedAt
                       ? ` · ${t('signed off')} ${fmtDateTime(x.signedAt)}${x.signedBy ? `, ${x.signedBy}` : ''}`
@@ -337,7 +339,7 @@ export function ProtectionNeedsCard({ rec, editable }: { rec: Rec; editable: boo
     >
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b text-left text-xs text-zinc-500">
+          <tr className="border-b text-left text-xs text-zinc-500 dark:text-zinc-400">
             <th className="px-5 py-2 font-medium">{t('Goal')}</th>
             <th className="px-2 py-2 font-medium">{t('As set')}</th>
             <th className="px-2 py-2 font-medium">{t('Derived')}</th>
@@ -370,14 +372,14 @@ export function ProtectionNeedsCard({ rec, editable }: { rec: Rec; editable: boo
                             <span className="font-mono">{s.ref}</span> {s.title}
                           </Link>
                           {s.via && (
-                            <span className="text-zinc-400">
+                            <span className="text-zinc-500 dark:text-zinc-400">
                               {' '}
                               ({t('from')} {s.via})
                             </span>
                           )}
                         </>
                       ) : (
-                        <span className="text-zinc-400">{t('a record you cannot see')}</span>
+                        <span className="text-zinc-500 dark:text-zinc-400">{t('a record you cannot see')}</span>
                       )}
                     </div>
                   ))}
@@ -387,7 +389,7 @@ export function ProtectionNeedsCard({ rec, editable }: { rec: Rec; editable: boo
           })}
         </tbody>
       </table>
-      <p className="border-t px-5 py-3 text-xs text-zinc-500">
+      <p className="border-t px-5 py-3 text-xs text-zinc-500 dark:text-zinc-400">
         {higher.length && !rec.data.protection_note
           ? t(
               'A need set lower than derived needs a reason in the field "Reason for a different need", for example when the load is spread over several systems.',

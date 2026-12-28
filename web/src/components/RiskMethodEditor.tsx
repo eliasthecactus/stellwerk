@@ -112,7 +112,7 @@ export function RiskMethodEditor({ onSaved }: { onSaved: () => void }) {
               onClick={() => setLang(l)}
               className={cx(
                 'rounded px-2 py-1',
-                lang === l ? 'bg-zinc-200 font-medium dark:bg-zinc-700' : 'text-zinc-500',
+                lang === l ? 'bg-zinc-200 font-medium dark:bg-zinc-700' : 'text-zinc-500 dark:text-zinc-400',
               )}
             >
               {l === 'en' ? 'English' : 'Deutsch'}
@@ -228,17 +228,20 @@ const strip = (r: RiskMeta | RiskMethod): RiskMethod => ({
   high: r.high,
 });
 
+/** `label` names a field that has no placeholder, a cell of a table for example, for a screen reader. */
 function TextIn({
   value,
   lang,
   onChange,
   placeholder,
+  label = placeholder,
   area,
 }: {
   value: Txt;
   lang: Lang;
   onChange: (v: Txt) => void;
   placeholder?: string;
+  label?: string;
   area?: boolean;
 }) {
   const other = value[lang === 'en' ? 'de' : 'en'];
@@ -247,6 +250,7 @@ function TextIn({
     <textarea
       className="input min-h-0 py-1 text-xs"
       rows={2}
+      aria-label={label}
       value={value[lang]}
       placeholder={p}
       onChange={(e) => onChange({ ...value, [lang]: e.target.value })}
@@ -254,6 +258,7 @@ function TextIn({
   ) : (
     <input
       className="input py-1"
+      aria-label={label}
       value={value[lang]}
       placeholder={p}
       onChange={(e) => onChange({ ...value, [lang]: e.target.value })}
@@ -320,7 +325,7 @@ function Levels({
           </li>
         ))}
       </ul>
-      <p className="mt-1 text-xs text-zinc-500">
+      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
         {min} {t('to')} {max} {t('levels, from lowest to highest.')}
       </p>
     </div>
@@ -354,7 +359,7 @@ function Dimensions({
           {t('Dimension')}
         </Button>
       </div>
-      <p className="mb-2 text-xs text-zinc-500">
+      <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">
         {t(
           'Shown below the impact when people rate: what each level means for money, operations and so on. A risk keeps one impact value.',
         )}
@@ -363,9 +368,11 @@ function Dimensions({
         <table className="w-full min-w-[640px] text-sm">
           <thead>
             <tr>
-              <th className="w-36 pb-1 text-left text-xs font-medium text-zinc-500">{t('Dimension')}</th>
+              <th className="w-36 pb-1 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                {t('Dimension')}
+              </th>
               {impact.map((l) => (
-                <th key={l.value} className="pb-1 text-left text-xs font-medium text-zinc-500">
+                <th key={l.value} className="pb-1 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400">
                   {l.value} {l.label[lang] || l.label.en}
                 </th>
               ))}
@@ -378,10 +385,11 @@ function Dimensions({
                 <td className="pr-1 pb-1">
                   <TextIn value={x.label} lang={lang} placeholder={t('Name')} onChange={(label) => put(i, { label })} />
                 </td>
-                {impact.map((_l, j) => (
+                {impact.map((l, j) => (
                   <td key={j} className="pr-1 pb-1">
                     <TextIn
                       area
+                      label={`${x.label[lang] || x.label.en}: ${l.value} ${l.label[lang] || l.label.en}`}
                       value={x.levels[j] ?? blank()}
                       lang={lang}
                       onChange={(v) =>
@@ -446,7 +454,7 @@ function Bands({
       <ul className="space-y-2">
         {bands.map((b, i) => (
           <li key={i} className="flex items-center gap-2">
-            <span className="text-xs text-zinc-500">{t('from')}</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">{t('from')}</span>
             <input
               className="input w-16 py-1"
               type="number"

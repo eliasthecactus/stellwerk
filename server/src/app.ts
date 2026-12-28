@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -11,6 +12,8 @@ import path from 'node:path';
 import { config } from './config.js';
 import { db, migrate, one, run } from './db.js';
 import { HttpError, decodedPath } from './http.js';
+import { schemaError, validatorCompiler } from './validation.js';
+import { everybody, type RouteEntry } from './schemas.js';
 import { ensureAdmin, registerAuth } from './auth.js';
 import { registerRecordRoutes } from './routes/records.js';
 import { registerAdminRoutes } from './routes/admin.js';
@@ -60,7 +63,7 @@ import { processOutbox } from './services/mail.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
-    routeList: { method: string; url: string }[];
+    routeList: RouteEntry[];
   }
 }
 
@@ -79,13 +82,17 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     bodyLimit: 2 * 1024 * 1024,
     // A parameter given twice counts once, with its last value. No route takes lists, and all of them expect text.
     routerOptions: { querystringParser: (s: string) => Object.fromEntries(new URLSearchParams(s)) },
+    // A request that does not fit the schema of its route is refused in the words of the hand-written checks.
+    schemaErrorFormatter: schemaError,
     https,
-  });
+  }).withTypeProvider<TypeBoxTypeProvider>();
+  app.setValidatorCompiler(validatorCompiler);
 
-  // Every route that gets registered, so the API description can be checked for completeness.
-  const routes: { method: string; url: string }[] = [];
+  // Every route that gets registered, so the API description can be checked for completeness. A route with a schema
+  // is described from it.
+  const routes: RouteEntry[] = [];
   app.addHook('onRoute', (r) => {
-    for (const method of [r.method].flat()) routes.push({ method, url: r.url });
+    for (const method of [r.method].flat()) routes.push({ method, url: r.url, schema: r.schema });
   });
   app.decorate('routeList', routes);
 
@@ -177,8 +184,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerAccessRoutes(app);
 
   // The description is built for every request, so registers added in the interface show up at once.
-  app.get('/api/openapi.json', async () => buildOpenApi());
-  await app.register(swagger, { mode: 'static', specification: { document: buildOpenApi() as any } });
+  const description = { summary: 'This description, with the registers as they are now', security: everybody };
+  app.get('/api/openapi.json', { schema: description }, async () => buildOpenApi(routes));
+  await app.register(swagger, { mode: 'static', specification: { document: buildOpenApi(routes) as any } });
   await app.register(swaggerUi, {
     routePrefix: '/api/docs',
     staticCSP: true,
@@ -187,7 +195,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       title: `${productName()} API reference`,
       css: [{ filename: 'stellwerk.css', content: '.swagger-ui .topbar { display: none }' }],
     },
-    transformSpecification: () => buildOpenApi() as any,
+    transformSpecification: () => buildOpenApi(routes) as any,
     transformSpecificationClone: false,
     uiConfig: {
       docExpansion: 'none',

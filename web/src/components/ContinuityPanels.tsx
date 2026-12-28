@@ -95,14 +95,14 @@ export function RecoveryReadinessCard({ rec }: { rec: Rec }) {
       <div className="space-y-3 text-sm">
         <div className="flex items-center gap-2">
           <Badge color={color}>{t(text)}</Badge>
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Target')}: RTO {hours(data.target.rto)}, RPO {hours(data.target.rpo)}
           </span>
         </div>
-        <p className="text-xs text-zinc-500">{t(help)}</p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">{t(help)}</p>
         {data.last && (
           <div className="rounded-lg border px-3 py-2">
-            <div className="text-xs text-zinc-500">
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
               {t('Last measured')}: {fmtDate(data.last.heldOn)} · {kind.label(data.last.kind)} · {data.last.plan}
             </div>
             <Link to={`/m/bc_exercises/${data.last.id}`} className="block truncate hover:text-brand-600">
@@ -118,7 +118,7 @@ export function RecoveryReadinessCard({ rec }: { rec: Rec }) {
             {data.plans.map((p) => (
               <li key={p.id} className="py-2">
                 <Link to={`/m/bc_plans/${p.id}`} className="block hover:text-brand-600">
-                  <div className="text-xs text-zinc-500">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     <span className="font-mono">{p.ref}</span> · {t('designed for')} RTO {hours(p.designedRto)}
                     {p.lastExercised ? ` · ${t('exercised')} ${fmtDate(p.lastExercised)}` : ''}
                   </div>
@@ -210,7 +210,7 @@ export function PlanExercisesCard({ rec }: { rec: Rec }) {
       }
     >
       <div className="space-y-3 text-sm">
-        <div className="flex gap-4 text-xs text-zinc-500">
+        <div className="flex gap-4 text-xs text-zinc-500 dark:text-zinc-400">
           <span>
             {t('Last exercised')}: {fmtDate(rec.data.last_exercised) || '—'}
           </span>
@@ -225,7 +225,7 @@ export function PlanExercisesCard({ rec }: { rec: Rec }) {
           </span>
         </div>
         {data.length === 0 ? (
-          <p className="text-zinc-500">
+          <p className="text-zinc-500 dark:text-zinc-400">
             {t('No exercise yet. An approved plan that was never exercised proves nothing.')}
           </p>
         ) : (
@@ -233,7 +233,7 @@ export function PlanExercisesCard({ rec }: { rec: Rec }) {
             {data.map((x) => (
               <li key={x.id} className="py-2">
                 <Link to={`/m/bc_exercises/${x.id}`} className="block hover:text-brand-600">
-                  <div className="text-xs text-zinc-500">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     <span className="font-mono">{x.ref}</span> · {kind.label(x.kind)} ·{' '}
                     {x.status === 'held'
                       ? fmtDate(x.held_on)
@@ -337,7 +337,7 @@ export function PlanExercisesCard({ rec }: { rec: Rec }) {
                 <FormRow label={t('Lessons learned')}>
                   <textarea className="input" rows={3} value={f.lessons} onChange={set('lessons')} />
                 </FormRow>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   {t(
                     'Only a measured recovery time proves the recovery objectives. The result becomes evidence for the controls linked to this plan.',
                   )}

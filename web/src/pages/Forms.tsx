@@ -69,12 +69,13 @@ function RequestTable({ rows }: { rows: any[] }) {
               </td>
               <td className="td">
                 {r.recipient_name}
-                <span className="block text-xs text-zinc-500">{r.recipient_email}</span>
+                <span className="block text-xs text-zinc-500 dark:text-zinc-400">{r.recipient_email}</span>
               </td>
               <td className="td">
                 {r.record_id ? (
                   <Link className="hover:text-brand-600" to={`/m/${r.record_module}/${r.record_id}`}>
-                    <span className="font-mono text-xs text-zinc-500">{r.record_ref}</span> {r.record_title}
+                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{r.record_ref}</span>{' '}
+                    {r.record_title}
                   </Link>
                 ) : (
                   '—'
@@ -83,8 +84,8 @@ function RequestTable({ rows }: { rows: any[] }) {
               <td className="td">
                 <Badge color={statusColor(r.status)}>{t(r.status)}</Badge>
               </td>
-              <td className="td text-zinc-500 tabular-nums">{fmtDate(r.created_at)}</td>
-              <td className="td text-zinc-500 tabular-nums">{fmtDate(r.due_date) || '—'}</td>
+              <td className="td text-zinc-500 tabular-nums dark:text-zinc-400">{fmtDate(r.created_at)}</td>
+              <td className="td text-zinc-500 tabular-nums dark:text-zinc-400">{fmtDate(r.due_date) || '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -134,8 +135,8 @@ export function Forms() {
               <h3 className="font-semibold">{f.name}</h3>
               {!f.active && <Badge>{t('Archived')}</Badge>}
             </div>
-            <p className="mt-1 line-clamp-2 min-h-10 text-sm text-zinc-500">{f.description}</p>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-500">
+            <p className="mt-1 line-clamp-2 min-h-10 text-sm text-zinc-500 dark:text-zinc-400">{f.description}</p>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-500 dark:text-zinc-400">
               <span>
                 {f.fields.filter((x: any) => !['section', 'info'].includes(x.type)).length}{' '}
                 {t('Questions').toLowerCase()}
@@ -162,7 +163,9 @@ export function Forms() {
       <Card title={t('Requests')} pad={false}>
         {requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}
         {(requests.data?.length ?? 0) >= 300 && (
-          <p className="border-t px-5 py-2 text-xs text-zinc-500">{t('The 300 latest requests are shown.')}</p>
+          <p className="border-t px-5 py-2 text-xs text-zinc-500 dark:text-zinc-400">
+            {t('The 300 latest requests are shown.')}
+          </p>
         )}
       </Card>
       {sending && (
@@ -244,7 +247,7 @@ export function FormEditor() {
     <>
       <Link
         to="/forms"
-        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t('Forms')}
@@ -336,7 +339,7 @@ export function FormEditor() {
               {fields.map((q, i) => (
                 <div key={i} className="rounded-lg border p-3">
                   <div className="flex flex-wrap items-start gap-2">
-                    <span className="mt-2 w-5 text-xs text-zinc-400 tabular-nums">{i + 1}</span>
+                    <span className="mt-2 w-5 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">{i + 1}</span>
                     <input
                       className="input min-w-48 flex-1"
                       placeholder={t('Label')}
@@ -424,7 +427,9 @@ export function FormEditor() {
             <Card title={t('Requests')} pad={false}>
               {requests.data ? <RequestTable rows={requests.data} /> : <Spinner />}
               {(requests.data?.length ?? 0) >= 300 && (
-                <p className="border-t px-5 py-2 text-xs text-zinc-500">{t('The 300 latest requests are shown.')}</p>
+                <p className="border-t px-5 py-2 text-xs text-zinc-500 dark:text-zinc-400">
+                  {t('The 300 latest requests are shown.')}
+                </p>
               )}
             </Card>
           )}
@@ -477,42 +482,55 @@ export function FormEditor() {
 }
 
 export function AnswerList({ fields, answers }: { fields: FormField[]; answers: Record<string, any> }) {
+  // A heading or a note between two questions cannot stand inside a list of questions and answers. So every run of
+  // questions is a list of its own, and a heading or a note stands between two lists.
+  const parts: { at: number; between?: FormField; questions: { at: number; q: FormField }[] }[] = [];
+  fields.forEach((q, at) => {
+    if (q.type === 'section' || q.type === 'info') return parts.push({ at, between: q, questions: [] });
+    if (!parts.length || parts[parts.length - 1].between) parts.push({ at, questions: [] });
+    parts[parts.length - 1].questions.push({ at, q });
+  });
   return (
-    <dl className="space-y-4">
-      {fields.map((q, i) => {
-        if (q.type === 'section')
-          return (
-            <h3 key={i} className="border-b pt-2 pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-              {q.label}
-            </h3>
-          );
-        if (q.type === 'info')
-          return (
-            <p key={i} className="text-sm text-zinc-500">
-              {q.label}
-            </p>
-          );
-        const v = answers[q.key!];
-        return (
-          <div key={i}>
-            <dt className="text-sm font-medium">{q.label}</dt>
-            <dd className="mt-0.5 text-sm whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">
-              {v === undefined || v === null ? (
-                <span className="text-zinc-400">—</span>
-              ) : typeof v === 'boolean' ? (
-                t(v ? 'Yes' : 'No')
-              ) : Array.isArray(v) ? (
-                v.join(', ')
-              ) : q.type === 'date' ? (
-                fmtDate(v)
-              ) : (
-                String(v)
-              )}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+    <div className="space-y-4">
+      {parts.map(({ at, between, questions }) =>
+        between?.type === 'section' ? (
+          <h3
+            key={at}
+            className="border-b pt-2 pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400"
+          >
+            {between.label}
+          </h3>
+        ) : between ? (
+          <p key={at} className="text-sm text-zinc-500 dark:text-zinc-400">
+            {between.label}
+          </p>
+        ) : (
+          <dl key={at} className="space-y-4">
+            {questions.map(({ at, q }) => {
+              const v = answers[q.key!];
+              return (
+                <div key={at}>
+                  <dt className="text-sm font-medium">{q.label}</dt>
+                  <dd className="mt-0.5 text-sm whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">
+                    {v === undefined || v === null ? (
+                      <span className="text-zinc-400">—</span>
+                    ) : typeof v === 'boolean' ? (
+                      t(v ? 'Yes' : 'No')
+                    ) : Array.isArray(v) ? (
+                      v.join(', ')
+                    ) : q.type === 'date' ? (
+                      fmtDate(v)
+                    ) : (
+                      String(v)
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        ),
+      )}
+    </div>
   );
 }
 
@@ -542,7 +560,7 @@ export function RequestDetail() {
     <>
       <Link
         to="/forms"
-        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t('Forms')}
@@ -651,7 +669,7 @@ export function RequestDetail() {
                   </dl>
                 </>
               ) : (
-                <p className="text-sm text-zinc-500">—</p>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">—</p>
               )}
               <div
                 className={`mt-4 flex items-start gap-2 rounded-lg p-3 text-sm ${r.sealValid ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-300'}`}

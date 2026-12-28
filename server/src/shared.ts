@@ -194,6 +194,231 @@ export type ReportSchedule = {
   nextOn: string;
 };
 
+// ----- forms -----
+
+export type FormQuestionType =
+  'text' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'yesno' | 'date' | 'number' | 'email' | 'section' | 'info';
+/** A question of a form. `section` is a heading and `info` a text to read: neither is answered. */
+export type FormQuestion = {
+  key: string;
+  label: string;
+  type: FormQuestionType;
+  help?: string;
+  required?: boolean;
+  options?: string[];
+};
+/** A form as it was when a copy of it was sent: later changes to the form do not reach the copy. */
+export type FormSnapshot = {
+  name: string;
+  description: string;
+  intro: string;
+  fields: FormQuestion[];
+  require_signature: boolean;
+};
+/** The answer to one question: text, a number, yes or no, or the choices that were ticked. */
+export type FormAnswer = string | number | boolean | string[] | null;
+/** GET /api/forms: a form with how many copies of it were sent and how many came back. */
+export type FormSummary = {
+  id: string;
+  name: string;
+  description: string;
+  intro: string;
+  fields: FormQuestion[];
+  require_signature: boolean;
+  active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  requests: number;
+  submitted: number;
+};
+/** GET /api/public/forms/:token: what somebody with a personal link sees of the copy that was sent to them. */
+export type PublicFormView = {
+  status: string;
+  /** Null only for a copy whose stored form cannot be read. */
+  form: FormSnapshot | null;
+  answers: Record<string, FormAnswer>;
+  recipientName: string;
+  message: string;
+  dueDate: string | null;
+  submittedAt: string | null;
+  signature: { name: string; signedAt: string; image: string } | null;
+  seal: string | null;
+  orgName: string;
+  locale: 'en' | 'de';
+};
+
+/** GET /api/search: a record whose title or reference matches. */
+export type SearchHit = { id: string; module: string; ref: string; title: string; status: string };
+
+// ----- a report with its data: GET /api/reports/:id `data`, POST /api/report-types/preview -----
+
+/** The timespan of a report, and the one it is compared with. */
+export type ReportPeriod = { start: string; end: string; compareStart: string | null; compareEnd: string | null };
+/** One entry of a list field: the values by the keys of its columns. */
+export type ListRow = Record<string, string | number | null>;
+export type ChartData = { categories: string[]; series: { name: string; values: (number | null)[] }[]; unit?: string };
+/** A list of records as a report shows it: the cells are text, in the order of the columns. */
+export type RecordTable = {
+  module: string;
+  total: number;
+  columns: { key: string; long: boolean; label: string }[];
+  rows: { id: string; ref: string; cells: string[] }[];
+};
+export type RiskRow = {
+  id: string;
+  ref: string;
+  n: number;
+  title: string;
+  likelihood: number | null;
+  impact: number | null;
+  score: number | null;
+  previous: number | null;
+  movement: 'new' | 'worse' | 'better' | 'same';
+  treatment: string;
+  plan: string;
+  owner: string;
+  description: string;
+  status: string;
+  category: string;
+  /** The codes of the threats and weaknesses from the catalogue linked to the risk, for example "G 0.39, W 8". */
+  threats: string;
+};
+/** A risk in the comparison of two days, with its score on each. */
+export type RiskMoved = { ref: string; title: string; from: number | null; to: number | null };
+export type RiskMovement = { added: RiskMoved[]; worsened: RiskMoved[]; improved: RiskMoved[]; closed: RiskMoved[] };
+export type KpiStatus = 'good' | 'warn' | 'bad' | 'none';
+/** A KPI at the end of the period, with the value it is compared with and the samples that draw its trend. */
+export type KpiLine = {
+  id: string;
+  name: string;
+  description: string;
+  unit: string;
+  decimals: number;
+  direction: string;
+  target: number | null;
+  value: number | null;
+  previous: number | null;
+  status: KpiStatus;
+  series: { date: string; value: number }[];
+};
+/** The ratings of a framework at the end of the period, by function or by category. */
+export type MaturityData = {
+  name: string;
+  max: number;
+  average: number | null;
+  previous: number | null;
+  target: number | null;
+  /** The day the comparison shows, if there is one. */
+  snapshot: string | null;
+  rows: { code: string; title: string; average: number | null; target: number | null; previous: number | null }[];
+};
+/** What an assurance block shows. Which one it is depends on the `kind` the editor chose. */
+export type AssuranceData =
+  | {
+      kind: 'acknowledgements';
+      rows: {
+        ref: string;
+        title: string;
+        version: string;
+        total: number;
+        acknowledged: number;
+        rate: number;
+        due: string | null;
+        status: string;
+      }[];
+    }
+  | {
+      kind: 'gaps';
+      /** Set when the period is over: the checks read the records of this day, not of the period. */
+      asOf: string | null;
+      counts: { high: number; medium: number; low: number };
+      rows: { ref: string; title: string; text: string }[];
+    }
+  | { kind: 'controls'; counts: Record<string, number>; applicable: number };
+
+export type CalcField = {
+  type: 'calc';
+  label: string;
+  value: number | null;
+  previous: number | null;
+  unit: string;
+  decimals: number;
+  error?: string;
+};
+export type RecordsField = {
+  type: 'records';
+  label: string;
+  module?: string;
+  /** Whether an author picked the records. If not, they are the ones the filter of the field finds. */
+  chosen: boolean;
+  ids: string[];
+  table: RecordTable;
+};
+export type ListField = {
+  type: 'list';
+  label: string;
+  columns: { key: string; label: string; type: 'text' | 'longtext' | 'number' | 'choice' }[];
+  rows: ListRow[];
+};
+/** A field of a report with its value, as the pages show it. */
+export type ResolvedField =
+  | CalcField
+  | RecordsField
+  | ListField
+  | { type: 'text' | 'longtext' | 'date' | 'choice'; label: string; value: string | null }
+  | { type: 'number'; label: string; value: number | null }
+  | { type: 'boolean'; label: string; value: boolean };
+export type StatData = {
+  value: number | null;
+  previous: number | null;
+  unit: string;
+  decimals: number;
+  good: 'up' | 'down';
+  label?: string;
+};
+export type RiskData = { basis: string; rows: RiskRow[] };
+/** The data of a block, by the type of the block. */
+export type BlockDataOf = {
+  heading: { text: string };
+  text: { text: string };
+  callout: { text: string };
+  image: { src: string };
+  divider: Record<string, never>;
+  toc: Record<string, never>;
+  riskMethod: Record<string, never>;
+  /** `missing`: the block names a field the report type no longer has. */
+  field: ResolvedField | { type: 'missing' };
+  stat: StatData;
+  chart: ChartData;
+  riskMatrix: RiskData;
+  riskTable: RiskData;
+  riskMovement: RiskMovement;
+  kpis: { rows: KpiLine[] };
+  records: RecordTable;
+  maturity: MaturityData;
+  assurance: AssuranceData;
+};
+export type BlockType = keyof BlockDataOf;
+/** The data of a block, or why it could not be filled. */
+export type BlockData = BlockDataOf[BlockType] | { error: string };
+/** A report type filled with the data of a period: everything the pages draw. */
+export type ResolvedReport = {
+  period: ReportPeriod;
+  periodLabel: string;
+  language: 'en' | 'de';
+  title: string;
+  org: string;
+  fields: Record<string, ResolvedField>;
+  /** By the id of the block. */
+  blocks: Record<string, BlockData>;
+  texts: { pages: Record<string, string>; blocks: Record<string, string>; footer: string };
+  /** Permissions the reader lacks for something the report would show. */
+  denied: string[];
+  /** The risk method when the report was made: heat maps and bands of a published report keep it. */
+  scale: RiskMethod;
+};
+
 /** GET /api/risks/:id/score-history: the scores of a risk after each change, oldest first, and the risk appetite (0: none). */
 export type RiskHistory = {
   appetite: number;

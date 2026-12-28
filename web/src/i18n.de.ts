@@ -2071,6 +2071,7 @@ export const more: Record<string, string> = {
     'Wird mit der Umgebungsvariable BASE_URL gesetzt. Wird in E-Mails, in Links für Lieferanten und für Single Sign-on verwendet.',
   'Works with Microsoft Entra ID and any other OpenID Connect provider (Keycloak, Okta, Authentik, Google). Register a web application there and enter this redirect URI:':
     'Funktioniert mit Microsoft Entra ID und jedem anderen OpenID-Connect-Anbieter (Keycloak, Okta, Authentik, Google). Registrieren Sie dort eine Webanwendung und tragen Sie diese Redirect-URI ein:',
+  'Redirect URI': 'Redirect-URI',
   'Client ID': 'Client-ID',
   'No group': 'Keine Gruppe',
   'Groups claim': 'Groups-Claim',

@@ -10,16 +10,28 @@ import {
   FOOTER,
   INK,
   TYPE,
+  errorOf,
+  filled,
   fmtNumber,
   scaleOf,
   scoreFill,
   scoreInk,
   seriesColors,
+  type AssuranceData,
   type Block,
+  type BlockData,
   type Branding,
+  type ChartData,
   type Definition,
+  type Figure,
+  type KpiLine,
+  type MaturityData,
   type Rect,
   type Resolved,
+  type RiskData,
+  type RiskMoved,
+  type RiskMovement,
+  type RiskRow,
 } from './model';
 import {
   KPI_TILE,
@@ -54,7 +66,7 @@ const short = (v: number) =>
       ? `${Math.round(v / 1000)}k`
       : String(+v.toFixed(1));
 
-export type ChartData = { categories: string[]; series: { name: string; values: (number | null)[] }[]; unit?: string };
+export type { ChartData };
 
 function Legend({ items, colors, width }: { items: string[]; colors: string[]; width: number }) {
   return (
@@ -539,13 +551,13 @@ const More = ({ n, lang }: { n: number; lang: string }) =>
 
 // ----- blocks -----
 
-function RiskMatrix({ d, w, h, lang, scale }: { d: any; w: number; h: number; lang: string; scale: RiskMethod }) {
+function RiskMatrix({ d, w, h, lang, scale }: { d: RiskData; w: number; h: number; lang: string; scale: RiskMethod }) {
   const nl = scale.likelihood.length,
     ni = scale.impact.length;
   const axis = 18,
     side = Math.max(60, Math.min(w - axis, h - axis)),
     cell = side / Math.max(nl, ni);
-  const at = new Map<string, any[]>();
+  const at = new Map<string, RiskRow[]>();
   for (const r of d.rows ?? [])
     if (r.likelihood && r.impact) {
       const k = `${r.likelihood}-${r.impact}`;
@@ -714,7 +726,7 @@ function RiskMethodTable({ scale, w, lang }: { scale: RiskMethod; w: number; lan
   );
 }
 
-function Stat({ d, w, h, accent, lang }: { d: any; w: number; h: number; accent: string; lang: string }) {
+function Stat({ d, w, h, accent, lang }: { d: Figure; w: number; h: number; accent: string; lang: string }) {
   const big = Math.max(22, Math.min(50, h * 0.36, w * 0.2));
   const delta = d.value !== null && d.previous !== null && d.previous !== undefined ? d.value - d.previous : null;
   const good = delta === null || delta === 0 || d.good === 'none' ? null : delta > 0 === (d.good !== 'down');
@@ -755,8 +767,8 @@ function Stat({ d, w, h, accent, lang }: { d: any; w: number; h: number; accent:
   );
 }
 
-function Movement({ d, w, h, lang }: { d: any; w: number; h: number; lang: string }) {
-  const groups: [string, string, any[], string][] = [
+function Movement({ d, w, h, lang }: { d: RiskMovement; w: number; h: number; lang: string }) {
+  const groups: [string, string, RiskMoved[], string][] = [
     [tr(lang, 'New', 'Neu'), '#1d4ed8', d.added ?? [], ''],
     [tr(lang, 'Higher', 'Höher'), INK.bad, d.worsened ?? [], '▲'],
     [tr(lang, 'Lower', 'Tiefer'), INK.good, d.improved ?? [], '▼'],
@@ -792,7 +804,7 @@ function Movement({ d, w, h, lang }: { d: any; w: number; h: number; lang: strin
             <span style={{ fontSize: 22, fontWeight: 700, color, lineHeight: 1 }}>{items.length}</span>
             <span style={{ fontSize: TYPE.small, color: INK.soft }}>{label}</span>
           </div>
-          {items.slice(0, fit).map((r: any, i: number) => (
+          {items.slice(0, fit).map((r, i) => (
             <div key={i} style={{ height: 34, fontSize: TYPE.label, lineHeight: '15px' }}>
               <div style={{ ...ellipsis, fontWeight: 600, color: INK.text }}>{r.title}</div>
               <div style={{ color: INK.faint, ...ellipsis }}>
@@ -812,7 +824,7 @@ function Movement({ d, w, h, lang }: { d: any; w: number; h: number; lang: strin
   );
 }
 
-function KpiTiles({ rows, w, accent, lang }: { rows: any[]; w: number; accent: string; lang: string }) {
+function KpiTiles({ rows, w, accent, lang }: { rows: KpiLine[]; w: number; accent: string; lang: string }) {
   const per = tilesPerRow(w),
     tw = (w - (per - 1) * 12) / per;
   const tone: Record<string, string> = { good: INK.good, warn: INK.warn, bad: INK.bad, none: INK.faint };
@@ -856,7 +868,7 @@ function KpiTiles({ rows, w, accent, lang }: { rows: any[]; w: number; accent: s
               : ''}
           </div>
           <div style={{ position: 'absolute', right: 10, bottom: 8 }}>
-            <Spark values={k.series.map((s: any) => s.value)} w={Math.min(96, tw * 0.4)} h={30} color={accent} />
+            <Spark values={k.series.map((s) => s.value)} w={Math.min(96, tw * 0.4)} h={30} color={accent} />
           </div>
         </div>
       ))}
@@ -864,8 +876,8 @@ function KpiTiles({ rows, w, accent, lang }: { rows: any[]; w: number; accent: s
   );
 }
 
-function Maturity({ d, w, h, accent, lang }: { d: any; w: number; h: number; accent: string; lang: string }) {
-  const rows: any[] = d.rows ?? [];
+function Maturity({ d, w, h, accent, lang }: { d: MaturityData; w: number; h: number; accent: string; lang: string }) {
+  const rows = d.rows ?? [];
   if (!rows.length)
     return (
       <Hint w={w} h={h}>
@@ -980,9 +992,11 @@ export const asOfNote = (lang: string, date: string) =>
     `Stand ${date.split('-').reverse().join('.')}, nicht per Ende des Zeitraums`,
   );
 
-function Assurance({ d, w, h, lang }: { d: any; w: number; h: number; lang: string }) {
+/** The open gaps, or how many controls are proven. Confirmations of policies are a table and drawn as one. */
+type Coverage = Exclude<AssuranceData, { kind: 'acknowledgements' }>;
+function Assurance({ d, w, h, lang }: { d: Coverage; w: number; h: number; lang: string }) {
   if (d.kind === 'gaps') {
-    const c = d.counts ?? {};
+    const c: Partial<Record<string, number>> = d.counts ?? {};
     return (
       <div style={{ width: w, height: h, overflow: 'hidden' }}>
         <div style={{ display: 'flex', gap: 16, marginBottom: 8 }}>
@@ -1002,7 +1016,7 @@ function Assurance({ d, w, h, lang }: { d: any; w: number; h: number; lang: stri
             </div>
           )}
         </div>
-        {(d.rows ?? []).slice(0, Math.max(0, Math.floor((h - 56) / 32))).map((r: any, i: number) => (
+        {(d.rows ?? []).slice(0, Math.max(0, Math.floor((h - 56) / 32))).map((r, i) => (
           <div key={i} style={{ height: 32, fontSize: TYPE.label, lineHeight: '15px' }}>
             <div style={{ fontWeight: 600, ...ellipsis }}>
               {r.ref} {r.title}
@@ -1013,7 +1027,7 @@ function Assurance({ d, w, h, lang }: { d: any; w: number; h: number; lang: stri
       </div>
     );
   }
-  const counts = d.counts ?? {},
+  const counts: Partial<Record<string, number>> = d.counts ?? {},
     total = d.applicable || 0;
   if (!total)
     return (
@@ -1065,23 +1079,24 @@ export function BlockBody({
   h: number;
 }) {
   const { block } = placed;
-  const d = data.blocks[block.id],
+  const filling = data.blocks[block.id],
     o = block.options ?? {},
     lang = data.language,
     accent = branding.accent || '#4f46e5';
-  if (d?.error)
+  const error = errorOf(filling);
+  if (error)
     return (
       <Hint w={w} h={h}>
-        {d.error}
+        {error}
       </Hint>
     );
-  if (!d && !['divider', 'toc'].includes(block.type))
+  if (!filling && !['divider', 'toc'].includes(block.type))
     return (
       <Hint w={w} h={h}>
         …
       </Hint>
     );
-  const table = tableOf(block, d, lang);
+  const table = tableOf(block, filling, lang);
   if (table)
     return table.rows.length ? (
       <>
@@ -1101,7 +1116,8 @@ export function BlockBody({
         {tr(lang, 'Nothing to show', 'Keine Einträge')}
       </Hint>
     );
-  switch (block.type) {
+  const f = filled(block, filling);
+  switch (f.type) {
     case 'heading':
       return (
         <div
@@ -1123,12 +1139,12 @@ export function BlockBody({
               color: INK.text,
             }}
           >
-            {d.text}
+            {f.d.text}
           </span>
         </div>
       );
     case 'text': {
-      const ps = paragraphsOf(d.text);
+      const ps = paragraphsOf(f.d.text);
       return (
         <div style={{ textAlign: o.align === 'center' ? 'center' : 'left' }}>
           <Paragraphs
@@ -1164,13 +1180,13 @@ export function BlockBody({
             overflow: 'hidden',
           }}
         >
-          {d.text}
+          {f.d.text}
         </div>
       );
     case 'image':
-      return d.src ? (
+      return f.d.src ? (
         <img
-          src={d.src}
+          src={f.d.src}
           alt=""
           style={{
             width: w,
@@ -1205,6 +1221,7 @@ export function BlockBody({
         </div>
       );
     case 'field': {
+      const d = f.d;
       if (d.type === 'missing')
         return (
           <Hint w={w} h={h}>
@@ -1225,7 +1242,9 @@ export function BlockBody({
         );
       }
       if (d.type === 'calc' || d.type === 'number')
-        return <Stat d={{ ...d, label: d.label, good: 'none' }} w={w} h={h} accent={accent} lang={lang} />;
+        return <Stat d={{ ...d, good: 'none' }} w={w} h={h} accent={accent} lang={lang} />;
+      // A list and chosen records are tables, drawn above.
+      if (d.type === 'list' || d.type === 'records') return null;
       return (
         <div style={{ fontSize: TYPE.body, color: INK.text, lineHeight: TYPE.line }}>
           {d.type === 'boolean'
@@ -1242,16 +1261,17 @@ export function BlockBody({
       );
     }
     case 'stat':
-      return <Stat d={d} w={w} h={h} accent={accent} lang={lang} />;
+      return <Stat d={f.d} w={w} h={h} accent={accent} lang={lang} />;
     case 'chart':
-      return <Chart kind={o.kind ?? 'bar'} data={d} w={w} h={h} accent={accent} />;
+      return <Chart kind={o.kind ?? 'bar'} data={f.d} w={w} h={h} accent={accent} />;
     case 'riskMatrix':
-      return <RiskMatrix d={d} w={w} h={h} lang={lang} scale={scaleOf(data)} />;
+      return <RiskMatrix d={f.d} w={w} h={h} lang={lang} scale={scaleOf(data)} />;
     case 'riskMethod':
       return <RiskMethodTable scale={scaleOf(data)} w={w} lang={lang} />;
     case 'riskMovement':
-      return <Movement d={d} w={w} h={h} lang={lang} />;
+      return <Movement d={f.d} w={w} h={h} lang={lang} />;
     case 'kpis': {
+      const d = f.d;
       const per = tilesPerRow(w);
       const rows = placed.to < 0 ? d.rows : d.rows.slice(placed.from * per, placed.to * per);
       return rows.length ? (
@@ -1266,18 +1286,21 @@ export function BlockBody({
       );
     }
     case 'maturity':
-      return <Maturity d={d} w={w} h={h} accent={accent} lang={lang} />;
+      return <Maturity d={f.d} w={w} h={h} accent={accent} lang={lang} />;
     case 'assurance':
-      return <Assurance d={d} w={w} h={h} lang={lang} />;
+      return f.d.kind === 'acknowledgements' ? null : <Assurance d={f.d} w={w} h={h} lang={lang} />;
     default:
       return null;
   }
 }
 
+/** The label of the field a block shows. */
+const labelOf = (d: BlockData | undefined) => (d && 'label' in d ? (d.label ?? '') : '');
+
 /** The title a block shows above its content: its own, or the label of the field it displays. */
 export const blockTitle = (block: Block, data: Resolved) =>
   data.texts.blocks[block.id] ||
-  (block.type === 'field' && block.options?.showLabel ? (data.blocks[block.id]?.label ?? '') : '');
+  (block.type === 'field' && block.options?.showLabel ? labelOf(data.blocks[block.id]) : '');
 
 export function BlockView({
   placed,

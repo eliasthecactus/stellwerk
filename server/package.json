@@ -22,12 +22,15 @@
     "@fastify/static": "^11.0.0",
     "@fastify/swagger": "^9.10.0",
     "@fastify/swagger-ui": "^6.1.5",
+    "@fastify/type-provider-typebox": "^6.3.1",
     "@peculiar/x509": "^1.14.3",
+    "ajv": "^8.21.0",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.10",
     "jose": "^6.3.1",
     "nodemailer": "^10.6.7",
-    "tar": "^8.2.2"
+    "tar": "^8.2.2",
+    "typebox": "^1.4.13"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

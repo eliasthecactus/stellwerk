@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Copy, Send } from 'lucide-react';
 import { api, type Rec } from '../api';
+import type { FormSummary } from '../../../server/src/shared';
 import { t } from '../i18n';
 import { Button, FormRow, Modal, Toggle, useToast } from './ui';
 
 export function SendFormModal({ record, formId, onClose }: { record?: Rec; formId?: string; onClose: () => void }) {
   const toast = useToast();
-  const forms = useQuery({ queryKey: ['forms'], queryFn: () => api<any[]>('/api/forms') });
+  const forms = useQuery({ queryKey: ['forms'], queryFn: () => api<FormSummary[]>('/api/forms') });
   const suppliers = useQuery({
     queryKey: ['records', 'suppliers', 'pick'],
     queryFn: () => api<{ items: Rec[] }>('/api/records/suppliers?limit=500&sort=title&order=asc'),
