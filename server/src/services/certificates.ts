@@ -9,6 +9,7 @@ import tls from 'node:tls';
 import { all, one, run } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound } from '../http.js';
+import { renewConnections } from './requests.js';
 import type { CertificateView } from '../shared.js';
 
 export type { CertificateView };
@@ -142,6 +143,7 @@ export function applyCertificates(): void {
   base ??= t.getCACertificates('default');
   const own = all<{ pem: string }>('SELECT pem FROM certificates').map((r) => r.pem);
   t.setDefaultCACertificates([...base, ...own]);
+  renewConnections();
 }
 
 // ----- checking a connection -----

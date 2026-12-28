@@ -16,6 +16,8 @@ let admin: Client;
 let server: https.Server;
 let url = '';
 let dir = '';
+/** How often the server was connected to. */
+let connections = 0;
 const pem = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8');
 
 /** A private CA and a server certificate it signed, made with openssl. */
@@ -61,10 +63,11 @@ function makePki() {
 beforeAll(async () => {
   ({ app, admin } = await setup());
   makePki();
-  server = https.createServer({ key: pem('srv.key'), cert: pem('srv.pem') }, (_req, res) => {
-    res.setHeader('connection', 'close');
-    res.end('hello');
+  server = https.createServer({ key: pem('srv.key'), cert: pem('srv.pem') }, (req, res) => {
+    if (!req.url!.startsWith('/kept')) res.setHeader('connection', 'close');
+    setTimeout(() => res.end('hello'), req.url === '/kept/slow' ? 300 : 0);
   });
+  server.on('secureConnection', () => connections++);
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   url = `https://localhost:${(server.address() as AddressInfo).port}`;
 });
@@ -83,9 +86,9 @@ const reach = async () => {
 };
 
 /** The same through a request of a KPI or a workflow step, which makes its own connections. */
-const request = async () => {
+const request = async (path = '') => {
   try {
-    return (await send({ method: 'GET', url, headers: [], bodyType: 'none' })).text;
+    return (await send({ method: 'GET', url: url + path, headers: [], bodyType: 'none' })).text;
   } catch (e: any) {
     return `fail ${e.message}`;
   }
@@ -128,6 +131,23 @@ describe('trusted certificates', () => {
 
     const log = (await admin.get('/api/admin/audit')).body;
     expect(JSON.stringify(log)).toContain('certificate.added');
+  });
+
+  it('stops trusting a removed CA on connections that are still open', async () => {
+    const { id } = (await admin.post('/api/admin/certificates', { content: pem('ca.pem') })).body.added[0];
+    connections = 0;
+    expect(await request('/kept')).toBe('hello');
+    expect(await request('/kept')).toBe('hello');
+    // The second one went over the connection of the first: that is what must not outlive the certificate.
+    expect(connections).toBe(1);
+    // What is under way when the certificate is removed still gets its answer.
+    const underWay = request('/kept/slow');
+    await new Promise((ok) => setTimeout(ok, 100));
+    expect((await admin.del(`/api/admin/certificates/${id}`)).status).toBe(200);
+    expect(await request('/kept')).toMatch(/^fail localhost:\d+ could not be reached/);
+    expect(await underWay).toBe('hello');
+    // Its connection is free again now, and is not used either.
+    expect(await request('/kept')).toMatch(/^fail localhost:\d+ could not be reached/);
   });
 
   it('is for administrators only', async () => {
