@@ -12,6 +12,7 @@ import { getJson, topdeskConfig, topdeskHeaders } from './integrations.js';
 import { getSettings } from './settings.js';
 import { cleanRequest, connectionChoices, fetchItems, type RequestInput, type RequestSpec } from './requests.js';
 import type { KpiRow, KpiValueRow, RecordRow } from '../rows.js';
+import type { KpiStatus } from '../shared.js';
 
 // ----- definition -----
 
@@ -632,7 +633,7 @@ export async function evaluate(def: Definition): Promise<{ value: number; measur
 
 // ----- storage -----
 
-export type KpiStatus = 'good' | 'warn' | 'bad' | 'none';
+export type { KpiStatus };
 export function statusOf(
   k: { direction: string; target: number | null; warn: number | null },
   value: number | null | undefined,
