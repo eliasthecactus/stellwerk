@@ -129,19 +129,6 @@ function describeFromSchemas(paths: Record<string, Record<string, unknown>>, rou
  * written here for the others, and from the module registry for the fields of a record.
  */
 export function buildOpenApi(routes: RouteEntry[] = []): object {
-  const moduleParam = {
-    name: 'module',
-    in: 'path',
-    required: true,
-    schema: { type: 'string', enum: modules.map((m) => m.key) },
-  };
-  const recordParam = {
-    name: 'id',
-    in: 'path',
-    required: true,
-    description: 'Record id or reference such as RSK-0001',
-    schema: { type: 'string' },
-  };
   const dataSchemas = Object.fromEntries(
     modules.map((m) => [
       `${m.key}_data`,
@@ -221,136 +208,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
       },
     ],
     paths: {
-      '/api/integrations': {
-        get: {
-          tags: ['Integrations'],
-          summary: 'Which connections are switched on (AI, d.3, TOPdesk, Tenable)',
-          responses: ok('Status'),
-        },
-      },
-      '/api/integrations/{source}/search': {
-        parameters: [
-          {
-            name: 'source',
-            in: 'path',
-            required: true,
-            schema: { type: 'string', enum: ['d3', 'topdesk', 'tenable'] },
-          },
-        ],
-        get: {
-          tags: ['Integrations'],
-          summary: 'Search documents in d.3, assets and tickets in TOPdesk, or vulnerabilities and assets in Tenable',
-          parameters: [
-            {
-              name: 'kind',
-              in: 'query',
-              required: true,
-              schema: { type: 'string', enum: ['document', 'asset', 'incident', 'vulnerability'] },
-            },
-            { name: 'q', in: 'query', required: true, schema: { type: 'string' } },
-          ],
-          responses: ok('Matches', {
-            type: 'object',
-            properties: { items: { type: 'array', items: ref('ExternalReference') } },
-          }),
-        },
-      },
-      '/api/records/{module}/{id}/references': {
-        parameters: [moduleParam, recordParam],
-        get: {
-          tags: ['Integrations'],
-          summary: 'External references of a record',
-          responses: ok('References', { type: 'array', items: ref('ExternalReference') }),
-        },
-        post: {
-          tags: ['Integrations'],
-          summary: 'Reference a d.3 document, a TOPdesk asset or ticket, or a Tenable vulnerability or asset',
-          description:
-            'Only the reference is stored. Give `lookup` (id, ticket number, asset name, Tenable plugin ID or a pasted link) to have the object fetched from the other system, or `external_id` and `title` from a search result.',
-          requestBody: json({
-            type: 'object',
-            required: ['source', 'kind'],
-            properties: {
-              source: { type: 'string', enum: ['d3', 'topdesk', 'tenable'] },
-              kind: { type: 'string', enum: ['document', 'asset', 'incident', 'vulnerability'] },
-              lookup: { type: 'string' },
-              external_id: { type: 'string' },
-              title: { type: 'string' },
-              url: { type: 'string' },
-              meta: { type: 'object' },
-            },
-          }),
-          responses: { 201: { description: 'Created', ...json(ref('ExternalReference')) } },
-        },
-      },
-      '/api/records/{module}/{id}/references/refresh': {
-        parameters: [moduleParam, recordParam],
-        post: {
-          tags: ['Integrations'],
-          summary: 'Check the references of a record',
-          description:
-            'Reads the referenced d.3 documents and TOPdesk assets and tickets again, at most every 15 minutes per reference, and never writes to d.3 or TOPdesk. What is found refreshes the copy kept here. What the other system no longer has gets `gone_at` and keeps its last copy. The server also checks every reference once a day in the background.',
-          responses: ok('References', { type: 'array', items: ref('ExternalReference') }),
-        },
-      },
-      '/api/references/{id}': {
-        parameters: [idParam],
-        delete: { tags: ['Integrations'], summary: 'Remove an external reference', responses: ok('Deleted') },
-      },
-      '/api/references/{id}/role': {
-        parameters: [idParam],
-        put: {
-          tags: ['Integrations'],
-          summary: 'Mark a d.3 document as the source of a policy',
-          description:
-            'A policy has at most one source document, so the mark moves from the previous one. Its d.3 version and state are compared with the policy in the gap checks. `null` takes the mark away.',
-          requestBody: json({
-            type: 'object',
-            required: ['role'],
-            properties: { role: { type: ['string', 'null'], enum: ['source', null] } },
-          }),
-          responses: ok('Reference', ref('ExternalReference')),
-        },
-      },
-      '/api/ai/assist': {
-        post: {
-          tags: ['Integrations'],
-          summary: 'Rewrite, expand, shorten or draft the text of a field',
-          description:
-            'Returns the new text and saves nothing. With `module` and `recordId` the other fields of the record and its links are given to the model as context.',
-          requestBody: json({
-            type: 'object',
-            required: ['action'],
-            properties: {
-              action: {
-                type: 'string',
-                enum: [
-                  'rewrite',
-                  'expand',
-                  'shorten',
-                  'proofread',
-                  'formal',
-                  'simplify',
-                  'translate_de',
-                  'translate_en',
-                  'draft',
-                  'custom',
-                ],
-              },
-              text: { type: 'string' },
-              instruction: { type: 'string', description: 'Required for `custom`, optional otherwise' },
-              module: { type: 'string' },
-              recordId: { type: 'string' },
-              field: { type: 'string' },
-              draft: { type: 'object', description: 'Unsaved values of the form: title, status, data' },
-            },
-          }),
-          responses: ok('Text', {
-            type: 'object',
-            properties: { text: { type: 'string' }, model: { type: 'string' } },
-          }),
-        },
-      },
       ...(
         [
           [
@@ -462,18 +319,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
             },
           ],
           ['get', '/api/forms/meta', 'Question types a form can have'],
-          [
-            'get',
-            '/api/people/search',
-            'People for a field that names people (parameter q): users, and people of the Microsoft 365 tenant when that connection is on',
-          ],
-          ['post', '/api/admin/settings/test-ai', 'Check the connection to the AI provider'],
-          [
-            'post',
-            '/api/admin/settings/test-integration',
-            'Check the connection to d.3, TOPdesk, Microsoft 365 or Tenable',
-            { required: ['source'], properties: { source: { enum: ['d3', 'topdesk', 'm365', 'tenable'] } } },
-          ],
           [
             'get',
             '/api/admin/access',
