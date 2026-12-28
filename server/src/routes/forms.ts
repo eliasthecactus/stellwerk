@@ -334,7 +334,8 @@ export function registerFormRoutes(app: App): void {
               rec.id AS record_id, rec.ref AS record_ref, rec.title AS record_title, rec.module AS record_module
        FROM form_requests fr JOIN forms f ON f.id = fr.form_id LEFT JOIN records rec ON rec.id = fr.record_id
        ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY fr.created_at DESC`,
-      ...params,
+      // As one list, not behind `...`: see `db.ts`.
+      params,
     )
       .filter((r) => {
         if (!seen.has(r.record_id)) seen.set(r.record_id, visible(user, r.record_id));
