@@ -13,7 +13,7 @@ import { config } from './config.js';
 import { db, migrate, one, run } from './db.js';
 import { HttpError, decodedPath } from './http.js';
 import { schemaError, validatorCompiler } from './validation.js';
-import type { RouteEntry } from './schemas.js';
+import { everybody, type RouteEntry } from './schemas.js';
 import { ensureAdmin, registerAuth } from './auth.js';
 import { registerRecordRoutes } from './routes/records.js';
 import { registerAdminRoutes } from './routes/admin.js';
@@ -184,7 +184,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerAccessRoutes(app);
 
   // The description is built for every request, so registers added in the interface show up at once.
-  app.get('/api/openapi.json', async () => buildOpenApi(routes));
+  const description = { summary: 'This description, with the registers as they are now', security: everybody };
+  app.get('/api/openapi.json', { schema: description }, async () => buildOpenApi(routes));
   await app.register(swagger, { mode: 'static', specification: { document: buildOpenApi(routes) as any } });
   await app.register(swaggerUi, {
     routePrefix: '/api/docs',

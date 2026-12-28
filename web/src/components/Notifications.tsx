@@ -96,7 +96,7 @@ export function NotificationBell() {
             )}
           </div>
           {!data || data.items.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-zinc-500">{t('Nothing new.')}</p>
+            <p className="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">{t('Nothing new.')}</p>
           ) : (
             <ul className="max-h-[26rem] divide-y overflow-y-auto">
               {data.items.map((n) => (
@@ -121,7 +121,9 @@ export function NotificationBell() {
                         {n.ref ? `${n.ref} ` : ''}
                         {n.title}
                       </span>
-                      <span className="block text-xs text-zinc-500 tabular-nums">{fmtDateTime(n.created_at)}</span>
+                      <span className="block text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                        {fmtDateTime(n.created_at)}
+                      </span>
                     </span>
                   </button>
                 </li>

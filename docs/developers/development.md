@@ -57,7 +57,7 @@ The linter is [Oxlint](https://oxc.rs/docs/guide/usage/linter) with type informa
 | Error | Stops continuous integration. `npm run lint` shows only these. |
 | Warning | Known debt, listed in the configuration with its reason. `npm run lint:all` shows these too, and so does an editor with the Oxc extension. |
 
-`any` is such a debt. It is a warning in general and an error where the code is free of it: `server/src/services` and `server/src/db.ts`. The routes and the web app follow.
+`any` is such a debt. It is a warning in general and an error where the code is free of it: `server/src/services`, `server/src/db.ts`, and the routes with what checks their requests (`server/src/routes`, `auth.ts`, `access.ts`, `schemas.ts`, `validation.ts`). A request has the types of the schema of its route, so a route needs no cast to read one. The first of the web app is free of it as well: the report builder (`web/src/report`), the public form and a few files more. The pages follow, and the list in `.oxlintrc.json` grows with them.
 
 A promise that is started and left alone on purpose is marked with `void`, as in `void qc.invalidateQueries(...)`. To switch a rule off for one line, write the reason next to it:
 
@@ -115,7 +115,9 @@ A failed test leaves a trace in `e2e/results`, which replays it step by step: `n
 | `public-form.spec.ts` | A supplier fills in, signs and submits a form without an account |
 | `language.spec.ts` | Switching to German |
 | `error-card.spec.ts` | The card for a page that fails to render, and for a tab from before an update |
-| `accessibility.spec.ts` | An [axe](https://github.com/dequelabs/axe-core) scan of the sign-in page, the dashboard and a record page. A finding rated serious or critical fails. Other pages are not scanned. |
+| `accessibility.spec.ts` | An [axe](https://github.com/dequelabs/axe-core) scan of every page, in the light and in the dark theme. A finding rated serious or critical fails. |
+
+The accessibility scan opens every page a signed-in administrator can reach, a list and a record of each register, each tab of the settings, and the three pages for people without an account. It runs in Chromium only, because what axe reads hardly depends on the engine and two hundred pages take a few minutes. It does not open what is behind a click (a dialog, a menu, a tab without an address of its own), and it reads each page at one window size. A new page is one line in the list at the top of `accessibility.spec.ts`. A rule that is left out for a page stands there with its reason: at present the contrast on the two pages that draw a report in the colours of the reports, and on the settings tab that shows the heat map of the risk method.
 
 When you add a test:
 
@@ -136,7 +138,8 @@ The integrations (Microsoft 365, d.3, TOPdesk, Tenable) and mail are not exercis
 | `server/src/routes/` | HTTP routes by topic |
 | `server/src/services/` | The logic behind them |
 | `server/src/schemas.ts`, `server/src/validation.ts` | What a route expects: the pieces of a schema that more than one route uses, and the check of a request against the schema of its route |
-| `server/src/openapi.ts` | The OpenAPI description: written from the schemas of the routes that have one, and by hand for the others. A test fails when a route is missing from it. |
+| `server/src/openapi.ts` | The OpenAPI description: every operation is written from the schema of its route. What is said once for all of them is here: the groups, how to sign in, and the shapes more than one route answers with. A test fails when a route is missing from it. |
+| `server/src/shared.ts` | What the API answers with, as types that the server and the web app both read: a change to an answer is a type error where a page uses it. Types only, and no import of its own, because the web app reads it too. |
 | `server/src/mcp.ts` | The MCP endpoint and its tools |
 | `server/src/access.ts`, `server/src/services/acl.ts` | The access rules: the request hook, and the rule logic |
 | `server/test/` | Tests |
@@ -195,13 +198,28 @@ What to know when writing one:
 
 - A property the schema does not name is dropped before the handler sees the request. It is not refused, so a client that sends more keeps working.
 - A body is taken as it was sent: `5` is not text. In a query and in an address everything arrives as text, so there `Type.Integer()` reads `20` as a number.
-- Somebody who is not signed in gets 401 before the request is checked. A route for everybody says `security: []` in its schema.
+- Somebody who is not signed in gets 401 before the request is checked. A route for everybody says `security: everybody` in its schema (`[]`, from `schemas.ts`). A personal link takes its secret as `TokenParams`.
+- The schema is checked before the handler looks whether the thing asked for exists, and before it looks at the permission (`need`). A request of the wrong kind for a record or a link that does not exist answers 400, a proper one 404. Somebody who is signed in without the permission gets 400 for a request of the wrong kind and 403 for a proper one: the message says no more than the API reference does.
 - A permission that depends on what was sent, such as the register named in the body, is still checked in the handler, after the schema.
-- `Text(max)` is text that must be there. Cutting off the spaces around it is the handler's part (`trim()`), which a schema cannot do. `Nullable(...)` is for a field the web app sends as `null` when somebody emptied it.
-- A format (`email`, `date`, `date-time`) is defined in `server/src/validation.ts`. One that is not defined there stops the server at its start.
-- Answers get no schema. The server would drop every property of an answer that the schema does not name, without a word.
+- A request without any body is read as an empty one (`{}`) where the body of the route requires nothing, so a call such as `POST …/snapshots` works with or without one. Where the body requires a property, the answer names the first: `name is required`. A body that is there and is no object is refused in both cases.
+- `Text(max)` is text that must be there. Cutting off the spaces around it is the handler's part (`trim()`), which a schema cannot do. `Nullable(...)` is for a field the web app sends as `null` when somebody emptied it, and `Emptyable(...)` where empty text has emptied it so far as well. `Loose()` is text that may be left out or be `null`, `Ids(...)` a list of ids, and `OneOf(words, description)` one of a fixed list of words, which the answer to a wrong one then names.
+- Two shapes that more than one part of the application takes are in `schemas.ts` as well: `audience` (the groups, users and people outside the organisation something goes to, as properties to put among those of a body) and `Reference` (a document or an object in another system). A route that makes something says `answers: created()`, so the API reference lists 201.
+- A check with words of its own stays where it is, in the handler or in the service behind it, and the schema then only says the kind: the sign-in page sends an address as it was typed and gets `Enter an email address` for one that is none, so its schema says text, not `Email`. A backup schedule says `weekday` is a whole number, and the service goes on saying `weekday is 0 (Sunday) to 6`. Put the range into the `description`, so the API reference has it too.
+- Before you make a value strict, look at what the route did with it so far and at the tests that hold it to that. A page size out of its range is capped, not refused, and a user is switched off by `false`, `0` or empty text alike: the schema names those kinds, and the handler reads them as before.
+- A format (`email`, `date`, `date-time`) is defined in `server/src/validation.ts`. One that is not defined there stops the server at its start. A day is taken only if the calendar has it: the 30th of February is refused. `password`, as in `Password()`, checks nothing: it tells the API reference to hide what is typed.
+- A part whose shape is decided while the server runs, such as the answers to a form somebody built, is `Type.Record(Type.String(), Type.Unknown())`: an object that keeps whatever it holds. The code behind the route checks it against the definition.
+- A part that the code behind the route reads in its own, forgiving way and refuses in its own words is such an object too: the access rules to try take a list of addresses as a list or as text with commas, as saving them does. When `openapi.ts` describes the shape of that part once for all routes, the route names it next to its body, `shapes: { access: 'Access' }`, and the API reference shows that shape under the property. The check of the request does not look at `shapes`.
+- A choice (`Type.Union`) between two objects, between an object and a free-form one, or between two lists of objects stops the server at its start. The check would drop what the first branch does not name before it tries the second. Say it as one object with the properties of both, and let the handler look at which belong together. A value or nothing, such as `Nullable(Type.Object(...))`, is fine, and so is any choice whose branches take different kinds of value.
+- Objects put together with `Type.Intersect` stop the server at its start for the same reason: each part would drop what the other names, and a request would arrive empty without a word. Say them as one object: `Type.Object({ ...Paging.properties, search: Type.Optional(Type.String()) })`.
+- In a query, every value is text and of a name given twice the last one counts, so a query is never refused for holding a list. A number with nothing after its `=`, such as `limit=`, is refused by `Type.Integer()`. Where a list read that as nothing given, `Nullable(Type.Integer())` still does.
+- A parameter whose name is not fixed, such as the filter `f.<field>` of a list of records, is an entry under `patternProperties` of the query: what fits the pattern is kept, everything else is dropped as usual. Its `title` is the name the API reference lists it under.
+- An id in an address is `IdParams`, or `IdOf('The id of the control, or its reference such as CTL-0001')` where the reference should say what it is the id of. `ModuleParams` and `RecordParams` are the `:module` and the `:module/:id` of a record. For a parameter called `module` the API reference lists the registers there are. The schema cannot: they are known only while the server runs.
+- A route that takes a file names no `body`: a schema does not check a file, and the handler reads it with `req.file()`. It says `consumes: ['multipart/form-data']` instead, and the API reference shows the form with its part `file`.
+- A value whose kind depends on what stands next to it cannot be said in the schema of the route: the value of an operation of a SCIM patch is text for a name and a list for the members. The schema says `Type.Unknown()` there, and the handler checks the value once it knows where it goes, with `problemWith(schema, { displayName: value })` from `server/src/validation.ts`: the same rules and the same words. Never read such a value with `String(...)`: an object becomes the text `[object Object]`.
+- Provisioning (`routes/scim.ts`) is the one place that is not for a signed-in user and still not for everybody: it asks for a token of its own in a hook of its own, which runs before a request is checked, and it answers in the error format of SCIM. Its routes have schemas without a `summary`, so they stay out of the API reference.
+- Answers get no schema. The server would drop every property of an answer that the schema does not name, without a word. What a route answers with can be said for the reader of the API reference alone, in `answers`: `answers: { 302: 'Redirect' }`, or `{ 200: { description: 'Token', schema: … } }` to show a shape. The server neither checks an answer against it nor cuts anything from one. Left out, the reference says "Result". `shape('Record')` stands for a shape that `openapi.ts` describes once for all routes, and `produces: ['text/csv']` says that the answer is a file of that kind.
 
-Most routes do not have a schema yet and are described by hand in `server/src/openapi.ts`. When you give one a schema, take its entry out there. The test `server/test/openapi.test.ts` compares the description with the registered routes in both directions, fails when a route is described in both places, and counts the routes with a body that no schema checks: that number may only fall.
+No route is described by hand: `server/src/openapi.ts` holds no operation of its own. The test `server/test/openapi.test.ts` compares the description with the registered routes in both directions, fails when a route under `/api/` has no `summary`, and fails when the description shows a body for a route whose schema names none.
 
 ### Adding a page
 
@@ -209,6 +227,7 @@ Most routes do not have a schema yet and are described by hand in `server/src/op
 2. Register it there with `lazy()`, as the others are. The browser then fetches it when somebody opens it. Only sign-in, the dashboard, My work, the registers and a record are part of the first download, because almost every visit opens one of them.
 3. A piece that an always-loaded page shows as well, such as a tile on the dashboard or a card on a record, belongs in `web/src/components/`. If the dashboard imports it from the file of a page, that whole page is part of the first download again. The test `web/src/first-download.test.ts` fails and names both files. A type is imported with `import type`, which the build removes.
 4. Add the German texts to `web/src/i18n.de.ts`. A test fails when one is missing.
+5. Describe what the page reads from the API in `server/src/shared.ts`, let the server answer with that type, and read it with `api<TheType>('/api/…')`. An answer that is not described is `any` in the browser, and nothing notices when it changes.
 
 The build prints the size of every file and warns above 600 kB. React, the router and the query cache are in a file of their own (`vendor`), which keeps its name as long as those libraries stay the same, so browsers do not fetch it again after an update.
 

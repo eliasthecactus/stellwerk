@@ -34,7 +34,7 @@ export function VisibilityRow({
         </span>
         {editable && (
           <button
-            className="shrink-0 text-xs text-brand-600 hover:underline"
+            className="shrink-0 text-xs text-brand-600 hover:underline dark:text-brand-400"
             onClick={() => {
               setGroups(rec.restricted_to ?? []);
               setOpen(true);
@@ -178,7 +178,7 @@ export function RiskAcceptanceCard({ rec }: { rec: Rec }) {
                 {a.revoked_at ? t('revoked') : a.current ? t('in force') : t('no longer in force')}
               </Badge>
               {!a.sealValid && <Badge color="red">{t('Seal broken')}</Badge>}
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {a.accepted_by_name} · {fmtDateTime(a.accepted_at)} · {t('Score')} {a.score ?? '—'}
                 {a.valid_until ? ` · ${t('until')} ${fmtDate(a.valid_until)}` : ''}
               </span>
@@ -186,7 +186,7 @@ export function RiskAcceptanceCard({ rec }: { rec: Rec }) {
             <p className="whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">{a.reason}</p>
             {may && !a.revoked_at && (
               <button
-                className="mt-1 text-xs text-zinc-500 hover:text-red-600 hover:underline"
+                className="mt-1 text-xs text-zinc-500 hover:text-red-600 hover:underline dark:text-zinc-400"
                 onClick={async () => {
                   if (await ask(t('Revoke this acceptance?'))) revoke.mutate(a.id);
                 }}
@@ -274,7 +274,7 @@ export function DeadlinesCard({ rec, deadlines, editable }: { rec: Rec; deadline
               <span>{d.name}</span>
               <Badge color={DEADLINE_STATE[d.state][1]}>{t(DEADLINE_STATE[d.state][0])}</Badge>
             </div>
-            <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
+            <div className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
               <span className="flex items-center gap-1">
                 <Clock className="size-3" />
                 {d.done_at
@@ -283,7 +283,7 @@ export function DeadlinesCard({ rec, deadlines, editable }: { rec: Rec; deadline
               </span>
               {editable && (
                 <button
-                  className="text-brand-600 hover:underline"
+                  className="text-brand-600 hover:underline dark:text-brand-400"
                   disabled={mark.isPending}
                   onClick={() => mark.mutate({ rule: d.rule, done: !d.done_at })}
                 >
@@ -404,7 +404,7 @@ export function RiskHistoryCard({ rec }: { rec: Rec }) {
       </svg>
       <table className="mt-3 w-full text-xs">
         <thead>
-          <tr className="border-b text-left text-zinc-500">
+          <tr className="border-b text-left text-zinc-500 dark:text-zinc-400">
             <th className="py-1 font-medium">{t('Date')}</th>
             <th className="py-1 font-medium">{t('Inherent')}</th>
             <th className="py-1 font-medium">{t('Residual')}</th>
@@ -426,7 +426,7 @@ export function RiskHistoryCard({ rec }: { rec: Rec }) {
         </tbody>
       </table>
       {pts.length > 12 && (
-        <p className="mt-2 text-xs text-zinc-500">
+        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
           {t('The 12 latest changes are listed. The history has all of them.')}
         </p>
       )}
@@ -445,7 +445,7 @@ function DecisionRow({ d }: { d: ReviewDecision }) {
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate">{d.title}</span>
-          <span className="block text-xs text-zinc-500">
+          <span className="block text-xs text-zinc-500 dark:text-zinc-400">
             {d.ref}
             {d.owner ? ` · ${d.owner}` : ''}
             {d.due_date && (
@@ -501,7 +501,7 @@ export function ReviewDecisionsCard({ rec }: { rec: Rec }) {
       }
     >
       {data.decisions.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-zinc-500">
+        <p className="px-5 py-4 text-sm text-zinc-500 dark:text-zinc-400">
           {t('No decisions recorded yet. Each decision becomes a task with an owner and a due date.')}
         </p>
       ) : (
@@ -514,11 +514,11 @@ export function ReviewDecisionsCard({ rec }: { rec: Rec }) {
       {(p || data.carried.length > 0) && (
         <div className="border-t">
           <div className="px-5 pt-4 pb-2">
-            <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+            <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
               {t('Open from earlier reviews')}
             </h3>
             {p && (
-              <p className="mt-1 text-xs text-zinc-500">
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {t('Previous review')}:{' '}
                 <Link to={`/m/audits/${p.id}`} className="hover:text-brand-600 dark:hover:text-brand-400">
                   {p.ref}, {fmtDate(p.date)}
@@ -531,7 +531,9 @@ export function ReviewDecisionsCard({ rec }: { rec: Rec }) {
             )}
           </div>
           {data.carried.length === 0 ? (
-            <p className="px-5 pb-4 text-sm text-zinc-500">{t('Nothing is open from earlier reviews.')}</p>
+            <p className="px-5 pb-4 text-sm text-zinc-500 dark:text-zinc-400">
+              {t('Nothing is open from earlier reviews.')}
+            </p>
           ) : (
             <ul className="divide-y border-t">
               {data.carried.map((d) => (

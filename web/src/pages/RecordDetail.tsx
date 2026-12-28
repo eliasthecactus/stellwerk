@@ -95,9 +95,9 @@ function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
                   className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800"
                   onClick={() => link.mutate(r.id)}
                 >
-                  <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{r.ref}</span>
+                  <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{r.ref}</span>
                   <span className="flex-1 truncate">{r.title}</span>
-                  <span className="text-xs text-zinc-400">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
                     {L(meta.modules.find((m) => m.key === r.module)?.label)}
                   </span>
                 </button>
@@ -298,7 +298,7 @@ export function RecordDetail() {
     <>
       <Link
         to={list ?? `/m/${mod.key}`}
-        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {L(mod.labelPlural)}
@@ -306,7 +306,7 @@ export function RecordDetail() {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mb-1 flex items-center gap-2">
-            <span className="font-mono text-xs text-zinc-500">{rec.ref}</span>
+            <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{rec.ref}</span>
             <StatusBadge mod={mod} status={rec.status} />
           </div>
           <h1 className="text-xl font-semibold tracking-tight">{rec.title}</h1>
@@ -345,7 +345,7 @@ export function RecordDetail() {
               {sections.map((s, i) => (
                 <div key={i}>
                   {s.title && (
-                    <h3 className="mb-3 border-b pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+                    <h3 className="mb-3 border-b pb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                       {s.title}
                     </h3>
                   )}
@@ -396,13 +396,17 @@ export function RecordDetail() {
           >
             {tab === 'comments' ? (
               <div className="p-5">
-                {rec.comments.length === 0 && <p className="mb-4 text-sm text-zinc-500">{t('No comments yet.')}</p>}
+                {rec.comments.length === 0 && (
+                  <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">{t('No comments yet.')}</p>
+                )}
                 <ul className="mb-4 space-y-4">
                   {rec.comments.map((c) => (
                     <li key={c.id} className="text-sm">
                       <div className="mb-0.5 flex items-baseline gap-2">
                         <span className="font-medium">{c.user_name}</span>
-                        <span className="text-xs text-zinc-500 tabular-nums">{fmtDateTime(c.created_at)}</span>
+                        <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                          {fmtDateTime(c.created_at)}
+                        </span>
                       </div>
                       <p className="whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">{c.body}</p>
                     </li>
@@ -441,8 +445,10 @@ export function RecordDetail() {
                   <li key={a.seq} className="px-5 py-3 text-sm">
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="font-medium">{a.actor}</span>
-                      <span className="font-mono text-xs text-zinc-500">{a.action}</span>
-                      <span className="ml-auto text-xs text-zinc-500 tabular-nums">{fmtDateTime(a.ts)}</span>
+                      <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{a.action}</span>
+                      <span className="ml-auto text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                        {fmtDateTime(a.ts)}
+                      </span>
                     </div>
                     {a.details?.changes && (
                       <ul className="mt-1.5 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
@@ -466,7 +472,7 @@ export function RecordDetail() {
                   </li>
                 ))}
                 {activity.data.length >= 200 && (
-                  <li className="px-5 py-3 text-xs text-zinc-500">
+                  <li className="px-5 py-3 text-xs text-zinc-500 dark:text-zinc-400">
                     {t('The 200 latest entries are shown. The audit log has all of them.')}
                   </li>
                 )}
@@ -516,7 +522,7 @@ export function RecordDetail() {
               <VisibilityRow rec={rec} editable={editable} onChange={(v) => patch.mutate({ restricted_to: v })} />
             </dl>
             {/* A list of its own: a term and its value may be grouped in one element inside a list, not in two. */}
-            <dl className="mt-4 grid grid-cols-2 gap-3 text-xs text-zinc-500">
+            <dl className="mt-4 grid grid-cols-2 gap-3 text-xs text-zinc-500 dark:text-zinc-400">
               <div>
                 <dt className="font-medium">{t('Created')}</dt>
                 <dd>
@@ -571,13 +577,13 @@ export function RecordDetail() {
             }
           >
             {rec.links.length === 0 ? (
-              <p className="p-5 text-sm text-zinc-500">{t('No links yet.')}</p>
+              <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('No links yet.')}</p>
             ) : (
               <ul className="divide-y">
                 {rec.links.map((l) => (
                   <li key={l.id} className="group flex items-center gap-2 px-5 py-2.5 text-sm">
                     <Link to={`/m/${l.record.module}/${l.record.id}`} className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                         <span>
                           {t(l.relation)}
                           {l.direction === 'in' ? ' ←' : ' →'}
@@ -629,7 +635,7 @@ export function RecordDetail() {
               }
             >
               {!requests.data?.length ? (
-                <p className="p-5 text-sm text-zinc-500">—</p>
+                <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">—</p>
               ) : (
                 <ul className="divide-y">
                   {requests.data.map((r) => (
@@ -640,7 +646,7 @@ export function RecordDetail() {
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate">{r.form_name}</span>
-                          <span className="block truncate text-xs text-zinc-500">
+                          <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
                             {r.recipient_name || r.recipient_email} · {fmtDate(r.submitted_at || r.created_at)}
                           </span>
                         </span>
@@ -686,7 +692,7 @@ export function RecordDetail() {
             }
           >
             {rec.attachments.length === 0 ? (
-              <p className="p-5 text-sm text-zinc-500">{t('No attachments.')}</p>
+              <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('No attachments.')}</p>
             ) : (
               <ul className="divide-y">
                 {rec.attachments.map((a) => (
@@ -699,7 +705,7 @@ export function RecordDetail() {
                     >
                       {a.filename}
                     </a>
-                    <span className="text-xs text-zinc-500 tabular-nums">
+                    <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                       {a.size > 1048576
                         ? `${(a.size / 1048576).toFixed(1)} MB`
                         : `${Math.max(1, Math.round(a.size / 1024))} kB`}

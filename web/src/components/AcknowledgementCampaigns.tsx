@@ -25,7 +25,7 @@ export function Progress({
       >
         <div className="h-full rounded-full bg-brand-500" style={{ width: `${c.rate}%` }} />
       </div>
-      <span className="w-24 shrink-0 text-right text-xs text-zinc-500 tabular-nums">
+      <span className="w-24 shrink-0 text-right text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
         <span className="font-medium text-zinc-900 dark:text-zinc-100">{c.acknowledged}</span> / {c.total} · {c.rate}%
       </span>
     </div>
@@ -50,11 +50,11 @@ export function CampaignList({ items }: { items: Campaign[] }) {
         <li key={c.id}>
           <Link to={`/acknowledgements/${c.id}`} className="block px-5 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <span className="font-mono text-xs text-zinc-500">{c.policy_ref}</span>
+              <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{c.policy_ref}</span>
               <span className="min-w-0 flex-1 truncate font-medium">
-                {c.policy_title} <span className="font-normal text-zinc-500">v{c.version}</span>
+                {c.policy_title} <span className="font-normal text-zinc-500 dark:text-zinc-400">v{c.version}</span>
               </span>
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {c.due_date ? `${t('Due')} ${fmtDate(c.due_date)}` : fmtDate(c.created_at)}
               </span>
               <CampaignBadge c={c} />

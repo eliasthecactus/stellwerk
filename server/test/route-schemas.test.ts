@@ -3,8 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import { Type } from 'typebox';
 import { client, setup, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
-import { Email, IsoDate, Paging } from '../src/schemas.js';
-import { schemaError, validatorCompiler } from '../src/validation.js';
+import { Email, Emptyable, IsoDate, Nullable, Paging, Password } from '../src/schemas.js';
+import { asksForNothing, problemWith, schemaError, validatorCompiler } from '../src/validation.js';
 
 // What a route with a schema does with a request that does not fit, shown on the saved list views: the first routes
 // that say in their schema what they take.
@@ -48,6 +48,32 @@ describe('a route with a schema', () => {
     });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toEqual({ error: 'module is required' });
+  });
+  it('reads a request without a body as an empty one, where the route asks for nothing', async () => {
+    const headers = { ...(await signedIn()), 'x-requested-with': 'test' };
+    // A snapshot may carry a label and needs none: a call without any body freezes one, as before the schemas.
+    const frozen = await app.inject({ method: 'POST', url: '/api/frameworks/iso27001/snapshots', headers });
+    expect(frozen.statusCode).toBe(201);
+    expect(frozen.json().snapshots).toHaveLength(1);
+    // A body that is there and is no object is still refused, and nothing is frozen.
+    for (const payload of [[], ['Q4'], 'Q4', 5, null]) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/frameworks/iso27001/snapshots',
+        headers: { ...headers, 'content-type': 'application/json' },
+        payload: JSON.stringify(payload),
+      });
+      expect(res.json(), JSON.stringify(payload)).toEqual({ error: 'The body of the request must be a JSON object' });
+      expect(res.statusCode).toBe(400);
+    }
+    expect((await admin.get('/api/frameworks/iso27001')).body.snapshots).toHaveLength(1);
+    // Somebody who is not signed in learns that first, with a body or without.
+    const stranger = await app.inject({
+      method: 'POST',
+      url: '/api/frameworks/iso27001/snapshots',
+      headers: { 'x-requested-with': 'test' },
+    });
+    expect(stranger.statusCode).toBe(401);
   });
   // The cookie of a fresh session, for a call the client of the tests cannot make: one without any body.
   async function signedIn() {
@@ -150,6 +176,163 @@ describe('the check of a request against a schema', () => {
     for (const [data, error] of cases) expect(check(S, 'body', data).error, JSON.stringify(data)).toBe(error);
     expect(check(S, 'body', { email: 'a@b.example', day: '2026-12-27', owner: null, code: 'ABC' }).fits).toBe(true);
     expect(check(S, 'body', 'text').error).toBe('The body of the request must be a JSON object');
+  });
+
+  it('says the most telling thing about a value that may also be left empty', () => {
+    const S = Type.Object({
+      day: Type.Optional(Nullable(IsoDate)),
+      until: Type.Optional(Emptyable(IsoDate)),
+      email: Type.Optional(Nullable(Email)),
+      locale: Type.Optional(Type.Union([Type.Literal('en'), Type.Literal('de'), Type.Null()])),
+      mark: Type.Optional(Nullable(Type.Literal('source'))),
+      days: Type.Optional(Nullable(Type.Integer({ minimum: 0 }))),
+      owner: Type.Optional(Nullable(Type.Object({ id: Type.String() }))),
+      ownership: Type.Optional(Type.String()),
+    });
+    const cases: [object, string][] = [
+      // Text, as one branch takes it, but not a date: that says more than "must be text".
+      [{ day: '27.12.2026' }, 'day must be a date (YYYY-MM-DD)'],
+      [{ day: 5 }, 'day must be text'],
+      [{ until: 'soon' }, 'until must be a date (YYYY-MM-DD)'],
+      [{ until: false }, 'until must be text'],
+      [{ email: 'somebody' }, 'email must be an email address'],
+      [{ locale: 'fr' }, 'locale must be one of en, de'],
+      [{ locale: 7 }, 'locale must be one of en, de'],
+      // One value and nothing: "one of source" would read as if a word were missing.
+      [{ mark: 'other' }, 'mark must be source or null'],
+      [{ mark: 7 }, 'mark must be source or null'],
+      [{ days: -1 }, 'days must be at least 0'],
+      [{ days: 'many' }, 'days must be a whole number'],
+      [{ owner: {} }, 'owner.id is required'],
+      [{ owner: { id: 5 } }, 'owner.id must be text'],
+      [{ owner: 'me' }, 'owner must be an object'],
+      [{ ownership: 5, owner: null }, 'ownership must be text'],
+    ];
+    for (const [data, error] of cases) expect(check(S, 'body', data).error, JSON.stringify(data)).toBe(error);
+    const empty = { day: null, until: '', email: null, locale: null, mark: null, days: null, owner: null };
+    expect(check(S, 'body', empty)).toMatchObject({ fits: true, data: empty });
+  });
+
+  it('takes any text as a password: the format is for the API reference', () => {
+    const S = Type.Object({ password: Password() });
+    expect(check(S, 'body', { password: ' pass word, 1234! ' }).fits).toBe(true);
+    expect(check(S, 'body', { password: '   ' }).error).toBe('password is required');
+    expect(check(S, 'body', { password: 'x'.repeat(1001) }).error).toBe('password is too long');
+  });
+
+  it('does not start with a choice between two objects, which would lose what they hold', () => {
+    const mail = Type.Object({ kind: Type.Literal('mail'), to: Type.Optional(Type.String()) });
+    const wait = Type.Object({ kind: Type.Literal('wait'), days: Type.Optional(Type.Integer()) });
+    const steps = Type.Object({ steps: Type.Array(Type.Union([mail, wait])) });
+    expect(() => check(steps, 'body', {})).toThrow(/POST \/ offers a choice between objects/);
+    expect(() => check(Type.Union([mail, wait]), 'querystring', {})).toThrow(/choice between objects/);
+    // The same holds one level in, for an object next to a free-form one, and whatever else the schema says.
+    const lost = /choice between objects/;
+    const free = Type.Record(Type.String(), Type.Unknown());
+    expect(() => check(Type.Object({ step: Type.Union([mail, free]) }), 'body', {})).toThrow(lost);
+    expect(() => check(Type.Object({ steps: Type.Union([Type.Array(mail), Type.Array(wait)]) }), 'body', {})).toThrow(
+      lost,
+    );
+    const open = { type: 'object', properties: { kind: { const: 'mail' } }, additionalProperties: true };
+    expect(() => check({ anyOf: [open, open] }, 'body', {})).toThrow(lost);
+    // An object or nothing is no such choice, nor is a list of objects or one text.
+    expect(check(Type.Object({ step: Nullable(wait) }), 'body', { step: { kind: 'wait', days: 3 } }).data).toEqual({
+      step: { kind: 'wait', days: 3 },
+    });
+    const either = Type.Object({ steps: Type.Union([Type.Array(wait), Type.String(), Type.Null()]) });
+    expect(check(either, 'body', { steps: [{ kind: 'wait', days: 3, more: 1 }] }).data).toEqual({
+      steps: [{ kind: 'wait', days: 3 }],
+    });
+    expect(check(either, 'body', { steps: 'none' }).fits).toBe(true);
+  });
+
+  it('does not start with objects put together, which would lose what each does not name', () => {
+    const search = Type.Object({ search: Type.Optional(Type.String()) });
+    // Checked without the guard, such a schema fits everything and hands on nothing: each part drops the other's.
+    expect(() => check(Type.Intersect([Paging, search]), 'querystring', {})).toThrow(/POST \/ puts objects together/);
+    expect(() => check(Type.Object({ page: Type.Intersect([Paging, search]) }), 'body', {})).toThrow(
+      /puts objects together/,
+    );
+    // Said as one object, both are there.
+    const one = Type.Object({ ...Paging.properties, ...search.properties });
+    expect(check(one, 'querystring', { limit: '20', search: 'open', more: '1' }).data).toEqual({
+      limit: 20,
+      search: 'open',
+    });
+  });
+
+  it('takes a day only if the calendar has it', () => {
+    const S = Type.Object({
+      day: Type.Optional(IsoDate),
+      until: Type.Optional(Emptyable(IsoDate)),
+      at: Type.Optional(Type.String({ format: 'date-time' })),
+    });
+    for (const day of ['2027-02-30', '2027-04-31', '2027-02-29', '2027-00-10', '2027-06-00'])
+      expect(check(S, 'body', { day }).error, day).toBe('day must be a date (YYYY-MM-DD)');
+    expect(check(S, 'body', { until: '2027-02-30' }).error).toBe('until must be a date (YYYY-MM-DD)');
+    expect(check(S, 'body', { at: '2027-02-30T10:00:00Z' }).error).toBe('at must be a date and time');
+    for (const day of ['2028-02-29', '2027-12-31', '2027-01-01'])
+      expect(check(S, 'body', { day }).fits, day).toBe(true);
+    expect(check(S, 'body', { at: '2028-02-29T23:59:59+01:00' }).fits).toBe(true);
+    expect(check(S, 'body', { at: '2027-06-30T08:15' }).fits).toBe(true);
+  });
+
+  it('lets a choice further in say all it takes, not its first branch alone', () => {
+    const member = Type.Union([Type.String(), Type.Object({ value: Type.Optional(Nullable(Type.String())) })]);
+    const S = Type.Object({
+      members: Type.Optional(Nullable(Type.Array(member))),
+      manager: Type.Optional(Type.Union([Type.String(), Type.Object({ value: Nullable(Type.String()) }), Type.Null()])),
+      until: Type.Optional(Nullable(Emptyable(IsoDate))),
+    });
+    // An entry of a list that may be text or an object: "must be text" would say that an object is wrong too.
+    expect(check(S, 'body', { members: [5] }).error).toBe('members[0] must be text or an object');
+    expect(check(S, 'body', { members: [{ value: 'a' }, null] }).error).toBe('members[1] must be text or an object');
+    expect(check(S, 'body', { members: 5 }).error).toBe('members must be a list');
+    // Where the value is of the kind one branch takes and fails inside it, that is still what says the most.
+    expect(check(S, 'body', { members: [{ value: 5 }] }).error).toBe('members[0].value must be text');
+    expect(check(S, 'body', { manager: { value: 5 } }).error).toBe('manager.value must be text');
+    expect(check(S, 'body', { manager: {} }).error).toBe('manager.value is required');
+    expect(check(S, 'body', { manager: 5 }).error).toBe('manager must be text or an object');
+    expect(check(S, 'body', { until: '2027-02-30' }).error).toBe('until must be a date (YYYY-MM-DD)');
+    expect(check(S, 'body', { members: ['a', { value: 'b', more: 1 }], manager: null, until: '' }).data).toEqual({
+      members: ['a', { value: 'b' }],
+      manager: null,
+      until: '',
+    });
+  });
+
+  it('checks a value by hand with the same rules and the same words', () => {
+    // For a value whose kind the schema of its route cannot say, as it depends on what stands next to it.
+    const Group = Type.Object({
+      displayName: Type.Optional(Nullable(Type.String({ maxLength: 10 }))),
+      members: Type.Optional(Type.Array(Type.Object({ value: Type.String() }))),
+    });
+    expect(problemWith(Group, { displayName: 5 })).toBe('displayName must be text');
+    expect(problemWith(Group, { displayName: 'x'.repeat(11) })).toBe('displayName is too long');
+    expect(problemWith(Group, { members: [{}] })).toBe('members[0].value is required');
+    expect(problemWith(Group, { members: 'all' })).toBe('members must be a list');
+    expect(problemWith(Group, 'no object')).toBe('The request is not valid');
+    // Nothing is turned into another kind, and what the schema does not name is dropped from the value.
+    expect(problemWith(Group, { displayName: undefined })).toBeUndefined();
+    const value = { displayName: 'Mine', members: [{ value: 'a', display: 'A' }], more: true };
+    expect(problemWith(Group, value)).toBeUndefined();
+    expect(value).toEqual({ displayName: 'Mine', members: [{ value: 'a' }] });
+    // A schema that would lose what it is given is refused here as at the start of the server.
+    const lossy = Type.Union([Type.Object({ a: Type.String() }), Type.Object({ b: Type.String() })]);
+    expect(() => problemWith(lossy, { b: 'x' })).toThrow(/choice between objects/);
+  });
+
+  it('knows a body that asks for nothing from one that asks for something', () => {
+    expect(asksForNothing(Type.Object({ label: Type.Optional(Type.String()) }))).toBe(true);
+    expect(asksForNothing(Type.Object({}))).toBe(true);
+    expect(asksForNothing({ type: 'object', required: [] })).toBe(true);
+    expect(asksForNothing(Type.Object({ name: Type.String() }))).toBe(false);
+    expect(asksForNothing(Type.Object({ name: Type.String(), label: Type.Optional(Type.String()) }))).toBe(false);
+    // What is no object cannot be an empty one.
+    expect(asksForNothing(Type.Array(Type.String()))).toBe(false);
+    expect(asksForNothing(Type.Union([Type.String(), Type.Null()]))).toBe(false);
+    expect(asksForNothing(undefined)).toBe(false);
+    expect(asksForNothing(null)).toBe(false);
   });
 
   it('keeps the headers a schema does not name', () => {
