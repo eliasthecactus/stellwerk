@@ -40,6 +40,13 @@ declare module 'fastify' {
      * checks an answer against it nor cuts anything from one. Left out, the reference says "Result" under 200.
      */
     answers?: Record<number, Answer>;
+    /**
+     * Parts of the body that are shaped as something the API reference describes once, by the name of the property:
+     * `{ access: 'Access' }`. For the API reference alone, which then shows that shape under the property. The server
+     * checks the property as the schema of the route says it: any object, where the code behind the route reads it
+     * in its own way and says in its own words what does not hold.
+     */
+    shapes?: Record<string, string>;
   }
 }
 
