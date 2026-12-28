@@ -3,7 +3,7 @@ import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { actorOf, need, notFound, str, type AuthUser } from '../http.js';
 import type { FormRequestRow, FormRow } from '../rows.js';
-import type { FormSummary } from '../shared.js';
+import type { FormSummary, SentForm } from '../shared.js';
 import { audit } from '../services/audit.js';
 import {
   FORM_FIELD_TYPES,
@@ -301,7 +301,7 @@ export function registerFormRoutes(app: App): void {
     querystring: CopiesQuery,
     answers: { 200: { description: 'Requests', schema: list } },
   };
-  app.get('/api/form-requests', { schema: copies }, async (req) => {
+  app.get('/api/form-requests', { schema: copies }, async (req): Promise<SentForm[]> => {
     const user = need(req, ...READ);
     const q = req.query;
     const where: string[] = [],

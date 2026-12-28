@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import qrcode from 'qrcode-generator';
 import { api } from '../api';
+import type { PersonalToken } from '../../../server/src/shared';
 import { t, fmtDateTime } from '../i18n';
 import { useApp } from '../app-context';
 import { productName } from '../branding';
@@ -15,9 +16,9 @@ function Tokens() {
   const toast = useToast();
   const [name, setName] = useState('');
   const [fresh, setFresh] = useState('');
-  const tokens = useQuery({ queryKey: ['tokens'], queryFn: () => api<any[]>('/api/me/tokens') });
+  const tokens = useQuery({ queryKey: ['tokens'], queryFn: () => api<PersonalToken[]>('/api/me/tokens') });
   const create = useMutation({
-    mutationFn: () => api<any>('/api/me/tokens', { body: { name } }),
+    mutationFn: () => api<{ token: string }>('/api/me/tokens', { body: { name } }),
     onSuccess: (r) => {
       setFresh(r.token);
       setName('');

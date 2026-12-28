@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, CircleAlert, FileText, Info, Plus, Send, Sparkles } from 'lucide-react';
-import { api, type Label, type Rec } from '../api';
+import { api, recOf, type Label, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Markdown, Modal, cx, useToast } from './ui';
 import { CampaignList, StartCampaignModal } from './AcknowledgementCampaigns';
 import type { Campaign } from '../pages/Acknowledgements';
-import { useIntegrations } from './AiAssist';
+import { useIntegrations, type Integrations } from './AiAssist';
+import type { ControlEvidence, MappedRequirement, PolicyVersionBrief } from '../../../server/src/shared';
 
 export type Finding = { code: string; severity: 'high' | 'medium' | 'low'; message: Label };
 export const SEVERITY: Record<string, { label: string; color: string; icon: typeof Info; tone: string }> = {
@@ -29,7 +30,7 @@ export function GapsCard({ rec }: { rec: Rec }) {
   const toast = useToast();
   const integrations = useQuery({
     queryKey: ['integrations'],
-    queryFn: () => api<any>('/api/integrations'),
+    queryFn: () => api<Integrations>('/api/integrations'),
     staleTime: 60_000,
   });
   const { data } = useQuery({
@@ -112,7 +113,7 @@ const changedOn = (doc?: EvidenceDocument) => {
 };
 
 export function EvidenceModal({
-  control,
+  control: given,
   doc,
   onClose,
 }: {
@@ -120,6 +121,7 @@ export function EvidenceModal({
   doc?: EvidenceDocument;
   onClose: () => void;
 }) {
+  const control = recOf<{ test_procedure: string }>(given);
   const qc = useQueryClient();
   const toast = useToast();
   const integrations = useIntegrations();
@@ -268,18 +270,16 @@ export function EvidenceModal({
 }
 
 /** Evidence, next test and the framework requirements a control covers. */
-export function ControlAssuranceCard({ rec }: { rec: Rec }) {
+export function ControlAssuranceCard({ rec: given }: { rec: Rec }) {
+  const rec = recOf<{ assurance: string; last_tested: string; next_test: string }>(given);
   const [recording, setRecording] = useState(false);
   const { data } = useQuery({
     queryKey: ['record', 'evidence', rec.id, rec.updated_at],
-    queryFn: () =>
-      api<{ evidence: any[]; requirements: any[]; can: { record: boolean; map: boolean } }>(
-        `/api/controls/${rec.id}/evidence`,
-      ),
+    queryFn: () => api<ControlEvidence>(`/api/controls/${rec.id}/evidence`),
   });
-  const [label, color] = ASSURANCE[rec.data.assurance] ?? ASSURANCE.missing;
+  const [label, color] = ASSURANCE[rec.data.assurance ?? 'missing'] ?? ASSURANCE.missing;
   const today = new Date().toISOString().slice(0, 10);
-  const byFramework = new Map<string, any[]>();
+  const byFramework = new Map<string, MappedRequirement[]>();
   for (const r of data?.requirements ?? []) byFramework.set(r.framework, [...(byFramework.get(r.framework) ?? []), r]);
   return (
     <>
@@ -399,7 +399,9 @@ export function PolicyAcknowledgementCard({ rec }: { rec: Rec }) {
   const { data } = useQuery({
     queryKey: ['policy-versions', rec.id, rec.updated_at],
     queryFn: () =>
-      api<{ versions: any[]; campaigns: Campaign[]; can: { request: boolean } }>(`/api/policies/${rec.id}/versions`),
+      api<{ versions: PolicyVersionBrief[]; campaigns: Campaign[]; can: { request: boolean } }>(
+        `/api/policies/${rec.id}/versions`,
+      ),
   });
   if (!data) return null;
   return (
@@ -418,7 +420,7 @@ export function PolicyAcknowledgementCard({ rec }: { rec: Rec }) {
         >
           {data.campaigns.length === 0 ? (
             <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">
-              {data.versions.some((v: any) => v.state === 'current')
+              {data.versions.some((v) => v.state === 'current')
                 ? t('Nobody has been asked to confirm this policy yet.')
                 : t('A policy can be sent for acknowledgement once a version is in force.')}
             </p>

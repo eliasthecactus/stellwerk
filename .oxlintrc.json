@@ -65,30 +65,6 @@
       "rules": { "typescript/no-explicit-any": "error" }
     },
     {
-      // What is left of it: these still read answers as `any`. A file leaves the list when it is free of it, and
-      // none joins.
-      "files": [
-        "web/src/api.ts",
-        "web/src/components/AcknowledgementCampaigns.tsx",
-        "web/src/components/DocumentPanels.tsx",
-        "web/src/components/ListTools.tsx",
-        "web/src/components/RecordExtras.tsx",
-        "web/src/components/RecordVersions.tsx",
-        "web/src/components/References.tsx",
-        "web/src/components/fields.tsx",
-        "web/src/pages/Campaigns.tsx",
-        "web/src/pages/Docs.tsx",
-        "web/src/pages/Forms.tsx",
-        "web/src/pages/Frameworks.tsx",
-        "web/src/pages/Insight.tsx",
-        "web/src/pages/Kpis.tsx",
-        "web/src/pages/ModuleList.tsx",
-        "web/src/pages/Profile.tsx",
-        "web/src/pages/RecordDetail.tsx"
-      ],
-      "rules": { "typescript/no-explicit-any": "warn" }
-    },
-    {
       // Tests read answers of any shape and compare them. Last, so that it holds whatever a folder says above.
       "files": ["**/*.test.ts", "**/*.test.tsx", "server/test/**"],
       "rules": { "typescript/no-explicit-any": "off", "typescript/require-array-sort-compare": "off" }

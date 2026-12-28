@@ -3,13 +3,13 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, FileSignature, Link2, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { ApiError, api, pickableStatuses, type Rec } from '../api';
-import type { EditConflict } from '../../../server/src/shared';
+import type { ActivityEntry, EditConflict, RecordAdditions, SearchHit, SentForm } from '../../../server/src/shared';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Badge, Button, Card, Empty, Modal, Spinner, ask, cx, useToast } from '../components/ui';
 import { FieldValue, OwnerSelect, RecordForm, StatusBadge, type RecordDraft } from '../components/fields';
 import { SendFormModal } from '../components/SendFormModal';
-import { ReferencesCard, type ExternalRef } from '../components/References';
+import { ReferencesCard } from '../components/References';
 import { DocumentControlCard } from '../components/DocumentPanels';
 import { ThreatsCard } from '../components/ThreatPanels';
 import { DpiaSignOffCard, ProcessingDpiaCard, ProtectionNeedsCard } from '../components/PrivacyPanels';
@@ -25,23 +25,13 @@ import {
   RiskAcceptanceCard,
   RiskHistoryCard,
   VisibilityRow,
-  type Deadline,
 } from '../components/RecordPanels';
 
 // Only a training and an asset show their campaigns, so the card comes with the campaign pages, which are loaded when
 // needed. It draws nothing until its own data is there, so nothing is shown while it is fetched either.
 const RecordCampaignsCard = lazy(() => import('./Campaigns').then((m) => ({ default: m.RecordCampaignsCard })));
 
-type Detail = Rec & {
-  version: number;
-  links: any[];
-  comments: any[];
-  attachments: any[];
-  references?: ExternalRef[];
-  created_by_name: string | null;
-  can: { update: boolean; delete: boolean };
-  deadlines?: Deadline[];
-};
+type Detail = Rec & RecordAdditions;
 
 function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
   const { meta } = useApp();
@@ -51,7 +41,7 @@ function LinkModal({ rec, onClose }: { rec: Detail; onClose: () => void }) {
   const [relation, setRelation] = useState('related');
   const { data } = useQuery({
     queryKey: ['search', q],
-    queryFn: () => api<any[]>(`/api/search?q=${encodeURIComponent(q)}`),
+    queryFn: () => api<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`),
     enabled: q.trim().length >= 2,
   });
   const link = useMutation({
@@ -140,17 +130,17 @@ export function RecordDetail() {
   const canForms = can(me, 'forms.read') || can(me, 'forms.manage');
   const activity = useQuery({
     queryKey: ['activity', id],
-    queryFn: () => api<any[]>(`/api/records/${module}/${id}/activity`),
+    queryFn: () => api<ActivityEntry[]>(`/api/records/${module}/${id}/activity`),
     enabled: tab === 'history' && !!rec,
   });
   // An entry can be compared with today when the record changed after it.
   const lastChange = Math.max(
     0,
-    ...(activity.data ?? []).filter((a) => a.action === 'record.updated').map((a) => a.seq as number),
+    ...(activity.data ?? []).filter((a) => a.action === 'record.updated').map((a) => a.seq),
   );
   const requests = useQuery({
     queryKey: ['form-requests', id],
-    queryFn: () => api<any[]>(`/api/form-requests?recordId=${rec!.id}`),
+    queryFn: () => api<SentForm[]>(`/api/form-requests?recordId=${rec!.id}`),
     enabled: !!rec && canForms,
   });
   const refresh = () => {
@@ -164,15 +154,15 @@ export function RecordDetail() {
    * Saves the given fields. The server is told which version the change started from; when somebody else changed one of
    * the same fields since, it refuses, and the person decides whether their values should replace the other ones.
    */
-  const save = async (body: Record<string, any>, base: number, force = false): Promise<void> => {
+  const save = async (body: Record<string, unknown>, base: number, force = false): Promise<void> => {
     try {
       await api(`/api/records/${module}/${rec!.id}`, {
         method: 'PATCH',
         body: force ? body : { ...body, base_version: base },
       });
     } catch (e) {
-      const c: EditConflict | null =
-        e instanceof ApiError && e.status === 409 && e.data?.details?.conflict ? e.data.details : null;
+      const said = e instanceof ApiError && e.status === 409 ? e.refusal : null;
+      const c = said?.conflict ? (said as EditConflict) : null;
       if (!c) throw e;
       const label = (k: string) => {
         const f = mod!.fields.find((x) => x.key === k);
@@ -214,7 +204,7 @@ export function RecordDetail() {
     }
   };
   const patch = useMutation({
-    mutationFn: (b: Record<string, any>) => save(b, editing?.version ?? rec!.version),
+    mutationFn: (b: Record<string, unknown>) => save(b, editing?.version ?? rec!.version),
     onSuccess: () => {
       refresh();
       setEditing(false);
@@ -225,7 +215,7 @@ export function RecordDetail() {
   });
   /** Only what the person changed in the form is sent, so somebody else's change to another field stays. */
   const changed = (d: RecordDraft, from: Detail) => {
-    const body: Record<string, any> = {};
+    const body: Record<string, unknown> = {};
     if (d.title !== from.title) body.title = d.title;
     if (d.status !== from.status) body.status = d.status;
     if (d.owner_id !== from.owner_id) body.owner_id = d.owner_id;
@@ -452,7 +442,7 @@ export function RecordDetail() {
                     </div>
                     {a.details?.changes && (
                       <ul className="mt-1.5 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                        {Object.entries(a.details.changes as Record<string, [any, any]>).map(([k, [from, to]]) => (
+                        {Object.entries(a.details.changes).map(([k, [from, to]]) => (
                           <li key={k}>
                             <span className="font-medium">{fieldLabel(mod, k)}</span>:{' '}
                             <span className="line-through opacity-70">{showValue(mod, directory, k, from)}</span> →{' '}

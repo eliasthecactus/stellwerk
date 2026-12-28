@@ -48,7 +48,7 @@ export function Login({ cfg }: { cfg: AuthConfig }) {
       window.location.href = target;
     } catch (err) {
       // The password was right and the account has a second factor: ask for the code, without an error the first time.
-      const wantsCode = err instanceof ApiError && err.data?.details?.totp === true;
+      const wantsCode = err instanceof ApiError && err.refusal.totp === true;
       setError(wantsCode && step !== 'code' ? '' : errorText(err));
       if (wantsCode) {
         setStep('code');
