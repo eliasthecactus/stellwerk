@@ -550,7 +550,8 @@ const RULES: Record<
   incidents(r, c, _has, add) {
     const d = r.data;
     const done = ['resolved', 'closed'].includes(r.status);
-    const serious = ['high', 'critical'].includes(d.severity!);
+    // The register asks for a severity. An incident without one was written past it and does not count as serious.
+    const serious = typeof d.severity === 'string' && ['high', 'critical'].includes(d.severity);
     if (!done && serious && !r.owner_id)
       add(
         'incident.no_owner',

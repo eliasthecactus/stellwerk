@@ -194,8 +194,20 @@ function byToken(token: string) {
   return r;
 }
 
+/**
+ * The form as it was when the request was sent. A copy that cannot be read has no questions to show or to check
+ * answers against, and the recipient cannot do anything about it.
+ */
+function snapshotOf(r: Pick<FormRequestRow, 'snapshot'>): Snapshot {
+  const snapshot = parse<Snapshot | null>(r.snapshot, null);
+  if (!snapshot || typeof snapshot !== 'object' || !Array.isArray(snapshot.fields))
+    throw new HttpError(409, 'This form cannot be read any more. Please ask the sender for a new link.');
+  return snapshot;
+}
+
 export function publicView(token: string): PublicFormView {
   const r = byToken(token);
+  const form = snapshotOf(r);
   if (r.status === 'sent') {
     run("UPDATE form_requests SET status = 'opened', opened_at = ? WHERE id = ?", now(), r.id);
     r.status = 'opened';
@@ -203,7 +215,7 @@ export function publicView(token: string): PublicFormView {
   const signature = parse<Signature | null>(r.signature, null);
   return {
     status: r.status,
-    form: parse<Snapshot | null>(r.snapshot, null),
+    form,
     answers: parse<Record<string, FormAnswer>>(r.answers, {}),
     recipientName: r.recipient_name,
     message: r.message,
@@ -219,8 +231,7 @@ export function publicView(token: string): PublicFormView {
 export function saveDraft(token: string, answers: unknown): void {
   const r = byToken(token);
   if (r.status === 'submitted') throw new HttpError(409, 'This form has already been submitted');
-  // A copy of the form that cannot be read would throw on `fields` below.
-  const snapshot = parse<Snapshot | null>(r.snapshot, null)!;
+  const snapshot = snapshotOf(r);
   run(
     'UPDATE form_requests SET answers = ? WHERE id = ?',
     JSON.stringify(cleanAnswers(snapshot.fields, answers, false)),
@@ -254,8 +265,7 @@ export function submitForm(
 ) {
   const r = byToken(token);
   if (r.status === 'submitted') throw new HttpError(409, 'This form has already been submitted');
-  // A copy of the form that cannot be read would throw on `fields` below.
-  const snapshot = parse<Snapshot | null>(r.snapshot, null)!;
+  const snapshot = snapshotOf(r);
   const answers = cleanAnswers(snapshot.fields, body.answers, true);
   const ts = now();
   let signature: Signature | null = null;

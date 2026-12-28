@@ -444,7 +444,9 @@ export async function resolve(
               columns: (f.columns ?? []).map((c) => ({ key: c.key, label: tx_(c.label, lang), type: c.type })),
               rows: value as ListRow[],
             }
-          : ({ type: f.type, label, value } as ResolvedField);
+          : f.type === 'number'
+            ? { type: 'number', label, value: value as number | null, unit: f.unit ?? '', decimals: f.decimals ?? 0 }
+            : ({ type: f.type, label, value } as ResolvedField);
       raw[f.key] = value;
     }
   }
@@ -509,7 +511,7 @@ export async function resolve(
               if (o.compare !== false && period.compareStart)
                 previous = await calculate(ctx, o.measures ?? [], o.formula ?? '', true);
             } else if (o.source === 'field') {
-              // The editor offers numbers and calculations. Only a calculation has a comparison, a unit and decimals here.
+              // The editor offers numbers and calculations. Both have a unit and decimals, only a calculation a comparison.
               value = (fields[o.field!] as Partial<CalcField> | undefined)?.value ?? null;
               previous = (fields[o.field!] as Partial<CalcField> | undefined)?.previous ?? null;
             } else {

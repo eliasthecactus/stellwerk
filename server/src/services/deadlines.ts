@@ -23,14 +23,19 @@ export type Deadline = {
 };
 
 const SEVERE = ['high', 'critical'];
+const SECURITY = ['security', 'data_breach', 'outage'];
+/**
+ * The register asks for the severity and the type of an incident. One that has none was written past the register,
+ * and the rules name the severities and types they are for: it is not severe, and not of any of those types.
+ */
+const among = (values: string[], v: unknown): boolean => typeof v === 'string' && values.includes(v);
 
-function applies(rule: IncidentDeadline, d: RecData & { severity?: string; type?: string }): boolean {
-  // Without a severity or a type `includes` is asked for undefined and finds nothing: the rule does not apply.
+function applies(rule: IncidentDeadline, d: RecData): boolean {
   switch (rule.applies) {
     case 'severe':
-      return SEVERE.includes(d.severity!);
+      return among(SEVERE, d.severity);
     case 'security_severe':
-      return SEVERE.includes(d.severity!) && ['security', 'data_breach', 'outage'].includes(d.type!);
+      return among(SEVERE, d.severity) && among(SECURITY, d.type);
     case 'personal_data':
       return d.personal_data === true || d.type === 'data_breach';
     default:

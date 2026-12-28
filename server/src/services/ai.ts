@@ -138,10 +138,8 @@ type ProviderAnswer = {
   output?: ResponseItem[];
   status?: unknown;
 };
-type ProviderMessage = {
-  content?: unknown;
-  tool_calls?: { id?: unknown; function?: { name?: unknown; arguments?: unknown } }[];
-};
+type AskedCall = { id?: unknown; function?: { name?: unknown; arguments?: unknown } };
+type ProviderMessage = { content?: unknown; tool_calls?: (AskedCall | null)[] };
 type ResponseItem = { type?: unknown; content?: unknown; call_id?: unknown; name?: unknown; arguments?: unknown };
 /** One part of a content that comes as a list. */
 type ContentPart = { text?: unknown } | null;
@@ -470,15 +468,21 @@ async function chatOpenAiCompatible(
     refused(answer, ai);
   }
   const msg = answer.body?.choices?.[0]?.message ?? {};
-  const calls: ToolCall[] = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).map((c) => ({
+  // An empty entry among the tool calls is left out, here and in what the provider gets back on the next turn.
+  const asked = Array.isArray(msg.tool_calls) ? msg.tool_calls.filter((c): c is AskedCall => !!c) : null;
+  const calls: ToolCall[] = (asked ?? []).map((c) => ({
     id: String(c.id),
-    name: String(c?.function?.name ?? ''),
-    args: argsOf(c?.function?.arguments),
+    name: String(c.function?.name ?? ''),
+    args: argsOf(c.function?.arguments),
   }));
   return {
     text: textOf(msg.content),
     calls,
-    raw: { role: 'assistant', content: msg.content ?? null, ...(msg.tool_calls ? { tool_calls: msg.tool_calls } : {}) },
+    raw: {
+      role: 'assistant',
+      content: msg.content ?? null,
+      ...(msg.tool_calls ? { tool_calls: asked ?? msg.tool_calls } : {}),
+    },
   };
 }
 

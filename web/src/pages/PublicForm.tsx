@@ -203,8 +203,6 @@ export function PublicForm() {
   if (error) return <Broken text={error} />;
   if (!view) return <Spinner />;
   const form = view.form;
-  // A copy whose form cannot be read has nothing to show.
-  if (!form) return <Broken text={t('This link is not valid')} />;
   const done = view.status === 'submitted';
   const saveDraft = async () => {
     setBusy(true);

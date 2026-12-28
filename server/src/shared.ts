@@ -235,8 +235,8 @@ export type FormSummary = {
 /** GET /api/public/forms/:token: what somebody with a personal link sees of the copy that was sent to them. */
 export type PublicFormView = {
   status: string;
-  /** Null only for a copy whose stored form cannot be read. */
-  form: FormSnapshot | null;
+  /** A copy whose stored form cannot be read is answered with 409, not with a view. */
+  form: FormSnapshot;
   answers: Record<string, FormAnswer>;
   recipientName: string;
   message: string;
@@ -367,7 +367,7 @@ export type ResolvedField =
   | RecordsField
   | ListField
   | { type: 'text' | 'longtext' | 'date' | 'choice'; label: string; value: string | null }
-  | { type: 'number'; label: string; value: number | null }
+  | { type: 'number'; label: string; value: number | null; unit: string; decimals: number }
   | { type: 'boolean'; label: string; value: boolean };
 export type StatData = {
   value: number | null;
