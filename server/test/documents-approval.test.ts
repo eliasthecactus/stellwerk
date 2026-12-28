@@ -3,10 +3,10 @@ import type { FastifyInstance } from 'fastify';
 import { login, publish, setup, type Client } from './helpers.js';
 import { one } from '../src/db.js';
 import { d3State } from '../src/services/integrations.js';
+import { day } from './day.js';
 
 let app: FastifyInstance;
 let admin: Client;
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 beforeAll(async () => {
   ({ app, admin } = await setup());

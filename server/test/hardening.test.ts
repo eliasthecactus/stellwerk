@@ -23,6 +23,7 @@ import { ismsDigest } from '../src/services/knowledge.js';
 import { Ctx, assuranceData } from '../src/services/reportData.js';
 import { startReassessments } from '../src/services/supplierCycle.js';
 import { runDateTriggers } from '../src/services/workflows.js';
+import { day } from './day.js';
 
 let app: FastifyInstance;
 let admin: Client;
@@ -33,8 +34,6 @@ afterAll(async () => {
   setTestToolChat(null);
   await shutdown(app);
 });
-
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 describe('sign-in and access rules', () => {
   it('does not let a made-up bearer token carry a browser session', async () => {

@@ -4,6 +4,7 @@
  * requested it or owns it may not approve it, unless the settings allow it for small teams. A change to what was
  * approved sends it back to "requested" (ModuleDef.guard). At its end date it expires.
  */
+import { addMonths, today } from '../day.js';
 import { all, one, parse, tx } from '../db.js';
 import { badRequest, forbidden, systemActor, type Actor, type AuthUser } from '../http.js';
 import { audit } from './audit.js';
@@ -21,8 +22,6 @@ import {
 } from './records.js';
 import { getSettings } from './settings.js';
 import type { RecordRow } from '../rows.js';
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** The records an exception exempts (policies and controls), and the risks it is linked to. */
 function targetsOf(rec: Rec) {
@@ -177,14 +176,6 @@ export function renewException(recordId: string, actor: Actor): Rec {
     linkRecords(next.id, rec.id, 'related', actor);
     return next;
   });
-}
-
-function addMonths(date: string, months: number): string {
-  const d = new Date(date + 'T00:00:00Z');
-  const day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + months);
-  if (d.getUTCDate() !== day) d.setUTCDate(0);
-  return d.toISOString().slice(0, 10);
 }
 
 /** The exceptions linked to a policy or control with "exempts" that this person may read, those in force first. */

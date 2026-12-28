@@ -1,3 +1,4 @@
+import { timeZone, today } from '../day.js';
 import { deleteConnection, listConnections, saveConnection } from '../services/requests.js';
 import { Type } from 'typebox';
 import fs from 'node:fs';
@@ -966,7 +967,7 @@ export function registerAdminRoutes(app: App): void {
       encrypted: !!getSettings().backup.password,
       backups: listBackups(),
       schedules: listSchedules(),
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezone: timeZone(),
     };
   });
   const backUpNow = { summary: 'Make a backup now', answers: created('The new backup') };
@@ -1065,7 +1066,7 @@ export function registerAdminRoutes(app: App): void {
     stream.on('close', () => fs.rm(file, { force: true }, () => {}));
     reply
       .header('content-type', 'application/octet-stream')
-      .header('content-disposition', `attachment; filename="stellwerk-${new Date().toISOString().slice(0, 10)}.db"`);
+      .header('content-disposition', `attachment; filename="stellwerk-${today()}.db"`);
     return reply.send(stream);
   });
 }

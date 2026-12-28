@@ -6,6 +6,7 @@ import { processOutbox, setTestSender, type Mail } from '../src/services/mail.js
 import { runDateTriggers } from '../src/services/workflows.js';
 import { provisionSsoUser, loadUser } from '../src/auth.js';
 import { settle } from '../src/services/events.js';
+import { day } from './day.js';
 
 let app: FastifyInstance;
 let admin: Client;
@@ -371,7 +372,7 @@ describe('workflows', () => {
 
   it('fires date triggers once per record and date', async () => {
     const me = (await admin.get('/api/me')).body;
-    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const soon = day(3);
     const risk = (
       await admin.post('/api/records/risks', {
         title: 'Due soon',

@@ -5,13 +5,7 @@ import { shutdown } from '../src/app.js';
 import { all } from '../src/db.js';
 import { sendDigests, sendReminders } from '../src/services/reminders.js';
 import { codeAt, stepAt } from '../src/services/totp.js';
-
-// Reminders go by the day of the server's own clock (`day` in reminders.ts), not by the day in UTC, so these do too.
-const day = (n: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+import { day } from './day.js';
 
 describe('reminders and second factor', () => {
   let app: FastifyInstance;

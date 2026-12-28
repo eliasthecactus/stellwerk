@@ -52,7 +52,7 @@ Details are in [HTTPS](./https.md).
 | `BACKUP_DIR` | `DATA_DIR/backups` | Where backups go. Mount a separate volume there, see [Backup and restore](./backup-and-restore.md). |
 | `BACKUP_PASSWORD` | | Only read by the `restore` command of the command line tool, as an alternative to `--password`. The password that encrypts new backups is set in the web app. |
 | `SECRET_KEY` | generated into `DATA_DIR/secret.key` | Protects stored secrets and seals form submissions and acknowledgements. At least 32 characters. |
-| `TZ` | time zone of the container, usually UTC | Time zone for backup schedules and for the time in backup file names, for example `Europe/Zurich`. |
+| `TZ` | time zone of the container, usually UTC | The clock of the server, for example `Europe/Zurich`. It decides which day it is, and with that what is due, overdue or expired and where the days of a report begin and end. Backup schedules, reminder mails and the time in backup file names follow it too. |
 
 > [!WARNING]
 > A `SECRET_KEY` shorter than 32 characters is ignored without a message, and the key in `DATA_DIR/secret.key` is used instead. If you change the key of an instance that already holds data, stored passwords and API keys in the settings can no longer be read, and existing seals no longer verify. Choose one way at the start (the generated file or the variable) and keep it.

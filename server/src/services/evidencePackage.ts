@@ -3,6 +3,7 @@
  * those controls and every attached file, as one ZIP an auditor can open without an account. index.html is the way
  * in; the CSV files hold the same as tables; manifest.json lists every file with its SHA-256.
  */
+import { today } from '../day.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -136,7 +137,7 @@ export function buildEvidencePackage(
       evidence.get(e.id)!.controls.push(c.rec.ref);
     }
 
-  const name = `${safeName(f.key || f.name)}-evidence-${new Date().toISOString().slice(0, 10)}`;
+  const name = `${safeName(f.key || f.name)}-evidence-${today()}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stellwerk-package-'));
   const file = path.join(dir, `${name}.zip`);
   const zip = new ZipWriter(file);

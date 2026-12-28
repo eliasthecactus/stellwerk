@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { client, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { one } from '../src/db.js';
+import { day } from './day.js';
 
 // Document control says in its schema what it takes. What a decision says is sealed with it, so a value of the wrong
 // kind is refused before anything is submitted, approved, revised, retired or confirmed. What a version number, a day
@@ -39,7 +40,6 @@ describe('schemas of document control', () => {
     const res = await app.inject({ method: 'POST', url, headers: session });
     return { status: res.statusCode, body: JSON.parse(res.body) };
   };
-  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const today = day(0);
   const OBJECT = 'The body of the request must be a JSON object';
   const DATE = 'must be a date (YYYY-MM-DD)';

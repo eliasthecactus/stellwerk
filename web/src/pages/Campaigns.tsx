@@ -1,3 +1,4 @@
+import { today } from '../day';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -180,7 +181,6 @@ const ACTIONS: Record<string, [string, string]> = {
   error: ['red', 'Error'],
 };
 const isPhishing = (c: Pick<CampaignBrief, 'options'>) => !!c.options?.phishing;
-const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const invalidate = (qc: ReturnType<typeof useQueryClient>) =>
   ['campaigns', 'campaign', 'record', 'records', 'my-work', 'checks'].forEach((k) => {
     void qc.invalidateQueries({ queryKey: [k] });
@@ -361,7 +361,7 @@ export function StartTrainingModal({ onClose, training }: { onClose: () => void;
   const chosen = training ?? list.data?.items.find((r) => r.id === recordId);
   const phishing = chosen?.data.kind === 'phishing';
   const [a, setA] = useState<AudienceDraft>({ groups: [], users: [], externals: '' });
-  const [due, setDue] = useState(days(30));
+  const [due, setDue] = useState(today(30));
   const [reminder, setReminder] = useState(7);
   const [follow, setFollow] = useState(true);
   const [self, setSelf] = useState(true);
@@ -502,7 +502,7 @@ export function StartReviewModal({ onClose, asset }: { onClose: () => void; asse
   const [reviewer, setReviewer] = useState('');
   const [externals, setExternals] = useState(false);
   const [privileged, setPrivileged] = useState(false);
-  const [due, setDue] = useState(days(21));
+  const [due, setDue] = useState(today(21));
   const [message, setMessage] = useState('');
   const start = useMutation({
     mutationFn: () =>
@@ -983,7 +983,7 @@ function FollowUpModal({ c, onClose }: { c: Detail; onClose: () => void }) {
     queryFn: () => api<{ items: Rec[] }>('/api/records/trainings?status=active&limit=1000'),
   });
   const [training, setTraining] = useState('');
-  const [due, setDue] = useState(days(14));
+  const [due, setDue] = useState(today(14));
   const run = useMutation({
     mutationFn: () =>
       api<CampaignBrief>(`/api/campaigns/${c.id}/follow-up`, { body: { trainingId: training, dueDate: due } }),
@@ -1693,7 +1693,7 @@ function Reviewing({
   useEffect(() => {
     setPicked({});
   }, [view]);
-  const stale = (i: ReviewItem) => i.enabled === false || (!!i.last_sign_in && i.last_sign_in < days(-90));
+  const stale = (i: ReviewItem) => i.enabled === false || (!!i.last_sign_in && i.last_sign_in < today(-90));
   const items = view.items.filter(
     (i) =>
       filter === 'all' ||
@@ -1889,7 +1889,7 @@ function TrainingReader({
   error?: string;
 }) {
   const [name, setName] = useState(askName ? view.name : '');
-  const [day, setDay] = useState(days(0));
+  const [day, setDay] = useState(today());
   const [done, setDone] = useState(false);
   const tr = view.training;
   return (
@@ -1946,7 +1946,7 @@ function TrainingReader({
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormRow label={t('Completed on')}>
-              <input type="date" className="input" value={day} max={days(0)} onChange={(e) => setDay(e.target.value)} />
+              <input type="date" className="input" value={day} max={today()} onChange={(e) => setDay(e.target.value)} />
             </FormRow>
             {askName && (
               <FormRow label={t('Your full name')} required>
@@ -2132,7 +2132,7 @@ export function RecordCampaignsCard({ rec: given }: { rec: Rec }) {
         <p
           className={cx(
             'border-b px-5 py-2 text-xs',
-            rec.data.next_access_review && rec.data.next_access_review < days(0)
+            rec.data.next_access_review && rec.data.next_access_review < today()
               ? 'text-red-600 dark:text-red-400'
               : 'text-zinc-500 dark:text-zinc-400',
           )}

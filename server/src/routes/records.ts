@@ -1,3 +1,4 @@
+import { addDays, addMonths, dayOf, startOfDay, today as currentDay } from '../day.js';
 import type { FastifyRequest } from 'fastify';
 import { Type, type Static } from 'typebox';
 import fs from 'node:fs';
@@ -651,11 +652,21 @@ export function registerRecordRoutes(app: App): void {
     );
   });
 
+  /** How many records were made in each month, for the months that have some. */
+  const perMonth = (records: { created_at: string }[]): DashboardFigures['incidentsByMonth'] => {
+    const months = new Map<string, number>();
+    for (const r of records) {
+      const month = dayOf(r.created_at).slice(0, 7);
+      months.set(month, (months.get(month) ?? 0) + 1);
+    }
+    return [...months].map(([month, n]) => ({ month, n }));
+  };
+
   const figures = { tags, summary: 'Figures for the dashboard', answers: { 200: { description: 'Dashboard' } } };
   app.get('/api/dashboard', { schema: figures }, async (req): Promise<DashboardFigures> => {
     const user = authed(req);
-    const today = new Date().toISOString().slice(0, 10);
-    const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const today = currentDay();
+    const soon = addDays(today, 30);
     const visible = modules.filter((m) => can(user, `${m.key}.read`));
     const counts = visible.map((m) => {
       const rows = all<{ status: string; n: number }>(
@@ -684,8 +695,11 @@ export function registerRecordRoutes(app: App): void {
         )
       : [];
     const incidentsByMonth = sees('incidents')
-      ? all<DashboardFigures['incidentsByMonth'][number]>(
-          "SELECT substr(created_at, 1, 7) AS month, COUNT(*) AS n FROM records WHERE module = 'incidents' AND deleted_at IS NULL AND created_at >= date('now', '-11 months', 'start of month') GROUP BY month ORDER BY month",
+      ? perMonth(
+          all<{ created_at: string }>(
+            "SELECT created_at FROM records WHERE module = 'incidents' AND deleted_at IS NULL AND created_at >= ? ORDER BY created_at",
+            startOfDay(`${addMonths(today, -11).slice(0, 7)}-01`),
+          ),
         )
       : [];
     type Due = { id: string; module: string; ref: string; title: string; status: string; date: string };

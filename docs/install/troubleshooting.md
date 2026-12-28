@@ -146,6 +146,7 @@ If the audit log shows an address that a client can choose freely, the proxy pas
 - **A schedule shows *Last run failed*.** The reason is shown with it and is in the audit log. Addresses under *Mail on failure* get a mail.
 - **A backup file is not in the list.** Only files named like `stellwerk-20261218-020000-nightly-1a2b3c.tar.gz` (or with `.enc` at the end) are listed. A renamed file is ignored.
 - **Schedules run at the wrong hour.** Times are in the time zone of the server. Set `TZ`, for example `TZ=Europe/Zurich`.
+- **Something is overdue a few hours too late, or a date of today is refused after midnight.** Days are counted on the clock of the server as well. Without `TZ` that is UTC, where a day begins at 01.00 or 02.00 Swiss time.
 
 ## A restore did not apply
 

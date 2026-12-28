@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { client, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { one } from '../src/db.js';
+import { day } from './day.js';
 
 // The hosts of a vulnerability, the import of findings, assets for hosts and the CVE search say in their schema what
 // they take. A value of the wrong kind was turned into text and kept: a host named "[object object]", an import
@@ -238,7 +239,7 @@ describe('schemas of vulnerability management', () => {
   it('takes what the pages send, and null or nothing where a part may be left out', async () => {
     const v = await vulnerability();
     const url = `/api/vulnerabilities/${v.id}/findings`;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = day(0);
     const add = async (body: object) => {
       const h = await done(admin.post(url, body), 201);
       return [h.host, h.ip, h.port, h.protocol, h.output, h.first_seen];

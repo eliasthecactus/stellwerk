@@ -169,6 +169,10 @@ npm run rows -w server
 
 The test `server/test/rows.test.ts` builds the types from the tables as the migrations leave them and fails when the file differs, so a run that was forgotten shows in the checks.
 
+### Days and moments
+
+Moments are stored in UTC. Days are counted on the clock of the server (`TZ`): `server/src/day.ts` says which day it is, which day a stored moment fell on, and where a day begins and ends. The web app gets the time zone with the sign-in configuration and counts the same days with `web/src/day.ts`. Never cut a day out of a moment (`toISOString().slice(0, 10)`): that is the day in UTC, and a test refuses it.
+
 ### Adding an API route
 
 1. Add the route in `server/src/routes/`, with the permission check (`need(req, 'permission')`).

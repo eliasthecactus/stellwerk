@@ -3,6 +3,7 @@
  * a status like any other work. The next review shows what is still open from the earlier ones: the status of
  * earlier actions is an input every management review needs.
  */
+import { dayOf } from '../day.js';
 import { all } from '../db.js';
 import { badRequest, can, type Actor, type AuthUser } from '../http.js';
 import { moduleMap } from '../modules.js';
@@ -10,10 +11,8 @@ import type { ReviewDecision, ReviewDecisions } from '../shared.js';
 import { canSee, createRecord, getRecord, linkRecords, type Rec } from './records.js';
 
 /** The day a review counts for: its start, or the day it was entered. */
-const dayOf = (r: Pick<Rec, 'data' | 'created_at'>) =>
-  typeof r.data.start_date === 'string' && r.data.start_date
-    ? r.data.start_date.slice(0, 10)
-    : r.created_at.slice(0, 10);
+const heldOn = (r: Pick<Rec, 'data' | 'created_at'>) =>
+  typeof r.data.start_date === 'string' && r.data.start_date ? r.data.start_date.slice(0, 10) : dayOf(r.created_at);
 export const isManagementReview = (r: Pick<Rec, 'module' | 'data'>) =>
   r.module === 'audits' && r.data.type === 'management_review';
 
@@ -39,18 +38,18 @@ export function decisionsOf(review: Rec, user: AuthUser): ReviewDecisions {
     open: !closed.has(t.status),
     owner: t.owner?.name ?? null,
     due_date: typeof t.data.due_date === 'string' ? t.data.due_date : null,
-    ...(from ? { review: { id: from.id, ref: from.ref, title: from.title, date: dayOf(from) } } : {}),
+    ...(from ? { review: { id: from.id, ref: from.ref, title: from.title, date: heldOn(from) } } : {}),
   });
   const own = tasksOf(review.id, user);
   const mine = new Set(own.map((t) => t.id));
-  const at = dayOf(review);
+  const at = heldOn(review);
   const earlier = all<{ id: string }>(
     "SELECT id FROM records WHERE module = 'audits' AND deleted_at IS NULL AND json_extract(data, '$.type') = 'management_review' AND id != ?",
     review.id,
   )
     .map((r) => getRecord(r.id))
-    .filter((r) => canSee(user, r) && (dayOf(r) < at || (dayOf(r) === at && r.created_at < review.created_at)))
-    .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || b.created_at.localeCompare(a.created_at));
+    .filter((r) => canSee(user, r) && (heldOn(r) < at || (heldOn(r) === at && r.created_at < review.created_at)))
+    .sort((a, b) => heldOn(b).localeCompare(heldOn(a)) || b.created_at.localeCompare(a.created_at));
   const carried: ReviewDecision[] = [];
   const seen = new Set<string>();
   let previous: ReviewDecisions['previous'] = null;
@@ -61,7 +60,7 @@ export function decisionsOf(review: Rec, user: AuthUser): ReviewDecisions {
         id: r.id,
         ref: r.ref,
         title: r.title,
-        date: dayOf(r),
+        date: heldOn(r),
         decisions: tasks.length,
         open: tasks.filter((t) => !closed.has(t.status)).length,
       };

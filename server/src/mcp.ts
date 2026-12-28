@@ -1,3 +1,4 @@
+import { today } from './day.js';
 import type { FastifyInstance } from 'fastify';
 import { riskMeta } from './services/riskMethod.js';
 import { privacyOverview } from './services/privacy.js';
@@ -885,7 +886,7 @@ export const tools: Tool[] = [
     annotations: { readOnlyHint: true },
     run: (a, user) => {
       if (!can(user, 'vulnerabilities.read')) throw forbidden();
-      const day = new Date().toISOString().slice(0, 10);
+      const day = today();
       const onAsset = a.asset
         ? new Set(assetVulnerabilities(readableRecord(user, String(a.asset)).id, user).records.map((r) => r.id))
         : null;

@@ -4,6 +4,7 @@ import { client, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { one } from '../src/db.js';
 import { settle } from '../src/services/events.js';
+import { day } from './day.js';
 
 // Continuity, data protection, exceptions and obligations say in their schema what they take. A sign-off and a
 // decision are sealed with what they say, so a value of the wrong kind is refused before anything is recorded. What
@@ -44,7 +45,6 @@ describe('schemas of continuity, data protection, exceptions and obligations', (
     const res = await app.inject({ method: 'POST', url, headers: session });
     return { status: res.statusCode, body: JSON.parse(res.body) };
   };
-  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const OBJECT = 'The body of the request must be a JSON object';
   const STATUS = 'status must be one of planned, held';
   const OUTCOME = 'outcome must be one of approved, rejected';

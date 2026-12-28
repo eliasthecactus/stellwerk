@@ -5,6 +5,7 @@
  * report. A report is one use of a type for a timespan. While it is a draft its blocks read live data; publishing
  * freezes the layout and the data, so the report can be opened later exactly as it was issued.
  */
+import { addDays, today } from '../day.js';
 import { all, one, parse, run, tx } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor, type AuthUser } from '../http.js';
@@ -42,7 +43,6 @@ import {
   recordTable,
   riskMovement,
   riskRows,
-  shiftDays,
   type ChartOptions,
   type Lang,
   type ListRow,
@@ -476,7 +476,7 @@ export async function resolve(
       if (k === 'end') return fmtDate(period.end, lang);
       if (k === 'title') return title;
       if (k === 'org') return org;
-      if (k === 'today') return fmtDate(new Date().toISOString().slice(0, 10), lang);
+      if (k === 'today') return fmtDate(today(), lang);
       return scalar(k) ?? m;
     });
 
@@ -769,8 +769,8 @@ export function cleanPeriod(input: PeriodInput): Period {
   } else {
     // By default the comparison is the equally long span right before the period.
     const days = Math.round((Date.parse(input.end) - Date.parse(input.start)) / 86_400_000);
-    compareEnd = shiftDays(input.start, -1);
-    compareStart = shiftDays(compareEnd, -days);
+    compareEnd = addDays(input.start, -1);
+    compareStart = addDays(compareEnd, -days);
   }
   return { start: input.start, end: input.end, compareStart, compareEnd };
 }

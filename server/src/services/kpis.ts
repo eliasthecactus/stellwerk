@@ -3,6 +3,7 @@
  * (TOPdesk assets and tickets, Microsoft Graph, the registers of this ISMS) that pass a filter, and a formula turns
  * the measures into the value, for example 100 * a / b. Values are kept over time.
  */
+import { dayOf, noonOf, today } from '../day.js';
 import { all, one, parse, run } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, systemActor, type Actor } from '../http.js';
@@ -844,9 +845,9 @@ export function addValue(id: string, input: { value?: unknown; date?: unknown; n
     if (Date.parse(input.date) > Date.now() + 86_400_000) throw badRequest('date cannot be in the future');
     ts =
       input.date.length === 10
-        ? input.date === ts.slice(0, 10)
+        ? input.date === today()
           ? ts
-          : `${input.date}T12:00:00.000Z`
+          : noonOf(input.date)
         : new Date(input.date).toISOString();
   }
   run(
@@ -880,7 +881,7 @@ export function deleteValue(id: string, valueId: string, actor: Actor) {
     action: 'kpi.value_deleted',
     entityType: 'kpi',
     entityId: id,
-    summary: `${k.name}: ${v.value} (${v.ts.slice(0, 10)})`,
+    summary: `${k.name}: ${v.value} (${dayOf(v.ts)})`,
   });
   return getKpi(id);
 }

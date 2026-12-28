@@ -3,15 +3,12 @@
  * the approvals addressed to that person and gets their reminders. Nothing is reassigned: the records and approvals
  * stay with their owner, and when the absence ends everything is as before.
  */
+import { today } from '../day.js';
 import { all, one, run } from '../db.js';
 import { badRequest } from '../http.js';
 import type { Absence } from '../shared.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** Days are those of the server's clock, like due dates and reminders. */
-export const localDay = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
 const AWAY = '(u.absent_from IS NOT NULL AND u.absent_from <= ? AND (u.absent_until IS NULL OR u.absent_until >= ?))';
 
 export function absenceOf(userId: string): Absence {
@@ -24,7 +21,7 @@ export function absenceOf(userId: string): Absence {
     'SELECT u.deputy_id, u.absent_from, u.absent_until, d.name AS deputy FROM users u LEFT JOIN users d ON d.id = u.deputy_id WHERE u.id = ?',
     userId,
   );
-  const day = localDay();
+  const day = today();
   return {
     deputyId: u?.deputy_id ?? null,
     deputyName: u?.deputy ?? null,
@@ -36,7 +33,7 @@ export function absenceOf(userId: string): Absence {
 }
 
 /** The people who are away today and named this person as their deputy. */
-export function standsInFor(userId: string, day = localDay()): { id: string; name: string }[] {
+export function standsInFor(userId: string, day = today()): { id: string; name: string }[] {
   return all<{ id: string; name: string }>(
     `SELECT u.id, u.name FROM users u WHERE u.deputy_id = ? AND u.active = 1 AND ${AWAY} ORDER BY u.name`,
     userId,
@@ -48,7 +45,7 @@ export function standsInFor(userId: string, day = localDay()): { id: string; nam
 /** The deputy of a person who is away today, if that deputy can act. Null when the person is here or has nobody. */
 export function deputyOf(
   userId: string | null | undefined,
-  day = localDay(),
+  day = today(),
 ): { id: string; name: string; email: string; locale: string | null } | null {
   if (!userId) return null;
   return (

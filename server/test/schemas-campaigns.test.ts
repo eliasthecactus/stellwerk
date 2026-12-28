@@ -4,6 +4,7 @@ import { client, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { one } from '../src/db.js';
 import { setTestSender } from '../src/services/mail.js';
+import { day } from './day.js';
 
 // Training campaigns and access reviews say in their schema what they take. A value of the wrong kind is refused
 // before anything is made, sent or recorded. What a kind of campaign needs, what a line of a list may say and what a
@@ -38,7 +39,6 @@ describe('schemas of campaigns', () => {
     return { status: res.statusCode, body: JSON.parse(res.body) };
   };
   const mail = (n: number) => `campaigns.p${n}@test.example`;
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   const add = (body: unknown) => admin.post('/api/campaigns', body);
   const count = () => one<{ n: number }>('SELECT COUNT(*) AS n FROM campaigns')!.n;
   const detail = async (id: string) => made(admin.get(`/api/campaigns/${id}`), 200);

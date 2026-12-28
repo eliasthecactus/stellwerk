@@ -9,6 +9,7 @@ import { chatOpenAiCompatibleWith } from '../src/services/ai.js';
 import { sendNow, setGraphMailEndpoints } from '../src/services/mail.js';
 import { Ctx, chartData } from '../src/services/reportData.js';
 import { forgetTenableLists } from '../src/services/tenable.js';
+import { day } from './day.js';
 
 /** What the types showed when the services were typed (pull request #35), each with what went wrong. */
 let app: FastifyInstance;
@@ -19,7 +20,6 @@ let base = '';
 /** What the stand-in for the Microsoft sign-in answers next, and what reached Graph. */
 const signIn: { answers: object[]; asked: number } = { answers: [], asked: 0 };
 const graphSaw: string[] = [];
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const create = async (module: string, title: string, data: object = {}, extra: object = {}) => {
   const r = await admin.post(`/api/records/${module}`, { title, data, ...extra });
   expect(r.status, JSON.stringify(r.body)).toBe(201);

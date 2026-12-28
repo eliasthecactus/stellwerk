@@ -7,9 +7,10 @@
  * next_exercise on plans. They are computed again after each change that can move them and once a day, because
  * "outdated" depends on the date.
  */
+import { addDays, addMonths, dayOf, today } from '../day.js';
 import { all, run, tx } from '../db.js';
 import { systemActor } from '../http.js';
-import { addDays, addMonths, recordEvidence, today } from './assurance.js';
+import { recordEvidence } from './assurance.js';
 import { subscribe, type AppEvent } from './events.js';
 import { createRecord, getRecord, linkRecords, mayRead, type RecData, type Viewer } from './records.js';
 import type { RecordRow } from '../rows.js';
@@ -31,7 +32,7 @@ export const monthsOfPlan = (p: { data: RecData }) => MONTHS[String(p.data.exerc
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 /** The day an exercise was held. Without a date the day it was recorded counts. */
 const heldOn = (x: Row & { created_at?: string }) =>
-  typeof x.data.held_on === 'string' ? x.data.held_on : (x.created_at ?? '').slice(0, 10);
+  typeof x.data.held_on === 'string' ? x.data.held_on : dayOf(x.created_at ?? '');
 
 function load() {
   const rows = all<Pick<RecordRow, 'id' | 'module' | 'ref' | 'title' | 'status' | 'owner_id' | 'data' | 'created_at'>>(

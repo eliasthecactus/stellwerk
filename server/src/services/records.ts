@@ -1,3 +1,4 @@
+import { dayOf } from '../day.js';
 import { all, one, run, tx, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { moduleMap, validateData, ValidationError, type ModuleDef } from '../modules.js';
@@ -441,7 +442,7 @@ export function restoreVersion(rec: Rec, seq: number, keys: string[] | undefined
     action: 'record.version_restored',
     entityType: rec.module,
     entityId: rec.id,
-    summary: `${rec.ref} ${version.ts.slice(0, 10)}`,
+    summary: `${rec.ref} ${dayOf(version.ts)}`,
     details: { from: seq, fields: chosen.map((f) => f.key) },
   });
   return out;

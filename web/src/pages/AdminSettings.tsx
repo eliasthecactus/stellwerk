@@ -1,3 +1,4 @@
+import { today } from '../day';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -163,8 +164,7 @@ export function AdminSettings() {
     onError: toast.error,
   });
   const createToken = useMutation({
-    mutationFn: () =>
-      api<NewToken>('/api/admin/scim-tokens', { body: { name: `SCIM ${new Date().toISOString().slice(0, 10)}` } }),
+    mutationFn: () => api<NewToken>('/api/admin/scim-tokens', { body: { name: `SCIM ${today()}` } }),
     onSuccess: (r) => {
       setNewToken(r.token);
       void qc.invalidateQueries({ queryKey: ['scim-tokens'] });

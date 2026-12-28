@@ -6,7 +6,7 @@
 import { all, one, parse, tx } from '../db.js';
 import type { Actor } from '../http.js';
 import { audit } from './audit.js';
-import { addDays, addMonths, today } from './assurance.js';
+import { addDays, addMonths, today } from '../day.js';
 import { subscribe, type AppEvent } from './events.js';
 import { createFormRequest } from './forms.js';
 import { createRecord, getRecord, linkRecords, updateRecord } from './records.js';

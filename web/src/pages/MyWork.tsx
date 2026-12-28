@@ -1,3 +1,4 @@
+import { today } from '../day';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -35,7 +36,6 @@ export function MyWork() {
     onError: toast.error,
   });
   if (!data) return <Spinner />;
-  const today = new Date().toISOString().slice(0, 10);
   const toConfirm = (data.acknowledgements ?? []).filter((a) => a.status === 'pending');
   const due: DueItem[] = data.due ?? [];
   const trainings = (data.trainings ?? []).filter((x) => x.status === 'assigned' || x.status === 'overdue');
@@ -73,7 +73,7 @@ export function MyWork() {
           <span
             className={cx(
               'text-xs tabular-nums',
-              r.due_date < today ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400',
+              r.due_date < today() ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400',
             )}
           >
             {t('Due')} {fmtDate(r.due_date)}

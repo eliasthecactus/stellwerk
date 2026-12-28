@@ -4,6 +4,7 @@ import { client, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { one } from '../src/db.js';
 import { settle } from '../src/services/events.js';
+import { day } from './day.js';
 
 // Building a form and sending it say in their schema what they take. A number or a list where text belongs made
 // the server fail (500) when a form was sent, "false" as text for `notify` mailed the link all the same, and a flag
@@ -56,7 +57,6 @@ describe('schemas of the form routes', () => {
   const NOT_A_FLAG = ['false', 'true', 'no', 0, 1, '', [], {}];
   const kinds = (property: string, message: string, values: unknown[], more: object = {}): [unknown, string][] =>
     values.map((value) => [{ ...more, [property]: value }, message]);
-  const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
   const mails = () => one<{ n: number }>('SELECT COUNT(*) AS n FROM outbox')!.n;
   const QUESTIONS = [
     { key: 'company', type: 'text', label: 'Company', required: true },

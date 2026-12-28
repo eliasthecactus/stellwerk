@@ -4,6 +4,7 @@
  * summary of what is overdue, what is due soon and which approvals wait. Both can be switched off for the
  * organisation (Settings, Mail) and by each person (Profile).
  */
+import { addDays, dayOf } from '../day.js';
 import { all, one, run } from '../db.js';
 import { config } from '../config.js';
 import { now } from '../crypto.js';
@@ -20,15 +21,12 @@ import type { RecordRow } from '../rows.js';
 import type { DueItem } from '../shared.js';
 export type { DueItem };
 
-const day = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const plusDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const swiss = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
 
 /** Open records of one owner with a date up to `days` ahead, the oldest date first. */
 export function dueItems(userId: string, days: number, at = new Date()): DueItem[] {
-  const today = day(at),
-    limit = day(plusDays(at, days));
+  const today = dayOf(at),
+    limit = addDays(today, days);
   const out: DueItem[] = [];
   for (const m of modules) {
     const fields = m.fields.filter((f) => f.type === 'date' && DUE_FIELDS.includes(f.key));
@@ -89,14 +87,14 @@ export function sendReminders(at = new Date()): number {
       .filter((x) => !sent.has(`${x.d.record.id}|${x.key}`));
     if (!fresh.length && !clocks.length) continue;
     // Somebody who is away does not act on a reminder: it goes to their deputy, who is told for whom.
-    const deputy = deputyOf(u.id, day(at));
+    const deputy = deputyOf(u.id, dayOf(at));
     const to = deputy ?? u;
     const de = (to.locale === 'de' || to.locale === 'en' ? to.locale : getSettings().general.locale) === 'de';
     const when = (iso: string) => {
       const d = new Date(iso);
       return de
-        ? `${swiss(day(d))}, ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')} Uhr`
-        : `${day(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        ? `${swiss(dayOf(d))}, ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')} Uhr`
+        : `${dayOf(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     };
     const parts = [de ? `Guten Tag ${to.name}` : `Hello ${to.name}`];
     if (deputy)
@@ -182,7 +180,7 @@ export function sendDigests(at = new Date(), force = false): number {
   const s = getSettings().notifications;
   if (!s.digest) return 0;
   if (!force && (at.getDay() !== s.digestWeekday || at.getHours() < s.digestHour)) return 0;
-  const today = day(at);
+  const today = dayOf(at);
   let mails = 0;
   for (const u of people()) {
     if (u.digest_sent_on === today) continue;

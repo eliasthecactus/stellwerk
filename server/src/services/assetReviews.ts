@@ -10,7 +10,7 @@ import type { Actor } from '../http.js';
 import { parsePeople, type NamedPerson } from '../modules.js';
 import { deputyOf } from './absence.js';
 import { audit } from './audit.js';
-import { addDays, addMonths, today } from './assurance.js';
+import { addDays, addMonths, today } from '../day.js';
 import { subscribe, type AppEvent } from './events.js';
 import { graphItems } from './kpis.js';
 import { enqueueMail } from './mail.js';

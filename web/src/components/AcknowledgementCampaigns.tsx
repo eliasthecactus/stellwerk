@@ -1,5 +1,6 @@
 // The pieces of a policy acknowledgement that are shown outside its own pages: on the dashboard, on a policy and in
 // the dialog that starts a campaign. They are apart from the pages, so that those are only loaded when opened.
+import { today } from '../day';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -148,7 +149,7 @@ export function StartCampaignModal({
     users: initial?.audience?.users ?? [],
     externals: (initial?.audience?.externals ?? []).map((e) => `${e.name} <${e.email}>`).join('\n'),
   }));
-  const [due, setDue] = useState(() => new Date(Date.now() + 21 * 86_400_000).toISOString().slice(0, 10));
+  const [due, setDue] = useState(() => today(21));
   const [reminder, setReminder] = useState(7);
   const [follow, setFollow] = useState(initial?.followGroups ?? true);
   const [message, setMessage] = useState(initial?.message ?? '');

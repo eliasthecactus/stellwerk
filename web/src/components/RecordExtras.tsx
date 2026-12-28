@@ -1,3 +1,4 @@
+import { dayOf, today } from '../day';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -108,8 +109,8 @@ export type EvidenceDocument = {
 
 /** The day a document was last changed, if it is a day that has passed. The evidence then counts from that day. */
 const changedOn = (doc?: EvidenceDocument) => {
-  const day = doc?.meta.modified?.slice(0, 10);
-  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= new Date().toISOString().slice(0, 10) ? day : '';
+  const day = dayOf(doc?.meta.modified ?? '');
+  return day && day <= today() ? day : '';
 };
 
 export function EvidenceModal({
@@ -128,7 +129,7 @@ export function EvidenceModal({
   const [d, setD] = useState({
     result: 'pass',
     method: doc ? 'report' : 'test',
-    collected_on: changedOn(doc) || new Date().toISOString().slice(0, 10),
+    collected_on: changedOn(doc) || today(),
     valid_until: '',
     description: '',
   });
@@ -278,7 +279,6 @@ export function ControlAssuranceCard({ rec: given }: { rec: Rec }) {
     queryFn: () => api<ControlEvidence>(`/api/controls/${rec.id}/evidence`),
   });
   const [label, color] = ASSURANCE[rec.data.assurance ?? 'missing'] ?? ASSURANCE.missing;
-  const today = new Date().toISOString().slice(0, 10);
   const byFramework = new Map<string, MappedRequirement[]>();
   for (const r of data?.requirements ?? []) byFramework.set(r.framework, [...(byFramework.get(r.framework) ?? []), r]);
   return (
@@ -306,7 +306,7 @@ export function ControlAssuranceCard({ rec: given }: { rec: Rec }) {
             <span
               className={cx(
                 'text-xs',
-                rec.data.next_test < today
+                rec.data.next_test < today()
                   ? 'font-medium text-red-600 dark:text-red-400'
                   : 'text-zinc-500 dark:text-zinc-400',
               )}

@@ -4,7 +4,11 @@ import { SESSION, api, createRecord, unique } from './helpers';
 // Wide enough for the fields of a draft to stand in a column of their own, beside the pages of the report.
 test.use({ storageState: SESSION.admin, viewport: { width: 1280, height: 720 } });
 
-const day = (fromToday: number) => new Date(Date.now() + fromToday * 86_400_000).toISOString().slice(0, 10);
+const day = (fromToday: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + fromToday);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 /**
  * A draft of a report type with one field to fill in: records of the register of assets. A report shows the records

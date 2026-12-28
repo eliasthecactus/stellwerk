@@ -9,13 +9,13 @@ import { setGraphEndpoints } from '../src/services/kpis.js';
 import { campaignHousekeeping } from '../src/services/campaigns.js';
 import { assignContinuously } from '../src/services/training.js';
 import { getDecision } from '../src/services/decisions.js';
+import { day } from './day.js';
 
 let app: FastifyInstance;
 let admin: Client;
 let mock: http.Server;
 let base = '';
 const sent: Mail[] = [];
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 /** One local server plays Microsoft sign-in, Microsoft Graph and an HTTP API with accounts. */
 function handler(req: http.IncomingMessage, res: http.ServerResponse) {

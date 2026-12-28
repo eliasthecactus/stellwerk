@@ -3,6 +3,7 @@
  * A risk above it is either treated until it is below, or accepted by someone who may: with a reason, optionally
  * until a date, and sealed so that later changes to the statement are detected.
  */
+import { dayOf, today } from '../day.js';
 import { all, one, parse, run, tx } from '../db.js';
 import { canonical, hmac, now, safeEqual, uuid } from '../crypto.js';
 import { badRequest, notFound, type Actor, type AuthUser } from '../http.js';
@@ -12,7 +13,6 @@ import { getSettings } from './settings.js';
 import type { RecordRow } from '../rows.js';
 import type { AppetiteSummary } from '../shared.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
 const seal = (statement: string) => hmac('risk-acceptance:' + statement);
 
 /** The score that counts: after treatment if it was rated, before treatment otherwise. */
@@ -146,7 +146,7 @@ export function revokeAcceptance(recordId: string, acceptanceId: string, actor: 
         action: 'risk.acceptance_revoked',
         entityType: 'risks',
         entityId: rec.id,
-        summary: `${rec.ref} acceptance of ${a.accepted_at.slice(0, 10)} revoked`,
+        summary: `${rec.ref} acceptance of ${dayOf(a.accepted_at)} revoked`,
       });
     });
   }

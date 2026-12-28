@@ -5,10 +5,11 @@
  * platform, or pushed through the API. Phishing simulations are trainings of their own kind: their campaign holds the
  * results, by default as counts only, because per-person results are sensitive employee data.
  */
+import { addDays, addMonths, dayOf, today } from '../day.js';
 import { all, one, parse, run, tx } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, forbidden, notFound, systemActor, type Actor, type AuthUser } from '../http.js';
-import { addDays, addMonths, recordEvidence } from './assurance.js';
+import { recordEvidence } from './assurance.js';
 import { audit } from './audit.js';
 import { resolve, type Audience, type Person } from './audience.js';
 import {
@@ -26,7 +27,6 @@ import {
   registerKind,
   resultsOf,
   swissDate,
-  today,
   type CampaignRow,
   type ItemRow,
   type Target,
@@ -141,7 +141,7 @@ export function refreshTraining(trainingId: string): void {
     const done = people.filter(
       (r) =>
         r.status === 'completed' &&
-        (!months || addMonths(resultOf(r).completed_on ?? r.done_at!.slice(0, 10), months) >= today()),
+        (!months || addMonths(resultOf(r).completed_on ?? dayOf(r.done_at!), months) >= today()),
     );
     const dates = rows
       .filter((r) => r.status === 'completed')

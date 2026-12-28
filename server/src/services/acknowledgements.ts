@@ -4,6 +4,7 @@
  * users, and people outside the organisation by name and email. Everyone gets a personal link; signed-in users can
  * also confirm in the application. Each confirmation is sealed, like a signed form.
  */
+import { today } from '../day.js';
 import { all, one, parse, run, tx } from '../db.js';
 import { config } from '../config.js';
 import { canonical, hmac, now, sha256, uuid } from '../crypto.js';
@@ -36,7 +37,6 @@ type RecipientWithUser = AckRecipientRow & { locale: UserRow['locale']; active: 
 /** A version in the list of a policy: without its text, with the number of campaigns that ask for it. */
 type ListedVersion = PolicyVersionBrief;
 
-const today = () => new Date().toISOString().slice(0, 10);
 const swissDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
 
 // ----- versions -----

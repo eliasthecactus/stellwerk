@@ -7,6 +7,7 @@ import { assetsOf, loadCsvAccounts } from '../src/services/accessReviews.js';
 import { getCampaign } from '../src/services/campaigns.js';
 import { plusYear } from '../src/services/documents.js';
 import { assignContinuously } from '../src/services/training.js';
+import { day } from './day.js';
 
 /** Findings of the review of pull request 4, each with what went wrong. */
 let app: FastifyInstance;
@@ -16,7 +17,6 @@ let group: string;
 let staff: { id: string; client: Client };
 let auditor: { id: string; client: Client };
 let manager: { id: string; client: Client };
-const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const create = async (module: string, title: string, data: object = {}, extra: object = {}) => {
   const r = await admin.post(`/api/records/${module}`, { title, data, ...extra });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
