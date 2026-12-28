@@ -6,6 +6,10 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+## 0.38.2 - 2026-12-29
+
+Single sign-on and the connections to AI, d.3 and TOPdesk now keep to what the documentation says about outgoing requests. **Before you upgrade**, check that the addresses for single sign-on and the AI provider are the final ones and do not redirect.
+
 - Single sign-on and the connections to the AI provider, d.3 and TOPdesk refuse link-local and cloud metadata addresses, as Tenable, workflows and KPIs did already. For single sign-on this includes the addresses the identity provider names for tokens and keys.
 - Single sign-on and the AI provider no longer follow redirects. If the address you entered only redirects to another one, such as from `http` to `https`, enter the final address before you upgrade. For all these connections the message now names where the redirect leads.
 
