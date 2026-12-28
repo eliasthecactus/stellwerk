@@ -198,13 +198,15 @@ See [Records](../guide/records.md) for how references are used.
 | Message | Likely cause |
 | --- | --- |
 | "… could not be reached" | Wrong address, no network route from the server, or a certificate that is not trusted. Check the address under *Settings → Certificates → Check a connection*. |
+| "… answered with a redirect (…) to …. Use the final address." | The address leads to another one, and redirects are not followed. Enter the address the message names, without the path that Stellwerk adds. |
+| "… is a link-local or metadata address and cannot be called" | The address, or what its name resolves to, belongs to the machine or the cloud platform itself. Such addresses are never called, see [Security](../install/security.md#outgoing-requests-from-the-server). |
 | "… rejected the credentials (401)" or "(403)" | Wrong key or password, or the account lacks the rights listed above. |
 | "… did not answer with JSON. Check the address." | The address points at a web page, not at the system's API. For TOPdesk and d.3 enter the base address without a path. |
 | "… did not answer in time" | No answer within 20 seconds. |
 | "Microsoft sign-in failed: …" | Wrong tenant ID, client ID or secret, or an expired secret. The text after the colon comes from Microsoft. |
 | "Connected to d.3, but the API key sees no repository" | The user of the API key has no access to a repository. |
 
-Requests to d.3, TOPdesk and Graph do not follow redirects. Enter the final address.
+Requests to d.3, TOPdesk, Tenable and Graph do not follow redirects. Enter the final address.
 
 > [!WARNING]
 > The connections call the addresses an administrator enters, from the server. Give `admin.settings` only to people you trust with that, see [Permissions](./permissions.md).

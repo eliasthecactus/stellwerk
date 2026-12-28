@@ -5,7 +5,7 @@
  */
 import { HttpError, badRequest, noTrailingSlash } from '../http.js';
 import type { ExternalItem } from './integrations.js';
-import { checkHost } from './requests.js';
+import { checkedFetch } from './requests.js';
 import { getSettings } from './settings.js';
 import type { ConnectionTest } from '../shared.js';
 
@@ -43,18 +43,16 @@ async function call<T>(
 ): Promise<T | null> {
   const name = PRODUCT_NAME[c.product];
   const url = new URL(noTrailingSlash(c.baseUrl) + path);
-  await checkHost(url);
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await checkedFetch(url, {
       method,
-      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
       headers: { ...headers(c), ...(opts.body === undefined ? {} : { 'content-type': 'application/json' }) },
-      // oxlint-disable-next-line unicorn/no-invalid-fetch-options -- a body is only ever passed together with POST
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
   } catch (err) {
+    if (err instanceof HttpError) throw err;
     throw new HttpError(
       502,
       (err as Error)?.name === 'TimeoutError' ? `${name} did not answer in time` : `${name} could not be reached`,

@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicFoundry } from '@anthropic-ai/foundry-sdk';
 import { HttpError, badRequest } from '../http.js';
+import { checkedFetch } from './requests.js';
 import { getSettings, type Settings } from './settings.js';
 import type { AiTest } from '../shared.js';
 
@@ -83,6 +84,10 @@ export const usesAnthropicApi = (ai: Settings['ai']) =>
   (ai.provider === 'foundry' &&
     (ai.foundryApi === 'anthropic' || (ai.foundryApi === 'auto' && /claude/i.test(ai.model))));
 
+/** What `checkedFetch` refused comes back from the SDK as the cause of a failed connection. */
+const refusalIn = (err: unknown) =>
+  err instanceof Anthropic.APIConnectionError && err.cause instanceof HttpError ? err.cause : null;
+
 async function completeAnthropic(system: string, user: string, ai: Settings['ai']): Promise<string> {
   const client =
     ai.provider === 'foundry'
@@ -91,8 +96,15 @@ async function completeAnthropic(system: string, user: string, ai: Settings['ai'
           baseURL: `${ai.baseUrl}/anthropic/`,
           timeout: 120_000,
           maxRetries: 1,
+          fetch: checkedFetch,
         })
-      : new Anthropic({ apiKey: ai.apiKey, baseURL: ai.baseUrl || undefined, timeout: 120_000, maxRetries: 1 });
+      : new Anthropic({
+          apiKey: ai.apiKey,
+          baseURL: ai.baseUrl || undefined,
+          timeout: 120_000,
+          maxRetries: 1,
+          fetch: checkedFetch,
+        });
   try {
     const res = await client.messages.create({
       model: ai.model,
@@ -110,6 +122,8 @@ async function completeAnthropic(system: string, user: string, ai: Settings['ai'
     return text;
   } catch (err) {
     if (err instanceof HttpError) throw err;
+    const refusal = refusalIn(err);
+    if (refusal) throw refusal;
     if (err instanceof Anthropic.AuthenticationError) throw new HttpError(502, 'The AI provider rejected the API key');
     if (err instanceof Anthropic.PermissionDeniedError) throw new HttpError(502, 'The API key may not use this model');
     if (err instanceof Anthropic.NotFoundError)
@@ -151,7 +165,7 @@ async function completeOpenAiCompatible(system: string, user: string, ai: Settin
   if (!base) throw new HttpError(400, 'The AI connection has no address');
   let res: Response;
   try {
-    res = await fetch(`${base}/chat/completions`, {
+    res = await checkedFetch(`${base}/chat/completions`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -169,6 +183,7 @@ async function completeOpenAiCompatible(system: string, user: string, ai: Settin
       signal: AbortSignal.timeout(120_000),
     });
   } catch (err) {
+    if (err instanceof HttpError) throw err;
     throw new HttpError(
       502,
       (err as Error)?.name === 'TimeoutError'
@@ -267,6 +282,8 @@ export const setTestToolChat = (fn: ToolChat | null) => {
 
 function anthropicError(err: unknown, ai: Settings['ai']): never {
   if (err instanceof HttpError) throw err;
+  const refusal = refusalIn(err);
+  if (refusal) throw refusal;
   if (err instanceof Anthropic.AuthenticationError) throw new HttpError(502, 'The AI provider rejected the API key');
   if (err instanceof Anthropic.PermissionDeniedError) throw new HttpError(502, 'The API key may not use this model');
   if (err instanceof Anthropic.NotFoundError)
@@ -295,8 +312,15 @@ async function chatAnthropic(
           baseURL: `${ai.baseUrl}/anthropic/`,
           timeout: 180_000,
           maxRetries: 1,
+          fetch: checkedFetch,
         })
-      : new Anthropic({ apiKey: ai.apiKey, baseURL: ai.baseUrl || undefined, timeout: 180_000, maxRetries: 1 });
+      : new Anthropic({
+          apiKey: ai.apiKey,
+          baseURL: ai.baseUrl || undefined,
+          timeout: 180_000,
+          maxRetries: 1,
+          fetch: checkedFetch,
+        });
   const messages: Anthropic.MessageParam[] = turns.map((t) =>
     t.role === 'user'
       ? { role: 'user', content: t.text }
@@ -371,6 +395,7 @@ async function postJson(send: typeof fetch, url: string, ai: Settings['ai'], pay
       signal: AbortSignal.timeout(180_000),
     });
   } catch (err) {
+    if (err instanceof HttpError) throw err;
     throw new HttpError(
       502,
       (err as Error)?.name === 'TimeoutError'
@@ -421,7 +446,7 @@ async function chatOpenAiCompatible(
   turns: ChatTurn[],
   tools: ToolDef[],
   ai: Settings['ai'],
-  send: typeof fetch = fetch,
+  send: typeof fetch = checkedFetch,
 ): Promise<ChatReply> {
   const base = ai.provider === 'foundry' ? `${ai.baseUrl}/openai/v1` : ai.baseUrl || OPENAI_BASE[ai.provider];
   if (!base) throw new HttpError(400, 'The AI connection has no address');

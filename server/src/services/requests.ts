@@ -278,16 +278,16 @@ function refused(address: string): boolean {
 const refusal = (host: string) =>
   new HttpError(400, `${host} is a link-local or metadata address and cannot be called`);
 
+const hostOf = (u: URL) => u.hostname.replace(/^\[|\]$/g, '');
+const addressesOf = async (host: string): Promise<string[]> =>
+  net.isIP(host) ? [host] : (await dns.promises.lookup(host, { all: true })).map((a) => a.address);
+
 /** Link-local and cloud metadata addresses are never called, whatever a definition says. */
 export async function checkHost(u: URL): Promise<void> {
-  const host = u.hostname.replace(/^\[|\]$/g, '');
-  const addrs = net.isIP(host)
-    ? [host]
-    : (
-        await dns.promises.lookup(host, { all: true }).catch(() => {
-          throw new HttpError(502, `${host} cannot be resolved`);
-        })
-      ).map((a) => a.address);
+  const host = hostOf(u);
+  const addrs = await addressesOf(host).catch(() => {
+    throw new HttpError(502, `${host} cannot be resolved`);
+  });
   if (addrs.some(refused)) throw refusal(host);
 }
 
@@ -300,6 +300,29 @@ const checkedLookup: net.LookupFunction = (hostname, options, callback) => {
     const found = typeof address === 'string' ? [address] : (address ?? []).map((a) => a.address);
     callback(err ?? (found.some(refused) ? refusal(hostname) : null), address, family);
   });
+};
+
+/**
+ * `fetch` for the addresses of the settings: single sign-on, AI, d.3, TOPdesk and Tenable. It refuses link-local and
+ * metadata addresses, and a redirect, which could lead to one and would take the request along. Both are an HttpError
+ * that says so; whoever catches what `fetch` throws lets it pass. The address is checked before the call only. The
+ * requests below are checked once more when the connection is made, as not only administrators enter their addresses.
+ */
+export const checkedFetch: typeof fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  // A name that cannot be resolved here is left to fetch: it says so, or hands the name to a proxy that can.
+  const addrs = await addressesOf(hostOf(url)).catch(() => []);
+  if (addrs.some(refused)) throw refusal(hostOf(url));
+  const res = await fetch(input, { ...init, redirect: 'manual' });
+  const location = res.headers.get('location');
+  if (res.status < 300 || res.status >= 400 || !location) return res;
+  await res.body?.cancel();
+  // Without the query: the address of a sign-in page carries what belongs to one sign-in there.
+  const to = URL.canParse(location, url) ? new URL(location, url) : null;
+  throw new HttpError(
+    502,
+    `${url.host} answered with a redirect (${res.status}) to ${to ? to.origin + to.pathname : '?'}. Use the final address.`,
+  );
 };
 
 /**

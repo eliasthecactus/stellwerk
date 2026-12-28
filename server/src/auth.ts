@@ -1,7 +1,7 @@
 import { timeZone } from './day.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
 import crypto from 'node:crypto';
 import { all, one, run, tx, parse } from './db.js';
 import type { ApiTokenRow, SessionRow, UserRow } from './rows.js';
@@ -21,6 +21,7 @@ import { HttpError, actorOf, authed, badRequest, isEmail, pathOf, type AuthUser 
 import type { PersonalToken } from './shared.js';
 import { audit } from './services/audit.js';
 import { absenceLog, absenceOf, setAbsence } from './services/absence.js';
+import { checkedFetch } from './services/requests.js';
 import { getSettings, publicBranding, ssoDomains } from './services/settings.js';
 import { verifySecondFactor } from './services/totp.js';
 import { Emptyable, Id, IdParams, IsoDate, Nullable, Password, Text, everybody, type App } from './schemas.js';
@@ -135,12 +136,13 @@ let discoveryCache: { issuer: string; doc: Discovery; jwks: ReturnType<typeof cr
 async function discover(issuer: string) {
   if (discoveryCache && discoveryCache.issuer === issuer && Date.now() - discoveryCache.at < 3_600_000)
     return discoveryCache;
-  const res = await fetch(`${issuer}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(10_000) });
+  const res = await checkedFetch(`${issuer}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`OpenID discovery failed (${res.status})`);
   const doc = (await res.json()) as Discovery;
   if (!doc.authorization_endpoint || !doc.token_endpoint || !doc.jwks_uri)
     throw new Error('OpenID discovery document is incomplete');
-  discoveryCache = { issuer, doc, jwks: createRemoteJWKSet(new URL(doc.jwks_uri)), at: Date.now() };
+  const jwks = createRemoteJWKSet(new URL(doc.jwks_uri), { [customFetch]: checkedFetch });
+  discoveryCache = { issuer, doc, jwks, at: Date.now() };
   return discoveryCache;
 }
 
@@ -577,7 +579,7 @@ export function registerAuth(app: App): void {
       if (!saved || !q.state || !safeEqual(saved.state, q.state) || !q.code)
         return fail('The sign-in attempt expired. Please try again.');
       const d = await discover(o.issuer);
-      const res = await fetch(d.doc.token_endpoint, {
+      const res = await checkedFetch(d.doc.token_endpoint, {
         method: 'POST',
         body: new URLSearchParams({
           grant_type: 'authorization_code',

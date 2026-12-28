@@ -3,6 +3,7 @@ import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import { getSettings } from './settings.js';
+import { checkedFetch } from './requests.js';
 import { lookupTenable, searchTenable } from './tenable.js';
 import type { ExternalRefRow } from '../rows.js';
 import type { ConnectionTest, ExternalItem, ExternalRef, ExternalSource } from '../shared.js';
@@ -66,8 +67,9 @@ export async function getJson<T = unknown>(
 ): Promise<T | null> {
   let res: Response;
   try {
-    res = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(20_000) });
+    res = await checkedFetch(url, { headers, signal: AbortSignal.timeout(20_000) });
   } catch (err) {
+    if (err instanceof HttpError) throw err;
     throw new HttpError(
       502,
       (err as Error)?.name === 'TimeoutError' ? `${name} did not answer in time` : `${name} could not be reached`,
@@ -236,12 +238,12 @@ export async function downloadD3(idOrUrl: string): Promise<{ buf: Buffer; filena
   if (url.origin !== new URL(c.baseUrl).origin) throw new HttpError(502, 'd.3 named a file on another server');
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await checkedFetch(url, {
       headers: c.apiKey ? { authorization: `Bearer ${c.apiKey}` } : {},
-      redirect: 'error',
       signal: AbortSignal.timeout(60_000),
     });
   } catch (err) {
+    if (err instanceof HttpError) throw err;
     throw new HttpError(
       502,
       (err as Error)?.name === 'TimeoutError' ? 'd.3 did not send the file in time' : 'd.3 could not be reached',

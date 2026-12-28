@@ -90,10 +90,10 @@ The chain detects changes to the log. It cannot prevent them, and somebody with 
 Some functions make the server call addresses that a user enters. Those requests come from inside your network.
 
 - Webhook and *Call an API* steps in workflows, and KPIs with the source *HTTP request*, call the addresses a workflow or KPI manager enters. Give the permissions `workflows.manage` and `kpis.manage` only to people you trust with outbound requests from the server.
-- The AI, d.3, TOPdesk and Microsoft 365 connections call the addresses an administrator enters. Give `admin.settings` only to people you trust in the same way.
+- The AI, d.3, TOPdesk and Tenable connections and single sign-on call the addresses an administrator enters. Give `admin.settings` only to people you trust in the same way.
 - Credentials belong in HTTP connections, which only administrators see and change. A secret is only sent to addresses that start with the base address of its connection. See [HTTP connections](../admin/http-connections.md).
-- Redirects, answers larger than 10 MB and link-local addresses such as the cloud metadata address `169.254.169.254` are refused. Requests time out after 20 seconds.
-- For the requests of workflows and KPIs that check is made on the address the connection goes to, so a name that changes its answer cannot get around it. Ports of other protocols, such as 25 for mail, are refused as well.
+- Redirects and link-local addresses such as the cloud metadata address `169.254.169.254` are refused for all of these requests and for single sign-on, there also for the addresses the identity provider names for tokens and keys.
+- For the requests of workflows and KPIs the address is checked again when the connection is made, so a name that changes its answer cannot get around it. Ports of other protocols, such as 25 for mail, and answers larger than 10 MB are refused as well, and a request times out after 20 seconds.
 
 If the server should not reach certain networks at all, block that in the firewall of the host or the container network.
 
