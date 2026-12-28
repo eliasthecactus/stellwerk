@@ -17,17 +17,39 @@ export const MAX_IMPORT_ROWS = 2000;
 const CORE = ['ref', 'title', 'status', 'owner'] as const;
 const IGNORED = new Set(['created_at', 'updated_at', 'id']);
 
-/** Reads CSV with quoted cells. The separator (comma, semicolon or tab) is taken from the first line. */
+/**
+ * The separator of a CSV: the one that occurs most in its heading row. What stands inside quotes does not count, neither
+ * a comma in a heading ("Name, first name") nor a line break, with which spreadsheets write a heading of two lines.
+ */
+function separatorOf(src: string): string {
+  const seen: Record<string, number> = { '\t': 0, ';': 0, ',': 0 };
+  let quoted = false,
+    // A quote only opens a cell at its beginning, as below.
+    start = true,
+    started = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      // A doubled quote is one inside the cell: it closes and opens again.
+      if (c === '"') quoted = false;
+      start = c === '"' && src[i + 1] === '"';
+    } else if (c === '"' && start) quoted = started = true;
+    else if (c === '\n' || c === '\r') {
+      if (started) break;
+    } else {
+      start = c in seen;
+      if (start) seen[c]++;
+      started = true;
+    }
+  }
+  if (seen['\t'] && seen['\t'] >= seen[';'] && seen['\t'] >= seen[',']) return '\t';
+  return seen[';'] > seen[','] ? ';' : ',';
+}
+
+/** Reads CSV with quoted cells, separated by commas, semicolons or tabs. */
 export function parseCsv(text: string): string[][] {
   const src = text.replace(/^\uFEFF/, '');
-  const first = src.split(/\r?\n/, 1)[0] ?? '';
-  const count = (ch: string) => first.split(ch).length - 1;
-  const sep =
-    count('\t') > 0 && count('\t') >= count(';') && count('\t') >= count(',')
-      ? '\t'
-      : count(';') > count(',')
-        ? ';'
-        : ',';
+  const sep = separatorOf(src);
   const rows: string[][] = [];
   let row: string[] = [],
     cell = '',

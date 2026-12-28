@@ -685,7 +685,9 @@ export function importFindings(
     h
       .trim()
       .toLowerCase()
-      .replace(/^\ufeff/, ''),
+      .replace(/^\ufeff/, '')
+      // A heading may stand on two lines.
+      .replace(/\s+/g, ' '),
   );
   const col = Object.fromEntries(
     Object.entries(ALIASES).map(([k, names]) => [k, header.findIndex((h) => names.includes(h))]),
