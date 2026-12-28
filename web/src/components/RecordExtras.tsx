@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, CircleAlert, FileText, Info, Plus, Send, Sparkles } from 'lucide-react';
-import { api, type Label, type Rec } from '../api';
+import { api, recOf, type Label, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Markdown, Modal, cx, useToast } from './ui';
@@ -113,7 +113,7 @@ const changedOn = (doc?: EvidenceDocument) => {
 };
 
 export function EvidenceModal({
-  control,
+  control: given,
   doc,
   onClose,
 }: {
@@ -121,6 +121,7 @@ export function EvidenceModal({
   doc?: EvidenceDocument;
   onClose: () => void;
 }) {
+  const control = recOf<{ test_procedure: string }>(given);
   const qc = useQueryClient();
   const toast = useToast();
   const integrations = useIntegrations();
@@ -269,13 +270,14 @@ export function EvidenceModal({
 }
 
 /** Evidence, next test and the framework requirements a control covers. */
-export function ControlAssuranceCard({ rec }: { rec: Rec }) {
+export function ControlAssuranceCard({ rec: given }: { rec: Rec }) {
+  const rec = recOf<{ assurance: string; last_tested: string; next_test: string }>(given);
   const [recording, setRecording] = useState(false);
   const { data } = useQuery({
     queryKey: ['record', 'evidence', rec.id, rec.updated_at],
     queryFn: () => api<ControlEvidence>(`/api/controls/${rec.id}/evidence`),
   });
-  const [label, color] = ASSURANCE[rec.data.assurance] ?? ASSURANCE.missing;
+  const [label, color] = ASSURANCE[rec.data.assurance ?? 'missing'] ?? ASSURANCE.missing;
   const today = new Date().toISOString().slice(0, 10);
   const byFramework = new Map<string, MappedRequirement[]>();
   for (const r of data?.requirements ?? []) byFramework.set(r.framework, [...(byFramework.get(r.framework) ?? []), r]);

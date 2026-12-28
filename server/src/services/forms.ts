@@ -3,7 +3,16 @@ import { canonical, hmac, now, randomToken, sha256, uuid } from '../crypto.js';
 import { config } from '../config.js';
 import { badRequest, notFound, HttpError, isEmail, type Actor } from '../http.js';
 import type { FormRequestRow, FormRow } from '../rows.js';
-import type { FormAnswer, FormQuestion, FormQuestionType, FormSnapshot, PublicFormView } from '../shared.js';
+import type {
+  FormAnswer,
+  FormDetail,
+  FormQuestion,
+  FormQuestionType,
+  FormSignature,
+  FormSnapshot,
+  PublicFormView,
+  SentFormDetail,
+} from '../shared.js';
 import { audit } from './audit.js';
 import { emit } from './events.js';
 import { enqueueMail } from './mail.js';
@@ -27,7 +36,7 @@ export const FORM_FIELD_TYPES = [
 export type FormField = FormQuestion;
 export type Snapshot = FormSnapshot;
 /** A signature as it is stored with the answers. The seal covers its name, time, address and the hash of the image. */
-type Signature = { name: string; image: string; imageHash: string; signedAt: string; ip: string; userAgent: string };
+type Signature = FormSignature;
 
 export function cleanFormFields(input: unknown): FormField[] {
   if (!Array.isArray(input)) throw badRequest('fields must be a list');
@@ -110,7 +119,7 @@ export function cleanAnswers(fields: FormField[], input: unknown, final: boolean
   return out;
 }
 
-export function getForm(id: string) {
+export function getForm(id: string): FormDetail {
   const f = one<FormRow>('SELECT * FROM forms WHERE id = ?', id);
   if (!f) throw notFound('Form not found');
   return {
@@ -326,7 +335,7 @@ export function submitForm(
 }
 
 /** Internal view of a request, including a check that the stored answers still match the seal. */
-export function requestDetail(id: string) {
+export function requestDetail(id: string): SentFormDetail {
   const r = one<
     FormRequestRow & {
       form_name: string;
@@ -354,7 +363,7 @@ export function requestDetail(id: string) {
     submittedAt: r.submitted_at,
     record: r.record_id ? { id: r.record_id, ref: r.record_ref, title: r.record_title, module: r.record_module } : null,
     form: parse<Snapshot | null>(r.snapshot, null),
-    answers: parse(r.answers, {}),
+    answers: parse<SentFormDetail['answers']>(r.answers, {}),
     signature,
     seal: r.seal,
     // What was submitted has the time of it: both are written together.

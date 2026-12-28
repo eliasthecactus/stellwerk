@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Camera, ChevronDown, ChevronRight, Download, Plus, Trash2, Wand2, X } from 'lucide-react';
-import { api, type Label } from '../api';
+import { api, type Label, type Rec } from '../api';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, FormRow, Modal, PageHeader, Spinner, ask, cx, useToast } from '../components/ui';
@@ -222,7 +222,7 @@ function ControlPicker({
   const [q, setQ] = useState('');
   const { data } = useQuery({
     queryKey: ['control-search', q],
-    queryFn: () => api<{ items: any[] }>(`/api/records/controls?pageSize=40&q=${encodeURIComponent(q)}`),
+    queryFn: () => api<{ items: Rec[] }>(`/api/records/controls?pageSize=40&q=${encodeURIComponent(q)}`),
   });
   return (
     <Modal title={t('Map a control')} onClose={onClose}>

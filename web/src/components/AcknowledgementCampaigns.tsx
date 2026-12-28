@@ -137,7 +137,7 @@ export function StartCampaignModal({
   onClose,
   initial,
 }: {
-  policy: { id: string; ref: string; title: string; data: Record<string, any> };
+  policy: { id: string; ref: string; title: string; data: Record<string, unknown> };
   onClose: () => void;
   initial?: CampaignPrefill | null;
 }) {

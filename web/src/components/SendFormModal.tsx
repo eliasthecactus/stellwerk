@@ -3,10 +3,14 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Copy, Send } from 'lucide-react';
-import { api, type Rec } from '../api';
+import { api, recOf, type Rec } from '../api';
 import type { FormSummary } from '../../../server/src/shared';
 import { t } from '../i18n';
 import { Button, FormRow, Modal, Toggle, useToast } from './ui';
+
+/** The contact a supplier's record names, to whom a form usually goes. */
+const contactOf = (r: Rec | undefined) =>
+  r ? recOf<{ contact_name: string; contact_email: string }>(r).data : undefined;
 
 export function SendFormModal({ record, formId, onClose }: { record?: Rec; formId?: string; onClose: () => void }) {
   const toast = useToast();
@@ -19,8 +23,8 @@ export function SendFormModal({ record, formId, onClose }: { record?: Rec; formI
   const [d, setD] = useState({
     formId: formId || '',
     recordId: record?.id || '',
-    recipientName: record?.data.contact_name || '',
-    recipientEmail: record?.data.contact_email || '',
+    recipientName: contactOf(record)?.contact_name || '',
+    recipientEmail: contactOf(record)?.contact_email || '',
     dueDate: '',
     message: '',
     notify: true,
@@ -44,8 +48,8 @@ export function SendFormModal({ record, formId, onClose }: { record?: Rec; formI
     setD({
       ...d,
       recordId: id,
-      recipientName: s?.data.contact_name || d.recipientName,
-      recipientEmail: s?.data.contact_email || d.recipientEmail,
+      recipientName: contactOf(s)?.contact_name || d.recipientName,
+      recipientEmail: contactOf(s)?.contact_email || d.recipientEmail,
     });
   };
   if (url) {

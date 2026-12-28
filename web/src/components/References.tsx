@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, BookMarked, ExternalLink, FileText, HardDrive, Plus, ShieldAlert, Ticket, X } from 'lucide-react';
-import { api, errorText, type Rec } from '../api';
+import { api, errorText, recOf, type Rec } from '../api';
 import type { ExternalItem, ExternalRef, ExternalSource } from '../../../server/src/shared';
 import { L, fmtDate, t } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -371,7 +371,8 @@ export function ReferencesCard({
                           <Badge color="blue">{t('Source document')}</Badge>
                           {rec && r.meta.version && !sameVersion(r.meta.version, rec.data.version) && (
                             <span className="text-amber-700 dark:text-amber-400">
-                              {t('d.3 has version')} {r.meta.version}, {t('the policy')} {rec.data.version || '—'}
+                              {t('d.3 has version')} {r.meta.version}, {t('the policy')}{' '}
+                              {recOf<{ version: string }>(rec).data.version || '—'}
                               {editable && (rec.status === 'draft' || rec.status === 'approved') && (
                                 <button
                                   type="button"

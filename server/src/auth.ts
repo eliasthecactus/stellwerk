@@ -17,6 +17,7 @@ import {
   verifyPassword,
 } from './crypto.js';
 import { HttpError, actorOf, authed, badRequest, isEmail, pathOf, type AuthUser } from './http.js';
+import type { PersonalToken } from './shared.js';
 import { audit } from './services/audit.js';
 import { absenceLog, absenceOf, setAbsence } from './services/absence.js';
 import { getSettings, publicBranding, ssoDomains } from './services/settings.js';
@@ -669,9 +670,9 @@ export function registerAuth(app: App): void {
     summary: 'List personal API tokens',
     answers: { 200: { description: 'Tokens', schema: { type: 'array', items: { type: 'object' } } } },
   };
-  app.get('/api/me/tokens', { schema: listTokens }, async (req) => {
+  app.get('/api/me/tokens', { schema: listTokens }, async (req): Promise<PersonalToken[]> => {
     const u = authed(req);
-    return all(
+    return all<PersonalToken>(
       "SELECT id, name, prefix, created_at, last_used_at, expires_at FROM api_tokens WHERE user_id = ? AND kind = 'personal' ORDER BY created_at DESC",
       u.id,
     );

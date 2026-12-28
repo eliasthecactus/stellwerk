@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Marked, type Tokens } from 'marked';
+import { Marked, type Renderer, type Tokens } from 'marked';
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
 import { t } from '../i18n';
 import { Empty, cx } from '../components/ui';
@@ -78,7 +78,7 @@ function render(page: Page): { html: string; headings: Heading[] } {
   const md = new Marked({ gfm: true });
   md.use({
     renderer: {
-      heading(this: any, { tokens, depth }: Tokens.Heading) {
+      heading(this: Renderer, { tokens, depth }: Tokens.Heading) {
         const inner = this.parser.parseInline(tokens);
         let id = slug(inner) || 'section';
         const n = used.get(id) ?? 0;
@@ -87,7 +87,7 @@ function render(page: Page): { html: string; headings: Heading[] } {
         if (depth > 1 && depth < 4) headings.push({ level: depth, text: inner.replace(/<[^>]+>/g, ''), id });
         return `<h${depth} id="${id}">${inner}${depth > 1 ? `<a class="anchor" href="#${id}" aria-label="Link to this section">#</a>` : ''}</h${depth}>`;
       },
-      link(this: any, { href, tokens }: Tokens.Link) {
+      link(this: Renderer, { href, tokens }: Tokens.Link) {
         const inner = this.parser.parseInline(tokens);
         if (/^[a-z][a-z0-9+.-]*:/i.test(href))
           return `<a href="${escape(href)}" target="_blank" rel="noreferrer">${inner}</a>`;
@@ -100,12 +100,12 @@ function render(page: Page): { html: string; headings: Heading[] } {
         const src = images[`${ROOT}${resolve(page.path, href)}`];
         return src ? `<img src="${escape(src)}" alt="${escape(text)}" loading="lazy">` : '';
       },
-      table(this: any, token: Tokens.Table) {
+      table(this: Renderer, token: Tokens.Table) {
         const cell = (c: Tokens.TableCell, tag: string) =>
           `<${tag}${c.align ? ` style="text-align:${c.align}"` : ''}>${this.parser.parseInline(c.tokens)}</${tag}>`;
         return `<div class="table-wrap"><table><thead><tr>${token.header.map((c) => cell(c, 'th')).join('')}</tr></thead><tbody>${token.rows.map((r) => `<tr>${r.map((c) => cell(c, 'td')).join('')}</tr>`).join('')}</tbody></table></div>`;
       },
-      blockquote(this: any, { tokens }: Tokens.Blockquote) {
+      blockquote(this: Renderer, { tokens }: Tokens.Blockquote) {
         const body: string = this.parser.parse(tokens);
         const m = CALLOUT.exec(body);
         if (!m) return `<blockquote>${body}</blockquote>`;

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus } from 'lucide-react';
-import { api, type Rec } from '../api';
+import { api, recOf, type Rec } from '../api';
 import type { RecoveryVerdict } from '../../../server/src/shared';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -142,7 +142,8 @@ export function RecoveryReadinessCard({ rec }: { rec: Rec }) {
 }
 
 /** On a continuity plan: its exercises, newest first, and recording or planning the next one. */
-export function PlanExercisesCard({ rec }: { rec: Rec }) {
+export function PlanExercisesCard({ rec: given }: { rec: Rec }) {
+  const rec = recOf<{ last_exercised: string; next_exercise: string }>(given);
   const { me } = useApp();
   const qc = useQueryClient();
   const toast = useToast();
