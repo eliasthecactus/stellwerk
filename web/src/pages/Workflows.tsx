@@ -27,7 +27,19 @@ import type {
 import { api, type ModuleDef } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
-import { Badge, Button, Card, Empty, FormRow, PageHeader, Spinner, Toggle, ask, useToast } from '../components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  FormRow,
+  PageHeader,
+  Spinner,
+  Toggle,
+  ask,
+  shown,
+  useToast,
+} from '../components/ui';
 import { WorkflowVersionsCard } from './WorkflowVersions';
 import { HttpRequestEditor, blankRequest } from '../components/HttpRequestEditor';
 
@@ -77,11 +89,6 @@ type StepDraft = Draft<WorkflowStep>;
 type Def = { trigger: WorkflowTrigger; conditions: WorkflowCondition[]; steps: StepDraft[] };
 /** What the editor holds: a new workflow, or the one the server answered with, which is sent back whole. */
 type Edited = { name: string; description: string; enabled: boolean; definition: Def };
-/**
- * A stored value as a field shows it. Text and numbers go in as they are, nothing shows as empty, and anything else is
- * written out, which is what React does with it as well.
- */
-const shown = (v: unknown): string | number => (typeof v === 'string' || typeof v === 'number' ? v : String(v ?? ''));
 
 function describe(def: Def, modules: ModuleDef[]): string {
   const m = modules.find((x) => x.key === def.trigger.module);

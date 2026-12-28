@@ -10,7 +10,20 @@ import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound, type Actor, type AuthUser } from '../http.js';
 import { audit } from './audit.js';
 import type { ReportRow as StoredReport, ReportTypeRow } from '../rows.js';
-import type { BlockData, BlockType, CalcField, RecordsField, ResolvedField, ResolvedReport } from '../shared.js';
+import type {
+  BlockData,
+  BlockType,
+  CalcField,
+  ListedReport,
+  RecordsField,
+  ReportFormat,
+  ReportTypeSummary,
+  ReportValue,
+  ReportValues,
+  ResolvedField,
+  ResolvedReport,
+  StatData,
+} from '../shared.js';
 import { getSettings, productName } from './settings.js';
 import { aiStatus, complete } from './ai.js';
 import type { Label } from '../modules.js';
@@ -46,7 +59,7 @@ export const FORMATS = {
   slide: { w: 1280, h: 720, rows: 8 },
   a4l: { w: 1123, h: 794, rows: 8 },
   a4p: { w: 794, h: 1123, rows: 12 },
-} as const;
+} as const satisfies Record<ReportFormat, { w: number; h: number; rows: number }>;
 export type Format = keyof typeof FORMATS;
 export const FIELD_TYPES = [
   'text',
@@ -110,7 +123,7 @@ export type BlockOptions = ChartOptions &
     compare?: boolean;
     unit?: string;
     decimals?: number;
-    good?: 'up' | 'down';
+    good?: StatData['good'];
     basis?: string;
     kind?: string;
   };
@@ -328,10 +341,9 @@ const fmtDate = (v: string, lang: Lang) => {
 export const periodLabel = (p: Period, lang: Lang) =>
   `${fmtDate(p.start, lang)} ${lang === 'de' ? 'bis' : 'to'} ${fmtDate(p.end, lang)}`;
 
-/** The value of a field of a report. Which one it is depends on the type of the field. */
-export type FieldValue = string | number | boolean | null | string[] | ListRow[];
-/** What an author filled in, by the key of the field. */
-export type Values = Record<string, FieldValue>;
+// The value of a field and what an author filled in are described for both sides, like the filled report below.
+export type FieldValue = ReportValue;
+export type Values = ReportValues;
 
 // What a filled report answers with is described once, for the server and for the web app that draws it.
 type Selected = RecordsField;
@@ -595,7 +607,7 @@ export type TypeInput = {
   definition?: DefinitionInput | null;
   format?: unknown;
 };
-const typeView = (r: ReportTypeRow, full = true) => {
+const typeView = (r: ReportTypeRow, full = true): ReportTypeSummary & { definition?: Definition } => {
   const def = parse<Definition>(r.definition, cleanDefinition({}));
   return {
     id: r.id,
@@ -713,19 +725,6 @@ export function seedReportTypes(): void {
 // ----- reports -----
 
 type ReportRow = StoredReport & { language: Lang; status: 'draft' | 'published' };
-type ListedReport = Pick<
-  ReportRow,
-  | 'id'
-  | 'type_id'
-  | 'title'
-  | 'language'
-  | 'period_start'
-  | 'period_end'
-  | 'status'
-  | 'created_by_name'
-  | 'updated_at'
-  | 'published_at'
-> & { type_name: string };
 
 export type PeriodInput = {
   start?: unknown;
@@ -776,7 +775,7 @@ export function cleanPeriod(input: PeriodInput): Period {
   return { start: input.start, end: input.end, compareStart, compareEnd };
 }
 
-export function listReports() {
+export function listReports(): ListedReport[] {
   return all<ListedReport>(
     'SELECT r.id, r.type_id, t.name AS type_name, r.title, r.language, r.period_start, r.period_end, r.status, r.created_by_name, r.updated_at, r.published_at FROM reports r JOIN report_types t ON t.id = r.type_id ORDER BY r.period_end DESC, r.updated_at DESC LIMIT 500',
   );

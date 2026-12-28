@@ -821,7 +821,8 @@ export type StatData = {
   previous: number | null;
   unit: string;
   decimals: number;
-  good: 'up' | 'down';
+  /** Whether a higher value is good or bad. `none`: neither, the change is shown without a colour. */
+  good: 'up' | 'down' | 'none';
   label?: string;
 };
 export type RiskData = { basis: string; rows: RiskRow[] };
@@ -865,6 +866,47 @@ export type ResolvedReport = {
   /** The risk method when the report was made: heat maps and bands of a published report keep it. */
   scale: RiskMethod;
 };
+
+// ----- reports and report types: the lists, and what an author fills in -----
+
+/** The page format of a report type. */
+export type ReportFormat = 'slide' | 'a4l' | 'a4p';
+/** One entry of GET /api/report-types. GET /api/report-types/:id adds the layout under `definition`. */
+export type ReportTypeSummary = {
+  id: string;
+  /** Of a built-in type: the name it is known by in the code. */
+  key: string | null;
+  name: string;
+  description: string;
+  builtin: boolean;
+  format: ReportFormat;
+  /** How many pages and how many fields the layout has. */
+  pages: number;
+  fields: number;
+  updated_at: string;
+  /** How many reports were made from it. */
+  reports: number;
+};
+/** One entry of GET /api/reports. */
+export type ListedReport = {
+  id: string;
+  type_id: string;
+  type_name: string;
+  title: string;
+  language: 'en' | 'de';
+  period_start: string;
+  period_end: string;
+  status: 'draft' | 'published';
+  created_by_name: string;
+  updated_at: string;
+  published_at: string | null;
+};
+/** GET /api/reports: the 500 with the latest period, and what the caller may do with reports. */
+export type ReportList = { reports: ListedReport[]; can: { write: boolean; design: boolean } };
+/** The value of a field of a report. Which one it is depends on the type of the field. */
+export type ReportValue = string | number | boolean | null | string[] | ListRow[];
+/** What an author filled in, by the key of the field. */
+export type ReportValues = Record<string, ReportValue>;
 
 /** GET /api/risks/:id/score-history: the scores of a risk after each change, oldest first, and the risk appetite (0: none). */
 export type RiskHistory = {

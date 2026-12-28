@@ -99,7 +99,7 @@ export type BlockOptions = {
   compare?: boolean;
   unit?: string;
   decimals?: number;
-  good?: 'up' | 'down';
+  good?: StatData['good'];
   basis?: string;
   kpis?: string[];
   labelColumn?: string;
@@ -157,7 +157,7 @@ export const filled = (block: Pick<Block, 'type'>, d: BlockData | undefined): Fi
   ({ type: block.type, d: d ?? {} }) as Filled;
 /** A figure with what it is compared with: of a stat block, or of a field that holds a number. */
 export type Figure = Pick<StatData, 'value' | 'label'> &
-  Partial<Pick<StatData, 'previous' | 'unit' | 'decimals'>> & { good: StatData['good'] | 'none' };
+  Partial<Pick<StatData, 'previous' | 'unit' | 'decimals'>> & { good: StatData['good'] };
 /** Why a block could not be filled, if it could not. A calculation that failed says so the same way. */
 export const errorOf = (d: BlockData | undefined): string | undefined =>
   d && 'error' in d ? d.error || undefined : undefined;

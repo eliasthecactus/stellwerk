@@ -84,9 +84,7 @@
         "web/src/pages/Kpis.tsx",
         "web/src/pages/ModuleList.tsx",
         "web/src/pages/Profile.tsx",
-        "web/src/pages/RecordDetail.tsx",
-        "web/src/pages/ReportTypeEditor.tsx",
-        "web/src/pages/Reports.tsx"
+        "web/src/pages/RecordDetail.tsx"
       ],
       "rules": { "typescript/no-explicit-any": "warn" }
     },

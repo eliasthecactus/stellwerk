@@ -22,6 +22,14 @@ import {
   X,
 } from 'lucide-react';
 import { api, errorText } from '../api';
+import type {
+  ListRow,
+  ReportList,
+  ReportTypeSummary,
+  ReportValue,
+  ReportValues,
+  ResolvedField,
+} from '../../../server/src/shared';
 import { fmtDate, fmtDateTime, getLocale, t } from '../i18n';
 import { can, useApp } from '../app-context';
 import {
@@ -36,6 +44,7 @@ import {
   Toggle,
   ask,
   cx,
+  shown,
   useToast,
 } from '../components/ui';
 import { ReportSchedules } from './ReportSchedules';
@@ -45,31 +54,8 @@ import { layout } from '../report/layout';
 import { PageView, Scaled } from '../report/render';
 import { useReportAutosave } from '../report/autosave';
 
-export type TypeInfo = {
-  id: string;
-  key: string | null;
-  name: string;
-  description: string;
-  builtin: boolean;
-  format: Format;
-  pages: number;
-  fields: number;
-  updatedAt: string;
-  definition?: Definition;
-};
-type ReportRow = {
-  id: string;
-  type_id: string;
-  type_name: string;
-  title: string;
-  language: string;
-  period_start: string;
-  period_end: string;
-  status: string;
-  created_by_name: string;
-  updated_at: string;
-  published_at: string | null;
-};
+/** A report type as the list names it. The layout is there once the type is read on its own. */
+export type TypeInfo = ReportTypeSummary & { definition?: Definition };
 export type Report = {
   id: string;
   typeId: string;
@@ -82,7 +68,7 @@ export type Report = {
   updatedAt: string;
   publishedAt: string | null;
   publishedBy: string | null;
-  values: Record<string, any>;
+  values: ReportValues;
   definition: Definition;
   data: Resolved;
   can: { write: boolean };
@@ -175,7 +161,7 @@ export function Reports() {
   const [newSchedule, setNewSchedule] = useState(false);
   const [creating, setCreating] = useState<string | null>(null);
   const [newType, setNewType] = useState(false);
-  const reports = useQuery({ queryKey: ['reports'], queryFn: () => api<{ reports: ReportRow[] }>('/api/reports') });
+  const reports = useQuery({ queryKey: ['reports'], queryFn: () => api<ReportList>('/api/reports') });
   const types = useQuery({ queryKey: ['report-types'], queryFn: () => api<TypeInfo[]>('/api/report-types') });
   const duplicate = useMutation({
     mutationFn: (id: string) => api<{ id: string }>(`/api/report-types/${id}/duplicate`, { body: {} }),
@@ -512,6 +498,9 @@ function NewType({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** The dates of a period and of the one it is compared with, as the date fields hold them: empty where none is set. */
+type Span = { start: string; end: string; compareStart: string; compareEnd: string };
+
 export function PeriodFields({
   preset,
   setPreset,
@@ -522,8 +511,8 @@ export function PeriodFields({
 }: {
   preset: string;
   setPreset: (k: string) => void;
-  period: { start: string; end: string; compareStart: string; compareEnd: string };
-  setPeriod: (p: any) => void;
+  period: Span;
+  setPeriod: (p: Span) => void;
   compare: boolean;
   setCompare: (v: boolean) => void;
 }) {
@@ -615,7 +604,7 @@ function CreateReport({ types, typeId, onClose }: { types: TypeInfo[]; typeId: s
   const toast = useToast();
   const [type, setType] = useState(typeId || types[0]?.id || '');
   const [preset, setPreset] = useState('last_quarter');
-  const [period, setPeriod] = useState(() => presetPeriod('last_quarter')!);
+  const [period, setPeriod] = useState<Span>(() => presetPeriod('last_quarter')!);
   const [compare, setCompare] = useState(true);
   const [language, setLanguage] = useState<string>(getLocale());
   const [title, setTitle] = useState('');
@@ -721,9 +710,18 @@ function CreateReport({ types, typeId, onClose }: { types: TypeInfo[]; typeId: s
 
 // ----- one report -----
 
-function ListEditor({ field, rows, onChange }: { field: FieldDef; rows: any[]; onChange: (rows: any[]) => void }) {
+function ListEditor({
+  field,
+  rows,
+  onChange,
+}: {
+  field: FieldDef;
+  rows: ListRow[];
+  onChange: (rows: ListRow[]) => void;
+}) {
   const cols = field.columns ?? [];
-  const set = (i: number, key: string, v: any) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
+  const set = (i: number, key: string, v: ListRow[string]) =>
+    onChange(rows.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
   const move = (i: number, d: number) => {
     const next = [...rows];
     const [x] = next.splice(i, 1);
@@ -896,11 +894,14 @@ function FieldInput({
   onChange,
 }: {
   field: FieldDef;
-  value: any;
-  resolved: any;
+  value: ReportValue | undefined;
+  resolved: ResolvedField | undefined;
   reportId: string;
-  onChange: (v: any) => void;
+  onChange: (v: ReportValue) => void;
 }) {
+  // The server fills a field as the type the layout gives it, and both come in the same answer.
+  const picked = resolved?.type === 'records' ? resolved : undefined;
+  const calc = resolved?.type === 'calc' ? resolved : undefined;
   const ai = useIntegrations()?.ai.enabled;
   const toast = useToast();
   const [picking, setPicking] = useState(false);
@@ -931,21 +932,21 @@ function FieldInput({
   );
   let input;
   if (field.type === 'longtext')
-    input = <textarea className="input min-h-32" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
+    input = <textarea className="input min-h-32" value={shown(value)} onChange={(e) => onChange(e.target.value)} />;
   else if (field.type === 'number')
     input = (
       <input
         type="number"
         className="input"
-        value={value ?? ''}
+        value={shown(value)}
         onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
       />
     );
   else if (field.type === 'date')
-    input = <input type="date" className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
+    input = <input type="date" className="input" value={shown(value)} onChange={(e) => onChange(e.target.value)} />;
   else if (field.type === 'choice')
     input = (
-      <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+      <select className="input" value={shown(value)} onChange={(e) => onChange(e.target.value)}>
         <option value="" />
         {(field.options ?? []).map((o) => (
           <option key={o} value={o}>
@@ -965,18 +966,19 @@ function FieldInput({
       <div>
         <div className="label">{tx(field.label)}</div>
         {field.help && <p className="-mt-1 mb-2 text-xs text-zinc-500 dark:text-zinc-400">{tx(field.help)}</p>}
-        <ListEditor field={field} rows={Array.isArray(value) ? value : []} onChange={onChange} />
+        {/* What a list field holds is its rows. */}
+        <ListEditor field={field} rows={(Array.isArray(value) ? value : []) as ListRow[]} onChange={onChange} />
       </div>
     );
   else if (field.type === 'records') {
-    const rows: any[] = resolved?.table?.rows ?? [];
+    const rows = picked?.table?.rows ?? [];
     return (
       <div>
         <div className="label">{tx(field.label)}</div>
         {field.help && <p className="-mt-1 mb-2 text-xs text-zinc-500 dark:text-zinc-400">{tx(field.help)}</p>}
         <div className="rounded-lg border p-2.5 text-sm">
           <div className="mb-1.5 flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-            {resolved?.chosen ? t('Chosen by hand') : t('Chosen automatically')} · {rows.length}
+            {picked?.chosen ? t('Chosen by hand') : t('Chosen automatically')} · {rows.length}
             <Button size="sm" className="ml-auto" onClick={() => setPicking(true)}>
               {t('Choose')}
             </Button>
@@ -991,7 +993,7 @@ function FieldInput({
         {picking && (
           <RecordPicker
             module={field.module ?? ''}
-            chosen={resolved?.chosen ? resolved.ids : []}
+            chosen={picked?.chosen ? picked.ids : []}
             onClose={() => setPicking(false)}
             onSave={(ids) => {
               setPicking(false);
@@ -1007,14 +1009,14 @@ function FieldInput({
         <div className="label">{tx(field.label)}</div>
         <div className="rounded-lg border bg-zinc-50 px-3 py-2 text-sm dark:bg-zinc-800/50">
           <span className="font-semibold">
-            {resolved?.value ?? '–'}
-            {resolved?.unit ? ` ${resolved.unit}` : ''}
+            {calc?.value ?? '–'}
+            {calc?.unit ? ` ${calc.unit}` : ''}
           </span>
           <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">{t('Calculated from the data')}</span>
         </div>
       </div>
     );
-  else input = <input className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
+  else input = <input className="input" value={shown(value)} onChange={(e) => onChange(e.target.value)} />;
   return (
     <div>
       <FormRow label={label} hint={field.help ? tx(field.help) : undefined}>
@@ -1145,7 +1147,7 @@ export function ReportView() {
     placeholderData: keepPreviousData,
   });
   const report = q.data;
-  const [values, setValues] = useState<Record<string, any> | null>(null);
+  const [values, setValues] = useState<ReportValues | null>(null);
   const [presenting, setPresenting] = useState(false);
   const [settings, setSettings] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -1156,7 +1158,7 @@ export function ReportView() {
   useEffect(() => {
     if (report && report.id === id && values === null) setValues(report.values ?? {});
   }, [report, id, values]);
-  const change = (key: string, v: any) => {
+  const change = (key: string, v: ReportValue) => {
     setValues((x) => {
       const next = { ...x };
       if (v === null) delete next[key];
