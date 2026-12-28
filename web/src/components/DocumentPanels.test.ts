@@ -3,7 +3,10 @@ import { diffLines } from './DocumentPanels';
 
 describe('diffLines', () => {
   it('keeps common lines and marks what was removed and added', () => {
-    const rows = diffLines(['# Backup', 'Daily backups.', 'Keep 30 days.'], ['# Backup', 'Daily backups, one copy offline.', 'Keep 30 days.']);
+    const rows = diffLines(
+      ['# Backup', 'Daily backups.', 'Keep 30 days.'],
+      ['# Backup', 'Daily backups, one copy offline.', 'Keep 30 days.'],
+    );
     expect(rows).toEqual([
       { kind: 'same', text: '# Backup' },
       { kind: 'del', text: 'Daily backups.' },

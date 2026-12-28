@@ -67,7 +67,7 @@ The same token works for [MCP](./mcp.md). SCIM uses its own tokens, see [SCIM](.
 
 ## Records
 
-All registers share one API. The register is part of the path: `risks`, `controls`, `assets`, `incidents` and so on, including registers of your own. `GET /api/meta` lists them with their fields and statuses.
+All registers share one API. The register is part of the path: `risks`, `controls`, `assets`, `incidents` and so on, including registers of your own. `GET /api/meta` lists them with their fields and statuses. Its answer carries an `ETag`: send it back as `If-None-Match`, and the answer is `304` without a body as long as no definition changed.
 
 ### List and filter
 
@@ -135,8 +135,8 @@ The other parts of the system have their own operations. The reference has the d
 
 | Group in the reference | Covers |
 | --- | --- |
-| Records | Besides the records themselves: import from CSV, changes to several records at once, saved views, the acceptance of a risk and the reporting deadlines of an incident |
-| Assurance | Control evidence, frameworks and ratings, policy acknowledgements, KPIs and their values, gap checks |
+| Records | Besides the records themselves: import from CSV, changes to several records at once and saved views |
+| Assurance | Control evidence, frameworks and ratings, policy acknowledgements, KPIs and their values, gap checks. Also what hangs on one risk, review or incident: the controls the threats of a risk suggest, its score over time and its acceptance, the decisions of a management review, and the reporting deadlines of an incident |
 | Reports | Report types and reports, including publishing |
 | Forms | Forms and the copies sent to people |
 | Workflows | Workflows, their runs, approvals, HTTP request tests |

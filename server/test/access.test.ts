@@ -7,8 +7,12 @@ import { clientAddress, decide, normalizeAccess, parseRange, viaOf } from '../sr
 
 describe('access rules, on their own', () => {
   const access = normalizeAccess({
-    enabled: true, defaultAction: 'deny',
-    proxies: [{ id: 'dmz', name: 'DMZ proxy', addresses: ['192.0.2.10'] }, { id: 'inner', name: 'Internal proxy', addresses: '10.0.0.5, 10.0.0.6' }],
+    enabled: true,
+    defaultAction: 'deny',
+    proxies: [
+      { id: 'dmz', name: 'DMZ proxy', addresses: ['192.0.2.10'] },
+      { id: 'inner', name: 'Internal proxy', addresses: '10.0.0.5, 10.0.0.6' },
+    ],
     networks: [{ id: 'office', name: 'Office', ranges: ['10.0.0.0/8', '2001:db8::/32'] }],
     rules: [
       { id: 'r1', name: 'No MCP through the DMZ', action: 'deny', via: ['dmz'], areas: ['mcp'] },
@@ -23,7 +27,8 @@ describe('access rules, on their own', () => {
     expect(parseRange(' 10.0.0.0/8 ').text).toBe('10.0.0.0/8');
     expect(parseRange('::ffff:10.1.2.3').text).toBe('10.1.2.3');
     expect(parseRange('2001:DB8::/32').text).toBe('2001:db8::/32');
-    for (const wrong of ['10.0.0.0/33', 'office', '10.0.0.1/8/9', '', '10.0.0.0/x']) expect(() => parseRange(wrong)).toThrow();
+    for (const wrong of ['10.0.0.0/33', 'office', '10.0.0.1/8/9', '', '10.0.0.0/x'])
+      expect(() => parseRange(wrong)).toThrow();
   });
 
   it('believes forwarding headers only from known proxies', () => {
@@ -39,7 +44,10 @@ describe('access rules, on their own', () => {
   });
 
   it('lets the first matching rule decide', () => {
-    expect(decide(access, { ip: '10.9.9.9', via: 'direct', area: 'portal' })).toEqual({ action: 'allow', rule: { id: 'r2', name: 'Office' } });
+    expect(decide(access, { ip: '10.9.9.9', via: 'direct', area: 'portal' })).toEqual({
+      action: 'allow',
+      rule: { id: 'r2', name: 'Office' },
+    });
     expect(decide(access, { ip: '2001:db8::1', via: 'inner', area: 'mcp' }).action).toBe('allow');
     expect(decide(access, { ip: '10.9.9.9', via: 'dmz', area: 'portal' })).toEqual({ action: 'deny', rule: null });
     expect(decide(access, { ip: '203.0.113.7', via: 'dmz', area: 'public' }).rule?.id).toBe('r3');
@@ -50,7 +58,14 @@ describe('access rules, on their own', () => {
     expect(() => normalizeAccess({ rules: [{ name: 'x', from: ['nowhere'] }] })).toThrow(/network that does not exist/);
     expect(() => normalizeAccess({ rules: [{ name: 'x', via: ['nobody'] }] })).toThrow(/proxy that does not exist/);
     expect(() => normalizeAccess({ rules: [{ name: 'x', areas: ['everything'] }] })).toThrow(/unknown area/);
-    expect(() => normalizeAccess({ networks: [{ name: 'a', ranges: ['10.0.0.0/8'] }, { name: 'A', ranges: ['10.0.0.0/8'] }] })).toThrow(/named/);
+    expect(() =>
+      normalizeAccess({
+        networks: [
+          { name: 'a', ranges: ['10.0.0.0/8'] },
+          { name: 'A', ranges: ['10.0.0.0/8'] },
+        ],
+      }),
+    ).toThrow(/named/);
     expect(() => normalizeAccess({ networks: [{ name: 'a', ranges: [] }] })).toThrow(/at least one/);
   });
 
@@ -75,20 +90,39 @@ describe('access rules, on requests', () => {
   let app: FastifyInstance;
   let admin: Client;
   const rules = {
-    enabled: true, defaultAction: 'deny',
+    enabled: true,
+    defaultAction: 'deny',
     proxies: [{ id: 'dmz', name: 'DMZ proxy', addresses: ['192.0.2.10'] }],
-    networks: [{ id: 'local', name: 'This host', ranges: ['127.0.0.0/8', '::1'] }, { id: 'office', name: 'Office', ranges: ['10.0.0.0/8'] }],
+    networks: [
+      { id: 'local', name: 'This host', ranges: ['127.0.0.0/8', '::1'] },
+      { id: 'office', name: 'Office', ranges: ['10.0.0.0/8'] },
+    ],
     rules: [
       { id: 'a', name: 'This host', action: 'allow', via: ['direct'], from: ['local'] },
-      { id: 'b', name: 'Office uses the portal', action: 'allow', via: ['direct'], from: ['office'], areas: ['portal'] },
+      {
+        id: 'b',
+        name: 'Office uses the portal',
+        action: 'allow',
+        via: ['direct'],
+        from: ['office'],
+        areas: ['portal'],
+      },
       { id: 'c', name: 'Links through the DMZ', action: 'allow', via: ['dmz'], areas: ['public'] },
     ],
   };
-  const from = (remoteAddress: string, url: string, headers: Record<string, string> = {}, method: 'GET' | 'POST' = 'GET') =>
-    app.inject({ method, url, remoteAddress, headers, ...(method === 'POST' ? { payload: {} } : {}) });
+  const from = (
+    remoteAddress: string,
+    url: string,
+    headers: Record<string, string> = {},
+    method: 'GET' | 'POST' = 'GET',
+  ) => app.inject({ method, url, remoteAddress, headers, ...(method === 'POST' ? { payload: {} } : {}) });
 
-  beforeAll(async () => { ({ app, admin } = await setup()); });
-  afterAll(async () => { await shutdown(app); });
+  beforeAll(async () => {
+    ({ app, admin } = await setup());
+  });
+  afterAll(async () => {
+    await shutdown(app);
+  });
 
   it('is off until switched on', async () => {
     expect((await from('203.0.113.7', '/api/auth/config')).statusCode).toBe(200);
@@ -98,7 +132,9 @@ describe('access rules, on requests', () => {
   });
 
   it('refuses rules that would lock the administrator out', async () => {
-    const res = await admin.put('/api/admin/settings', { access: { enabled: true, defaultAction: 'deny', proxies: [], networks: [], rules: [] } });
+    const res = await admin.put('/api/admin/settings', {
+      access: { enabled: true, defaultAction: 'deny', proxies: [], networks: [], rules: [] },
+    });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/lock you out: 127\.0\.0\.1/);
     expect((await admin.get('/api/admin/settings')).body.settings.access.enabled).toBe(false);
