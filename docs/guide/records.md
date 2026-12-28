@@ -61,7 +61,7 @@ Up to 500 records can be changed in one go. Each record is checked like a single
 | *Owner* | Email address or name of a user |
 | A field of the register | Choice fields take the label or the key, dates `2026-11-05` or `05.11.2026`, yes/no fields `yes`, `no`, `ja`, `nein`, `1` or `0` |
 
-Commas, semicolons and tabs are recognised as separators. A file may hold up to 2000 rows and 2 MB.
+Commas, semicolons and tabs are recognised as separators. The one used in the heading row counts, and a heading may stand on two lines. A file may hold up to 2000 rows and 2 MB.
 
 > [!NOTE]
 > Excel files (`.xlsx`) are not read directly. Save the sheet as CSV, or copy the cells and paste them.
