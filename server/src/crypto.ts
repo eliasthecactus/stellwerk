@@ -11,8 +11,14 @@ export const hmac = (s: string) => crypto.createHmac('sha256', config.secret).up
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
 
 /** scrypt on a thread of its own: the 100 ms or so that one hash takes do not hold up every other request. */
-export const scrypt = promisify(crypto.scrypt) as (password: string, salt: Buffer, keylen: number, options: crypto.ScryptOptions) => Promise<Buffer>;
-const stored = (salt: Buffer, hash: Buffer) => `scrypt$${SCRYPT.N}$${salt.toString('base64')}$${hash.toString('base64')}`;
+export const scrypt = promisify(crypto.scrypt) as (
+  password: string,
+  salt: Buffer,
+  keylen: number,
+  options: crypto.ScryptOptions,
+) => Promise<Buffer>;
+const stored = (salt: Buffer, hash: Buffer) =>
+  `scrypt$${SCRYPT.N}$${salt.toString('base64')}$${hash.toString('base64')}`;
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16);
@@ -34,7 +40,11 @@ export async function verifyPassword(password: string, hashed: string | null | u
   return crypto.timingSafeEqual(expected, actual);
 }
 
-const encKey = () => crypto.createHash('sha256').update('enc:' + config.secret).digest();
+const encKey = () =>
+  crypto
+    .createHash('sha256')
+    .update('enc:' + config.secret)
+    .digest();
 
 /** Encrypts a secret for storage in the settings table (AES-256-GCM). */
 export function encrypt(plain: string): string {
@@ -57,10 +67,19 @@ export function canonical(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   const obj = value as Record<string, unknown>;
-  return '{' + Object.keys(obj).sort().filter((k) => obj[k] !== undefined).map((k) => JSON.stringify(k) + ':' + canonical(obj[k])).join(',') + '}';
+  return (
+    '{' +
+    Object.keys(obj)
+      .sort()
+      .filter((k) => obj[k] !== undefined)
+      .map((k) => JSON.stringify(k) + ':' + canonical(obj[k]))
+      .join(',') +
+    '}'
+  );
 }
 
 export function safeEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a), y = Buffer.from(b);
+  const x = Buffer.from(a),
+    y = Buffer.from(b);
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
