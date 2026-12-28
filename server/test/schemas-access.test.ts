@@ -129,7 +129,8 @@ describe('schemas of the access rules', () => {
         [{ proxies: [{ id: 'dmz', addresses: ['192.0.2.10'] }] }, 'Every proxy needs a name'],
         [{ proxies: [{ id: 'dmz', name: 'DMZ', addresses: ['nope'] }] }, `"nope" ${RANGE}`],
         [{ proxies: [{ id: 'dmz', name: 'DMZ' }] }, '"DMZ" needs at least one address or range'],
-        [{ proxies: 5 }, 'The rule "Links through the DMZ" names a proxy that does not exist'],
+        // Read as no proxies before, so that the rule which names one was refused in its place.
+        [{ proxies: 5 }, 'The access rules need a list for proxies, not 5'],
         [{ rules: [{ name: 'R', from: ['nope'] }] }, 'The rule "R" names a network that does not exist'],
         [{ rules: [{ name: 'R', areas: ['nope'] }] }, 'The rule "R" names an unknown area: nope'],
         [{ rules: [{ action: 'deny' }] }, 'Every rule needs a name'],

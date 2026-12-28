@@ -199,7 +199,7 @@ const RoleChange = Type.Object({
 
 const SettingsChange = Type.Record(Type.String(), Nullable(Type.Record(Type.String(), Type.Unknown())), {
   description:
-    'The groups of settings to change, each shaped as GET answers it. What is left out stays as it is, and so does a secret that is sent back the way GET masks it. A value of another kind than the setting has is not taken.',
+    'The groups of settings to change, each shaped as GET answers it. What is left out stays as it is, and so does a secret that is sent back the way GET masks it. A value of another kind than the setting has is not taken, with one exception: under access, such a value is refused.',
 });
 
 const RiskMethodChange = Type.Object({

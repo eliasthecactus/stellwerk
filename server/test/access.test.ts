@@ -69,6 +69,88 @@ describe('access rules, on their own', () => {
     expect(() => normalizeAccess({ networks: [{ name: 'a', ranges: [] }] })).toThrow(/at least one/);
   });
 
+  it('refuses an action, a switch or a list of a rule that it cannot read', () => {
+    const rule = (more: object) => ({ rules: [{ name: 'R', ...more }] });
+    const said = (v: unknown) => JSON.stringify(v);
+    // Each of these was read as "allow" before.
+    for (const action of ['DENY', 'Deny', 'deny ', 'block', 'refuse', '', 0, 1, true, false, ['deny'], {}]) {
+      expect(() => normalizeAccess(rule({ action })), said(action)).toThrow(
+        `The rule "R" has an unknown action: ${said(action)} (allow or deny)`,
+      );
+      expect(() => normalizeAccess({ defaultAction: action }), said(action)).toThrow(
+        `The default action is unknown: ${said(action)} (allow or deny)`,
+      );
+    }
+    // Each of these switched a rule on before, and left the rules as a whole off.
+    for (const enabled of ['no', 'off', 'false', 'true', '', 0, 1, [], {}]) {
+      expect(() => normalizeAccess(rule({ enabled })), said(enabled)).toThrow(
+        `The rule "R" needs true or false for enabled, not ${said(enabled)}`,
+      );
+      expect(() => normalizeAccess({ enabled }), said(enabled)).toThrow(
+        `The access rules need true or false for enabled, not ${said(enabled)}`,
+      );
+    }
+    // Each of these made the rule one for every way in, every address or every area before.
+    for (const key of ['via', 'from', 'areas'])
+      for (const value of [5, 0, true, false, {}, { id: 'office' }])
+        expect(() => normalizeAccess(rule({ [key]: value })), `${key} ${said(value)}`).toThrow(
+          `The rule "R" needs a list for ${key}, not ${said(value)}`,
+        );
+    // Each of these was read as an empty list before: no proxies, no networks, no rules.
+    for (const key of ['proxies', 'networks', 'rules'])
+      for (const value of [5, 0, true, false, {}, { name: 'R', action: 'deny' }])
+        expect(() => normalizeAccess({ [key]: value }), `${key} ${said(value)}`).toThrow(
+          `The access rules need a list for ${key}, not ${said(value)}`,
+        );
+    // A long value is not repeated in full.
+    expect(() => normalizeAccess(rule({ action: 'x'.repeat(500) }))).toThrow(
+      /unknown action: "x{39}… \(allow or deny\)$/,
+    );
+  });
+
+  it('reads an action and a switch that are left out, or null, as it always did', () => {
+    const read = normalizeAccess({
+      networks: [{ id: 'office', name: 'Office', ranges: '10.0.0.0/8' }],
+      rules: [
+        { name: 'Nothing said' },
+        { name: 'Null', action: null, enabled: null, via: null, from: null, areas: null },
+        { name: 'Said', action: 'deny', enabled: false, via: [], from: [], areas: [] },
+        { name: 'Allowed', action: 'allow', enabled: true },
+        { name: 'Lists as text', via: 'direct', from: 'office', areas: 'portal, mcp' },
+      ],
+    });
+    expect(read).toMatchObject({ enabled: false, defaultAction: 'allow' });
+    expect(read.rules.map((r) => [r.enabled, r.action, r.via, r.from, r.areas])).toEqual([
+      [true, 'allow', [], [], []],
+      [true, 'allow', [], [], []],
+      [false, 'deny', [], [], []],
+      [true, 'allow', [], [], []],
+      [true, 'allow', ['direct'], ['office'], ['portal', 'mcp']],
+    ]);
+    expect(normalizeAccess({ enabled: null, defaultAction: null })).toMatchObject({
+      enabled: false,
+      defaultAction: 'allow',
+    });
+    for (const none of [{}, { proxies: null, networks: null, rules: null }, { proxies: [], networks: [], rules: [] }])
+      expect(normalizeAccess(none)).toEqual({
+        enabled: false,
+        defaultAction: 'allow',
+        proxies: [],
+        networks: [],
+        rules: [],
+      });
+    expect(normalizeAccess({ enabled: true, defaultAction: 'deny' })).toMatchObject({
+      enabled: true,
+      defaultAction: 'deny',
+    });
+    expect(normalizeAccess({ enabled: false, defaultAction: 'allow' })).toMatchObject({
+      enabled: false,
+      defaultAction: 'allow',
+    });
+    // What it wrote itself, it reads again as it is: saving any other setting passes the stored rules through it.
+    expect(normalizeAccess(access)).toEqual(access);
+  });
+
   it('sorts requests into areas', () => {
     expect(areaOf('/')).toBe('portal');
     expect(areaOf('/m/risks?x=1')).toBe('portal');
@@ -190,5 +272,116 @@ describe('access rules, on requests', () => {
     expect((await admin.put('/api/admin/settings', { access: { enabled: false } })).status).toBe(200);
     expect((await from('203.0.113.7', '/api/auth/config')).statusCode).toBe(200);
     expect((await admin.get('/api/admin/settings')).body.settings.access.rules).toHaveLength(3);
+  });
+
+  // Values a script may write by mistake. Each was taken with 200 when saving before: an action was stored as "allow",
+  // the switch of a rule as switched on, the lists of a rule as "any". The values of the rules as a whole were passed
+  // over, their lists included: one rule sent without the brackets of its list was not saved, and nothing said so.
+  const R = (more: object) => ({ rules: [{ name: 'R', ...more }] });
+  const unreadable: [object, string][] = [
+    [{ defaultAction: 'Deny' }, 'The default action is unknown: "Deny" (allow or deny)'],
+    [{ defaultAction: 'block' }, 'The default action is unknown: "block" (allow or deny)'],
+    [{ defaultAction: '' }, 'The default action is unknown: "" (allow or deny)'],
+    [{ defaultAction: 0 }, 'The default action is unknown: 0 (allow or deny)'],
+    [{ defaultAction: false }, 'The default action is unknown: false (allow or deny)'],
+    [R({ action: 'DENY' }), 'The rule "R" has an unknown action: "DENY" (allow or deny)'],
+    [R({ action: 'block' }), 'The rule "R" has an unknown action: "block" (allow or deny)'],
+    [R({ action: 'deny ' }), 'The rule "R" has an unknown action: "deny " (allow or deny)'],
+    [R({ action: false }), 'The rule "R" has an unknown action: false (allow or deny)'],
+    [R({ enabled: 'no' }), 'The rule "R" needs true or false for enabled, not "no"'],
+    [R({ enabled: 'false' }), 'The rule "R" needs true or false for enabled, not "false"'],
+    [R({ enabled: 0 }), 'The rule "R" needs true or false for enabled, not 0'],
+    [{ enabled: 'yes' }, 'The access rules need true or false for enabled, not "yes"'],
+    [{ enabled: 'true' }, 'The access rules need true or false for enabled, not "true"'],
+    [{ enabled: 1 }, 'The access rules need true or false for enabled, not 1'],
+    [R({ via: 5 }), 'The rule "R" needs a list for via, not 5'],
+    [R({ from: { id: 'office' } }), 'The rule "R" needs a list for from, not {"id":"office"}'],
+    [R({ areas: true }), 'The rule "R" needs a list for areas, not true'],
+    [
+      { rules: { name: 'R', action: 'deny' } },
+      'The access rules need a list for rules, not {"name":"R","action":"deny"}',
+    ],
+    [{ rules: 5 }, 'The access rules need a list for rules, not 5'],
+    [{ proxies: true }, 'The access rules need a list for proxies, not true'],
+    [{ networks: 0 }, 'The access rules need a list for networks, not 0'],
+    // Text is read as a list, as it is for addresses. Its entries are no proxies, networks or rules.
+    [{ rules: 'R1, R2' }, 'Every rule needs a name'],
+    [{ proxies: 'dmz' }, 'Every proxy needs a name'],
+    [{ networks: '10.0.0.0/8' }, 'Every network needs a name'],
+  ];
+  /** The request that showed it: stored as "allow", with a rule that allows and is switched on. */
+  const shown = {
+    enabled: false,
+    defaultAction: 'Deny',
+    proxies: [],
+    networks: [],
+    rules: [{ name: 'R', action: 'DENY', enabled: 'no' }],
+  };
+  const stored = async () => (await admin.get('/api/admin/settings')).body.settings.access;
+  const OUTSIDE = '203.0.113.7';
+
+  it('saves no rules with an action, a switch or a list it cannot read', async () => {
+    const before = await stored();
+    expect(before).toMatchObject({ enabled: false, defaultAction: 'deny' });
+    expect(before.rules).toHaveLength(3);
+    const save = async (access: object, error: string) => {
+      const res = await admin.put('/api/admin/settings', { access });
+      expect(res.body, JSON.stringify(access)).toEqual({ error });
+      expect(res.status).toBe(400);
+    };
+    for (const [access, error] of unreadable) await save(access, error);
+    // One mistake after the other, as somebody would mend them.
+    await save(shown, 'The default action is unknown: "Deny" (allow or deny)');
+    await save({ ...shown, defaultAction: 'deny' }, 'The rule "R" has an unknown action: "DENY" (allow or deny)');
+    await save(
+      { ...shown, defaultAction: 'deny', rules: [{ ...shown.rules[0], action: 'deny' }] },
+      'The rule "R" needs true or false for enabled, not "no"',
+    );
+    expect(await stored()).toEqual(before);
+
+    // Null says the same as leaving a value out: what is stored stays.
+    const nothing = { enabled: null, defaultAction: null, proxies: null, networks: null, rules: null };
+    expect((await admin.put('/api/admin/settings', { access: nothing })).status).toBe(200);
+    expect(await stored()).toEqual(before);
+    // Any other setting is saved with the stored rules passing through the same reading, and so is everything at once,
+    // the way the settings page sends it back.
+    expect((await admin.put('/api/admin/settings', { general: { locale: 'en' } })).status).toBe(200);
+    const all = (await admin.get('/api/admin/settings')).body.settings;
+    expect((await admin.put('/api/admin/settings', all)).status).toBe(200);
+    expect(await stored()).toEqual(before);
+  });
+
+  it('tries no rules with an action, a switch or a list it cannot read', async () => {
+    const before = await stored();
+    const trial = (access: object) => admin.post('/api/admin/access/test', { access, ip: OUTSIDE });
+    for (const [more, error] of [...unreadable, [shown, unreadable[0][1]] as [object, string]]) {
+      // On their own and among the rules of the page.
+      for (const access of [more, { ...rules, ...more }]) {
+        const res = await trial(access);
+        expect(res.body, JSON.stringify(more)).toEqual({ error });
+        expect(res.status).toBe(400);
+      }
+    }
+    // Left out or null, an action allows and a rule is switched on, as before.
+    const res = await trial({
+      defaultAction: 'deny',
+      rules: [
+        { name: 'Nothing said', areas: ['portal'] },
+        { name: 'Null', action: null, enabled: null, via: null, from: null, areas: ['mcp'] },
+        { name: 'Switched off', enabled: false, areas: ['scim'] },
+        { name: 'Refused', action: 'deny', areas: ['docs'] },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const by = Object.fromEntries(res.body.results.map((r: any) => [r.area, [r.action, r.rule?.name ?? null]]));
+    expect(by).toMatchObject({
+      portal: ['allow', 'Nothing said'],
+      mcp: ['allow', 'Null'],
+      scim: ['deny', null],
+      docs: ['deny', 'Refused'],
+      api: ['deny', null],
+    });
+    expect((await trial({ defaultAction: null })).body.results.every((r: any) => r.action === 'allow')).toBe(true);
+    expect(await stored()).toEqual(before);
   });
 });
