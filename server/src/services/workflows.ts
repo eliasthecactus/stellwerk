@@ -1,4 +1,4 @@
-import { cleanRequest, exchange, pick, send, type RequestInput, type RequestSpec } from './requests.js';
+import { cleanRequest, exchange, pick, send, type RequestInput } from './requests.js';
 import { reviewDecided } from './documents.js';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
@@ -6,7 +6,13 @@ import { config } from '../config.js';
 import { moduleMap } from '../modules.js';
 import { badRequest, notFound, forbidden, can, isEmail, systemActor, type AuthUser, type HttpError } from '../http.js';
 import type { ApprovalRow, FormRequestRow, WorkflowRow, WorkflowRunRow, WorkflowVersionRow } from '../rows.js';
-import type { WorkflowVersion } from '../shared.js';
+import type {
+  WorkflowCondition,
+  WorkflowDefinition,
+  WorkflowStep,
+  WorkflowTrigger,
+  WorkflowVersion,
+} from '../shared.js';
 import { audit } from './audit.js';
 import { subscribe, type AppEvent } from './events.js';
 import { enqueueMail } from './mail.js';
@@ -22,7 +28,7 @@ export const TRIGGERS = [
   'form.submitted',
   'date_reached',
   'manual',
-] as const;
+] as const satisfies readonly WorkflowTrigger['type'][];
 export const STEP_TYPES = [
   'create_task',
   'send_mail',
@@ -32,29 +38,25 @@ export const STEP_TYPES = [
   'add_comment',
   'webhook',
   'http_request',
-] as const;
-export const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'empty', 'not_empty'] as const;
+] as const satisfies readonly WorkflowStep['type'][];
+export const OPS = [
+  'eq',
+  'ne',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'contains',
+  'empty',
+  'not_empty',
+] as const satisfies readonly WorkflowCondition['op'][];
 
-export type Trigger = {
-  type: (typeof TRIGGERS)[number];
-  module?: string;
-  toStatus?: string;
-  formId?: string;
-  field?: string;
-  daysBefore?: number;
-};
-export type Condition = { field: string; op: (typeof OPS)[number]; value?: unknown };
+// What a workflow is made of is described once, for the server and for the editor.
+export type Trigger = WorkflowTrigger;
+export type Condition = WorkflowCondition;
 /** The steps as `cleanDefinition` writes them. */
-export type Step =
-  | { type: 'create_task'; title: string; description: string; assignee: string; dueInDays: number; priority: string }
-  | { type: 'send_mail'; to: string; subject: string; body: string }
-  | { type: 'set_field'; field: string; value: unknown }
-  | { type: 'approval'; title: string; description: string; approver: string; onRejectStatus: string }
-  | { type: 'send_form'; formId: string; dueInDays: number; message: string }
-  | { type: 'add_comment'; body: string }
-  | { type: 'webhook'; url: string }
-  | { type: 'http_request'; request: RequestSpec; save: { path: string; field: string }[]; failOnError: boolean };
-export type Definition = { trigger: Trigger; conditions: Condition[]; steps: Step[] };
+export type Step = WorkflowStep;
+export type Definition = WorkflowDefinition;
 type Ctx = {
   recordId?: string | null;
   requestId?: string | null;

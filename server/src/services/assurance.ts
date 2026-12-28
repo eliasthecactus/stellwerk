@@ -10,6 +10,7 @@ import { subscribe, type AppEvent } from './events.js';
 import { createRecord, getRecord, linkRecords, updateRecord, type Rec, type RecData } from './records.js';
 import { insertRef, resolveRef, type RefInput } from './integrations.js';
 import type { RecordRow } from '../rows.js';
+import type { Assurance, AssuranceSummary, ControlBrief } from '../shared.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (date: string, days: number) =>
@@ -23,7 +24,7 @@ export function addMonths(date: string, months: number): string {
 }
 const monthsOf = (frequency: unknown) => TEST_FREQUENCIES.find((f) => f[0] === frequency)?.[3] ?? null;
 
-export type Assurance = 'proven' | 'stale' | 'failed' | 'missing' | 'not_required';
+export type { Assurance };
 type EvidenceData = RecData & { collected_on?: string; valid_until?: string; result?: string };
 type EvidenceRow = Pick<RecordRow, 'id' | 'ref' | 'title' | 'status' | 'data' | 'created_at'>;
 type Row = Omit<EvidenceRow, 'data'> & { data: EvidenceData };
@@ -247,14 +248,8 @@ export async function recordEvidenceWith(
   return rec;
 }
 
-type ControlBrief = Pick<RecordRow, 'id' | 'module' | 'ref' | 'title' | 'status' | 'owner_id'> & {
-  assurance: Assurance | null;
-  next_test: string | null;
-  last_tested: string | null;
-};
-
 /** Figures for the dashboard: how well the applicable controls are proven and what needs attention next. */
-export function assuranceSummary() {
+export function assuranceSummary(): AssuranceSummary {
   const soon = addDays(today(), 30);
   const counts: Record<Assurance, number> = { proven: 0, stale: 0, failed: 0, missing: 0, not_required: 0 };
   for (const r of all<{ a: string | null; n: number }>(
@@ -274,7 +269,7 @@ export function assuranceSummary() {
     attention: all<ControlBrief>(
       `SELECT ${brief} FROM records WHERE module = 'controls' AND deleted_at IS NULL AND json_extract(data, '$.assurance') IN ('failed', 'stale') ORDER BY assurance, ref LIMIT 50`,
     ),
-    expiring: all(
+    expiring: all<AssuranceSummary['expiring'][number]>(
       "SELECT id, module, ref, title, status, json_extract(data, '$.valid_until') AS valid_until FROM records WHERE module = 'evidence' AND deleted_at IS NULL AND status = 'valid' AND json_extract(data, '$.valid_until') <= ? ORDER BY valid_until LIMIT 50",
       soon,
     ),

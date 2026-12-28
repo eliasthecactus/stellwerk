@@ -10,6 +10,7 @@ import { audit } from './audit.js';
 import { getRecord, updateRecord, visibleSql, type RecData, type Viewer } from './records.js';
 import { getSettings } from './settings.js';
 import type { RecordRow } from '../rows.js';
+import type { AppetiteSummary } from '../shared.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const seal = (statement: string) => hmac('risk-acceptance:' + statement);
@@ -170,12 +171,10 @@ export function acceptanceIndex(): Map<string, { current: (score: number | null)
   );
 }
 
-type RiskAbove = Pick<RecordRow, 'id' | 'ref' | 'title' | 'status'> & { score: number | null; accepted: boolean };
-
 /** Open risks above the appetite, the highest first, with whether each is accepted. */
-export function appetiteSummary(viewer?: Viewer) {
+export function appetiteSummary(viewer?: Viewer): AppetiteSummary {
   const appetite = getSettings().risk.appetite;
-  if (!appetite) return { appetite: 0, above: [] as RiskAbove[], unaccepted: 0 };
+  if (!appetite) return { appetite: 0, above: [], unaccepted: 0 };
   const v = viewer ? visibleSql(viewer) : { sql: '1 = 1', params: [] };
   const index = acceptanceIndex();
   const above = all<Pick<RecordRow, 'id' | 'ref' | 'title' | 'status' | 'data'>>(

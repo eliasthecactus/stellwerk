@@ -9,18 +9,9 @@ import { audit } from './audit.js';
 import { getRecord, visibleSql, type Rec, type RecData, type Viewer } from './records.js';
 import { getSettings, type IncidentDeadline } from './settings.js';
 import type { RecordRow } from '../rows.js';
+import type { Deadline, OpenDeadline } from '../shared.js';
 
-export type Deadline = {
-  rule: string;
-  name: string;
-  hours: number;
-  start: string;
-  due: string;
-  done_at: string | null;
-  /** open: still time. overdue: the time is up and nothing was reported. met and late: reported in or after the time. */
-  state: 'open' | 'overdue' | 'met' | 'late';
-  hoursLeft: number;
-};
+export type { Deadline };
 
 const SEVERE = ['high', 'critical'];
 const SECURITY = ['security', 'data_breach', 'outage'];
@@ -113,9 +104,7 @@ export function markDeadline(
   return deadlinesOf(getRecord(rec.id));
 }
 
-export type OpenDeadline = Deadline & {
-  record: { id: string; ref: string; title: string; status: string; owner_id: string | null };
-};
+export type { OpenDeadline };
 
 /** Deadlines nobody has met yet, the nearest first. Incidents older than 90 days are left out. */
 export function openDeadlines(viewer?: Viewer, at = Date.now()): OpenDeadline[] {

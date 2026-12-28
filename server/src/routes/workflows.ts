@@ -1,6 +1,14 @@
 import { Type } from 'typebox';
 import { connectionChoices, tryRequest } from '../services/requests.js';
-import type { WorkflowRun, WorkflowRunLog, WorkflowVersion } from '../shared.js';
+import type {
+  Workflow,
+  WorkflowDefinition,
+  WorkflowDetail,
+  WorkflowOutcome,
+  WorkflowRun,
+  WorkflowRunLog,
+  WorkflowVersion,
+} from '../shared.js';
 import { all, one, run, parse } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { actorOf, authed, can, need, notFound } from '../http.js';
@@ -27,12 +35,17 @@ import {
 
 /** A workflow as it is stored, and for the list with how often it ran and when last. */
 type Stored = WorkflowRow & { runs?: number; last_run?: string | null };
-const view = (w: Stored) => ({
+/**
+ * A definition that cannot be read any more is shown as the server runs it: started by hand, with no steps. The list
+ * and the editor can then show the workflow, and somebody can set it up again or delete it.
+ */
+const UNREADABLE: WorkflowDefinition = { trigger: { type: 'manual' }, conditions: [], steps: [] };
+const view = (w: Stored): Workflow => ({
   id: w.id,
   name: w.name,
   description: w.description,
   enabled: !!w.enabled,
-  definition: parse(w.definition, {}),
+  definition: parse<WorkflowDefinition>(w.definition, UNREADABLE),
   created_at: w.created_at,
   updated_at: w.updated_at,
   runs: w.runs ?? undefined,
@@ -45,7 +58,7 @@ function workflow(id: string): WorkflowRow {
   return w;
 }
 /** What starting a run and trying one again answer with: how far it came. */
-function outcome(runId: string) {
+function outcome(runId: string): WorkflowOutcome {
   const r = one<Pick<WorkflowRunRow, 'status' | 'log'>>('SELECT status, log FROM workflow_runs WHERE id = ?', runId)!;
   return { runId, status: r.status, log: parse<WorkflowRunLog[]>(r.log, []) };
 }
@@ -317,7 +330,7 @@ export function registerWorkflowRoutes(app: App): void {
     params: WorkflowParams,
     answers: { 200: { description: 'Workflow' } },
   };
-  app.get('/api/workflows/:id', { schema: detail }, async (req) => {
+  app.get('/api/workflows/:id', { schema: detail }, async (req): Promise<WorkflowDetail> => {
     need(req, 'workflows.read', 'workflows.manage');
     const w = workflow(req.params.id);
     // Runs that wait for an approval: deleting the workflow removes them together with their open approvals.

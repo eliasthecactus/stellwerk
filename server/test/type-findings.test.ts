@@ -394,6 +394,25 @@ describe('something stored that cannot be read any more', () => {
       one<{ status: string; answers: string }>('SELECT status, answers FROM form_requests WHERE id = ?', req.body.id),
     ).toEqual({ status: 'sent', answers: '{"company":"Signer Ltd"}' });
   });
+
+  it('shows a workflow whose definition cannot be read as one that starts by hand and has no steps', async () => {
+    const made = await admin.post('/api/workflows', {
+      name: 'Cut off',
+      definition: { trigger: { type: 'manual' }, steps: [{ type: 'add_comment', body: 'Seen {{record.ref}}' }] },
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const id = made.body.id as string;
+    const stored = '{"trigger": {"type": "manual"}, "steps": [';
+    run('UPDATE workflows SET definition = ? WHERE id = ?', stored, id);
+    // The list and the editor read the trigger and the steps of every workflow: with nothing there the page failed.
+    const empty = { trigger: { type: 'manual' }, conditions: [], steps: [] };
+    const list = await admin.get('/api/workflows');
+    expect(list.body.find((w: { id: string }) => w.id === id).definition).toEqual(empty);
+    expect((await admin.get(`/api/workflows/${id}`)).body.definition).toEqual(empty);
+    // Looking at it changes nothing: what is stored stays until somebody saves the workflow or deletes it.
+    expect(one<{ definition: string }>('SELECT definition FROM workflows WHERE id = ?', id)!.definition).toBe(stored);
+    expect((await admin.del(`/api/workflows/${id}`)).status).toBe(200);
+  });
 });
 
 describe('an answer of another system with an empty entry in it', () => {

@@ -14,7 +14,16 @@ import {
   Zap,
   RotateCcw,
 } from 'lucide-react';
-import type { WorkflowRun } from '../../../server/src/shared';
+import type {
+  FormSummary,
+  Workflow,
+  WorkflowCondition,
+  WorkflowDetail,
+  WorkflowOutcome,
+  WorkflowRun,
+  WorkflowStep,
+  WorkflowTrigger,
+} from '../../../server/src/shared';
 import { api, type ModuleDef } from '../api';
 import { L, t, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -22,7 +31,7 @@ import { Badge, Button, Card, Empty, FormRow, PageHeader, Spinner, Toggle, ask, 
 import { WorkflowVersionsCard } from './WorkflowVersions';
 import { HttpRequestEditor, blankRequest } from '../components/HttpRequestEditor';
 
-const TRIGGER_LABELS: Record<string, string> = {
+const TRIGGER_LABELS: Record<WorkflowTrigger['type'], string> = {
   'record.created': 'A record is created',
   'record.updated': 'A record is changed',
   status_changed: 'The status changes',
@@ -30,7 +39,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   date_reached: 'A date is reached',
   manual: 'Started by hand',
 };
-const STEP_LABELS: Record<string, string> = {
+const STEP_LABELS: Record<WorkflowStep['type'], string> = {
   create_task: 'Create a task',
   send_mail: 'Send a mail',
   set_field: 'Set a field',
@@ -40,7 +49,7 @@ const STEP_LABELS: Record<string, string> = {
   http_request: 'Call an API (HTTP request)',
   webhook: 'Call a webhook',
 };
-const OP_LABELS: Record<string, string> = {
+const OP_LABELS: Record<WorkflowCondition['op'], string> = {
   eq: '=',
   ne: '≠',
   gt: '>',
@@ -59,7 +68,20 @@ const RUN_COLOR: Record<string, string> = {
   rejected: 'gray',
 };
 
-type Def = { trigger: any; conditions: any[]; steps: any[] };
+/**
+ * A step while it is edited: its kind is set, the rest may still be missing. A new step starts with a few values, and
+ * the server fills in the others when the workflow is saved.
+ */
+type Draft<S> = S extends { type: infer K } ? { type: K } & Partial<Omit<S, 'type'>> : never;
+type StepDraft = Draft<WorkflowStep>;
+type Def = { trigger: WorkflowTrigger; conditions: WorkflowCondition[]; steps: StepDraft[] };
+/** What the editor holds: a new workflow, or the one the server answered with, which is sent back whole. */
+type Edited = { name: string; description: string; enabled: boolean; definition: Def };
+/**
+ * A stored value as a field shows it. Text and numbers go in as they are, nothing shows as empty, and anything else is
+ * written out, which is what React does with it as well.
+ */
+const shown = (v: unknown): string | number => (typeof v === 'string' || typeof v === 'number' ? v : String(v ?? ''));
 
 function describe(def: Def, modules: ModuleDef[]): string {
   const m = modules.find((x) => x.key === def.trigger.module);
@@ -68,7 +90,7 @@ function describe(def: Def, modules: ModuleDef[]): string {
 
 export function Workflows() {
   const { me, meta } = useApp();
-  const { data } = useQuery({ queryKey: ['workflows'], queryFn: () => api<any[]>('/api/workflows') });
+  const { data } = useQuery({ queryKey: ['workflows'], queryFn: () => api<Workflow[]>('/api/workflows') });
   if (!data) return <Spinner />;
   return (
     <>
@@ -107,7 +129,7 @@ export function Workflows() {
                   <Zap className="size-3.5" />
                   {describe(w.definition, meta.modules)}
                 </span>
-                <span>→ {w.definition.steps.map((s: any) => t(STEP_LABELS[s.type])).join(' → ')}</span>
+                <span>→ {w.definition.steps.map((s) => t(STEP_LABELS[s.type])).join(' → ')}</span>
               </div>
               <div className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                 {w.runs} {t('Runs').toLowerCase()}
@@ -184,12 +206,13 @@ function StepEditor({
   mod,
   forms,
 }: {
-  step: any;
-  onChange: (s: any) => void;
+  step: StepDraft;
+  onChange: (s: StepDraft) => void;
   mod?: ModuleDef;
-  forms: any[];
+  forms: FormSummary[];
 }) {
-  const set = (k: string, v: any) => onChange({ ...step, [k]: v });
+  // Each form below changes its own kind of step: the kind says which values there are and what they hold.
+  const put = <S extends StepDraft>(s: S, patch: Partial<NoInfer<S>>) => onChange({ ...s, ...patch });
   const hint = (
     <span>
       Placeholders: <code>{'{{record.ref}}'}</code> <code>{'{{record.title}}'}</code>{' '}
@@ -207,7 +230,11 @@ function StepEditor({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <FormRow label={t('Title')} hint={hint}>
-              <input className="input" value={step.title || ''} onChange={(e) => set('title', e.target.value)} />
+              <input
+                className="input"
+                value={step.title || ''}
+                onChange={(e) => put(step, { title: e.target.value })}
+              />
             </FormRow>
           </div>
           <div className="sm:col-span-2">
@@ -216,12 +243,12 @@ function StepEditor({
                 className="input"
                 rows={2}
                 value={step.description || ''}
-                onChange={(e) => set('description', e.target.value)}
+                onChange={(e) => put(step, { description: e.target.value })}
               />
             </FormRow>
           </div>
           <FormRow label={t('Assignee')}>
-            <PersonSelect value={step.assignee || 'owner'} onChange={(v) => set('assignee', v)} />
+            <PersonSelect value={step.assignee || 'owner'} onChange={(v) => put(step, { assignee: v })} />
           </FormRow>
           <div className="grid grid-cols-2 gap-3">
             <FormRow label={t('Due in days')}>
@@ -230,14 +257,14 @@ function StepEditor({
                 type="number"
                 min={0}
                 value={step.dueInDays ?? 0}
-                onChange={(e) => set('dueInDays', Number(e.target.value))}
+                onChange={(e) => put(step, { dueInDays: Number(e.target.value) })}
               />
             </FormRow>
             <FormRow label={t('Priority')}>
               <select
                 className="input"
                 value={step.priority || 'medium'}
-                onChange={(e) => set('priority', e.target.value)}
+                onChange={(e) => put(step, { priority: e.target.value })}
               >
                 {['low', 'medium', 'high', 'critical'].map((p) => (
                   <option key={p}>{p}</option>
@@ -251,17 +278,21 @@ function StepEditor({
       return (
         <div className="space-y-3">
           <FormRow label={t('To')}>
-            <PersonSelect value={step.to ?? 'owner'} onChange={(v) => set('to', v)} groups withSupplier mail />
+            <PersonSelect value={step.to ?? 'owner'} onChange={(v) => put(step, { to: v })} groups withSupplier mail />
           </FormRow>
           <FormRow label={t('Subject')}>
-            <input className="input" value={step.subject || ''} onChange={(e) => set('subject', e.target.value)} />
+            <input
+              className="input"
+              value={step.subject || ''}
+              onChange={(e) => put(step, { subject: e.target.value })}
+            />
           </FormRow>
           <FormRow label={t('Body')} hint={hint}>
             <textarea
               className="input"
               rows={4}
               value={step.body || ''}
-              onChange={(e) => set('body', e.target.value)}
+              onChange={(e) => put(step, { body: e.target.value })}
             />
           </FormRow>
         </div>
@@ -288,7 +319,11 @@ function StepEditor({
           </FormRow>
           <FormRow label={t('Value')}>
             {options ? (
-              <select className="input" value={step.value ?? ''} onChange={(e) => set('value', e.target.value)}>
+              <select
+                className="input"
+                value={shown(step.value)}
+                onChange={(e) => put(step, { value: e.target.value })}
+              >
                 <option value="">—</option>
                 {options.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -300,7 +335,7 @@ function StepEditor({
               <select
                 className="input"
                 value={typeof step.value === 'boolean' ? String(step.value) : ''}
-                onChange={(e) => set('value', e.target.value === '' ? '' : e.target.value === 'true')}
+                onChange={(e) => put(step, { value: e.target.value === '' ? '' : e.target.value === 'true' })}
               >
                 <option value="">—</option>
                 <option value="true">{t('Yes')}</option>
@@ -310,14 +345,14 @@ function StepEditor({
               <input
                 className="input"
                 type="number"
-                value={step.value ?? ''}
-                onChange={(e) => set('value', e.target.value === '' ? null : Number(e.target.value))}
+                value={shown(step.value)}
+                onChange={(e) => put(step, { value: e.target.value === '' ? null : Number(e.target.value) })}
               />
             ) : (
               <input
                 className="input"
-                value={step.value ?? ''}
-                onChange={(e) => set('value', e.target.value)}
+                value={shown(step.value)}
+                onChange={(e) => put(step, { value: e.target.value })}
                 placeholder={f?.type === 'date' ? '{{today}}' : ''}
               />
             )}
@@ -330,7 +365,11 @@ function StepEditor({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <FormRow label={t('Title')} hint={hint}>
-              <input className="input" value={step.title || ''} onChange={(e) => set('title', e.target.value)} />
+              <input
+                className="input"
+                value={step.title || ''}
+                onChange={(e) => put(step, { title: e.target.value })}
+              />
             </FormRow>
           </div>
           <div className="sm:col-span-2">
@@ -338,18 +377,18 @@ function StepEditor({
               <input
                 className="input"
                 value={step.description || ''}
-                onChange={(e) => set('description', e.target.value)}
+                onChange={(e) => put(step, { description: e.target.value })}
               />
             </FormRow>
           </div>
           <FormRow label={t('Approver')}>
-            <PersonSelect value={step.approver || 'owner'} onChange={(v) => set('approver', v)} groups />
+            <PersonSelect value={step.approver || 'owner'} onChange={(v) => put(step, { approver: v })} groups />
           </FormRow>
           <FormRow label={t('On rejection set status')}>
             <select
               className="input"
               value={step.onRejectStatus || ''}
-              onChange={(e) => set('onRejectStatus', e.target.value)}
+              onChange={(e) => put(step, { onRejectStatus: e.target.value })}
             >
               <option value="">—</option>
               {mod?.statuses.map((s) => (
@@ -365,7 +404,7 @@ function StepEditor({
       return (
         <div className="grid gap-3 sm:grid-cols-2">
           <FormRow label={t('Form')} hint={t('Goes to the contact of the supplier record.')}>
-            <select className="input" value={step.formId || ''} onChange={(e) => set('formId', e.target.value)}>
+            <select className="input" value={step.formId || ''} onChange={(e) => put(step, { formId: e.target.value })}>
               <option value="">—</option>
               {forms
                 .filter((f) => f.active)
@@ -382,7 +421,7 @@ function StepEditor({
               type="number"
               min={0}
               value={step.dueInDays ?? 0}
-              onChange={(e) => set('dueInDays', Number(e.target.value))}
+              onChange={(e) => put(step, { dueInDays: Number(e.target.value) })}
             />
           </FormRow>
           <div className="sm:col-span-2">
@@ -391,7 +430,7 @@ function StepEditor({
                 className="input"
                 rows={2}
                 value={step.message || ''}
-                onChange={(e) => set('message', e.target.value)}
+                onChange={(e) => put(step, { message: e.target.value })}
               />
             </FormRow>
           </div>
@@ -400,7 +439,12 @@ function StepEditor({
     case 'add_comment':
       return (
         <FormRow label={t('Body')} hint={hint}>
-          <textarea className="input" rows={2} value={step.body || ''} onChange={(e) => set('body', e.target.value)} />
+          <textarea
+            className="input"
+            rows={2}
+            value={step.body || ''}
+            onChange={(e) => put(step, { body: e.target.value })}
+          />
         </FormRow>
       );
     case 'webhook':
@@ -411,7 +455,7 @@ function StepEditor({
             type="url"
             placeholder="https://"
             value={step.url || ''}
-            onChange={(e) => set('url', e.target.value)}
+            onChange={(e) => put(step, { url: e.target.value })}
           />
         </FormRow>
       );
@@ -426,8 +470,8 @@ function HttpStep({
   onChange,
   fieldOptions,
 }: {
-  step: any;
-  onChange: (s: any) => void;
+  step: Extract<StepDraft, { type: 'http_request' }>;
+  onChange: (s: StepDraft) => void;
   fieldOptions: { key: string; label: string }[];
 }) {
   const save: { path: string; field: string }[] = step.save ?? [];
@@ -515,17 +559,19 @@ function HttpStep({
   );
 }
 
-const blank = (type: string): any =>
-  ({
-    create_task: { type, title: '', assignee: 'owner', dueInDays: 7, priority: 'medium' },
-    send_mail: { type, to: 'owner', subject: '', body: '' },
-    set_field: { type, field: '', value: '' },
-    approval: { type, title: '', approver: 'owner' },
-    send_form: { type, formId: '', dueInDays: 14 },
-    add_comment: { type, body: '' },
-    webhook: { type, url: '' },
-    http_request: { type, request: blankRequest('POST'), save: [], failOnError: true },
-  })[type];
+const blank = (type: WorkflowStep['type']): StepDraft =>
+  (
+    ({
+      create_task: { type: 'create_task', title: '', assignee: 'owner', dueInDays: 7, priority: 'medium' },
+      send_mail: { type: 'send_mail', to: 'owner', subject: '', body: '' },
+      set_field: { type: 'set_field', field: '', value: '' },
+      approval: { type: 'approval', title: '', approver: 'owner' },
+      send_form: { type: 'send_form', formId: '', dueInDays: 14 },
+      add_comment: { type: 'add_comment', body: '' },
+      webhook: { type: 'webhook', url: '' },
+      http_request: { type: 'http_request', request: blankRequest('POST'), save: [], failOnError: true },
+    }) satisfies { [K in WorkflowStep['type']]: Extract<StepDraft, { type: K }> }
+  )[type];
 
 export function WorkflowEditor() {
   const { id } = useParams();
@@ -537,7 +583,7 @@ export function WorkflowEditor() {
   const manage = can(me, 'workflows.manage');
   const existing = useQuery({
     queryKey: ['workflow', id],
-    queryFn: () => api<any>(`/api/workflows/${id}`),
+    queryFn: () => api<WorkflowDetail>(`/api/workflows/${id}`),
     enabled: !isNew,
   });
   const [runLimit, setRunLimit] = useState(100);
@@ -549,10 +595,10 @@ export function WorkflowEditor() {
   });
   const forms = useQuery({
     queryKey: ['forms'],
-    queryFn: () => api<any[]>('/api/forms'),
+    queryFn: () => api<FormSummary[]>('/api/forms'),
     enabled: can(me, 'forms.read') || can(me, 'forms.manage'),
   });
-  const [w, setW] = useState<any>(
+  const [w, setW] = useState<Edited | null>(
     isNew
       ? {
           name: '',
@@ -572,7 +618,7 @@ export function WorkflowEditor() {
   }, [existing.data]);
   const save = useMutation({
     mutationFn: () =>
-      api<any>(isNew ? '/api/workflows' : `/api/workflows/${id}`, { method: isNew ? 'POST' : 'PUT', body: w }),
+      api<Workflow>(isNew ? '/api/workflows' : `/api/workflows/${id}`, { method: isNew ? 'POST' : 'PUT', body: w }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['workflows'] });
       void qc.invalidateQueries({ queryKey: ['workflow'] });
@@ -590,7 +636,8 @@ export function WorkflowEditor() {
     onError: toast.error,
   });
   const runNow = useMutation({
-    mutationFn: () => api<any>(`/api/workflows/${id}/run`, { body: { recordId: runRef.trim() || undefined } }),
+    mutationFn: () =>
+      api<WorkflowOutcome>(`/api/workflows/${id}/run`, { body: { recordId: runRef.trim() || undefined } }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['workflow-runs'] });
       toast.ok(`${t('Runs')}: ${r.status}`);
@@ -598,7 +645,7 @@ export function WorkflowEditor() {
     onError: toast.error,
   });
   const retry = useMutation({
-    mutationFn: (runId: string) => api<any>(`/api/workflow-runs/${runId}/retry`, { body: {} }),
+    mutationFn: (runId: string) => api<WorkflowOutcome>(`/api/workflow-runs/${runId}/retry`, { body: {} }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['workflow-runs'] });
       toast.ok(`${t('Runs')}: ${r.status}`);
@@ -609,7 +656,7 @@ export function WorkflowEditor() {
   const def: Def = w.definition;
   const setDef = (patch: Partial<Def>) => setW({ ...w, definition: { ...def, ...patch } });
   const trig = def.trigger;
-  const setTrig = (patch: any) => setDef({ trigger: { ...trig, ...patch } });
+  const setTrig = (patch: Partial<WorkflowTrigger>) => setDef({ trigger: { ...trig, ...patch } });
   const mod = meta.modules.find((m) => m.key === trig.module);
   const condFields =
     trig.type === 'form.submitted'
@@ -686,7 +733,7 @@ export function WorkflowEditor() {
                   onChange={(e) =>
                     setDef({
                       trigger: {
-                        type: e.target.value,
+                        type: e.target.value as WorkflowTrigger['type'],
                         module: e.target.value === 'form.submitted' ? undefined : trig.module || 'incidents',
                       },
                       conditions: [],
@@ -786,7 +833,7 @@ export function WorkflowEditor() {
               {def.conditions.map((c, i) => {
                 const f = mod?.fields.find((x) => x.key === c.field);
                 const options = c.field === 'status' ? mod?.statuses : f?.options;
-                const set = (patch: any) =>
+                const set = (patch: Partial<WorkflowCondition>) =>
                   setDef({ conditions: def.conditions.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
                 return (
                   <div key={i} className="flex flex-wrap gap-2">
@@ -817,7 +864,7 @@ export function WorkflowEditor() {
                       className="input w-36"
                       aria-label={t('Comparison')}
                       value={c.op}
-                      onChange={(e) => set({ op: e.target.value })}
+                      onChange={(e) => set({ op: e.target.value as WorkflowCondition['op'] })}
                     >
                       {Object.entries(OP_LABELS).map(([k, v]) => (
                         <option key={k} value={k}>
@@ -830,7 +877,7 @@ export function WorkflowEditor() {
                         <select
                           className="input min-w-36 flex-1"
                           aria-label={t('Value')}
-                          value={c.value ?? ''}
+                          value={shown(c.value)}
                           onChange={(e) => set({ value: e.target.value })}
                         >
                           <option value="">—</option>
@@ -844,7 +891,7 @@ export function WorkflowEditor() {
                         <input
                           className="input min-w-36 flex-1"
                           aria-label={t('Value')}
-                          value={c.value ?? ''}
+                          value={shown(c.value)}
                           onChange={(e) => set({ value: e.target.value })}
                         />
                       ))}
@@ -882,7 +929,9 @@ export function WorkflowEditor() {
                       aria-label={t('Type')}
                       value={s.type}
                       onChange={(e) =>
-                        setDef({ steps: def.steps.map((x, j) => (j === i ? blank(e.target.value) : x)) })
+                        setDef({
+                          steps: def.steps.map((x, j) => (j === i ? blank(e.target.value as WorkflowStep['type']) : x)),
+                        })
                       }
                     >
                       {Object.entries(STEP_LABELS).map(([k, v]) => (

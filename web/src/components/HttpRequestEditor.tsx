@@ -2,18 +2,13 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Play, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api';
+import type { HttpHeader, RequestSpec } from '../../../server/src/shared';
 import { t } from '../i18n';
 import { Badge, Button, FormRow, cx } from './ui';
 
-export type Header = { name: string; value: string };
-export type HttpRequest = {
-  connection?: string;
-  method: string;
-  url: string;
-  headers: Header[];
-  body?: string;
-  bodyType: string;
-};
+export type Header = HttpHeader;
+/** The request as the server checks and stores it. */
+export type HttpRequest = RequestSpec;
 type TestAnswer = {
   status: number;
   ok: boolean;
@@ -24,7 +19,7 @@ type TestAnswer = {
   json?: unknown;
 };
 
-export const blankRequest = (method = 'GET'): HttpRequest => ({
+export const blankRequest = (method: HttpRequest['method'] = 'GET'): HttpRequest => ({
   method,
   url: '',
   headers: [],
@@ -62,8 +57,7 @@ export function HttpRequestEditor({
       setAnswer(a);
       onAnswer?.(a);
     },
-    onError: (e: any) =>
-      setAnswer({ status: 0, ok: false, ms: 0, url: '', contentType: '', body: e?.message ?? String(e) }),
+    onError: (e) => setAnswer({ status: 0, ok: false, ms: 0, url: '', contentType: '', body: e?.message ?? String(e) }),
   });
   const set = (patch: Partial<HttpRequest>) => onChange({ ...value, ...patch });
   const hasBody = value.method !== 'GET' && value.method !== 'DELETE';
@@ -93,7 +87,7 @@ export function HttpRequestEditor({
             value={value.method}
             onChange={(e) =>
               set({
-                method: e.target.value,
+                method: e.target.value as HttpRequest['method'],
                 bodyType:
                   e.target.value === 'GET' || e.target.value === 'DELETE'
                     ? 'none'
@@ -180,7 +174,11 @@ export function HttpRequestEditor({
       {hasBody && (
         <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
           <FormRow label={t('Request body')}>
-            <select className="input" value={value.bodyType} onChange={(e) => set({ bodyType: e.target.value })}>
+            <select
+              className="input"
+              value={value.bodyType}
+              onChange={(e) => set({ bodyType: e.target.value as HttpRequest['bodyType'] })}
+            >
               <option value="json">JSON</option>
               <option value="form">{t('Form fields')}</option>
               <option value="text">{t('Text')}</option>

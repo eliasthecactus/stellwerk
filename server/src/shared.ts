@@ -418,6 +418,146 @@ export type AuditPage = { total: number; items: AuditEntry[] };
 /** GET /api/admin/audit/verify. `brokenAt` is the number of the first entry that does not fit the one before. */
 export type AuditCheck = { ok: boolean; entries: number; brokenAt: number | null };
 
+// ----- workflows -----
+
+export type HttpHeader = { name: string; value: string };
+/** An HTTP request as a KPI or a step of a workflow makes it. With `connection`, the address and the sign-in come from there. */
+export type RequestSpec = {
+  connection?: string;
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  url: string;
+  headers: HttpHeader[];
+  body?: string;
+  bodyType: 'json' | 'form' | 'text' | 'none';
+};
+/** What starts a workflow. Which of the other values count depends on the type. */
+export type WorkflowTrigger = {
+  type: 'record.created' | 'record.updated' | 'status_changed' | 'form.submitted' | 'date_reached' | 'manual';
+  module?: string;
+  toStatus?: string;
+  formId?: string;
+  field?: string;
+  daysBefore?: number;
+};
+export type WorkflowCondition = {
+  field: string;
+  op: 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'empty' | 'not_empty';
+  value?: unknown;
+};
+/** A step as the server stores it. */
+export type WorkflowStep =
+  | { type: 'create_task'; title: string; description: string; assignee: string; dueInDays: number; priority: string }
+  | { type: 'send_mail'; to: string; subject: string; body: string }
+  | { type: 'set_field'; field: string; value: unknown }
+  | { type: 'approval'; title: string; description: string; approver: string; onRejectStatus: string }
+  | { type: 'send_form'; formId: string; dueInDays: number; message: string }
+  | { type: 'add_comment'; body: string }
+  | { type: 'webhook'; url: string }
+  | { type: 'http_request'; request: RequestSpec; save: { path: string; field: string }[]; failOnError: boolean };
+export type WorkflowDefinition = { trigger: WorkflowTrigger; conditions: WorkflowCondition[]; steps: WorkflowStep[] };
+/** A workflow. GET /api/workflows lists them, each with how often it ran and when last. */
+export type Workflow = {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  definition: WorkflowDefinition;
+  created_at: string;
+  updated_at: string;
+  runs?: number;
+  last_run?: string;
+};
+/** GET /api/workflows/:id: with the number of its current version, and how many of its runs wait for an approval. */
+export type WorkflowDetail = Workflow & { version: number | null; waiting: number };
+/** What starting a run and trying one again answer with: how far it came. */
+export type WorkflowOutcome = { runId: string; status: string; log: WorkflowRunLog[] };
+
+// ----- the dashboard: GET /api/dashboard and what GET /api/overview says about controls -----
+
+/** The state of a reporting deadline. open: still time. overdue: the time is up and nothing was reported. met and late: reported in or after the time. */
+export type Deadline = {
+  rule: string;
+  name: string;
+  hours: number;
+  start: string;
+  due: string;
+  done_at: string | null;
+  state: 'open' | 'overdue' | 'met' | 'late';
+  hoursLeft: number;
+};
+/** A deadline nobody has met yet, with the incident it is for. */
+export type OpenDeadline = Deadline & {
+  record: { id: string; ref: string; title: string; status: string; owner_id: string | null };
+};
+/** An open risk above the appetite, and whether it is accepted. */
+export type RiskAbove = {
+  id: string;
+  ref: string;
+  title: string;
+  status: string;
+  score: number | null;
+  accepted: boolean;
+};
+/** Open risks above the appetite, the highest first. `appetite` 0: none is set. */
+export type AppetiteSummary = { appetite: number; above: RiskAbove[]; unaccepted: number };
+/** How many open risks have this likelihood and impact. */
+export type RiskCell = { l: number; i: number; n: number };
+/** Whether the recovery of a process is proven, as the continuity checks see it. */
+export type RecoveryVerdict = 'proven' | 'not_met' | 'outdated' | 'untested' | 'no_plan';
+/** Processes of high or critical criticality: how many there are, and how many of each verdict. */
+export type ReadinessSummary = { critical: number } & Record<RecoveryVerdict, number>;
+export type Assurance = 'proven' | 'stale' | 'failed' | 'missing' | 'not_required';
+/** A control as the lists of the dashboard show it. */
+export type ControlBrief = {
+  id: string;
+  module: string;
+  ref: string;
+  title: string;
+  status: string;
+  owner_id: string | null;
+  assurance: Assurance | null;
+  next_test: string | null;
+  last_tested: string | null;
+};
+/** How well the applicable controls are proven, and what needs attention next. */
+export type AssuranceSummary = {
+  counts: Record<Assurance, number>;
+  /** Every control that is not marked as not required. */
+  applicable: number;
+  /** Controls whose next test is due within 30 days or has passed. */
+  testsDue: (ControlBrief & { next_test: string; overdue: boolean })[];
+  /** Controls whose test failed or whose evidence expired. */
+  attention: ControlBrief[];
+  /** Valid evidence that expires within 30 days. */
+  expiring: { id: string; module: string; ref: string; title: string; status: string; valid_until: string }[];
+};
+/** GET /api/dashboard: figures of the registers this person may read. What they may not read is empty. */
+export type DashboardFigures = {
+  counts: { module: string; total: number; open: number; byStatus: Record<string, number> }[];
+  matrix: RiskCell[];
+  residual: RiskCell[];
+  /** Open incidents by severity. An incident without one counts under `null`. */
+  incidentsBySeverity: { severity: string | null; n: number }[];
+  /** Incidents by the month they were recorded in, as `YYYY-MM`, for the last twelve months. */
+  incidentsByMonth: { month: string; n: number }[];
+  /** Dates that have passed or come up in the next 30 days, the nearest first. `field` names the date. */
+  due: {
+    id: string;
+    module: string;
+    ref: string;
+    title: string;
+    status: string;
+    date: string;
+    field: string;
+    overdue: boolean;
+  }[];
+  /** The latest entries of the audit log, for those who may read it. */
+  recent: Pick<AuditEntry, 'seq' | 'ts' | 'actor' | 'action' | 'entity_type' | 'entity_id' | 'summary'>[];
+  appetite: AppetiteSummary;
+  deadlines: OpenDeadline[];
+  recovery: ReadinessSummary | null;
+};
+
 // ----- vulnerabilities -----
 
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
