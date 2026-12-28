@@ -6,6 +6,26 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+## 0.38.0 - 2026-12-28
+
+A release about robustness: every request is checked against what its route says it takes, the image is scanned and signed, and the web app opens faster. It also closes a hole through which somebody without an account could hold up the server.
+
+**Worth knowing first**
+
+- **Upgrade soon.** One overlong email address, sent to the sign-in without an account, kept the server from answering anybody for minutes. That no longer works.
+- **The web app opens faster.** The first download is 0.20 MB instead of 0.82 MB, without a reverse proxy that compresses.
+- **It is accessible to more people.** Every page is scanned in the light and in the dark theme; texts have enough contrast and screen readers name what they stand on.
+- **The image is signed**, comes with a list of what is in it, and is scanned for known vulnerabilities before it is published. It runs on Node.js 26.
+
+**Before you upgrade**
+
+- **Scripts that call the API:** a value of the wrong kind is refused with status 400 and a message that names it, such as `dryRun must be true or false`. Before, `"no"` could count as yes and a number as text, often without a word. Some refusals also have other words or another status. If a script gets a 400 after the upgrade, the message says what to change.
+- **Time zone:** days are counted on the clock of the server now. Set `TZ`, for example `TZ=Europe/Zurich`, if you have not. Without it a day begins at 01.00 or 02.00 Swiss time, as before.
+- **Access rules** that a script wrote with an action such as `Deny` or `block` were stored as `allow`. Look through the rules once.
+- **Published reports** show their small grey text in a darker grey.
+
+**All changes**
+
 - A page that fails to render no longer blanks the whole application: a card says what happened and offers to reload.
 - Checking a password no longer holds up every other request.
 - Backups are packed and unpacked with tar 8, and no dependency has an open advisory. Backups of earlier versions still restore.

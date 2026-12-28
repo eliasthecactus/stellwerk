@@ -1,6 +1,6 @@
 {
   "name": "stellwerk",
-  "version": "0.37.2",
+  "version": "0.38.0",
   "private": true,
   "description": "Stellwerk: a self-hosted information security management system (ISMS)",
   "license": "MIT",
