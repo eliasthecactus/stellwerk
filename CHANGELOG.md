@@ -6,6 +6,8 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+- The example `docker-compose.yml` sets the time zone (`TZ: Europe/Zurich`). An installation that was started from an earlier example has no such line: add it, so that a day begins at midnight where you are.
+
 ## 0.38.0 - 2026-12-28
 
 A release about robustness: every request is checked against what its route says it takes, the image is scanned and signed, and the web app opens faster. It also closes a hole through which somebody without an account could hold up the server.

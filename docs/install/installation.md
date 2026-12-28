@@ -49,6 +49,9 @@ services:
       ADMIN_EMAIL: admin@example.com
       # Without ADMIN_PASSWORD a random password is printed to the log on first start.
       # ADMIN_PASSWORD: change-me-please
+      # Your time zone. It decides when a day begins, and with that what is due or overdue, and when backups and
+      # reminder mails go out. Without it the server counts in UTC.
+      TZ: Europe/Zurich
       # Only with a reverse proxy in front, and only while nobody else reaches the port.
       TRUST_PROXY: "true"
       BACKUP_DIR: /backup
@@ -78,6 +81,7 @@ What the settings do:
 | --- | --- |
 | `restart: unless-stopped` | A restore ends the server process so that the restore is applied at the next start. Without a restart policy the container stays stopped. |
 | `BASE_URL` | The public address. Set it before the first start, see [Configuration](./configuration.md). |
+| `TZ` | Your time zone. It decides when a day begins, and with that what is due or overdue, and when backups and reminder mails go out. Without it the server counts in UTC. |
 | `127.0.0.1:8080:8080` | The port is open to this host only, where the reverse proxy runs. With a proxy on another host, publish the port to that host only. Without a proxy, write `8080:8080` and remove `TRUST_PROXY`. |
 | `TRUST_PROXY: "true"` | Only with a reverse proxy in front. Remove the line when browsers reach the container directly: with it, anybody who reaches the port can claim any client address. See [Reverse proxy](./reverse-proxy.md). |
 | `BACKUP_DIR` and `./backup:/backup` | Backups go to their own mount, so a lost data volume does not take them with it. |
