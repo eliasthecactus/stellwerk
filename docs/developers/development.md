@@ -117,7 +117,7 @@ A failed test leaves a trace in `e2e/results`, which replays it step by step: `n
 | `error-card.spec.ts` | The card for a page that fails to render, and for a tab from before an update |
 | `accessibility.spec.ts` | An [axe](https://github.com/dequelabs/axe-core) scan of every page, in the light and in the dark theme. A finding rated serious or critical fails. |
 
-The accessibility scan opens every page a signed-in administrator can reach, a list and a record of each register, each tab of the settings, and the three pages for people without an account. It runs in Chromium only, because what axe reads hardly depends on the engine and two hundred pages take a few minutes. It does not open what is behind a click (a dialog, a menu, a tab without an address of its own), and it reads each page at one window size. A new page is one line in the list at the top of `accessibility.spec.ts`. A rule that is left out for a page stands there with its reason: at present the contrast on the two pages that draw a report in the colours of the reports, and on the settings tab that shows the heat map of the risk method.
+The accessibility scan opens every page a signed-in administrator can reach, a list and a record of each register, each tab of the settings, and the three pages for people without an account. It runs in Chromium only, because what axe reads hardly depends on the engine and two hundred pages take a few minutes. It does not open what is behind a click (a dialog, a menu, a tab without an address of its own), and it reads each page at one window size. A new page is one line in the list at the top of `accessibility.spec.ts`. A rule that is left out for a page stands there with its reason (`except`). At present there is none.
 
 When you add a test:
 
