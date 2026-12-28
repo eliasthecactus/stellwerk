@@ -10,11 +10,8 @@ import { nextAssetReview, startAssetReviews } from '../src/services/assetReviews
 import { settle } from '../src/services/events.js';
 import { setGraphEndpoints } from '../src/services/kpis.js';
 
-const day = (n: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+// The review cycle counts its days in UTC (`today()` in assurance.ts), so the test does too.
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const mails = (to: string) =>
   all<{ subject: string }>('SELECT subject FROM outbox WHERE recipient = ? ORDER BY created_at', to).map(
     (m) => m.subject,

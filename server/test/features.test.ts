@@ -4,11 +4,7 @@ import { setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { all, run } from '../src/db.js';
 
-const day = (n: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 describe('registers', () => {
   let app: FastifyInstance;

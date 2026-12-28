@@ -18,7 +18,12 @@ import { settle } from '../src/services/events.js';
 import { nextReview, startReassessments } from '../src/services/supplierCycle.js';
 
 // Regressions for the findings of the review of 0.9.0.
-const day = (n: number) => {
+// The server counts days on two clocks, and a test has to take the one of the code it checks. Review cycles,
+// evidence and reports go by the day in UTC (`today()` in assurance.ts): that is `day`. Reminders, what is due in
+// "my work", absences and report schedules go by the day of the server's own clock (`localDay` in absence.ts): that
+// is `localDay`. The two differ for the hours around midnight by which the time zone is off UTC.
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const localDay = (n: number) => {
   const d = new Date();
   d.setDate(d.getDate() + n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -36,7 +41,7 @@ describe('review findings', () => {
 
   it('links reminder mails to the page that exists', async () => {
     const owner = await userWithRole(app, admin, 'Contributor', 'due@test.example');
-    await admin.post('/api/records/tasks', { title: 'Soon', owner_id: owner.id, data: { due_date: day(2) } });
+    await admin.post('/api/records/tasks', { title: 'Soon', owner_id: owner.id, data: { due_date: localDay(2) } });
     expect(sendReminders()).toBe(1);
     expect(sendDigests(new Date(), true)).toBeGreaterThan(0);
     const texts = all<{ text: string }>(
@@ -518,10 +523,12 @@ describe('review findings', () => {
     expect((await deputy.client.post(`/api/approvals/${first}/decide`, { decision: 'approved' })).status).toBe(403);
 
     // An absence that is over changes nothing, one that runs does.
-    expect((await away.client.patch('/api/me', { absentFrom: day(-10), absentUntil: day(-12) })).status).toBe(400);
-    await away.client.patch('/api/me', { absentFrom: day(-10), absentUntil: day(-1) });
+    expect((await away.client.patch('/api/me', { absentFrom: localDay(-10), absentUntil: localDay(-12) })).status).toBe(
+      400,
+    );
+    await away.client.patch('/api/me', { absentFrom: localDay(-10), absentUntil: localDay(-1) });
     expect(await mine(deputy.client)).toEqual([]);
-    await admin.patch(`/api/admin/users/${away.id}`, { absentFrom: day(-1), absentUntil: day(3) });
+    await admin.patch(`/api/admin/users/${away.id}`, { absentFrom: localDay(-1), absentUntil: localDay(3) });
     expect((await away.client.get('/api/me')).body.absence).toMatchObject({
       absentNow: true,
       deputyName: 'Contributor',
@@ -548,7 +555,11 @@ describe('review findings', () => {
     expect((await away.client.post(`/api/approvals/${second}/decide`, { decision: 'rejected' })).status).toBe(200);
 
     // The reminder for a record of the absent person goes to the deputy.
-    await admin.post('/api/records/tasks', { title: 'Due while away', owner_id: away.id, data: { due_date: day(1) } });
+    await admin.post('/api/records/tasks', {
+      title: 'Due while away',
+      owner_id: away.id,
+      data: { due_date: localDay(1) },
+    });
     sendReminders();
     const reminder = all<{ recipient: string; text: string }>(
       "SELECT recipient, text FROM outbox WHERE text LIKE '%Due while away%' AND subject NOT LIKE 'Assigned%'",
@@ -595,8 +606,7 @@ describe('review findings', () => {
       );
 
     // Nothing for the period that had already ended when the schedule was set up.
-    const today = new Date().toISOString().slice(0, 10);
-    expect(runDueReports(today)).toEqual([]);
+    expect(runDueReports(localDay(0))).toEqual([]);
     // The quarter after: one draft, however often the scheduler looks.
     const later = made.body.nextOn;
     expect(runDueReports(later)).toHaveLength(1);
@@ -735,7 +745,7 @@ describe('review findings', () => {
         title: 'Offboarding misses accounts',
         status: 'implemented',
         owner_id: me.id,
-        data: { source: 'audit', review_date: day(3) },
+        data: { source: 'audit', review_date: localDay(3) },
       })
     ).body;
     expect(cap.ref).toMatch(/^CAP-/);
