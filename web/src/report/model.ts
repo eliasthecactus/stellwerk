@@ -193,10 +193,11 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 export const TYPE = { title: 22, body: 13.5, small: 11.5, label: 11, line: 1.45 } as const;
 
 export const PALETTE = ['#3b6fd9', '#e07b39', '#2a9d8f', '#c44569', '#8e6bbf', '#a8902a', '#4b9cd3', '#7a8794'];
+/** Text is readable on white and on `wash`: `faint`, the lightest, has 5.3 and 4.8 to 1. */
 export const INK = {
   text: '#18181b',
   soft: '#52525b',
-  faint: '#a1a1aa',
+  faint: '#6b6b74',
   line: '#e4e4e7',
   wash: '#f4f4f5',
   good: '#15803d',

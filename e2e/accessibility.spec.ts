@@ -54,18 +54,6 @@ const SETTINGS = [
   'backup',
 ] as const;
 
-/** Why the contrast is not checked on the page that shows the heat map of the risk method with its scores. */
-const HEAT_MAP =
-  'The orange and the red cells of the heat map have white numbers (TONES in web/src/scales.ts): 2.1 to 1 on orange ' +
-  'and 3.4 to 1 on red. Dark numbers or darker cells change how the heat map looks, here and on the dashboard, ' +
-  'which is for the owner of the design to decide.';
-
-/** Why the contrast is not checked on the two pages that show the pages of a report. */
-const REPORT_INK =
-  'The pages of a report have colours of their own (INK in web/src/report/model.ts), the same on screen, on paper ' +
-  'and in PowerPoint. Its faint grey for footers and small notes is 2.6 to 1 on white. Darkening it changes how ' +
-  'every report looks, which is for the owner of the design to decide.';
-
 type Row = { id: string };
 
 /** Looks up what the pages with an id in their address show, and makes what the example data does not have. */
@@ -204,12 +192,11 @@ const SIGNED_IN: Target[] = [
   { name: 'an access review', path: (ids) => `/access-reviews/${ids.accessReview}` },
   { name: 'the accounts to review', path: (ids) => `/access-reviews/${ids.myReview}/review` },
   { name: 'the reports', path: '/reports' },
-  { name: 'a report', path: (ids) => `/reports/${ids.report}`, except: { 'color-contrast': REPORT_INK } },
+  { name: 'a report', path: (ids) => `/reports/${ids.report}` },
   {
     name: 'a report type',
     path: (ids) => `/reports/types/${ids.reportType}`,
     shows: 'Click or drag onto the page.',
-    except: { 'color-contrast': REPORT_INK },
   },
   { name: 'the gap check', path: '/gaps' },
   { name: 'the recycle bin', path: '/recycle-bin' },
@@ -222,7 +209,6 @@ const SIGNED_IN: Target[] = [
   ...SETTINGS.map((tab): Target => ({
     name: `the settings, tab ${tab}`,
     path: `/admin/settings?tab=${tab}`,
-    except: tab === 'isms' ? { 'color-contrast': HEAT_MAP } : undefined,
   })),
   { name: 'the audit log', path: '/admin/audit' },
   { name: 'the profile', path: '/profile' },

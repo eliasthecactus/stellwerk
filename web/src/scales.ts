@@ -3,12 +3,15 @@ import type { RiskBand, RiskMeta, RiskMethod, ScaleLevel } from '../../server/sr
 import { AppCtx } from './app-context';
 import type { Field } from './api';
 
-/** Colours of the score bands: cells of heat maps, badges, and the fills and ink of reports. */
+/**
+ * Colours of the score bands: cells of heat maps, badges, and the fills and ink of reports. The number in a cell has a
+ * contrast of at least 4.5 to 1 in the light and in the dark theme.
+ */
 export const TONES: Record<RiskBand['color'], { cell: string; badge: string; fill: string; ink: string }> = {
   green: { cell: 'bg-emerald-300/70 text-emerald-950', badge: 'green', fill: '#bbf7d0', ink: '#166534' },
   amber: { cell: 'bg-amber-300/80 text-amber-950', badge: 'amber', fill: '#fef08a', ink: '#854d0e' },
-  orange: { cell: 'bg-orange-400/85 text-white', badge: 'orange', fill: '#fed7aa', ink: '#9a3412' },
-  red: { cell: 'bg-red-500/85 text-white', badge: 'red', fill: '#fecaca', ink: '#991b1b' },
+  orange: { cell: 'bg-orange-400/85 text-orange-950', badge: 'orange', fill: '#fed7aa', ink: '#9a3412' },
+  red: { cell: 'bg-red-600 text-white', badge: 'red', fill: '#fecaca', ink: '#991b1b' },
   purple: { cell: 'bg-violet-600/85 text-white', badge: 'purple', fill: '#e9d5ff', ink: '#6b21a8' },
 };
 export const BAND_COLORS = Object.keys(TONES) as RiskBand['color'][];
