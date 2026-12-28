@@ -25,7 +25,11 @@ COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/server/package.json server/
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
-RUN mkdir -p /data /backup && chown node:node /data /backup
+# The application is started with node alone. The package managers of the base image bring libraries of their own, with
+# known vulnerabilities that only a new base image fixes.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
+    && mkdir -p /data /backup && chown node:node /data /backup
 USER node
 VOLUME /data
 EXPOSE 8080
