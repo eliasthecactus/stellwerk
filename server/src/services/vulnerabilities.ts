@@ -22,9 +22,10 @@ import { MAX_IMPORT_ROWS, parseCsv } from './import.js';
 import { createRecord, getRecord, linkRecords, mayRead, updateRecord, visibleSql } from './records.js';
 import type { RecData, RecordRow, Viewer } from './records.js';
 import { getSettings } from './settings.js';
+import type { AssetVulnerabilities, FindingsImport, FindingsImportLine, Severity } from '../shared.js';
 
-export const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
-export type Severity = (typeof SEVERITIES)[number];
+export const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const satisfies readonly Severity[];
+export type { Severity };
 const rank = (s: unknown) => SEVERITIES.indexOf(s as Severity);
 const CLOSED = ['fixed', 'risk_accepted', 'false_positive'];
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -487,7 +488,7 @@ export async function intelOf(recordId: string) {
 }
 
 /** For the asset page: the vulnerability records that affect it, and its open findings. */
-export function assetVulnerabilities(assetId: string, viewer: Viewer) {
+export function assetVulnerabilities(assetId: string, viewer: Viewer): AssetVulnerabilities {
   const vis = visibleSql(viewer, 'r');
   const records = all<
     Pick<RecordRow, 'id' | 'ref' | 'title' | 'status'> & {
@@ -660,15 +661,7 @@ const dayFrom = (v: string): string | null => {
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
 };
 
-export type ImportLine = {
-  line: number;
-  action: 'create' | 'add' | 'skip' | 'error';
-  title: string;
-  severity: string | null;
-  host: string;
-  ref: string | null;
-  note: string;
-};
+export type ImportLine = FindingsImportLine;
 const SOURCES = ['pentest', 'manual', 'supplier', 'cert'];
 
 /**
@@ -680,7 +673,7 @@ export function importFindings(
   input: { csv?: unknown; source?: unknown; dryRun?: unknown },
   user: AuthUser,
   actor: Actor,
-) {
+): FindingsImport {
   if (typeof input.csv !== 'string' || !input.csv.trim()) throw badRequest('csv is required');
   const source = SOURCES.includes(String(input.source)) ? String(input.source) : 'pentest';
   const dry = input.dryRun !== false;

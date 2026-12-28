@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicFoundry } from '@anthropic-ai/foundry-sdk';
 import { HttpError, badRequest } from '../http.js';
 import { getSettings, type Settings } from './settings.js';
+import type { AiTest } from '../shared.js';
 
 /**
  * Text assistance for long text fields. The provider is chosen in the settings: Claude through the Anthropic SDK,
@@ -240,7 +241,7 @@ export async function assist(input: AssistInput): Promise<{ text: string; model:
 }
 
 /** A minimal request that proves the address, the key and the model work. */
-export async function testAi(): Promise<{ ok: true; model: string; answer: string }> {
+export async function testAi(): Promise<AiTest> {
   const answer = await complete('Reply with the single word OK.', 'Connection test.');
   return { ok: true, model: getSettings().ai.model, answer: answer.slice(0, 80) };
 }

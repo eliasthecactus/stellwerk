@@ -4,6 +4,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { all, db, one, run, tx, parse } from '../db.js';
 import type { AuditLogRow, GroupRow, RoleRow, UserRow } from '../rows.js';
+import type {
+  AdminGroup,
+  AdminRole,
+  AdminUser,
+  AuditEntry,
+  AuditPage,
+  CertificatesAdded,
+  MailTest,
+  Named,
+  NewToken,
+  OutboxMail,
+  ScimToken,
+  SettingsAnswer,
+} from '../shared.js';
 import { config } from '../config.js';
 import { hashPassword, now, uuid } from '../crypto.js';
 import { permissionCatalogue } from '../modules.js';
@@ -48,7 +62,7 @@ const validPermSet = () =>
     ...permissionCatalogue.map((p) => p.key.split('.')[0] + '.*'),
   ]);
 
-function userView(u: UserRow) {
+function userView(u: UserRow): AdminUser {
   return {
     id: u.id,
     email: u.email,
@@ -65,29 +79,29 @@ function userView(u: UserRow) {
     absentFrom: u.absent_from ?? null,
     absentUntil: u.absent_until ?? null,
     managerId: u.manager_id ?? null,
-    roles: all(
+    roles: all<Named>(
       'SELECT r.id, r.name FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ? ORDER BY r.name',
       u.id,
     ),
-    groups: all(
+    groups: all<AdminUser['groups'][number]>(
       'SELECT g.id, g.name, gm.source FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.name',
       u.id,
     ),
   };
 }
 
-function groupView(g: GroupRow) {
+function groupView(g: GroupRow): AdminGroup {
   return {
     id: g.id,
     name: g.name,
     description: g.description,
     source: g.source,
     external_id: g.external_id,
-    roles: all(
+    roles: all<Named>(
       'SELECT r.id, r.name FROM roles r JOIN group_roles gr ON gr.role_id = r.id WHERE gr.group_id = ? ORDER BY r.name',
       g.id,
     ),
-    members: all(
+    members: all<AdminGroup['members'][number]>(
       'SELECT u.id, u.name, u.email, gm.source FROM users u JOIN group_members gm ON gm.user_id = u.id WHERE gm.group_id = ? ORDER BY u.name',
       g.id,
     ),
@@ -561,7 +575,7 @@ export function registerAdminRoutes(app: App): void {
   });
 
   // ----- roles -----
-  const roleView = (r: RoleRow) => ({
+  const roleView = (r: RoleRow): AdminRole => ({
     id: r.id,
     name: r.name,
     description: r.description,
@@ -649,7 +663,7 @@ export function registerAdminRoutes(app: App): void {
 
   // ----- settings -----
   const readSettings = { summary: 'Read settings (secrets masked)', answers: answer('Settings') };
-  app.get('/api/admin/settings', { schema: readSettings }, async (req) => {
+  app.get('/api/admin/settings', { schema: readSettings }, async (req): Promise<SettingsAnswer> => {
     need(req, 'admin.settings');
     return {
       settings: maskedSettings(),
@@ -700,7 +714,7 @@ export function registerAdminRoutes(app: App): void {
   });
 
   const testMail = { summary: 'Send a test mail with the saved mail settings', body: TestMail };
-  app.post('/api/admin/settings/test-mail', { schema: testMail }, async (req) => {
+  app.post('/api/admin/settings/test-mail', { schema: testMail }, async (req): Promise<MailTest> => {
     const user = need(req, 'admin.settings');
     const to = req.body.to || user.email;
     const subject = `Test mail from ${productName()}`;
@@ -723,7 +737,7 @@ export function registerAdminRoutes(app: App): void {
     return listCertificates();
   });
   const trust = { summary: 'Add trusted certificates', body: NewCertificates };
-  app.post('/api/admin/certificates', { schema: trust }, async (req, reply) => {
+  app.post('/api/admin/certificates', { schema: trust }, async (req, reply): Promise<CertificatesAdded> => {
     need(req, 'admin.settings');
     const added = addCertificates(req.body, actorOf(req).label);
     for (const c of added)
@@ -830,7 +844,7 @@ export function registerAdminRoutes(app: App): void {
   const outbox = { summary: 'The last 100 mails with their delivery state' };
   app.get('/api/admin/outbox', { schema: outbox }, async (req) => {
     need(req, 'admin.settings');
-    return all(
+    return all<OutboxMail>(
       'SELECT id, recipient, subject, status, attempts, last_error, created_at, sent_at FROM outbox ORDER BY created_at DESC LIMIT 100',
     );
   });
@@ -839,13 +853,13 @@ export function registerAdminRoutes(app: App): void {
   const scimTokens = { summary: 'Secret tokens for SCIM provisioning (never the token itself)' };
   app.get('/api/admin/scim-tokens', { schema: scimTokens }, async (req) => {
     need(req, 'admin.settings');
-    return all(
+    return all<ScimToken>(
       "SELECT id, name, prefix, created_at, last_used_at FROM api_tokens WHERE kind = 'scim' ORDER BY created_at DESC",
     );
   });
 
   const createScimToken = { summary: 'Create a SCIM token; the answer shows it once', body: NewScimToken };
-  app.post('/api/admin/scim-tokens', { schema: createScimToken }, async (req) => {
+  app.post('/api/admin/scim-tokens', { schema: createScimToken }, async (req): Promise<NewToken> => {
     need(req, 'admin.settings');
     const name = req.body.name.trim();
     const t = createApiToken(null, name, 'scim');
@@ -874,7 +888,7 @@ export function registerAdminRoutes(app: App): void {
     querystring: AuditQuery,
     answers: answer('Entries'),
   };
-  app.get('/api/admin/audit', { schema: readAudit }, async (req) => {
+  app.get('/api/admin/audit', { schema: readAudit }, async (req): Promise<AuditPage> => {
     need(req, 'audit.read');
     const q = req.query;
     const where: string[] = [],
@@ -901,7 +915,7 @@ export function registerAdminRoutes(app: App): void {
         ...params,
         limit,
         offset,
-      ).map((a) => ({ ...a, details: parse(a.details, {}) })),
+      ).map((a) => ({ ...a, details: parse<AuditEntry['details']>(a.details, {}) })),
     };
   });
 

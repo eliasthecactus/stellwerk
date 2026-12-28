@@ -18,6 +18,22 @@ import {
   Upload,
 } from 'lucide-react';
 import { api } from '../api';
+import { at, withAt, type At, type PathTo, type Setter } from '../paths';
+import type {
+  AiTest,
+  Approvers,
+  AuditCheck,
+  AuditPage,
+  CertificatesAdded,
+  CertificateView,
+  ConnectionTest,
+  MailTest,
+  NewToken,
+  OutboxMail,
+  ScimToken,
+  Settings,
+  SettingsAnswer,
+} from '../../../server/src/shared';
 import { applyBranding, toPngDataUrl } from '../branding';
 import { L, fmtDateTime, getLocale, t } from '../i18n';
 import { useApp } from '../app-context';
@@ -54,6 +70,11 @@ const TABS = [
   ['backup', 'Backup'],
 ] as const;
 
+/** The settings that are a text or a number, by their path. */
+type TextPath = PathTo<Settings, string | number>;
+/** An input for one of them. */
+type TextInput = (path: TextPath, props?: React.InputHTMLAttributes<HTMLInputElement>) => React.ReactNode;
+
 export function AdminSettings() {
   const { me, directory, meta } = useApp();
   const qc = useQueryClient();
@@ -62,14 +83,14 @@ export function AdminSettings() {
     const q = new URLSearchParams(window.location.search).get('tab');
     return TABS.find(([k]) => k === q)?.[0] ?? 'general';
   });
-  const { data } = useQuery({ queryKey: ['settings'], queryFn: () => api<any>('/api/admin/settings') });
-  const tokens = useQuery({ queryKey: ['scim-tokens'], queryFn: () => api<any[]>('/api/admin/scim-tokens') });
+  const { data } = useQuery({ queryKey: ['settings'], queryFn: () => api<SettingsAnswer>('/api/admin/settings') });
+  const tokens = useQuery({ queryKey: ['scim-tokens'], queryFn: () => api<ScimToken[]>('/api/admin/scim-tokens') });
   const outbox = useQuery({
     queryKey: ['outbox'],
-    queryFn: () => api<any[]>('/api/admin/outbox'),
+    queryFn: () => api<OutboxMail[]>('/api/admin/outbox'),
     enabled: tab === 'mail',
   });
-  const [s, setS] = useState<any>(null);
+  const [s, setS] = useState<Settings | null>(null);
   const [newToken, setNewToken] = useState('');
   const [testTo, setTestTo] = useState(me.email);
   useEffect(() => {
@@ -83,8 +104,8 @@ export function AdminSettings() {
     let gone = false;
     void toPngDataUrl(logo, { height: 72, maxWidth: 440 }).then((png) => {
       if (!gone && png)
-        setS((prev: any) =>
-          prev.branding.logo === logo ? { ...prev, branding: { ...prev.branding, mailLogo: png.url } } : prev,
+        setS((prev) =>
+          prev?.branding.logo === logo ? { ...prev, branding: { ...prev.branding, mailLogo: png.url } } : prev,
         );
     });
     return () => {
@@ -105,16 +126,16 @@ export function AdminSettings() {
   // Saving the risk method also moves the appetite and the protection rules on the server. Only those are taken over here,
   // so that saving this page does not write the old ones back, and changes not saved yet on the other tabs stay.
   const takeRiskSettings = () => {
-    api<any>('/api/admin/settings')
+    api<SettingsAnswer>('/api/admin/settings')
       .then(({ settings }) =>
-        setS((prev: any) => prev && { ...prev, risk: settings.risk, protectionFlow: settings.protectionFlow }),
+        setS((prev) => prev && { ...prev, risk: settings.risk, protectionFlow: settings.protectionFlow }),
       )
       .catch(toast.error);
   };
   const test = useMutation({
     mutationFn: async () => {
       await api('/api/admin/settings', { method: 'PUT', body: s });
-      return api<any>('/api/admin/settings/test-mail', { body: { to: testTo } });
+      return api<MailTest>('/api/admin/settings/test-mail', { body: { to: testTo } });
     },
     onSuccess: (r) => toast.ok(`${t('Sent')}: ${r.to}`),
     onError: toast.error,
@@ -122,7 +143,7 @@ export function AdminSettings() {
   const testAi = useMutation({
     mutationFn: async () => {
       await api('/api/admin/settings', { method: 'PUT', body: s });
-      return api<any>('/api/admin/settings/test-ai', { body: {} });
+      return api<AiTest>('/api/admin/settings/test-ai', { body: {} });
     },
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['integrations'] });
@@ -133,7 +154,7 @@ export function AdminSettings() {
   const testIntegration = useMutation({
     mutationFn: async (source: string) => {
       await api('/api/admin/settings', { method: 'PUT', body: s });
-      return api<any>('/api/admin/settings/test-integration', { body: { source } });
+      return api<ConnectionTest>('/api/admin/settings/test-integration', { body: { source } });
     },
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['integrations'] });
@@ -143,7 +164,7 @@ export function AdminSettings() {
   });
   const createToken = useMutation({
     mutationFn: () =>
-      api<any>('/api/admin/scim-tokens', { body: { name: `SCIM ${new Date().toISOString().slice(0, 10)}` } }),
+      api<NewToken>('/api/admin/scim-tokens', { body: { name: `SCIM ${new Date().toISOString().slice(0, 10)}` } }),
     onSuccess: (r) => {
       setNewToken(r.token);
       void qc.invalidateQueries({ queryKey: ['scim-tokens'] });
@@ -157,19 +178,24 @@ export function AdminSettings() {
   });
   if (!s || !data) return <Spinner />;
   // Each change builds on the latest settings, so two changes in one click both count.
-  const set = (path: string, v: any) =>
-    setS((prev: any) => {
-      const next = structuredClone(prev);
-      const keys = path.split('.');
-      const last = keys.pop()!;
-      keys.reduce((o, k) => o[k], next)[last] = v;
-      return next;
-    });
-  const text = (path: string, props: any = {}) => (
+  const set: Setter<Settings> = (path, v) => setS((prev) => prev && withAt(prev, path, v));
+  // What a select holds is one of its options, which the type of the event cannot say.
+  const choose =
+    <P extends PathTo<Settings, string>>(path: P) =>
+    (e: React.ChangeEvent<HTMLSelectElement>) =>
+      set(path, e.target.value as At<Settings, P>);
+  // An input knows from its type whether it holds a number, which the path alone does not say.
+  const text: TextInput = (path, props = {}) => (
     <input
       className="input"
-      value={path.split('.').reduce((o, k) => o[k], s) ?? ''}
-      onChange={(e) => set(path, props.type === 'number' ? Number(e.target.value) : e.target.value)}
+      value={at(s, path) ?? ''}
+      onChange={(e) =>
+        setS(
+          (prev) =>
+            prev &&
+            withAt<Settings, TextPath>(prev, path, props.type === 'number' ? Number(e.target.value) : e.target.value),
+        )
+      }
       {...props}
     />
   );
@@ -213,11 +239,7 @@ export function AdminSettings() {
                 {text('general.orgName')}
               </FormRow>
               <FormRow label={t('Default language')}>
-                <select
-                  className="input sm:w-1/2"
-                  value={s.general.locale}
-                  onChange={(e) => set('general.locale', e.target.value)}
-                >
+                <select className="input sm:w-1/2" value={s.general.locale} onChange={choose('general.locale')}>
                   <option value="en">English</option>
                   <option value="de">Deutsch</option>
                 </select>
@@ -260,7 +282,7 @@ export function AdminSettings() {
                   <LogoInput
                     value={s.branding.logo}
                     onChange={(v) =>
-                      setS((prev: any) => ({ ...prev, branding: { ...prev.branding, logo: v, mailLogo: '' } }))
+                      setS((prev) => prev && { ...prev, branding: { ...prev.branding, logo: v, mailLogo: '' } })
                     }
                   />
                 </FormRow>
@@ -474,11 +496,7 @@ export function AdminSettings() {
               <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <FormRow label={t('Delivery')}>
-                    <select
-                      className="input"
-                      value={s.mail.transport}
-                      onChange={(e) => set('mail.transport', e.target.value)}
-                    >
+                    <select className="input" value={s.mail.transport} onChange={choose('mail.transport')}>
                       <option value="none">{t('Off')}</option>
                       <option value="smtp">SMTP</option>
                       <option value="graph">Exchange Online (Microsoft Graph)</option>
@@ -494,11 +512,7 @@ export function AdminSettings() {
                     <div className="grid grid-cols-2 gap-3">
                       <FormRow label="Port">{text('mail.smtp.port', { type: 'number' })}</FormRow>
                       <FormRow label={t('Security')}>
-                        <select
-                          className="input"
-                          value={s.mail.smtp.security}
-                          onChange={(e) => set('mail.smtp.security', e.target.value)}
-                        >
+                        <select className="input" value={s.mail.smtp.security} onChange={choose('mail.smtp.security')}>
                           <option value="starttls">STARTTLS</option>
                           <option value="tls">TLS (SMTPS)</option>
                           <option value="none">{t('No encryption')}</option>
@@ -585,11 +599,7 @@ export function AdminSettings() {
                 )}
               </p>
               <FormRow label={t('Provider')}>
-                <select
-                  className="input sm:w-1/2"
-                  value={s.ai.provider}
-                  onChange={(e) => set('ai.provider', e.target.value)}
-                >
+                <select className="input sm:w-1/2" value={s.ai.provider} onChange={choose('ai.provider')}>
                   <option value="none">{t('Off')}</option>
                   <option value="anthropic">Claude (Anthropic)</option>
                   <option value="openai">OpenAI</option>
@@ -652,11 +662,7 @@ export function AdminSettings() {
                         'Automatic uses the Claude API when the deployment name contains "claude". Choose it by hand if your deployment is named differently.',
                       )}
                     >
-                      <select
-                        className="input sm:w-1/2"
-                        value={s.ai.foundryApi}
-                        onChange={(e) => set('ai.foundryApi', e.target.value)}
-                      >
+                      <select className="input sm:w-1/2" value={s.ai.foundryApi} onChange={choose('ai.foundryApi')}>
                         <option value="auto">{t('Automatic')}</option>
                         <option value="openai">OpenAI-compatible (GPT, Llama, Mistral, …)</option>
                         <option value="anthropic">Claude</option>
@@ -1031,7 +1037,7 @@ export function AdminSettings() {
                     'Switch on the duties that apply to your organisation, or add your own (a contract, an insurer). The clock starts when the incident was detected. Which duties apply is a legal question this list cannot answer for you.',
                   )}
                 </p>
-                {s.incidents.deadlines.map((d: any, i: number) => (
+                {s.incidents.deadlines.map((d, i) => (
                   <div key={i} className="space-y-2 rounded-lg border p-3">
                     <div className="flex items-center gap-2">
                       <Toggle
@@ -1052,7 +1058,7 @@ export function AdminSettings() {
                         onClick={() =>
                           set(
                             'incidents.deadlines',
-                            s.incidents.deadlines.filter((_: any, n: number) => n !== i),
+                            s.incidents.deadlines.filter((_, n) => n !== i),
                           )
                         }
                       >
@@ -1073,7 +1079,7 @@ export function AdminSettings() {
                         className="input w-auto"
                         aria-label={t('Applies to')}
                         value={d.applies}
-                        onChange={(e) => set(`incidents.deadlines.${i}.applies`, e.target.value)}
+                        onChange={choose(`incidents.deadlines.${i}.applies`)}
                       >
                         <option value="all">{t('all incidents')}</option>
                         <option value="severe">{t('severity high or critical')}</option>
@@ -1117,10 +1123,10 @@ export function AdminAudit() {
   const [offset, setOffset] = useState(0);
   const { data } = useQuery({
     queryKey: ['audit', q, offset],
-    queryFn: () => api<any>(`/api/admin/audit?limit=100&offset=${offset}&search=${encodeURIComponent(q)}`),
+    queryFn: () => api<AuditPage>(`/api/admin/audit?limit=100&offset=${offset}&search=${encodeURIComponent(q)}`),
   });
   const verify = useMutation({
-    mutationFn: () => api<any>('/api/admin/audit/verify'),
+    mutationFn: () => api<AuditCheck>('/api/admin/audit/verify'),
     onSuccess: (r) =>
       r.ok ? toast.ok(`OK · ${r.entries}`) : toast.error(new Error(`Chain broken at entry ${r.brokenAt}`)),
     onError: toast.error,
@@ -1176,7 +1182,7 @@ export function AdminAudit() {
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {data.items.map((a: any) => (
+                {data.items.map((a) => (
                   <tr key={a.seq} title={a.hash}>
                     <td className="td whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">
                       {fmtDateTime(a.ts)}
@@ -1288,19 +1294,7 @@ function MailPreview({ name, accent, logo }: { name: string; accent: string; log
   );
 }
 
-type Cert = {
-  id: string;
-  name: string;
-  subject: string;
-  issuer: string;
-  validTo: string;
-  fingerprint: string;
-  ca: boolean;
-  selfSigned: boolean;
-  expired: boolean;
-  createdAt: string;
-  createdBy: string;
-};
+type Cert = CertificateView;
 type ConnCheck = {
   host: string;
   port: number;
@@ -1346,9 +1340,9 @@ function Certificates() {
   const [target, setTarget] = useState('');
   const [check, setCheck] = useState<ConnCheck | null>(null);
   const add = useMutation({
-    mutationFn: (content: string) => api<{ added: Cert[] }>('/api/admin/certificates', { body: { content } }),
+    mutationFn: (content: string) => api<CertificatesAdded>('/api/admin/certificates', { body: { content } }),
     onSuccess: (r) => {
-      qc.setQueryData(['certificates'], (r as any).certificates);
+      qc.setQueryData(['certificates'], r.certificates);
       toast.ok(r.added.length ? t('Certificate added') : t('This certificate is already trusted'));
       if (target && check) run.mutate();
     },
@@ -1988,7 +1982,7 @@ const when = (s: Pick<Schedule, 'frequency' | 'time' | 'weekday' | 'dayOfMonth'>
             .replace('{d}', String(s.dayOfMonth))
             .replace('{time}', clock(s.time));
 
-function Backups({ text }: { text: (path: string, props?: any) => React.ReactNode }) {
+function Backups({ text }: { text: TextInput }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { data } = useQuery({
@@ -2745,23 +2739,10 @@ function HttpConnections() {
   );
 }
 
-type People = { users: string[]; groups: string[]; all?: boolean };
-type DocSettings = {
-  reviewers: Record<string, People>;
-  approvers: Record<string, People>;
-  selfApproval: boolean;
-  freezeSource: boolean;
-  checkSource: boolean;
-  releasedStates: string[];
-};
-
-type FlowSettings = {
-  criticality: Record<'low' | 'medium' | 'high' | 'critical', number>;
-  rto: { hours: number; level: number }[];
-  sensitive: number;
-  personal: number;
-  integrity: number;
-};
+// The settings as the server describes them: no second copy to keep in step.
+type People = Approvers;
+type DocSettings = Settings['documents'];
+type FlowSettings = Settings['protectionFlow'];
 
 /** Which level of the protection scale processes (BIA) and processing activities ask of the assets they depend on. */
 function ProtectionFlowSettings({
@@ -2893,7 +2874,7 @@ function DocumentSettings({ value, onChange }: { value: DocSettings; onChange: (
     ),
   ];
   const [type, setType] = useState('*');
-  const people = (k: 'reviewers' | 'approvers') => value[k][type] ?? { users: [], groups: [] };
+  const people = (k: 'reviewers' | 'approvers'): People => value[k][type] ?? { users: [], groups: [] };
   const put = (k: 'reviewers' | 'approvers', p: People) => {
     const next = { ...value[k] };
     if (p.users.length || p.groups.length)

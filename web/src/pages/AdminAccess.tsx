@@ -3,32 +3,18 @@ import { Link } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowDown, ArrowUp, Check, Plus, Trash2, X } from 'lucide-react';
 import { api } from '../api';
+import type { Access, AccessRule, Area } from '../../../server/src/shared';
 import { fmtDateTime, t } from '../i18n';
 import { Badge, Button, Card, FormRow, Spinner, Toggle, cx, useToast } from '../components/ui';
 
-type Proxy = { id: string; name: string; addresses: string[] };
-type Network = { id: string; name: string; ranges: string[] };
-type Rule = {
-  id: string;
-  name: string;
-  enabled: boolean;
-  action: 'allow' | 'deny';
-  via: string[];
-  from: string[];
-  areas: string[];
-};
-export type Access = {
-  enabled: boolean;
-  defaultAction: 'allow' | 'deny';
-  proxies: Proxy[];
-  networks: Network[];
-  rules: Rule[];
-};
+// The shape of the rules is the server's: one description for both sides.
+type Rule = AccessRule;
+export type { Access };
 type Info = {
   connection: { ip: string; peer: string; via: string | null; forwardedFor: string };
   enforced: boolean;
   trustProxy: boolean;
-  areas: string[];
+  areas: Area[];
   blocked: {
     at: string;
     ip: string;
@@ -93,15 +79,15 @@ function Ranges({
 }
 
 /** Picks any number of options. Nothing picked stands for all of them. */
-function Pick({
+function Pick<T extends string>({
   options,
   value,
   onChange,
   any,
 }: {
-  options: { id: string; name: string }[];
-  value: string[];
-  onChange: (v: string[]) => void;
+  options: { id: T; name: string }[];
+  value: T[];
+  onChange: (v: T[]) => void;
   any: string;
 }) {
   const chip = (on: boolean) =>

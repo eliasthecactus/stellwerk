@@ -9,21 +9,9 @@ import tls from 'node:tls';
 import { all, one, run } from '../db.js';
 import { now, uuid } from '../crypto.js';
 import { HttpError, badRequest, notFound } from '../http.js';
+import type { CertificateView } from '../shared.js';
 
-export type CertificateView = {
-  id: string;
-  name: string;
-  subject: string;
-  issuer: string;
-  validFrom: string;
-  validTo: string;
-  fingerprint: string;
-  ca: boolean;
-  selfSigned: boolean;
-  expired: boolean;
-  createdAt: string;
-  createdBy: string;
-};
+export type { CertificateView };
 type Row = {
   id: string;
   name: string;

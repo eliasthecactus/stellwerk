@@ -194,6 +194,313 @@ export type ReportSchedule = {
   nextOn: string;
 };
 
+// ----- the settings: GET and PUT /api/admin/settings -----
+
+/** The parts of the server an access rule can open or close. */
+export type Area = 'portal' | 'api' | 'mcp' | 'scim' | 'docs' | 'public' | 'health';
+/** A reverse proxy in front of the server, known by the addresses its connections come from. */
+export type AccessProxy = { id: string; name: string; addresses: string[] };
+/** A named set of client addresses. */
+export type AccessNetwork = { id: string; name: string; ranges: string[] };
+export type AccessRule = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  action: 'allow' | 'deny';
+  /** How the request arrived: `direct` or the id of a proxy. Empty means any way. */
+  via: string[];
+  /** Ids of networks the client address must be in. Empty means any address. */
+  from: string[];
+  /** Areas the rule covers. Empty means all of them. */
+  areas: Area[];
+};
+export type Access = {
+  enabled: boolean;
+  /** What happens to a request no rule matches. */
+  defaultAction: 'allow' | 'deny';
+  proxies: AccessProxy[];
+  networks: AccessNetwork[];
+  rules: AccessRule[];
+};
+
+export type AiProvider = 'none' | 'anthropic' | 'openai' | 'openrouter' | 'litellm' | 'foundry';
+export type People = { users: string[]; groups: string[] };
+/** Approvers of a document type. With `all`, every user and one member of every group must approve before it is published. */
+export type Approvers = People & { all?: boolean };
+export type Settings = {
+  general: { orgName: string; locale: 'en' | 'de' };
+  /**
+   * Look of the site, mails and reports. Logos are data URLs, so they travel with the settings and need no file store.
+   * `mailLogo` is a PNG the browser renders from the light logo, because mail clients do not show SVG or WebP.
+   */
+  branding: { name: string; accent: string; logo: string; logoDark: string; mailLogo: string };
+  auth: {
+    localEnabled: boolean;
+    oidc: {
+      enabled: boolean;
+      issuer: string;
+      clientId: string;
+      clientSecret: string;
+      scopes: string;
+      groupsClaim: string;
+      autoProvision: boolean;
+      buttonLabel: string;
+      defaultGroupId: string;
+      domains: string;
+    };
+  };
+  scim: { enabled: boolean };
+  mail: {
+    transport: 'none' | 'smtp' | 'graph';
+    from: string;
+    smtp: { host: string; port: number; security: 'tls' | 'starttls' | 'none'; user: string; password: string };
+    graph: { tenantId: string; clientId: string; clientSecret: string; sender: string };
+  };
+  /** Password for encrypted backups (empty: backups are not encrypted) and who hears about failed ones. */
+  backup: { password: string; notify: string };
+  ai: {
+    provider: AiProvider;
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    shareContext: boolean;
+    foundryApi: 'auto' | 'openai' | 'anthropic';
+  };
+  integrations: {
+    d3: { enabled: boolean; baseUrl: string; apiKey: string; repositoryId: string };
+    topdesk: {
+      enabled: boolean;
+      baseUrl: string;
+      username: string;
+      password: string;
+      /** Keeps the asset register in line with TOPdesk asset management. */
+    };
+    m365: { enabled: boolean; tenantId: string; clientId: string; clientSecret: string };
+    /** Tenable Vulnerability Management (cloud) or Tenable Security Center (on premises): searched to link its vulnerabilities and assets, read only. */
+    tenable: { enabled: boolean; product: 'vm' | 'sc'; baseUrl: string; accessKey: string; secretKey: string };
+  };
+  /** Trusted reverse proxies and the rules for who may reach which part of the server. */
+  access: Access;
+  /** Mails about what is due: one when a date comes close or passes, and a summary once a week. */
+  notifications: {
+    reminders: boolean;
+    reminderDays: number;
+    digest: boolean;
+    digestWeekday: number;
+    digestHour: number;
+  };
+  /** The highest risk score that needs no formal acceptance. 0: no appetite is set. The method is saved through services/riskMethod.ts. */
+  risk: { appetite: number; method: RiskMethod; protection: ScaleLevel[] };
+  /** Exceptions to policies and controls: the longest an exception may run, and whether its requester or owner may approve it (small teams). */
+  exceptions: { maxMonths: number; selfApproval: boolean };
+  /**
+   * Protection needs that flow (services/protection.ts): which level of the protection scale a business process asks
+   * for availability (by criticality and RTO), and a processing activity for confidentiality and integrity. 0: none.
+   */
+  protectionFlow: {
+    criticality: { low: number; medium: number; high: number; critical: number };
+    rto: { hours: number; level: number }[];
+    sensitive: number;
+    personal: number;
+    integrity: number;
+  };
+  /** Data protection: the data protection advisor (DSG Art. 10), shown on DPIAs and in the register. */
+  privacy: { advisorName: string; advisorEmail: string };
+  /** Training: below this completion a campaign is a gap. Per-person phishing results only where a staff agreement allows them. */
+  training: { completionThreshold: number; phishingPerPerson: boolean };
+  /**
+   * Vulnerability management: the deadlines for fixing by severity (shorter when listed as known exploited, or when an
+   * affected asset is reachable from the internet), who owns a record when no asset says so, and the public sources of
+   * CVE data. The sources are off until an administrator allows the server to reach them; only CVE IDs are sent.
+   */
+  vulnerabilities: {
+    sla: {
+      critical: number;
+      high: number;
+      medium: number;
+      low: number;
+      kevDays: number;
+      internetFacingFactor: number;
+      from: 'first_seen' | 'record_created';
+    };
+    defaultOwnerId: string;
+    feeds: { nvd: { enabled: boolean; apiKey: string }; kev: { enabled: boolean }; epss: { enabled: boolean } };
+  };
+  /**
+   * Document control. Per document type (or '*' for every type): who reviews and who may approve, in addition to the
+   * permission <register>.approve. Empty: nobody reviews, everyone with the permission approves.
+   */
+  documents: {
+    reviewers: Record<string, People>;
+    approvers: Record<string, Approvers>;
+    selfApproval: boolean;
+    freezeSource: boolean;
+    checkSource: boolean;
+    /** The d.3 states that count as released, compared without regard to case. */
+    releasedStates: string[];
+  };
+  /** Deadlines for reporting an incident to an authority, counted from the moment it was detected. */
+  incidents: { deadlines: IncidentDeadline[] };
+};
+export type IncidentDeadline = {
+  id: string;
+  name: string;
+  hours: number;
+  enabled: boolean;
+  /** Which incidents the deadline is for. */
+  applies: 'all' | 'severe' | 'personal_data' | 'security_severe';
+};
+/** GET /api/admin/settings. A secret that is set comes as a mask, and sent back as that mask it stays as it is. */
+export type SettingsAnswer = {
+  settings: Settings;
+  adminEmail: string;
+  baseUrl: string;
+  redirectUri: string;
+  scimUrl: string;
+};
+
+// ----- the administration: what the settings page lists and tests -----
+
+/** GET /api/admin/scim-tokens. The token itself is shown once, when it is made. */
+export type ScimToken = { id: string; name: string; prefix: string; created_at: string; last_used_at: string | null };
+/** POST /api/admin/scim-tokens. */
+export type NewToken = { id: string; token: string };
+/** GET /api/admin/outbox: a mail that was sent, waits or failed. */
+export type OutboxMail = {
+  id: string;
+  recipient: string;
+  subject: string;
+  status: string;
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
+  sent_at: string | null;
+};
+/** POST /api/admin/settings/test-mail. */
+export type MailTest = { ok: true; to: string };
+/** POST /api/admin/settings/test-ai. */
+export type AiTest = { ok: true; model: string; answer: string };
+/** POST /api/admin/settings/test-integration. */
+export type ConnectionTest = { ok: true; message: string };
+/** A certificate the installation trusts in addition to the public ones. */
+export type CertificateView = {
+  id: string;
+  name: string;
+  subject: string;
+  issuer: string;
+  validFrom: string;
+  validTo: string;
+  fingerprint: string;
+  ca: boolean;
+  selfSigned: boolean;
+  expired: boolean;
+  createdAt: string;
+  createdBy: string;
+};
+/** POST /api/admin/certificates: what was new in the upload, and the whole list after it. */
+export type CertificatesAdded = { added: CertificateView[]; certificates: CertificateView[] };
+
+/** An entry of the audit log. `hash` chains it to the entry before. */
+export type AuditEntry = {
+  seq: number;
+  ts: string;
+  actor: string;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  summary: string;
+  details: Record<string, unknown>;
+  ip: string | null;
+  hash: string;
+};
+/** GET /api/admin/audit: one page, newest first, and how many entries match. */
+export type AuditPage = { total: number; items: AuditEntry[] };
+/** GET /api/admin/audit/verify. `brokenAt` is the number of the first entry that does not fit the one before. */
+export type AuditCheck = { ok: boolean; entries: number; brokenAt: number | null };
+
+// ----- vulnerabilities -----
+
+export type Severity = 'low' | 'medium' | 'high' | 'critical';
+/** GET /api/assets/:id/vulnerabilities: the records that affect an asset, the most urgent first. */
+export type AssetVulnerabilities = {
+  records: {
+    id: string;
+    ref: string;
+    title: string;
+    status: string;
+    severity: string | null;
+    due_date: string | null;
+    /** Listed as known exploited. */
+    kev: boolean;
+    /** How many findings on this asset are not fixed. */
+    hosts: number;
+    open: boolean;
+  }[];
+  /** Findings on the asset that are not fixed, counted by severity. */
+  openFindings: Record<Severity, number>;
+};
+/** A line of an import of findings, and what the import does with it. */
+export type FindingsImportLine = {
+  line: number;
+  action: 'create' | 'add' | 'skip' | 'error';
+  title: string;
+  severity: string | null;
+  host: string;
+  ref: string | null;
+  note: string;
+};
+/** POST /api/vulnerabilities/import. With `dryRun` nothing was saved, and there is no `import`. */
+export type FindingsImport = {
+  dryRun: boolean;
+  summary: { create: number; update: number; hosts: number; skipped: number; errors: number };
+  lines: FindingsImportLine[];
+  /** The id of the run that saved them. */
+  import?: string;
+};
+
+// ----- the administration: people -----
+
+/** A role or a group by its name, where one is listed with something else. */
+export type Named = { id: string; name: string };
+/**
+ * GET /api/admin/users: a user as the administration sees them. `source` says where something comes from: `local`
+ * for what was made here, `oidc` for single sign-on and `scim` for provisioning.
+ */
+export type AdminUser = {
+  id: string;
+  email: string;
+  name: string;
+  active: boolean;
+  source: string;
+  external_id: string | null;
+  created_at: string;
+  last_login_at: string | null;
+  hasPassword: boolean;
+  secondFactor: boolean;
+  /** The administrator the installation was set up with: signs in with a password, never changed by a provider. */
+  emergency: boolean;
+  deputyId: string | null;
+  absentFrom: string | null;
+  absentUntil: string | null;
+  managerId: string | null;
+  roles: Named[];
+  /** The groups of the user, each with who set the membership. */
+  groups: (Named & { source: string })[];
+};
+/** GET /api/admin/groups. */
+export type AdminGroup = {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+  external_id: string | null;
+  roles: Named[];
+  /** The members of the group, each with who set the membership. One that is no longer active is still listed. */
+  members: (Named & { email: string; source: string })[];
+};
+/** GET /api/admin/roles. A permission is `module.action`, `module.*` or `*`. */
+export type AdminRole = { id: string; name: string; description: string; builtin: boolean; permissions: string[] };
+
 // ----- forms -----
 
 export type FormQuestionType =
