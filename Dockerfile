@@ -10,7 +10,9 @@ COPY server server
 COPY web web
 # The documentation is built into the web app.
 COPY docs docs
-RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
+# npm puts most packages into node_modules of the project and some into the one of the server. The folder is made so that
+# the image can take both, whether there are any there or not.
+RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund && mkdir -p server/node_modules
 
 FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ARG APP_VERSION=0.0.0-dev
@@ -23,6 +25,7 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/server/package.json server/
+COPY --from=build /app/server/node_modules server/node_modules
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
 # The application is started with node alone. The package managers of the base image bring libraries of their own, with
