@@ -293,7 +293,7 @@ describe('AI assistant', () => {
     expect((await admin.post('/api/ai/assist', { action: 'rewrite', text: 'Text' })).status).toBe(502);
     await saveSettings({ ai: { baseUrl: '', apiKey: 'foundry-key' } });
     expect((await admin.get('/api/integrations')).body.ai.enabled).toBe(false);
-    await saveSettings({ ai: { baseUrl: base } });
+    await saveSettings({ ai: { baseUrl: base, apiKey: 'foundry-key' } });
   });
 
   it('validates input and respects permissions', async () => {

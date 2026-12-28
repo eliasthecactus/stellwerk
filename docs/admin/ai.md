@@ -22,6 +22,8 @@ Without a provider, everything else in Stellwerk works as before. The gap check 
 
 The assistant is switched on as soon as a provider, a model and a key are saved (and an address, where one is required). *Off* as provider switches it off again. Then the AI buttons disappear from the records.
 
+The key is only sent to the provider and the address it was entered for. If you choose another provider or *Off*, or change the address, the stored key is removed and must be entered again.
+
 ### Other services
 
 Any service that speaks the OpenAI chat completions protocol works through the *OpenAI* or *LiteLLM* entry with its own address. Stellwerk calls `<address>/chat/completions` and sends the key as a bearer token. For *Claude (Anthropic)* an address is only needed if you reach the Claude API through a gateway of your own.

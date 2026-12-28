@@ -1,5 +1,5 @@
 import { all, run, parse } from '../db.js';
-import { encrypt, decrypt } from '../crypto.js';
+import { encrypt, decrypt, secretToKeep } from '../crypto.js';
 import { HttpError, isEmail, noTrailingSlash } from '../http.js';
 import { accessDefaults, normalizeAccess, type Access } from './acl.js';
 import type { AiProvider, Approvers, IncidentDeadline, People, Settings } from '../shared.js';
@@ -109,19 +109,27 @@ const defaults: Settings = {
 };
 export const DEADLINE_APPLIES = ['all', 'severe', 'personal_data', 'security_severe'] as const;
 
-const SECRET_PATHS = [
-  'backup.password',
-  'auth.oidc.clientSecret',
-  'mail.smtp.password',
-  'mail.graph.clientSecret',
-  'ai.apiKey',
-  'integrations.d3.apiKey',
-  'integrations.topdesk.password',
-  'integrations.m365.clientSecret',
-  'integrations.tenable.accessKey',
-  'integrations.tenable.secretKey',
-  'vulnerabilities.feeds.nvd.apiKey',
-];
+const tenableAddress = (s: Settings) => [s.integrations.tenable.product, s.integrations.tenable.baseUrl];
+/**
+ * The secrets, each with the settings that decide where it is sent: when one of those changes, the stored secret is
+ * removed (see secretToKeep). null: it is never sent, or always to the same address, which no setting changes.
+ */
+const SECRETS: Record<string, ((s: Settings) => unknown[]) | null> = {
+  'backup.password': null,
+  'auth.oidc.clientSecret': (s) => [s.auth.oidc.issuer],
+  'mail.smtp.password': (s) => [s.mail.smtp.host, s.mail.smtp.port],
+  'mail.graph.clientSecret': null,
+  // A key belongs to its provider, and without an address of its own the provider is the address. Off counts as one
+  // too: the key would otherwise wait there for whichever provider is chosen next.
+  'ai.apiKey': (s) => [s.ai.provider, s.ai.baseUrl],
+  'integrations.d3.apiKey': (s) => [s.integrations.d3.baseUrl],
+  'integrations.topdesk.password': (s) => [s.integrations.topdesk.baseUrl],
+  'integrations.m365.clientSecret': null,
+  'integrations.tenable.accessKey': tenableAddress,
+  'integrations.tenable.secretKey': tenableAddress,
+  'vulnerabilities.feeds.nvd.apiKey': null,
+};
+const SECRET_PATHS = Object.keys(SECRETS);
 export const MASK = '********';
 /** No address is longer. A browser takes about this many characters. */
 const MAX_ADDRESS = 2000;
@@ -154,7 +162,6 @@ function merge(base: Node, over: Node): unknown {
 type Sent = {
   access?: Partial<Record<keyof Access, unknown>> | null;
   documents?: { reviewers?: unknown; approvers?: unknown; releasedStates?: unknown };
-  integrations?: { tenable?: { accessKey?: unknown; secretKey?: unknown } };
   protectionFlow?: { rto?: unknown };
 } | null;
 
@@ -192,6 +199,25 @@ export function maskedSettings(): Settings {
   return s;
 }
 
+/** Brings the addresses, and what else decides where a secret is sent, into the form they are stored in. */
+function tidyAddresses(s: Settings): Settings {
+  const url = (v: string) => noTrailingSlash(v.trim());
+  const { d3, topdesk, tenable } = s.integrations;
+  s.auth.oidc.issuer = url(s.auth.oidc.issuer);
+  s.mail.smtp.host = s.mail.smtp.host.trim();
+  if (!AI_PROVIDERS.includes(s.ai.provider)) s.ai.provider = 'none';
+  s.ai.baseUrl = url(s.ai.baseUrl);
+  // For Foundry the address is the resource itself. People often paste it with the path of one of its APIs.
+  if (s.ai.provider === 'foundry')
+    s.ai.baseUrl = s.ai.baseUrl.replace(/\/(openai|anthropic|models|api\/projects)(\/.*)?$/i, '');
+  d3.baseUrl = url(d3.baseUrl);
+  // People paste the address from the browser, which often ends in the API or web path.
+  topdesk.baseUrl = url(topdesk.baseUrl).replace(/\/tas(\/api)?$/, '');
+  if (!['vm', 'sc'].includes(tenable.product)) tenable.product = 'vm';
+  tenable.baseUrl = url(tenable.baseUrl).replace(/\/(rest|vulns|tio)(\/.*)?$/i, '');
+  return s;
+}
+
 /** `check` sees the settings as they would be saved and may refuse them by throwing. */
 export function updateSettings(patch: unknown, check?: (next: Settings) => void): Settings {
   const current = getSettings();
@@ -211,9 +237,7 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   const access: Record<string, unknown> = { ...next.access };
   for (const k of Object.keys(accessDefaults) as (keyof Access)[]) if (sent?.[k] != null) access[k] = sent[k];
   next.access = normalizeAccess(access);
-  for (const p of SECRET_PATHS) if (get(next, p) === MASK) set(next, p, get(current, p));
-  const ten = next.integrations.tenable,
-    tenWas = current.integrations.tenable;
+  const ten = next.integrations.tenable;
   // Before anything reads them: the patterns that tidy an address are only quick on a text of the length of one.
   for (const [name, v] of [
     ['single sign-on', next.auth.oidc.issuer],
@@ -225,19 +249,14 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
     if (String(v ?? '').length > MAX_ADDRESS)
       throw new HttpError(400, `The ${name} address may have at most ${MAX_ADDRESS} characters`);
   }
-  // The Tenable keys only ever go to the address they were entered for: a new address needs them entered again.
-  ten.baseUrl = noTrailingSlash(String(ten.baseUrl ?? '').trim()).replace(/\/(rest|vulns|tio)(\/.*)?$/i, '');
-  if (ten.baseUrl !== tenWas.baseUrl || ten.product !== tenWas.product) {
-    if (
-      (patch as Sent)?.integrations?.tenable?.accessKey === MASK ||
-      (patch as Sent)?.integrations?.tenable?.accessKey === undefined
-    )
-      ten.accessKey = '';
-    if (
-      (patch as Sent)?.integrations?.tenable?.secretKey === MASK ||
-      (patch as Sent)?.integrations?.tenable?.secretKey === undefined
-    )
-      ten.secretKey = '';
+  tidyAddresses(next);
+  // Tidied as well: what an earlier version stored in another form is still the same address.
+  const was = tidyAddresses(structuredClone(current));
+  for (const [p, sentTo] of Object.entries(SECRETS)) {
+    // The mask stands for the stored secret, and the merge has not taken a value of another kind.
+    const v = get(patch, p);
+    const fresh = typeof v === 'string' && v !== MASK ? v : null;
+    set(next, p, secretToKeep(fresh, get(current, p) as string, sentTo?.(was), sentTo?.(next)));
   }
   if (!['none', 'smtp', 'graph'].includes(next.mail.transport)) next.mail.transport = 'none';
   if (!['tls', 'starttls', 'none'].includes(next.mail.smtp.security)) next.mail.smtp.security = 'starttls';
@@ -261,7 +280,6 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
     )
   )
     next.branding.mailLogo = '';
-  next.auth.oidc.issuer = noTrailingSlash(next.auth.oidc.issuer.trim());
   next.backup.notify = next.backup.notify
     .split(/[\s,;]+/)
     .map((m) => m.trim().toLowerCase())
@@ -283,21 +301,12 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   for (const d of ssoDomains(next))
     if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d))
       throw new HttpError(400, `"${d}" is not a domain name`);
-  if (!AI_PROVIDERS.includes(next.ai.provider)) next.ai.provider = 'none';
-  const url = (v: string) => noTrailingSlash(v.trim());
-  next.ai.baseUrl = url(next.ai.baseUrl);
   next.ai.model = next.ai.model.trim();
   if (!['auto', 'openai', 'anthropic'].includes(next.ai.foundryApi)) next.ai.foundryApi = 'auto';
-  // For Foundry the address is the resource itself. People often paste it with the path of one of its APIs.
-  if (next.ai.provider === 'foundry')
-    next.ai.baseUrl = next.ai.baseUrl.replace(/\/(openai|anthropic|models|api\/projects)(\/.*)?$/i, '');
   next.integrations.m365.tenantId = next.integrations.m365.tenantId.trim();
   next.integrations.m365.clientId = next.integrations.m365.clientId.trim();
   if (next.integrations.m365.tenantId && !/^[\w.-]+$/.test(next.integrations.m365.tenantId))
     throw new HttpError(400, 'The Microsoft 365 tenant must be a tenant ID or a domain name');
-  next.integrations.d3.baseUrl = url(next.integrations.d3.baseUrl);
-  // People paste the address from the browser, which often ends in the API or web path.
-  next.integrations.topdesk.baseUrl = url(next.integrations.topdesk.baseUrl).replace(/\/tas(\/api)?$/, '');
   for (const [name, v] of [
     ['AI', next.ai.baseUrl],
     ['d.3', next.integrations.d3.baseUrl],
@@ -360,7 +369,6 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   if (!['first_seen', 'record_created'].includes(sla.from)) sla.from = 'first_seen';
   next.vulnerabilities.defaultOwnerId = String(next.vulnerabilities.defaultOwnerId ?? '').trim();
   next.vulnerabilities.feeds.nvd.apiKey = next.vulnerabilities.feeds.nvd.apiKey.trim();
-  if (!['vm', 'sc'].includes(ten.product)) ten.product = 'vm';
   if (ten.baseUrl && !/^https?:\/\/[^\s/]+/i.test(ten.baseUrl))
     throw new HttpError(400, 'The Tenable address must start with http:// or https://');
   ten.accessKey = ten.accessKey.trim();
