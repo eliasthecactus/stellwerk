@@ -14,6 +14,12 @@ import { ApiError, errorText } from '../api';
 import { t } from '../i18n';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+/**
+ * A stored value as a field shows it. Text and numbers go in as they are, nothing shows as empty, and anything else is
+ * written out, which is what React does with it as well.
+ */
+export const shown = (v: unknown): string | number =>
+  typeof v === 'string' || typeof v === 'number' ? v : String(v ?? '');
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';

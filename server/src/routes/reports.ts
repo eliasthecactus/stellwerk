@@ -3,6 +3,7 @@ import { sourceInfo } from '../services/kpis.js';
 import { createSchedule, deleteSchedule, listSchedules, updateSchedule } from '../services/reportSchedules.js';
 import { actorOf, can, need, type AuthUser } from '../http.js';
 import { getSettings } from '../services/settings.js';
+import type { ReportList, ReportTypeSummary } from '../shared.js';
 import { sources, type Lang } from '../services/reportData.js';
 import { IdOf, IsoDate, Emptyable, Loose, Nullable, created, type App } from '../schemas.js';
 import {
@@ -236,7 +237,7 @@ const ScheduleChange = Type.Object({
 export function registerReportRoutes(app: App): void {
   const read = ['reports.read', 'reports.write', 'reports.design'];
 
-  app.get('/api/report-types', { schema: { summary: 'Report types' } }, async (req) => {
+  app.get('/api/report-types', { schema: { summary: 'Report types' } }, async (req): Promise<ReportTypeSummary[]> => {
     need(req, ...read);
     return listTypes();
   });
@@ -374,7 +375,7 @@ export function registerReportRoutes(app: App): void {
     summary: 'Reports',
     description: 'The 500 with the latest period, and what the caller may do with reports.',
   };
-  app.get('/api/reports', { schema: list }, async (req) => {
+  app.get('/api/reports', { schema: list }, async (req): Promise<ReportList> => {
     const user = need(req, ...read);
     return { reports: listReports(), can: { write: can(user, 'reports.write'), design: can(user, 'reports.design') } };
   });

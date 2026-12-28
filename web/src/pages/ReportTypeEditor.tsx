@@ -48,6 +48,7 @@ import {
   tx,
   uid,
   type Block,
+  type BlockOptions,
   type BlockType,
   type Column,
   type Definition,
@@ -55,12 +56,13 @@ import {
   type FieldType,
   type Format,
   type Page,
+  type ReportMeasure,
   type Resolved,
   type Txt,
 } from '../report/model';
 import { layout } from '../report/layout';
 import { PageView, Scaled } from '../report/render';
-import { CondEditor, MeasureEditor, type Cond, type Measure, type Sources as KpiSources } from './Kpis';
+import { CondEditor, MeasureEditor, type Cond, type Sources as KpiSources } from './Kpis';
 import { PRESETS, fileName, presetPeriod, saveFile } from './Reports';
 
 type Sources = {
@@ -85,7 +87,7 @@ const MODULES: {
   group: string;
   w: number;
   h: number;
-  options: Record<string, any>;
+  options: BlockOptions;
 }[] = [
   {
     type: 'heading',
@@ -288,7 +290,8 @@ const Row = ({ label, children, hint }: { label: ReactNode; children: ReactNode;
     {hint && <span className="mt-1 block text-[11px] text-zinc-500 dark:text-zinc-400">{hint}</span>}
   </label>
 );
-const Sel = ({
+/** A choice among a few. Where the choices are fixed, what is chosen is one of them and not any text. */
+const Sel = <T extends string>({
   label,
   value,
   onChange,
@@ -296,13 +299,13 @@ const Sel = ({
   hint,
 }: {
   label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: [string, string][];
+  value: T;
+  onChange: (v: T) => void;
+  options: readonly (readonly [T, string])[];
   hint?: string;
 }) => (
   <Row label={label} hint={hint}>
-    <select className="input py-1.5 text-sm" value={value} onChange={(e) => onChange(e.target.value)}>
+    <select className="input py-1.5 text-sm" value={value} onChange={(e) => onChange(e.target.value as T)}>
       {options.map(([v, l]) => (
         <option key={v} value={v}>
           {l}
@@ -426,14 +429,17 @@ function FilterButton({
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Cond>(value ?? { all: [] });
-  const count = (c: any): number =>
+  const count = (c: Cond | undefined): number =>
     !c
       ? 0
       : 'field' in c
         ? 1
         : 'not' in c
           ? count(c.not)
-          : (c.all ?? c.any ?? []).reduce((a: number, x: any) => a + count(x), 0);
+          : (('all' in c ? c.all : undefined) ?? ('any' in c ? c.any : undefined) ?? []).reduce(
+              (a: number, x) => a + count(x),
+              0,
+            );
   return (
     <>
       <Row label={t('Filter')}>
@@ -500,13 +506,13 @@ function CalcButton({
   onChange,
   sources,
 }: {
-  measures: any[] | undefined;
+  measures: ReportMeasure[] | undefined;
   formula: string | undefined;
-  onChange: (m: any[], f: string) => void;
+  onChange: (m: ReportMeasure[], f: string) => void;
   sources: Sources;
 }) {
   const [open, setOpen] = useState(false);
-  const [ms, setMs] = useState<any[]>([]);
+  const [ms, setMs] = useState<ReportMeasure[]>([]);
   const [fx, setFx] = useState('');
   const start = () => {
     setMs(
@@ -517,7 +523,7 @@ function CalcButton({
     setFx(formula ?? '');
     setOpen(true);
   };
-  const dates = (m: any) =>
+  const dates = (m: ReportMeasure) =>
     sources.modules.find((x) => x.key === m.module)?.fields.filter((f) => f.type === 'date' || f.key.endsWith('_at')) ??
     [];
   return (
@@ -567,7 +573,7 @@ function CalcButton({
             {ms.map((m, i) => (
               <div key={i}>
                 <MeasureEditor
-                  m={m as Measure}
+                  m={m}
                   sources={sources.calc}
                   onChange={(n) =>
                     setMs(
@@ -725,7 +731,7 @@ function OrderedPick({
 
 // ----- settings of one block -----
 
-const OVERFLOW = (): [string, string][] => [
+const OVERFLOW = (): ['clip' | 'continue', string][] => [
   ['clip', t('Stop and say how many are left')],
   ['continue', t('Continue on further pages')],
 ];
@@ -739,7 +745,7 @@ function BlockOptions({
   block: Block;
   def: Definition;
   sources: Sources;
-  set: (patch: Record<string, any>) => void;
+  set: (patch: Partial<BlockOptions>) => void;
 }) {
   const o = block.options ?? {};
   const mods: [string, string][] = sources.modules.map((m) => [m.key, m.label]);
@@ -1240,7 +1246,7 @@ function BlockOptions({
                     <Check
                       key={k}
                       label={t(l)}
-                      checked={!!({ rating: true, movement: true, ...o.show } as any)[k]}
+                      checked={!!{ rating: true, movement: true, ...o.show }[k]}
                       onChange={(v) => set({ show: { rating: true, movement: true, ...o.show, [k]: v } })}
                     />
                   ))}
@@ -1841,7 +1847,7 @@ export function ReportTypeEditor() {
       setPage((p) => ({ ...p, blocks: p.blocks.map((b) => (b.id === bid ? fn(b) : b)) }), key),
     [setPage],
   );
-  const addBlock = (type: BlockType, at?: { x: number; y: number }, options?: Record<string, any>) => {
+  const addBlock = (type: BlockType, at?: { x: number; y: number }, options?: BlockOptions) => {
     if (!page) return;
     const m = MODULE[type];
     const w = Math.min(m.w, COLS),
@@ -2036,12 +2042,13 @@ export function ReportTypeEditor() {
       if (old === next.key) return { ...d, fields };
       // Blocks and placeholders that point at the field follow its new key. The old key is escaped, so one with a bracket in it cannot break the pattern.
       const re = new RegExp(`\\{\\{\\s*${old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\}\\}`, 'g');
-      const swap = (v: any): any =>
-        typeof v === 'string'
+      // A text comes back as the kind it went in: one line, or one per language.
+      const swap = <T extends Txt | undefined>(v: T): T =>
+        (typeof v === 'string'
           ? v.replace(re, `{{${next.key}}}`)
           : v && typeof v === 'object' && 'en' in v
             ? { en: swap(v.en), de: swap(v.de) }
-            : v;
+            : v) as T;
       return {
         ...d,
         fields,
