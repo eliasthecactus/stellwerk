@@ -100,6 +100,13 @@ export const Nullable = <T extends TSchema>(schema: T, description?: string) =>
 export const Emptyable = <T extends TSchema>(schema: T, description?: string) =>
   Type.Union([schema, Type.Null(), Type.Literal('')], description ? { description } : {});
 
+/** One of these words. */
+export const OneOf = <const T extends readonly string[]>(words: T, description: string) =>
+  Type.Union(
+    words.map((w: T[number]) => Type.Literal(w)),
+    { description },
+  );
+
 /** Text that may be left out, and where null says the same as leaving it out. */
 export const Loose = (description?: string) => Type.Optional(Nullable(Type.String(), description));
 /** A list of ids. */

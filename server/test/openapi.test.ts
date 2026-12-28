@@ -62,13 +62,16 @@ describe('API description', () => {
       METHODS.filter((m) => item[m]).map((m) => ({ key: `${m} ${path}`, op: item[m] })),
     );
 
-  it('describes a route in one place: in its schema, or by hand', () => {
-    // Without the routes, the description holds what is written by hand.
-    const byHand = new Set(operations(buildOpenApi([])).map((o) => o.key));
-    const twice = app.routeList
-      .filter((r) => r.schema?.summary && byHand.has(`${r.method.toLowerCase()} ${braces(r.url)}`))
+  it('describes no route by hand', () => {
+    // Without the routes the description holds no operation: what a route is and what it takes is said in its
+    // schema alone, which is also what the server checks a request against.
+    expect(operations(buildOpenApi([])).map((o) => o.key)).toEqual([]);
+    // So a route of the API without a `summary` in its schema would be missing from the description.
+    const unnamed = app.routeList
+      .filter((r) => r.url.startsWith('/api/') && !r.url.startsWith('/api/docs'))
+      .filter((r) => METHODS.includes(r.method.toLowerCase()) && !r.schema?.summary)
       .map((r) => `${r.method} ${r.url}`);
-    expect(twice, 'take the entry by hand out of openapi.ts').toEqual([]);
+    expect(unnamed).toEqual([]);
   });
 
   it('writes the description of a route from its schema', async () => {
@@ -150,12 +153,21 @@ describe('API description', () => {
     expect(() => route({ another: 'Access' })).toThrow('POST /api/made-up names a shape for "another"');
   });
 
-  it('has fewer routes with a body that no schema checks, never more', () => {
-    // Every route that takes a body and has no schema yet is still described by hand. When a route moves to a schema,
-    // this number falls: lower it here. It must never rise, and it ends at 0: a route that takes a file, which a
-    // schema does not check, says `consumes` in its schema and is described from that.
-    const unchecked = operations(buildOpenApi([])).filter((o) => o.op.requestBody).length;
-    expect(unchecked).toBe(3);
+  it('has no route left with a body that no schema checks', async () => {
+    // This was a counter: of the routes that took a body and were described by hand, because nothing checked what
+    // they were sent. It fell with every file of routes that got schemas, and ended here. A route that changes
+    // something says what it takes, or it takes nothing: a file is named with `consumes`, which a schema cannot
+    // check.
+    const spec = (await admin.get('/api/openapi.json')).body;
+    const takesSomething = (r: (typeof app.routeList)[number]) =>
+      !!r.schema?.body || !!r.schema?.consumes?.includes('multipart/form-data');
+    const described = operations(spec)
+      .filter((o) => o.op.requestBody)
+      .map((o) => o.key);
+    const checked = app.routeList
+      .filter((r) => r.url.startsWith('/api/') && takesSomething(r))
+      .map((r) => `${r.method.toLowerCase()} ${braces(r.url)}`);
+    expect(described.sort()).toEqual(checked.sort());
   });
 
   it('serves the interactive reference, with registers added later', async () => {
