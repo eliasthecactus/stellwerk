@@ -44,7 +44,9 @@ Each entry shows:
 | *Valid until* | The end date. |
 | SHA-256 | The start of the fingerprint. Hover over it to see all of it. |
 
-Remove a certificate with the bin icon and confirm *Stop trusting this certificate?*. Connections to servers that depend on it fail from then on.
+Remove a certificate with the bin icon and confirm *Stop trusting this certificate?*. New connections to servers that depend on it fail from then on.
+
+The requests of KPIs and workflow steps never use an older connection after that. The other connections, such as single sign-on, TOPdesk, d.3 or the AI connection, may still use one that is open at that moment, until it closes: usually after a few seconds without a request, at the latest after ten minutes without one. Restart Stellwerk if it has to end at once.
 
 Adding and removing certificates is written to the [audit log](./audit-log.md), with the subject, issuer, end date and fingerprint.
 

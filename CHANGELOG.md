@@ -7,6 +7,7 @@ Before you upgrade, read the sections between your version and the new one, and 
 ## Unreleased
 
 - The example `docker-compose.yml` sets the time zone (`TZ: Europe/Zurich`). An installation that was started from an earlier example has no such line: add it, so that a day begins at midnight where you are.
+- When a trusted certificate is removed, the requests of KPIs and workflow steps stop trusting it at once. Before, they could go on over a connection that was still open, or resume an earlier TLS session, without checking the server again.
 
 ## 0.38.0 - 2026-12-28
 

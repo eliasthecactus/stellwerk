@@ -310,9 +310,16 @@ const BAD_PORTS = new Set([
 ]);
 
 // Connections are kept for the next page of a list, and closed when nothing used them for a few seconds.
-const agents = {
-  'http:': new http.Agent({ keepAlive: true, timeout: 4000 }),
-  'https:': new https.Agent({ keepAlive: true, timeout: 4000 }),
+const secureAgent = () => new https.Agent({ keepAlive: true, timeout: 4000 });
+const agents = { 'http:': new http.Agent({ keepAlive: true, timeout: 4000 }), 'https:': secureAgent() };
+
+/**
+ * For when the list of trusted certificates changed: the next request makes a connection of its own. One that is still
+ * open, or that resumes an earlier TLS session, is not checked against the new list. What is under way finishes on the
+ * old connections, which then close like any other that nothing uses.
+ */
+export const renewConnections = () => {
+  agents['https:'] = secureAgent();
 };
 
 export type Answer = { status: number; ok: boolean; headers: Record<string, string>; body: Buffer };
