@@ -270,7 +270,7 @@ const migrations: string[] = [
   );
   CREATE INDEX risk_acceptances_record ON risk_acceptances(record_id, accepted_at);
   `,
-  // A run keeps the definition it started with. Runs from before this have none and follow the workflow as it is.
+  // A run keeps the definition it started with. Runs from before this have none: see RUN_WITH_DEFINITION in the workflows.
   `
   ALTER TABLE workflow_runs ADD COLUMN definition TEXT;
   `,

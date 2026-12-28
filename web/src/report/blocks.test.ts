@@ -233,8 +233,13 @@ describe('whether a block is empty', () => {
     ['a field the type no longer has', block('field'), { type: 'missing' }, true],
     ['a text field', block('field'), { type: 'text', label: 'L', value: 'x' }, false],
     ['an empty text field', block('field'), { type: 'text', label: 'L', value: '' }, true],
-    ['a number of zero', block('field'), { type: 'number', label: 'L', value: 0 }, false],
-    ['a number that is not there', block('field'), { type: 'number', label: 'L', value: null }, true],
+    ['a number of zero', block('field'), { type: 'number', label: 'L', value: 0, unit: '', decimals: 0 }, false],
+    [
+      'a number that is not there',
+      block('field'),
+      { type: 'number', label: 'L', value: null, unit: 'CHF', decimals: 2 },
+      true,
+    ],
     ['a switch that is off', block('field'), { type: 'boolean', label: 'L', value: false }, false],
     ['an empty list', block('field'), { type: 'list', label: 'L', columns: [], rows: [] }, true],
     [

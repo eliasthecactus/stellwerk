@@ -529,35 +529,38 @@ function recordItems(module: string): Item[] {
 
 // ----- evaluation -----
 
-export type MeasureResult = { value: number; matched: number; total: number; sample: Item[]; fields: string[] };
+/** `sample` holds the first items that matched, shortened: an object with its fields, or the value of an item that is none. */
+export type MeasureResult = { value: number; matched: number; total: number; sample: unknown[]; fields: string[] };
 
-// A list from an HTTP source may hold plain texts. Object.entries then takes them apart, so the fields are 0, 1, 2 and
-// so on, here and in `trim`.
+/** An item with fields. A list from an HTTP source may also hold plain texts, numbers or lists, which have none. */
+const hasFields = (v: unknown): v is Item => !!v && typeof v === 'object' && !Array.isArray(v);
+
 function fieldNames(items: unknown[]): string[] {
   const out = new Set<string>();
-  const walk = (o: unknown, prefix: string, depth: number) => {
-    for (const [k, v] of Object.entries((o as Item | null) ?? {})) {
+  const walk = (o: Item, prefix: string, depth: number) => {
+    for (const [k, v] of Object.entries(o)) {
       const p = prefix ? `${prefix}.${k}` : k;
       if (k.startsWith('@odata')) continue;
-      if (v && typeof v === 'object' && !Array.isArray(v) && depth < 2 && !('name' in v || 'displayName' in v))
-        walk(v, p, depth + 1);
+      if (hasFields(v) && depth < 2 && !('name' in v || 'displayName' in v)) walk(v, p, depth + 1);
       else out.add(p);
     }
   };
-  items.slice(0, 50).forEach((i) => walk(i, '', 0));
+  for (const i of items.slice(0, 50)) if (hasFields(i)) walk(i, '', 0);
   return [...out].sort().slice(0, 300);
 }
 
-const trim = (item: unknown) =>
-  Object.fromEntries(
-    Object.entries((item as Item | null) ?? {})
-      .filter(([k]) => !k.startsWith('@odata'))
-      .slice(0, 40)
-      .map(([k, v]) => [
-        k,
-        typeof v === 'string' ? v.slice(0, 200) : Array.isArray(v) ? v.slice(0, 5).map(scalar) : scalar(v as Value),
-      ]),
-  );
+const short = (v: unknown): unknown =>
+  typeof v === 'string' ? v.slice(0, 200) : Array.isArray(v) ? v.slice(0, 5).map(scalar) : scalar(v as Value);
+/** An item for the preview. One without fields, such as a text in a list of texts, is shown as that one value. */
+const trim = (item: unknown): unknown =>
+  hasFields(item)
+    ? Object.fromEntries(
+        Object.entries(item)
+          .filter(([k]) => !k.startsWith('@odata'))
+          .slice(0, 40)
+          .map(([k, v]) => [k, short(v)]),
+      )
+    : short(item);
 
 export async function evaluate(def: Definition): Promise<{ value: number; measures: Record<string, MeasureResult> }> {
   if (def.type !== 'computed') throw badRequest('This KPI is recorded by hand');

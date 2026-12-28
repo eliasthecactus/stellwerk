@@ -55,16 +55,25 @@ async function sendSmtp(mail: Mail, s: Settings): Promise<void> {
 }
 
 /** The answer of the sign-in: a token, or what went wrong. */
-type TokenAnswer = { access_token?: string; expires_in?: number; error?: string; error_description?: string };
+type TokenAnswer = { access_token?: string; expires_in?: number | string; error?: string; error_description?: string };
 
 let graphToken: { key: string; token: string; expires: number } | null = null;
+
+// Tests point these at a local stand-in.
+let graphBase = 'https://graph.microsoft.com';
+let graphLogin = 'https://login.microsoftonline.com';
+export const setGraphMailEndpoints = (base: string | null, login: string | null) => {
+  graphBase = base ?? 'https://graph.microsoft.com';
+  graphLogin = login ?? 'https://login.microsoftonline.com';
+  graphToken = null;
+};
 
 /** Exchange Online: sends through Microsoft Graph with an app registration (Mail.Send application permission). */
 async function sendGraph(mail: Mail, s: Settings): Promise<void> {
   const g = s.mail.graph;
   const key = `${g.tenantId}:${g.clientId}`;
   if (!graphToken || graphToken.key !== key || graphToken.expires < Date.now() + 60_000) {
-    const res = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(g.tenantId)}/oauth2/v2.0/token`, {
+    const res = await fetch(`${graphLogin}/${encodeURIComponent(g.tenantId)}/oauth2/v2.0/token`, {
       method: 'POST',
       body: new URLSearchParams({
         grant_type: 'client_credentials',
@@ -76,12 +85,13 @@ async function sendGraph(mail: Mail, s: Settings): Promise<void> {
     });
     const body: TokenAnswer = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`Microsoft sign-in failed: ${body.error_description || body.error || res.status}`);
-    // Taken on trust: without `expires_in` the time is NaN, and the token would be kept until the server restarts.
-    graphToken = { key, token: body.access_token!, expires: Date.now() + body.expires_in! * 1000 };
+    if (!body.access_token) throw new Error('Microsoft sign-in answered without an access token');
+    // An answer that does not say how long the token lasts: it is asked for again after 50 minutes.
+    graphToken = { key, token: body.access_token, expires: Date.now() + (Number(body.expires_in) || 3000) * 1000 };
   }
   const sender = g.sender || s.mail.from;
   const { html, logo } = withLogo(mail, s);
-  const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(sender)}/sendMail`, {
+  const res = await fetch(`${graphBase}/v1.0/users/${encodeURIComponent(sender)}/sendMail`, {
     method: 'POST',
     headers: { authorization: `Bearer ${graphToken.token}`, 'content-type': 'application/json' },
     body: JSON.stringify({

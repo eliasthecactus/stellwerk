@@ -223,6 +223,7 @@ When a run fails, read the log line of the failed step.
 
 - If the cause is outside the workflow (the record has no owner, the mail server or an endpoint did not answer), correct that and choose *Try again from the failed step* on the run. The steps before it are not repeated, and the run keeps the version of the workflow and the data it started with.
 - If the workflow itself is wrong, correct and save it, and start it again with *Run now*. Trying a run again does not pick up the corrected workflow.
+- If the log says that the steps of the run are not known any more, the run is from before version 0.9.3 and its workflow was changed before versions were kept. It cannot go on. Start the workflow again with *Run now*.
 
 ### Versions
 
