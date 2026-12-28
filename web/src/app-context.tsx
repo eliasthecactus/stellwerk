@@ -12,7 +12,9 @@ export function useApp(): AppState {
 }
 
 export function can(me: Me, perm: string): boolean {
-  return me.permissions.includes('*') || me.permissions.includes(perm) || me.permissions.includes(perm.split('.')[0] + '.*');
+  return (
+    me.permissions.includes('*') || me.permissions.includes(perm) || me.permissions.includes(perm.split('.')[0] + '.*')
+  );
 }
 
 // Kept per person in this browser, so the next one who signs in here does not get them: the conversation with the assistant, and record forms that were not saved.
@@ -23,8 +25,12 @@ export function forgetKept(userId: string): void {
   try {
     sessionStorage.removeItem(askKey(userId));
     sessionStorage.removeItem('stellwerk.ask');
-    for (const k of Object.keys(localStorage)) if (k.startsWith(`stellwerk:draft:${userId}:`) || (k.startsWith('stellwerk:draft:') && k.split(':').length === 4)) localStorage.removeItem(k);
-  } catch { /* storage is off */ }
+    for (const k of Object.keys(localStorage))
+      if (k.startsWith(`stellwerk:draft:${userId}:`) || (k.startsWith('stellwerk:draft:') && k.split(':').length === 4))
+        localStorage.removeItem(k);
+  } catch {
+    /* storage is off */
+  }
 }
 
 export function useModule(key: string | undefined): ModuleDef | undefined {

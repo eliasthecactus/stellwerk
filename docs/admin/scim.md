@@ -97,34 +97,41 @@ Authentication is a bearer token: `Authorization: Bearer <token>`.
 
 | SCIM attribute | In Stellwerk |
 | --- | --- |
-| `userName` | Email address and sign-in name. Must be an email address. If it is missing, the primary entry of `emails` is used. |
-| `displayName` | Name. If it is missing, `name.formatted` or `name.givenName` and `name.familyName` are used. |
+| `userName` | Email address and sign-in name. Must be an email address, for a new account and for a changed one. If it is missing, the primary entry of `emails` is used. |
+| `displayName` | Name. If it is missing or empty, `name.formatted` or `name.givenName` and `name.familyName` are used. |
 | `externalId` | External ID of the account. |
 | `active` | Whether the account is active. |
+| `manager` of the enterprise extension (`urn:ietf:params:scim:schemas:extension:enterprise:2.0:User`) | The manager of the person, for [access reviews](../guide/access-reviews.md) by line manager. Named by the Stellwerk ID or the external ID of the manager's account, as text or as an object with it under `value`. An account Stellwerk does not know is ignored. |
 
-Other attributes are ignored. Passwords cannot be set through SCIM.
+Other attributes are ignored, whatever they hold. Passwords cannot be set through SCIM.
+
+An attribute from this table must be of its kind: text for a name, `true` or `false` for `active`. A value of another kind, such as a number as a name, is refused with 400 and a message that names the attribute, and nothing of the request is stored. `null` counts as an attribute that is left out.
 
 ### Group attributes
 
 | SCIM attribute | In Stellwerk |
 | --- | --- |
-| `displayName` | Name of the group. Required. |
+| `displayName` | Name of the group. Required for a new group. Every name exists once: a group cannot take the name of another one. |
 | `externalId` | *External ID* of the group. |
-| `members` | The members, by the Stellwerk ID of each user. |
+| `members` | The members, by the Stellwerk ID of each user: as objects with the ID under `value`. A member Stellwerk does not know is skipped. |
+
+The same holds as for users: an attribute from this table must be of its kind, and other attributes are ignored.
 
 ### Filters and paging
 
 - Filters of the form `attribute eq "value"` only. The comparison ignores upper and lower case.
 - Users can be filtered by `userName`, `externalId`, `emails.value` and `displayName`.
 - Groups can be filtered by `displayName` and `externalId`.
-- Paging with `startIndex` and `count`. Without `count`, 100 entries are returned, the maximum is 500.
+- Paging with `startIndex` and `count`. Without `count`, 100 entries are returned, the maximum is 500. Both are whole numbers. One out of its range is brought into it: a `count` below 0 counts as 0, a `startIndex` below 1 as 1.
 - `excludedAttributes=members` leaves the member list out of group answers.
 
 ### PATCH
 
-- Operations `add`, `replace` and `remove`, with a path or with a value object without a path.
-- Users: `active`, `userName`, `displayName`, `externalId`, `name.formatted`, `name.givenName`, `name.familyName` and `emails`. The text values `"True"` and `"False"` that Entra ID sends for `active` are understood.
-- Groups: `displayName`, `externalId` and `members`, including removing one member with a path such as `members[value eq "<id>"]`.
+- Operations `add`, `replace` and `remove`, in upper or lower case, with a path or with a value object without a path. An operation that removes needs a path. Another operation is refused.
+- Users: `active`, `userName`, `displayName`, `externalId`, `name.formatted`, `name.givenName`, `name.familyName`, `emails` and the manager of the enterprise extension. The text values `"True"` and `"False"` that Entra ID sends for `active` are understood. In a value object, an attribute may be named by its path, such as `"name.givenName"`.
+- Groups: `displayName`, `externalId` and `members`. Members are added, replaced or removed as a list or one alone. One member is also removed with a path such as `members[value eq "<id>"]`, and all of them with the path `members` and no value.
+- A path Stellwerk does not read is ignored with its value. A value for an attribute it does read must be of the kind of that attribute.
+- A patch is carried out as a whole or not at all: if one operation is refused, the ones before it are undone.
 
 ### Not supported
 
@@ -139,8 +146,10 @@ Other attributes are ignored. Passwords cannot be set through SCIM.
 | 404 "SCIM provisioning is not enabled" | SCIM is switched off, or the change was not saved. |
 | 401 "A valid SCIM bearer token is required" | The token is wrong or revoked, or it is a personal API token. |
 | 400 "userName must be an email address" | The mapped attribute holds no address. |
+| 400 with an attribute and its kind, such as "displayName must be text" | The attribute holds a value of another kind. Check its mapping in the identity provider. |
+| 400 "Operations is required" or "Operations must be a list" | The request is no SCIM patch. |
 | 409 for the emergency administrator | Intended: this account is not managed by provisioning. Exclude it from the scope in the identity provider. |
-| 409 "already exists" | A SCIM account with this `userName`, or a SCIM group with this name, exists already. |
+| 409 "already exists" | A SCIM account with this `userName`, or a SCIM group with this name, exists already. The same is answered when a group is renamed to the name of another group. |
 
 Everything SCIM does appears in the [audit log](./audit-log.md) with the actor "SCIM provisioning".
 
