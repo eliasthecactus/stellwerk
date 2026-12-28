@@ -6,6 +6,7 @@ import { all } from '../src/db.js';
 import { sendDigests, sendReminders } from '../src/services/reminders.js';
 import { codeAt, stepAt } from '../src/services/totp.js';
 
+// Reminders go by the day of the server's own clock (`day` in reminders.ts), not by the day in UTC, so these do too.
 const day = (n: number) => {
   const d = new Date();
   d.setDate(d.getDate() + n);
