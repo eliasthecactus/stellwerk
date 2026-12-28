@@ -909,13 +909,12 @@ export function registerAdminRoutes(app: App): void {
     const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
     const limit = Math.min(Math.max(Math.trunc(q.limit ?? 0) || 100, 1), 500),
       offset = Math.max(Math.trunc(q.offset ?? 0), 0);
+    // The values go in as one list each (see `db.ts`), so that it is plain which argument is the statement.
     return {
-      total: one<{ n: number }>(`SELECT COUNT(*) AS n FROM audit_log ${w}`, ...params)!.n,
+      total: one<{ n: number }>(`SELECT COUNT(*) AS n FROM audit_log ${w}`, params)!.n,
       items: all<Omit<AuditLogRow, 'actor_id' | 'prev_hash'>>(
         `SELECT seq, ts, actor, action, entity_type, entity_id, summary, details, ip, hash FROM audit_log ${w} ORDER BY seq DESC LIMIT ? OFFSET ?`,
-        ...params,
-        limit,
-        offset,
+        [...params, limit, offset],
       ).map((a) => ({ ...a, details: parse<AuditEntry['details']>(a.details, {}) })),
     };
   });
