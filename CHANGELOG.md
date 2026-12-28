@@ -6,6 +6,10 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+## 0.38.1 - 2026-12-28
+
+Two gaps are closed: a stored secret no longer goes to an address it was not entered for, and a removed certificate is no longer trusted by the requests of KPIs and workflow steps.
+
 - The example `docker-compose.yml` sets the time zone (`TZ: Europe/Zurich`). An installation that was started from an earlier example has no such line: add it, so that a day begins at midnight where you are.
 - A stored password or key is only sent to the address it was entered for. When the issuer of single sign-on, the host or port of the mail server, the provider or address of the AI assistant, the address of d.3 or TOPdesk, or the base address of an HTTP connection changes, the secret must be entered again. Until now only Tenable worked this way: elsewhere, somebody with the permission to change the settings could have a stored secret sent to another address. A script that changes one of these addresses has to send the secret with it.
 - Switching the AI assistant off removes its stored API key.
