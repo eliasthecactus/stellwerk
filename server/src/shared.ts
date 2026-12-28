@@ -365,6 +365,15 @@ export type SettingsAnswer = {
 export type ScimToken = { id: string; name: string; prefix: string; created_at: string; last_used_at: string | null };
 /** POST /api/admin/scim-tokens. */
 export type NewToken = { id: string; token: string };
+/** GET /api/me/tokens: a personal API token as its owner sees it. The token itself is shown once, when it is made. */
+export type PersonalToken = {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+};
 /** GET /api/admin/outbox: a mail that was sent, waits or failed. */
 export type OutboxMail = {
   id: string;
@@ -678,6 +687,40 @@ export type FormSummary = {
   updated_at: string;
   requests: number;
   submitted: number;
+};
+/** GET /api/forms/:id: a form as its editor reads it. */
+export type FormDetail = Omit<FormSummary, 'requests' | 'submitted'>;
+/** A signature as it is stored with the answers. The seal covers its name, time, address and the hash of the image. */
+export type FormSignature = {
+  name: string;
+  image: string;
+  imageHash: string;
+  signedAt: string;
+  ip: string;
+  userAgent: string;
+};
+/**
+ * GET /api/form-requests/:id: one copy of a form that was sent, with what came back. `sealValid` says whether the
+ * stored answers still match the seal, and is null until the copy is submitted.
+ */
+export type SentFormDetail = {
+  id: string;
+  formId: string;
+  formName: string;
+  status: string;
+  recipientName: string;
+  recipientEmail: string;
+  message: string;
+  dueDate: string | null;
+  createdAt: string;
+  openedAt: string | null;
+  submittedAt: string | null;
+  record: { id: string; ref: string | null; title: string | null; module: string | null } | null;
+  form: FormSnapshot | null;
+  answers: Record<string, FormAnswer>;
+  signature: FormSignature | null;
+  seal: string | null;
+  sealValid: boolean | null;
 };
 /** GET /api/public/forms/:token: what somebody with a personal link sees of the copy that was sent to them. */
 export type PublicFormView = {

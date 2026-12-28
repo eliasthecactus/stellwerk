@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Printer, Send, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { api } from '../api';
+import type { FormAnswer, FormDetail, FormSummary, SentForm, SentFormDetail } from '../../../server/src/shared';
 import { t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
 import {
@@ -28,6 +29,15 @@ export type FormField = {
   required?: boolean;
   options?: string[];
 };
+/** A form while it is edited: what is saved, without what the server adds. */
+type FormDraft = {
+  name: string;
+  description: string;
+  intro: string;
+  require_signature: boolean;
+  active: boolean;
+  fields: FormField[];
+};
 const TYPE_LABELS: Record<string, string> = {
   text: 'Short text',
   textarea: 'Long text',
@@ -44,7 +54,7 @@ const TYPE_LABELS: Record<string, string> = {
 const statusColor = (s: string) =>
   s === 'submitted' ? 'green' : s === 'revoked' ? 'gray' : s === 'opened' ? 'blue' : 'amber';
 
-function RequestTable({ rows }: { rows: any[] }) {
+function RequestTable({ rows }: { rows: SentForm[] }) {
   if (!rows.length) return <Empty title={t('No entries yet')} />;
   return (
     <div className="overflow-x-auto">
@@ -98,8 +108,11 @@ export function Forms() {
   const { me } = useApp();
   const [sending, setSending] = useState(false);
   const qc = useQueryClient();
-  const forms = useQuery({ queryKey: ['forms'], queryFn: () => api<any[]>('/api/forms') });
-  const requests = useQuery({ queryKey: ['form-requests', 'all'], queryFn: () => api<any[]>('/api/form-requests') });
+  const forms = useQuery({ queryKey: ['forms'], queryFn: () => api<FormSummary[]>('/api/forms') });
+  const requests = useQuery({
+    queryKey: ['form-requests', 'all'],
+    queryFn: () => api<SentForm[]>('/api/form-requests'),
+  });
   const manage = can(me, 'forms.manage');
   if (!forms.data) return <Spinner />;
   return (
@@ -138,8 +151,7 @@ export function Forms() {
             <p className="mt-1 line-clamp-2 min-h-10 text-sm text-zinc-500 dark:text-zinc-400">{f.description}</p>
             <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-500 dark:text-zinc-400">
               <span>
-                {f.fields.filter((x: any) => !['section', 'info'].includes(x.type)).length}{' '}
-                {t('Questions').toLowerCase()}
+                {f.fields.filter((x) => !['section', 'info'].includes(x.type)).length} {t('Questions').toLowerCase()}
               </span>
               ·
               <span>
@@ -189,13 +201,17 @@ export function FormEditor() {
   const qc = useQueryClient();
   const toast = useToast();
   const manage = can(me, 'forms.manage');
-  const existing = useQuery({ queryKey: ['form', id], queryFn: () => api<any>(`/api/forms/${id}`), enabled: !isNew });
-  const requests = useQuery({
-    queryKey: ['form-requests', 'form', id],
-    queryFn: () => api<any[]>(`/api/form-requests?formId=${id}`),
+  const existing = useQuery({
+    queryKey: ['form', id],
+    queryFn: () => api<FormDetail>(`/api/forms/${id}`),
     enabled: !isNew,
   });
-  const [f, setF] = useState<any>(
+  const requests = useQuery({
+    queryKey: ['form-requests', 'form', id],
+    queryFn: () => api<SentForm[]>(`/api/form-requests?formId=${id}`),
+    enabled: !isNew,
+  });
+  const [f, setF] = useState<FormDraft | null>(
     isNew
       ? {
           name: '',
@@ -212,7 +228,8 @@ export function FormEditor() {
     if (existing.data) setF(existing.data);
   }, [existing.data]);
   const save = useMutation({
-    mutationFn: () => api<any>(isNew ? '/api/forms' : `/api/forms/${id}`, { method: isNew ? 'POST' : 'PUT', body: f }),
+    mutationFn: () =>
+      api<FormDetail>(isNew ? '/api/forms' : `/api/forms/${id}`, { method: isNew ? 'POST' : 'PUT', body: f }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['forms'] });
       void qc.invalidateQueries({ queryKey: ['form'] });
@@ -481,7 +498,7 @@ export function FormEditor() {
   );
 }
 
-export function AnswerList({ fields, answers }: { fields: FormField[]; answers: Record<string, any> }) {
+export function AnswerList({ fields, answers }: { fields: FormField[]; answers: Record<string, FormAnswer> }) {
   // A heading or a note between two questions cannot stand inside a list of questions and answers. So every run of
   // questions is a list of its own, and a heading or a note stands between two lists.
   const parts: { at: number; between?: FormField; questions: { at: number; q: FormField }[] }[] = [];
@@ -519,7 +536,8 @@ export function AnswerList({ fields, answers }: { fields: FormField[]; answers: 
                     ) : Array.isArray(v) ? (
                       v.join(', ')
                     ) : q.type === 'date' ? (
-                      fmtDate(v)
+                      // The answer to a date question is text.
+                      fmtDate(v as string)
                     ) : (
                       String(v)
                     )}
@@ -539,7 +557,10 @@ export function RequestDetail() {
   const { me } = useApp();
   const qc = useQueryClient();
   const toast = useToast();
-  const { data: r } = useQuery({ queryKey: ['form-request', id], queryFn: () => api<any>(`/api/form-requests/${id}`) });
+  const { data: r } = useQuery({
+    queryKey: ['form-request', id],
+    queryFn: () => api<SentFormDetail>(`/api/form-requests/${id}`),
+  });
   const revoke = useMutation({
     mutationFn: () => api(`/api/form-requests/${id}/revoke`, { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['form-request'] }),
@@ -621,7 +642,8 @@ export function RequestDetail() {
       />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={t('Answers')} className="lg:col-span-2">
-          <AnswerList fields={r.form.fields} answers={r.answers} />
+          {/* A copy always has the form it was made from: it is stored with it, and the column cannot be empty. */}
+          <AnswerList fields={r.form!.fields} answers={r.answers} />
         </Card>
         <div className="space-y-6">
           <Card>

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, CheckCircle2, Copy, PencilLine, Plus, Send, Sparkles, X } from 'lucide-react';
 import { api } from '../api';
+import type { Integrations } from '../components/AiAssist';
 import { L, t } from '../i18n';
 import { askKey, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, Markdown, PageHeader, Spinner, Toggle, cx, useToast } from '../components/ui';
@@ -195,7 +196,7 @@ function ProposalCard({ p, onApply, onDiscard }: { p: Proposal; onApply: () => v
       const o = mod?.statuses.find((x) => x.value === v);
       return o ? L(o.label) : v;
     }
-    const o = (mod?.fields.find((x) => x.key === k) as any)?.options?.find((x: any) => String(x.value) === v);
+    const o = mod?.fields.find((x) => x.key === k)?.options?.find((x) => String(x.value) === v);
     return o ? L(o.label) : v;
   };
   const done = p.state === 'applied' || p.state === 'discarded';
@@ -331,7 +332,7 @@ export function Ask() {
   const [allowChanges, setAllowChanges] = useState(start.allowChanges);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const integrations = useQuery({ queryKey: ['integrations'], queryFn: () => api<any>('/api/integrations') });
+  const integrations = useQuery({ queryKey: ['integrations'], queryFn: () => api<Integrations>('/api/integrations') });
   const ask = useMutation({
     mutationFn: (question: string) =>
       api<{ answer: string; proposals: Proposal[] }>('/api/ai/ask', {
@@ -379,8 +380,9 @@ export function Ask() {
     try {
       const r = await api<{ ref: string | null; url: string | null }>('/api/ai/apply', { body: { id: p.id } });
       setProposal(p.id, { state: 'applied', result: r });
-    } catch (e: any) {
-      setProposal(p.id, { state: 'failed', error: e?.message ?? String(e) });
+    } catch (e) {
+      // What went wrong in its own words, where it has any.
+      setProposal(p.id, { state: 'failed', error: (e as { message?: string } | null)?.message ?? String(e) });
     }
   };
   const discard = (p: Proposal) => {

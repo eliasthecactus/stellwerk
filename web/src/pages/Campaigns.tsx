@@ -16,7 +16,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { api, errorText, ApiError, type Me, type Rec } from '../api';
+import { api, errorText, recOf, ApiError, type Me, type Rec } from '../api';
 import { Logo, productName, usePublicBranding } from '../branding';
 import { L, setLocale, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
@@ -60,8 +60,9 @@ export type CampaignBrief = {
   created_at: string;
   sent_at: string | null;
   closed_at: string | null;
-  options: Record<string, any>;
-  results: Record<string, any>;
+  options: Record<string, unknown>;
+  /** What closing a campaign left behind: the evidence it wrote, and the campaign that follows it. */
+  results: Record<string, unknown> & { evidence?: unknown[]; nextCampaign?: string };
   created_by_name: string | null;
   record: { id: string; ref: string; title: string; module: string } | null;
   counts: Counts;
@@ -125,7 +126,7 @@ type Detail = CampaignBrief & {
   audience: { groups: string[]; users: string[]; externals: { name: string; email: string }[] };
   groupNames: string[];
   reviewers: Reviewer[];
-  items: any[];
+  items: (TrainingItem | ReviewItem)[];
   openWork: { en: string; de: string }[];
 };
 type TrainingView = {
@@ -1123,7 +1124,10 @@ export function CampaignPage() {
     } else if (await ask(t('Close this campaign? Evidence is recorded on the controls it covers.')))
       close.mutate(false);
   };
-  const items = (c.items as any[]).filter(
+  const evidence = c.results.evidence ?? [];
+  // A campaign has items of one sort, which its kind says: the accounts of an access review, or the people of a
+  // training. Below, the list is read as the one or the other where it is drawn.
+  const items = c.items.filter(
     (i) =>
       only === 'all' ||
       (only === 'open'
@@ -1240,7 +1244,7 @@ export function CampaignPage() {
                 CSV
               </Button>
             )}
-            {manage && phishing && c.items.some((i: any) => i.clicked || i.submitted) && (
+            {manage && phishing && c.items.some((i) => 'clicked' in i && (i.clicked || i.submitted)) && (
               <Button onClick={() => setDialog('follow')}>{t('Follow-up training')}</Button>
             )}
             {c.items.length > 0 && (
@@ -1289,7 +1293,7 @@ export function CampaignPage() {
         {(c.groupNames.length > 0 ||
           c.message ||
           (running && c.openWork.length > 0) ||
-          c.results.evidence?.length > 0 ||
+          evidence.length > 0 ||
           (phishing && !c.items.length && n.sent > 0)) && (
           <div className="mt-4 space-y-1 border-t pt-4 text-sm text-zinc-600 dark:text-zinc-400">
             {c.groupNames.length > 0 && (
@@ -1304,10 +1308,10 @@ export function CampaignPage() {
                 {t('Open before closing')}: {c.openWork.map(L).join('; ')}
               </p>
             )}
-            {c.results.evidence?.length > 0 && (
+            {evidence.length > 0 && (
               <p className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="size-4" />
-                {t('Evidence on the covered controls')}: {c.results.evidence.length}
+                {t('Evidence on the covered controls')}: {evidence.length}
                 {c.results.nextCampaign && (
                   <>
                     {' '}
@@ -1393,7 +1397,7 @@ export function CampaignPage() {
         ) : (
           <div className="overflow-x-auto">
             {review ? (
-              <ReviewTable items={items} showReviewer />
+              <ReviewTable items={items as ReviewItem[]} showReviewer />
             ) : (
               <table className="w-full">
                 <thead>
@@ -1413,7 +1417,7 @@ export function CampaignPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {items.map((i: TrainingItem) => (
+                  {(items as TrainingItem[]).map((i) => (
                     <tr key={i.id}>
                       <td className="td">
                         <div className="font-medium">{i.name || i.email}</div>
@@ -2089,7 +2093,13 @@ export function PublicCampaign() {
 // ----- on records -----
 
 /** On a training or an asset: its campaigns, and a button to start one. */
-export function RecordCampaignsCard({ rec }: { rec: Rec }) {
+export function RecordCampaignsCard({ rec: given }: { rec: Rec }) {
+  const rec = recOf<{
+    access_review: string;
+    next_access_review: string;
+    last_access_review: string;
+    access_removals_open: number;
+  }>(given);
   const { me } = useApp();
   const [starting, setStarting] = useState(false);
   const review = rec.module === 'assets';

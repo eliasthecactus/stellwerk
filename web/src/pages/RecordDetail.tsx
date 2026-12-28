@@ -161,8 +161,8 @@ export function RecordDetail() {
         body: force ? body : { ...body, base_version: base },
       });
     } catch (e) {
-      const c: EditConflict | null =
-        e instanceof ApiError && e.status === 409 && e.data?.details?.conflict ? e.data.details : null;
+      const said = e instanceof ApiError && e.status === 409 ? e.refusal : null;
+      const c = said?.conflict ? (said as EditConflict) : null;
       if (!c) throw e;
       const label = (k: string) => {
         const f = mod!.fields.find((x) => x.key === k);

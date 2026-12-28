@@ -70,7 +70,7 @@ export type Sources = {
 };
 type TestResult = {
   value: number;
-  measures: Record<string, { value: number; matched: number; total: number; sample: any[]; fields: string[] }>;
+  measures: Record<string, { value: number; matched: number; total: number; sample: unknown[]; fields: string[] }>;
 };
 
 /** Value over time with the target as a dashed line. Every point carries its value, and the table below lists them all. */
@@ -551,7 +551,7 @@ export function CondEditor({
     );
   }
   const kind = 'any' in inner ? 'any' : 'all';
-  const items: Cond[] = (inner as any)[kind] ?? [];
+  const items: Cond[] = ('any' in inner ? inner.any : 'all' in inner ? inner.all : undefined) ?? [];
   const set = (next: Cond[]) => wrap({ [kind]: next } as Cond);
   return (
     <div className="rounded-lg border border-dashed p-3">

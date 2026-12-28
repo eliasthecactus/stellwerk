@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, ShieldCheck } from 'lucide-react';
-import { api, type Rec } from '../api';
+import { api, type Rec, type RecOf } from '../api';
 import { t } from '../i18n';
 import { Badge, Button, Card, Modal, cx, useToast } from './ui';
 
@@ -163,7 +163,8 @@ function CatalogueModal({
   const [kind, setKind] = useState<'threat' | 'weakness'>('threat');
   const { data } = useQuery({
     queryKey: ['threat-catalogue'],
-    queryFn: () => api<{ items: Rec[] }>('/api/records/threats?limit=500&open=1'),
+    queryFn: () =>
+      api<{ items: RecOf<{ code: string; description: string }>[] }>('/api/records/threats?limit=500&open=1'),
   });
   const items = useMemo(() => {
     const s = q.trim().toLowerCase();
