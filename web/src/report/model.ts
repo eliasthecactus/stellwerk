@@ -4,7 +4,16 @@
  * so a report looks the same everywhere.
  */
 import { LEGACY_REPORT_SCALE, TONES, bandOf } from '../scales';
-import type { RiskMethod } from '../../../server/src/shared';
+import type {
+  BlockData,
+  BlockDataOf,
+  BlockType,
+  ResolvedReport,
+  RiskMethod,
+  StatData,
+} from '../../../server/src/shared';
+// The filter and the measures of a report are the ones of a KPI, and so are their editors.
+import type { Cond, Measure } from '../pages/Kpis';
 import type { Label } from '../api';
 import { getLocale } from '../i18n';
 
@@ -23,6 +32,12 @@ export const GAP = 14;
 export const HEADER = 62;
 export const FOOTER = 30;
 
+/** A measure of a calculation: what it counts, over which part of the period. */
+export type ReportMeasure = Measure & {
+  scope?: 'all' | 'period' | 'compare';
+  dateField?: string;
+  at?: 'end' | 'start';
+};
 export type Column = { key: string; label: Txt; type: 'text' | 'longtext' | 'number' | 'choice'; options?: string[] };
 export type FieldType = 'text' | 'longtext' | 'number' | 'date' | 'choice' | 'boolean' | 'list' | 'records' | 'calc';
 export type FieldDef = {
@@ -33,31 +48,81 @@ export type FieldDef = {
   options?: string[];
   columns?: Column[];
   module?: string;
-  filter?: any;
+  filter?: Cond;
   limit?: number;
-  measures?: any[];
+  measures?: ReportMeasure[];
   formula?: string;
   unit?: string;
   decimals?: number;
 };
-export type BlockType =
-  | 'heading'
-  | 'text'
-  | 'callout'
-  | 'image'
-  | 'divider'
-  | 'toc'
-  | 'field'
-  | 'stat'
-  | 'chart'
-  | 'riskMatrix'
-  | 'riskTable'
-  | 'riskMovement'
-  | 'riskMethod'
-  | 'kpis'
-  | 'records'
-  | 'maturity'
-  | 'assurance';
+export type {
+  AssuranceData,
+  BlockData,
+  BlockDataOf,
+  BlockType,
+  ChartData,
+  KpiLine,
+  MaturityData,
+  RiskData,
+  RiskMoved,
+  RiskMovement,
+  RiskRow,
+  StatData,
+} from '../../../server/src/shared';
+/** The columns of a risk table that can be switched on and off. */
+export type RiskColumn = 'rating' | 'movement' | 'threats' | 'treatment' | 'plan' | 'owner' | 'description';
+/**
+ * What the editor sets for a block. Which of these are there depends on the type of the block. The server reads the
+ * ones that choose the data and keeps the rest as it came: how a block looks is decided here.
+ */
+export type BlockOptions = {
+  // How it looks.
+  text?: Txt;
+  size?: 'xl' | 'lg' | 'md';
+  align?: 'left' | 'center';
+  muted?: boolean;
+  tone?: 'accent' | 'neutral' | 'warn';
+  fit?: 'contain' | 'cover';
+  src?: string;
+  showLabel?: boolean;
+  overflow?: 'clip' | 'continue';
+  display?: 'tiles' | 'table';
+  show?: Partial<Record<RiskColumn, boolean>>;
+  /** Of a chart: how it is drawn. Of an assurance block: what it reports on. */
+  kind?: string;
+  // What it shows.
+  source?: string;
+  field?: string;
+  metric?: string;
+  measures?: ReportMeasure[];
+  formula?: string;
+  compare?: boolean;
+  unit?: string;
+  decimals?: number;
+  good?: 'up' | 'down';
+  basis?: string;
+  kpis?: string[];
+  labelColumn?: string;
+  valueColumns?: string[];
+  valueLabels?: Record<string, string>;
+  framework?: string;
+  level?: string;
+  module?: string;
+  scope?: string;
+  at?: string;
+  filter?: Cond;
+  dateField?: string;
+  interval?: string;
+  lookback?: number;
+  groupBy?: string;
+  aggregate?: string;
+  valueField?: string;
+  ids?: string[] | null;
+  columns?: string[];
+  sort?: string;
+  dir?: string;
+  limit?: number;
+};
 export type Block = {
   id: string;
   type: BlockType;
@@ -66,7 +131,7 @@ export type Block = {
   w: number;
   h: number;
   title?: Txt;
-  options: Record<string, any>;
+  options: BlockOptions;
 };
 export type Page = { id: string; title: Txt; hideIfEmpty?: boolean; blocks: Block[] };
 export type Definition = {
@@ -76,19 +141,27 @@ export type Definition = {
   fields: FieldDef[];
   pages: Page[];
 };
-export type Period = { start: string; end: string; compareStart: string | null; compareEnd: string | null };
-export type Resolved = {
-  period: Period;
-  periodLabel: string;
-  language: 'en' | 'de';
-  title: string;
-  org: string;
-  fields: Record<string, any>;
-  blocks: Record<string, any>;
-  texts: { pages: Record<string, string>; blocks: Record<string, string>; footer: string };
-  denied: string[];
-  scale?: RiskMethod;
-};
+export type Period = ResolvedReport['period'];
+/**
+ * A report type filled with the data of a period, as the server answers it. A report published before 0.29 was
+ * stored without the risk method of its day.
+ */
+export type Resolved = Omit<ResolvedReport, 'scale'> & { scale?: RiskMethod };
+
+/**
+ * A block with its data. The server fills a block by its type, so the type of the one says what the other holds:
+ * `filled(block, d)` puts them next to each other, and a look at `type` then tells what `d` is.
+ */
+export type Filled = { [T in BlockType]: { type: T; d: BlockDataOf[T] } }[BlockType];
+export const filled = (block: Pick<Block, 'type'>, d: BlockData | undefined): Filled =>
+  ({ type: block.type, d: d ?? {} }) as Filled;
+/** A figure with what it is compared with: of a stat block, or of a field that holds a number. */
+export type Figure = Pick<StatData, 'value' | 'label'> &
+  Partial<Pick<StatData, 'previous' | 'unit' | 'decimals'>> & { good: StatData['good'] | 'none' };
+/** Why a block could not be filled, if it could not. A calculation that failed says so the same way. */
+export const errorOf = (d: BlockData | undefined): string | undefined =>
+  d && 'error' in d ? d.error || undefined : undefined;
+
 export type Branding = { accent: string; logo: string };
 export type Rect = { x: number; y: number; w: number; h: number };
 

@@ -264,7 +264,7 @@ export function Reports() {
               '-mb-px border-b-2 px-3.5 py-2 text-sm',
               tab === k
                 ? 'border-brand-600 font-medium text-brand-700 dark:text-brand-300'
-                : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200',
+                : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400',
             )}
           >
             {t(label)}
@@ -289,7 +289,7 @@ export function Reports() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b text-left text-xs text-zinc-500">
+                  <tr className="border-b text-left text-xs text-zinc-500 dark:text-zinc-400">
                     <th className="th">{t('Title')}</th>
                     <th className="th">{t('Type')}</th>
                     <th className="th">{t('Period')}</th>
@@ -309,7 +309,7 @@ export function Reports() {
                           {r.title}
                         </Link>
                       </td>
-                      <td className="td text-zinc-500">{r.type_name}</td>
+                      <td className="td text-zinc-500 dark:text-zinc-400">{r.type_name}</td>
                       <td className="td whitespace-nowrap">
                         {fmtDate(r.period_start)} {t('to')} {fmtDate(r.period_end)}
                       </td>
@@ -320,7 +320,7 @@ export function Reports() {
                           <Badge color="amber">{t('Draft')}</Badge>
                         )}
                       </td>
-                      <td className="td whitespace-nowrap text-zinc-500">
+                      <td className="td whitespace-nowrap text-zinc-500 dark:text-zinc-400">
                         {fmtDate(r.updated_at)} · {r.created_by_name}
                       </td>
                     </tr>
@@ -359,7 +359,7 @@ export function Reports() {
                     <h3 className="truncate font-semibold">{t(ty.name)}</h3>
                     {ty.builtin && <Badge>{t('Built in')}</Badge>}
                   </div>
-                  <p className="mt-0.5 text-xs text-zinc-500">
+                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                     {t(FORMATS[ty.format].label)} · {ty.pages} {t('pages')} · {ty.fields} {t('fields')}
                   </p>
                 </div>
@@ -501,7 +501,7 @@ function NewType({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
-          <p className="mt-2 text-xs text-zinc-500">
+          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
             {t(
               'Slides suit a presentation, A4 a document to read. To start from an example, duplicate a built-in type instead.',
             )}
@@ -598,7 +598,7 @@ export function PeriodFields({
               />
             </FormRow>
             {!period.compareStart && !period.compareEnd && (
-              <p className="col-span-2 -mt-1 text-xs text-zinc-500">
+              <p className="col-span-2 -mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {t('Left empty, the equally long span right before the period is used.')}
               </p>
             )}
@@ -745,7 +745,7 @@ function ListEditor({ field, rows, onChange }: { field: FieldDef; rows: any[]; o
                     : '',
                 )}
               >
-                <span className="mb-1 block text-[11px] text-zinc-500">{tx(c.label)}</span>
+                <span className="mb-1 block text-[11px] text-zinc-500 dark:text-zinc-400">{tx(c.label)}</span>
                 {c.type === 'longtext' ? (
                   <textarea
                     className="input min-h-16 text-sm"
@@ -875,13 +875,13 @@ function RecordPicker({
               checked={ids.includes(r.id)}
               onChange={(e) => setIds(e.target.checked ? [...ids, r.id] : ids.filter((x) => x !== r.id))}
             />
-            <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{r.ref}</span>
+            <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{r.ref}</span>
             <span className="min-w-0 flex-1 truncate">{r.title}</span>
             {ids.includes(r.id) && <span className="text-xs text-zinc-400">{ids.indexOf(r.id) + 1}</span>}
           </label>
         ))}
         {list.data && !list.data.items.length && (
-          <p className="p-4 text-center text-sm text-zinc-500">{t('Nothing found')}</p>
+          <p className="p-4 text-center text-sm text-zinc-500 dark:text-zinc-400">{t('Nothing found')}</p>
         )}
       </div>
     </Modal>
@@ -964,7 +964,7 @@ function FieldInput({
     return (
       <div>
         <div className="label">{tx(field.label)}</div>
-        {field.help && <p className="-mt-1 mb-2 text-xs text-zinc-500">{tx(field.help)}</p>}
+        {field.help && <p className="-mt-1 mb-2 text-xs text-zinc-500 dark:text-zinc-400">{tx(field.help)}</p>}
         <ListEditor field={field} rows={Array.isArray(value) ? value : []} onChange={onChange} />
       </div>
     );
@@ -973,9 +973,9 @@ function FieldInput({
     return (
       <div>
         <div className="label">{tx(field.label)}</div>
-        {field.help && <p className="-mt-1 mb-2 text-xs text-zinc-500">{tx(field.help)}</p>}
+        {field.help && <p className="-mt-1 mb-2 text-xs text-zinc-500 dark:text-zinc-400">{tx(field.help)}</p>}
         <div className="rounded-lg border p-2.5 text-sm">
-          <div className="mb-1.5 flex items-center gap-2 text-xs text-zinc-500">
+          <div className="mb-1.5 flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             {resolved?.chosen ? t('Chosen by hand') : t('Chosen automatically')} · {rows.length}
             <Button size="sm" className="ml-auto" onClick={() => setPicking(true)}>
               {t('Choose')}
@@ -1010,7 +1010,7 @@ function FieldInput({
             {resolved?.value ?? '–'}
             {resolved?.unit ? ` ${resolved.unit}` : ''}
           </span>
-          <span className="ml-2 text-xs text-zinc-500">{t('Calculated from the data')}</span>
+          <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">{t('Calculated from the data')}</span>
         </div>
       </div>
     );

@@ -57,7 +57,7 @@ The linter is [Oxlint](https://oxc.rs/docs/guide/usage/linter) with type informa
 | Error | Stops continuous integration. `npm run lint` shows only these. |
 | Warning | Known debt, listed in the configuration with its reason. `npm run lint:all` shows these too, and so does an editor with the Oxc extension. |
 
-`any` is such a debt. It is a warning in general and an error where the code is free of it: `server/src/services` and `server/src/db.ts`. The routes and the web app follow.
+`any` is such a debt. It is a warning in general and an error where the code is free of it: `server/src/services`, `server/src/db.ts`, and the routes with what checks their requests (`server/src/routes`, `auth.ts`, `access.ts`, `schemas.ts`, `validation.ts`). A request has the types of the schema of its route, so a route needs no cast to read one. The first of the web app is free of it as well: the report builder (`web/src/report`), the public form and a few files more. The pages follow, and the list in `.oxlintrc.json` grows with them.
 
 A promise that is started and left alone on purpose is marked with `void`, as in `void qc.invalidateQueries(...)`. To switch a rule off for one line, write the reason next to it:
 
@@ -115,7 +115,9 @@ A failed test leaves a trace in `e2e/results`, which replays it step by step: `n
 | `public-form.spec.ts` | A supplier fills in, signs and submits a form without an account |
 | `language.spec.ts` | Switching to German |
 | `error-card.spec.ts` | The card for a page that fails to render, and for a tab from before an update |
-| `accessibility.spec.ts` | An [axe](https://github.com/dequelabs/axe-core) scan of the sign-in page, the dashboard and a record page. A finding rated serious or critical fails. Other pages are not scanned. |
+| `accessibility.spec.ts` | An [axe](https://github.com/dequelabs/axe-core) scan of every page, in the light and in the dark theme. A finding rated serious or critical fails. |
+
+The accessibility scan opens every page a signed-in administrator can reach, a list and a record of each register, each tab of the settings, and the three pages for people without an account. It runs in Chromium only, because what axe reads hardly depends on the engine and two hundred pages take a few minutes. It does not open what is behind a click (a dialog, a menu, a tab without an address of its own), and it reads each page at one window size. A new page is one line in the list at the top of `accessibility.spec.ts`. A rule that is left out for a page stands there with its reason: at present the contrast on the two pages that draw a report in the colours of the reports, and on the settings tab that shows the heat map of the risk method.
 
 When you add a test:
 
@@ -136,7 +138,8 @@ The integrations (Microsoft 365, d.3, TOPdesk, Tenable) and mail are not exercis
 | `server/src/routes/` | HTTP routes by topic |
 | `server/src/services/` | The logic behind them |
 | `server/src/schemas.ts`, `server/src/validation.ts` | What a route expects: the pieces of a schema that more than one route uses, and the check of a request against the schema of its route |
-| `server/src/openapi.ts` | The OpenAPI description: written from the schemas of the routes that have one, and by hand for the others. A test fails when a route is missing from it. |
+| `server/src/openapi.ts` | The OpenAPI description: every operation is written from the schema of its route. What is said once for all of them is here: the groups, how to sign in, and the shapes more than one route answers with. A test fails when a route is missing from it. |
+| `server/src/shared.ts` | What the API answers with, as types that the server and the web app both read: a change to an answer is a type error where a page uses it. Types only, and no import of its own, because the web app reads it too. |
 | `server/src/mcp.ts` | The MCP endpoint and its tools |
 | `server/src/access.ts`, `server/src/services/acl.ts` | The access rules: the request hook, and the rule logic |
 | `server/test/` | Tests |
@@ -199,7 +202,7 @@ What to know when writing one:
 - The schema is checked before the handler looks whether the thing asked for exists, and before it looks at the permission (`need`). A request of the wrong kind for a record or a link that does not exist answers 400, a proper one 404. Somebody who is signed in without the permission gets 400 for a request of the wrong kind and 403 for a proper one: the message says no more than the API reference does.
 - A permission that depends on what was sent, such as the register named in the body, is still checked in the handler, after the schema.
 - A request without any body is read as an empty one (`{}`) where the body of the route requires nothing, so a call such as `POST …/snapshots` works with or without one. Where the body requires a property, the answer names the first: `name is required`. A body that is there and is no object is refused in both cases.
-- `Text(max)` is text that must be there. Cutting off the spaces around it is the handler's part (`trim()`), which a schema cannot do. `Nullable(...)` is for a field the web app sends as `null` when somebody emptied it, and `Emptyable(...)` where empty text has emptied it so far as well. `Loose()` is text that may be left out or be `null`, and `Ids(...)` a list of ids.
+- `Text(max)` is text that must be there. Cutting off the spaces around it is the handler's part (`trim()`), which a schema cannot do. `Nullable(...)` is for a field the web app sends as `null` when somebody emptied it, and `Emptyable(...)` where empty text has emptied it so far as well. `Loose()` is text that may be left out or be `null`, `Ids(...)` a list of ids, and `OneOf(words, description)` one of a fixed list of words, which the answer to a wrong one then names.
 - Two shapes that more than one part of the application takes are in `schemas.ts` as well: `audience` (the groups, users and people outside the organisation something goes to, as properties to put among those of a body) and `Reference` (a document or an object in another system). A route that makes something says `answers: created()`, so the API reference lists 201.
 - A check with words of its own stays where it is, in the handler or in the service behind it, and the schema then only says the kind: the sign-in page sends an address as it was typed and gets `Enter an email address` for one that is none, so its schema says text, not `Email`. A backup schedule says `weekday` is a whole number, and the service goes on saying `weekday is 0 (Sunday) to 6`. Put the range into the `description`, so the API reference has it too.
 - Before you make a value strict, look at what the route did with it so far and at the tests that hold it to that. A page size out of its range is capped, not refused, and a user is switched off by `false`, `0` or empty text alike: the schema names those kinds, and the handler reads them as before.
@@ -216,7 +219,7 @@ What to know when writing one:
 - Provisioning (`routes/scim.ts`) is the one place that is not for a signed-in user and still not for everybody: it asks for a token of its own in a hook of its own, which runs before a request is checked, and it answers in the error format of SCIM. Its routes have schemas without a `summary`, so they stay out of the API reference.
 - Answers get no schema. The server would drop every property of an answer that the schema does not name, without a word. What a route answers with can be said for the reader of the API reference alone, in `answers`: `answers: { 302: 'Redirect' }`, or `{ 200: { description: 'Token', schema: … } }` to show a shape. The server neither checks an answer against it nor cuts anything from one. Left out, the reference says "Result". `shape('Record')` stands for a shape that `openapi.ts` describes once for all routes, and `produces: ['text/csv']` says that the answer is a file of that kind.
 
-The routes that do not have a schema yet are described by hand in `server/src/openapi.ts`. When you give one a schema, take its entry out there. The test `server/test/openapi.test.ts` compares the description with the registered routes in both directions, fails when a route is described in both places, and counts the routes with a body that no schema checks: that number may only fall.
+No route is described by hand: `server/src/openapi.ts` holds no operation of its own. The test `server/test/openapi.test.ts` compares the description with the registered routes in both directions, fails when a route under `/api/` has no `summary`, and fails when the description shows a body for a route whose schema names none.
 
 ### Adding a page
 
@@ -224,6 +227,7 @@ The routes that do not have a schema yet are described by hand in `server/src/op
 2. Register it there with `lazy()`, as the others are. The browser then fetches it when somebody opens it. Only sign-in, the dashboard, My work, the registers and a record are part of the first download, because almost every visit opens one of them.
 3. A piece that an always-loaded page shows as well, such as a tile on the dashboard or a card on a record, belongs in `web/src/components/`. If the dashboard imports it from the file of a page, that whole page is part of the first download again. The test `web/src/first-download.test.ts` fails and names both files. A type is imported with `import type`, which the build removes.
 4. Add the German texts to `web/src/i18n.de.ts`. A test fails when one is missing.
+5. Describe what the page reads from the API in `server/src/shared.ts`, let the server answer with that type, and read it with `api<TheType>('/api/…')`. An answer that is not described is `any` in the browser, and nothing notices when it changes.
 
 The build prints the size of every file and warns above 600 kB. React, the router and the query cache are in a file of their own (`vendor`), which keeps its name as long as those libraries stay the same, so browsers do not fetch it again after an update.
 

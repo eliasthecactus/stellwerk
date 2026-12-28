@@ -16,13 +16,16 @@ export function EvidenceUseCard({ rec }: { rec: Rec }) {
     <Card
       title={t('What it proves')}
       actions={
-        <Link to="/evidence-reuse" className="text-xs text-zinc-500 hover:text-brand-600 dark:hover:text-brand-400">
+        <Link
+          to="/evidence-reuse"
+          className="text-xs text-zinc-500 hover:text-brand-600 dark:hover:text-brand-400 dark:text-zinc-400"
+        >
           {t('All evidence')}
         </Link>
       }
     >
       {data.controls.length === 0 ? (
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
           {t('Not linked to a control yet. Add a link with the relation "evidence for".')}
         </p>
       ) : (
@@ -36,7 +39,7 @@ export function EvidenceUseCard({ rec }: { rec: Rec }) {
             <div key={f.key}>
               <Link
                 to={`/frameworks/${f.key}`}
-                className="text-xs font-medium text-zinc-500 hover:text-brand-600 dark:hover:text-brand-400"
+                className="text-xs font-medium text-zinc-500 hover:text-brand-600 dark:hover:text-brand-400 dark:text-zinc-400"
               >
                 {f.name}
               </Link>

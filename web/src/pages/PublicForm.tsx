@@ -5,7 +5,8 @@ import { api, errorText, ApiError } from '../api';
 import { Logo, usePublicBranding } from '../branding';
 import { setLocale, t, fmtDate, fmtDateTime } from '../i18n';
 import { Button, FormRow, Spinner, cx } from '../components/ui';
-import { AnswerList, type FormField } from './Forms';
+import { AnswerList } from './Forms';
+import type { FormAnswer, FormQuestion, PublicFormView } from '../../../server/src/shared';
 
 function SignaturePad({ onChange }: { onChange: (dataUrl: string) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -75,9 +76,20 @@ function SignaturePad({ onChange }: { onChange: (dataUrl: string) => void }) {
   );
 }
 
-function Question({ q, value, onChange }: { q: FormField; value: any; onChange: (v: any) => void }) {
+function Question({
+  q,
+  value,
+  onChange,
+}: {
+  q: FormQuestion;
+  value: FormAnswer | undefined;
+  onChange: (v: FormAnswer) => void;
+}) {
+  // What a text field, a number field or a list shows: the answer if it is text or a number, else nothing.
+  const typed = typeof value === 'string' || typeof value === 'number' ? value : '';
+  const ticked = Array.isArray(value) ? value : [];
   const choice = (opt: string, multi: boolean) => {
-    const on = multi ? (value || []).includes(opt) : value === opt;
+    const on = multi ? ticked.includes(opt) : value === opt;
     return (
       <label
         key={opt}
@@ -90,9 +102,7 @@ function Question({ q, value, onChange }: { q: FormField; value: any; onChange: 
           type={multi ? 'checkbox' : 'radio'}
           className="accent-brand-600"
           checked={on}
-          onChange={() =>
-            onChange(multi ? (on ? value.filter((x: string) => x !== opt) : [...(value || []), opt]) : opt)
-          }
+          onChange={() => onChange(multi ? (on ? ticked.filter((x) => x !== opt) : [...ticked, opt]) : opt)}
         />
         {opt}
       </label>
@@ -100,10 +110,10 @@ function Question({ q, value, onChange }: { q: FormField; value: any; onChange: 
   };
   switch (q.type) {
     case 'textarea':
-      return <textarea className="input" rows={4} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
+      return <textarea className="input" rows={4} value={typed} onChange={(e) => onChange(e.target.value)} />;
     case 'select':
       return (
-        <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+        <select className="input" value={typed} onChange={(e) => onChange(e.target.value || null)}>
           <option value="">—</option>
           {q.options!.map((o) => (
             <option key={o}>{o}</option>
@@ -117,10 +127,12 @@ function Question({ q, value, onChange }: { q: FormField; value: any; onChange: 
     case 'yesno':
       return (
         <div className="flex gap-2">
-          {[
-            [true, t('Yes')],
-            [false, t('No')],
-          ].map(([v, label]) => (
+          {(
+            [
+              [true, t('Yes')],
+              [false, t('No')],
+            ] as const
+          ).map(([v, label]) => (
             <button
               key={String(v)}
               type="button"
@@ -132,7 +144,7 @@ function Question({ q, value, onChange }: { q: FormField; value: any; onChange: 
                   : 'border-zinc-300 hover:bg-zinc-50',
               )}
             >
-              {label as string}
+              {label}
             </button>
           ))}
         </div>
@@ -142,39 +154,41 @@ function Question({ q, value, onChange }: { q: FormField; value: any; onChange: 
         <input
           className="input"
           type="number"
-          value={value ?? ''}
+          value={typed}
           onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
         />
       );
     case 'date':
-      return (
-        <input className="input" type="date" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} />
-      );
+      return <input className="input" type="date" value={typed} onChange={(e) => onChange(e.target.value || null)} />;
     default:
       return (
         <input
           className="input"
           type={q.type === 'email' ? 'email' : 'text'}
-          value={value ?? ''}
+          value={typed}
           onChange={(e) => onChange(e.target.value)}
         />
       );
   }
 }
 
+const Broken = ({ text }: { text: string }) => (
+  <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 text-center text-zinc-600">{text}</div>
+);
+
 /** The page a supplier sees. It needs no account, only the personal link. */
 export function PublicForm() {
   const { token } = useParams();
-  const [view, setView] = useState<any>(null);
+  const [view, setView] = useState<PublicFormView | null>(null);
   const [error, setError] = useState('');
-  const [answers, setAnswers] = useState<Record<string, any>>({});
+  const [answers, setAnswers] = useState<Record<string, FormAnswer>>({});
   const [name, setName] = useState('');
   const [image, setImage] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const branding = usePublicBranding();
   const load = () =>
-    api(`/api/public/forms/${token}`)
+    api<PublicFormView>(`/api/public/forms/${token}`)
       .then((v) => {
         setLocale(v.locale);
         setView(v);
@@ -186,14 +200,11 @@ export function PublicForm() {
     document.documentElement.classList.remove('dark');
     void load();
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (error)
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 text-center text-zinc-600">
-        {error}
-      </div>
-    );
+  if (error) return <Broken text={error} />;
   if (!view) return <Spinner />;
   const form = view.form;
+  // A copy whose form cannot be read has nothing to show.
+  if (!form) return <Broken text={t('This link is not valid')} />;
   const done = view.status === 'submitted';
   const saveDraft = async () => {
     setBusy(true);
@@ -273,7 +284,7 @@ export function PublicForm() {
                 </p>
               )}
               <div className="mt-6 space-y-5">
-                {form.fields.map((q: FormField, i: number) => {
+                {form.fields.map((q, i) => {
                   if (q.type === 'section')
                     return (
                       <h2 key={i} className="border-b pt-3 pb-2 text-base font-semibold">
@@ -295,8 +306,8 @@ export function PublicForm() {
                     >
                       <Question
                         q={q}
-                        value={answers[q.key!]}
-                        onChange={(v) => setAnswers((a) => ({ ...a, [q.key!]: v }))}
+                        value={answers[q.key]}
+                        onChange={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))}
                       />
                     </FormRow>
                   );

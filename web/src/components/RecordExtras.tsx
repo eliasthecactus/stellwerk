@@ -65,7 +65,7 @@ export function GapsCard({ rec }: { rec: Rec }) {
       }
     >
       {data.length === 0 ? (
-        <p className="flex items-center gap-2 p-5 text-sm text-zinc-500">
+        <p className="flex items-center gap-2 p-5 text-sm text-zinc-500 dark:text-zinc-400">
           <CheckCircle2 className="size-4 text-emerald-500" />
           {t('The checks found nothing.')}
         </p>
@@ -175,7 +175,7 @@ export function EvidenceModal({
             <FileText className="size-4 shrink-0 text-zinc-400" />
             <span className="min-w-0 flex-1">
               <span className="block truncate">{doc.title}</span>
-              <span className="block truncate text-xs text-zinc-500">
+              <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
                 {[
                   doc.meta.version && `${t('Version')} ${doc.meta.version}`,
                   changedOn(doc) && `${t('changed on')} ${fmtDate(changedOn(doc))}`,
@@ -255,7 +255,7 @@ export function EvidenceModal({
             />
           </FormRow>
         )}
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
           {t(
             d3 || doc
               ? 'Files can be attached to the evidence record afterwards.'
@@ -298,7 +298,7 @@ export function ControlAssuranceCard({ rec }: { rec: Rec }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-sm">
           <Badge color={color}>{t(label)}</Badge>
           {rec.data.last_tested && (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
               {t('Last tested')} {fmtDate(rec.data.last_tested)}
             </span>
           )}
@@ -306,7 +306,9 @@ export function ControlAssuranceCard({ rec }: { rec: Rec }) {
             <span
               className={cx(
                 'text-xs',
-                rec.data.next_test < today ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500',
+                rec.data.next_test < today
+                  ? 'font-medium text-red-600 dark:text-red-400'
+                  : 'text-zinc-500 dark:text-zinc-400',
               )}
             >
               {t('Next test')} {fmtDate(rec.data.next_test)}
@@ -323,7 +325,7 @@ export function ControlAssuranceCard({ rec }: { rec: Rec }) {
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{e.data.description || e.title}</span>
-                    <span className="block text-xs text-zinc-500">
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">
                       {e.ref} · {fmtDate(e.data.collected_on)}
                       {e.data.valid_until ? ` · ${t('valid until')} ${fmtDate(e.data.valid_until)}` : ''}
                     </span>
@@ -364,7 +366,7 @@ export function ControlAssuranceCard({ rec }: { rec: Rec }) {
               <li key={name} className="px-5 py-2.5 text-sm">
                 <Link
                   to={`/frameworks/${reqs[0].framework_key}`}
-                  className="text-xs font-medium text-zinc-500 hover:text-brand-600 dark:hover:text-brand-400"
+                  className="text-xs font-medium text-zinc-500 hover:text-brand-600 dark:hover:text-brand-400 dark:text-zinc-400"
                 >
                   {name}
                 </Link>
@@ -415,7 +417,7 @@ export function PolicyAcknowledgementCard({ rec }: { rec: Rec }) {
           }
         >
           {data.campaigns.length === 0 ? (
-            <p className="p-5 text-sm text-zinc-500">
+            <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">
               {data.versions.some((v: any) => v.state === 'current')
                 ? t('Nobody has been asked to confirm this policy yet.')
                 : t('A policy can be sent for acknowledgement once a version is in force.')}

@@ -94,7 +94,7 @@ export class ErrorBoundary extends Component<Props, State> {
             )}
           </div>
           {message && (
-            <details className="mt-5 text-xs text-zinc-500">
+            <details className="mt-5 text-xs text-zinc-500 dark:text-zinc-400">
               <summary className="cursor-pointer select-none">{t('Technical details')}</summary>
               <pre className="mt-2 max-h-60 overflow-auto rounded-lg bg-zinc-50 p-3 font-mono break-words whitespace-pre-wrap dark:bg-zinc-800/60">
                 {message}

@@ -9,14 +9,18 @@
 import {
   blockRect,
   contentRect,
+  errorOf,
+  filled,
   fmtNumber,
   tx,
   TYPE,
   type Block,
+  type BlockData,
   type Definition,
   type Page,
   type Rect,
   type Resolved,
+  type RiskRow,
 } from './model';
 
 export const PAD = 14;
@@ -32,7 +36,7 @@ export type TableColumn = {
   align?: 'right' | 'center';
   kind?: 'score' | 'move' | 'n' | 'progress' | 'status';
 };
-export type TableModel = { columns: TableColumn[]; rows: string[][]; raw?: any[] };
+export type TableModel = { columns: TableColumn[]; rows: string[][] };
 export type Placed = {
   block: Block;
   rect: Rect;
@@ -61,24 +65,24 @@ export const linesOf = (text: string, width: number, font: number) =>
 const tr = (lang: string, en: string, de: string) => (lang === 'de' ? de : en);
 
 /** The table a block shows, if it shows one. Risk tables, KPI tables, lists and record lists all go through here. */
-export function tableOf(block: Block, d: any, lang: string): TableModel | null {
-  if (!d || d.error) return null;
+export function tableOf(block: Block, data: BlockData | undefined, lang: string): TableModel | null {
+  if (!data || errorOf(data)) return null;
   const o = block.options ?? {};
-  if (block.type === 'records' || (block.type === 'field' && d.type === 'records')) {
-    const t = block.type === 'records' ? d : d.table;
+  const f = filled(block, data);
+  const records = f.type === 'records' ? f.d : f.type === 'field' && f.d.type === 'records' ? f.d.table : null;
+  if (records)
     return {
-      columns: (t.columns ?? []).map((c: any) => ({
+      columns: (records.columns ?? []).map((c) => ({
         key: c.key,
         label: c.label,
         weight: c.key === 'ref' ? 0.9 : c.long ? 3 : 1.2,
       })),
-      rows: (t.rows ?? []).map((r: any) => r.cells),
+      rows: (records.rows ?? []).map((r) => r.cells),
     };
-  }
-  if (block.type === 'field' && d.type === 'list') {
-    const cols = d.columns ?? [];
+  if (f.type === 'field' && f.d.type === 'list') {
+    const cols = f.d.columns ?? [];
     return {
-      columns: cols.map((c: any) => ({
+      columns: cols.map((c) => ({
         key: c.key,
         label: c.label,
         weight: c.type === 'longtext' ? 3 : c.type === 'number' ? 0.8 : c.type === 'choice' ? 1 : 1.8,
@@ -90,18 +94,16 @@ export function tableOf(block: Block, d: any, lang: string): TableModel | null {
               ? 'status'
               : undefined,
       })),
-      rows: (d.rows ?? []).map((r: any) =>
-        cols.map((c: any) =>
-          c.type === 'number'
-            ? r[c.key] === null || r[c.key] === undefined
-              ? ''
-              : fmtNumber(r[c.key])
-            : String(r[c.key] ?? ''),
-        ),
+      rows: (f.d.rows ?? []).map((r) =>
+        cols.map((c) => {
+          const v = r[c.key];
+          if (c.type !== 'number') return String(v ?? '');
+          return v === null || v === undefined ? '' : fmtNumber(typeof v === 'number' ? v : null);
+        }),
       ),
     };
   }
-  if (block.type === 'riskTable') {
+  if (f.type === 'riskTable') {
     const show = { rating: true, movement: true, ...o.show };
     const columns: TableColumn[] = [
       { key: 'n', label: '#', weight: 0.35, kind: 'n', align: 'center' },
@@ -127,11 +129,9 @@ export function tableOf(block: Block, d: any, lang: string): TableModel | null {
     if (show.plan)
       columns.push({ key: 'plan', label: tr(lang, 'What we do about it', 'Was wir dagegen tun'), weight: 3 });
     if (show.owner) columns.push({ key: 'owner', label: tr(lang, 'Owner', 'Verantwortlich'), weight: 1.2 });
-    const rows = d.rows ?? [];
     return {
-      raw: rows,
       columns,
-      rows: rows.map((r: any) =>
+      rows: (f.d.rows ?? []).map((r) =>
         columns.map((c) =>
           c.key === 'n'
             ? String(r.n)
@@ -145,15 +145,13 @@ export function tableOf(block: Block, d: any, lang: string): TableModel | null {
                   : '–'
                 : c.key === 'movement'
                   ? r.movement
-                  : String(r[c.key] ?? ''),
+                  : String(r[c.key as keyof RiskRow] ?? ''),
         ),
       ),
     };
   }
-  if (block.type === 'kpis' && o.display === 'table') {
-    const rows = d.rows ?? [];
+  if (f.type === 'kpis' && o.display === 'table')
     return {
-      raw: rows,
       columns: [
         { key: 'name', label: tr(lang, 'Key figure', 'Kennzahl'), weight: 3 },
         { key: 'value', label: tr(lang, 'Value', 'Wert'), weight: 1, align: 'right' },
@@ -161,7 +159,7 @@ export function tableOf(block: Block, d: any, lang: string): TableModel | null {
         { key: 'target', label: tr(lang, 'Target', 'Ziel'), weight: 1, align: 'right' },
         { key: 'status', label: tr(lang, 'Status', 'Status'), weight: 0.9, kind: 'status' },
       ],
-      rows: rows.map((k: any) => [
+      rows: (f.d.rows ?? []).map((k) => [
         k.name,
         fmtNumber(k.value, k.decimals, k.unit),
         fmtNumber(k.previous, k.decimals, k.unit),
@@ -175,17 +173,14 @@ export function tableOf(block: Block, d: any, lang: string): TableModel | null {
               : '',
       ]),
     };
-  }
-  if (block.type === 'assurance' && d.kind === 'acknowledgements') {
+  if (f.type === 'assurance' && f.d.kind === 'acknowledgements')
     return {
-      raw: d.rows,
       columns: [
         { key: 'title', label: tr(lang, 'Policy', 'Richtlinie'), weight: 3 },
         { key: 'rate', label: tr(lang, 'Confirmed', 'Bestätigt'), weight: 1.6, kind: 'progress', align: 'right' },
       ],
-      rows: (d.rows ?? []).map((r: any) => [`${r.title}${r.version ? ` v${r.version}` : ''}`, String(r.rate)]),
+      rows: (f.d.rows ?? []).map((r) => [`${r.title}${r.version ? ` v${r.version}` : ''}`, String(r.rate)]),
     };
-  }
   return null;
 }
 
@@ -209,20 +204,26 @@ export const KPI_TILE = { w: 228, h: 112 };
 export const tilesPerRow = (width: number) => Math.max(1, Math.floor((width + 12) / (KPI_TILE.w + 12)));
 
 /** What a block is made of when it can be split: a fixed head and one height per row, paragraph or row of tiles. */
-function pieces(block: Block, d: any, inner: number, lang: string): { head: number; heights: number[] } | null {
-  const table = tableOf(block, d, lang);
+function pieces(
+  block: Block,
+  data: BlockData | undefined,
+  inner: number,
+  lang: string,
+): { head: number; heights: number[] } | null {
+  const table = tableOf(block, data, lang);
   if (table) {
     const widths = columnWidths(table.columns, inner);
     return { head: TABLE_HEAD, heights: table.rows.map((r) => rowHeight(r, widths)) };
   }
-  if (block.type === 'text')
-    return { head: 0, heights: paragraphsOf(d?.text ?? '').map((p) => paragraphHeight(p, inner)) };
-  if (block.type === 'field' && d?.type === 'longtext')
-    return { head: 0, heights: paragraphsOf(d.value ?? '').map((p) => paragraphHeight(p, inner)) };
-  if (block.type === 'kpis' && d?.rows)
+  const f = filled(block, data);
+  if (f.type === 'text')
+    return { head: 0, heights: paragraphsOf(f.d.text ?? '').map((p) => paragraphHeight(p, inner)) };
+  if (f.type === 'field' && f.d.type === 'longtext')
+    return { head: 0, heights: paragraphsOf(f.d.value ?? '').map((p) => paragraphHeight(p, inner)) };
+  if (f.type === 'kpis' && f.d.rows)
     return {
       head: 0,
-      heights: Array.from({ length: Math.ceil(d.rows.length / tilesPerRow(inner)) }, () => KPI_TILE.h + 12),
+      heights: Array.from({ length: Math.ceil(f.d.rows.length / tilesPerRow(inner)) }, () => KPI_TILE.h + 12),
     };
   return null;
 }
@@ -231,28 +232,41 @@ const CARDLESS = ['heading', 'text', 'divider', 'image', 'callout'];
 export const padOf = (block: Block) => (CARDLESS.includes(block.type) ? 0 : PAD);
 
 /** Whether a block has nothing to show, used to leave out pages that would be empty. */
-export function isEmpty(block: Block, d: any): boolean | null {
+export function isEmpty(block: Block, data: BlockData | undefined): boolean | null {
   if (['heading', 'divider', 'image', 'toc', 'stat'].includes(block.type)) return null;
-  if (!d || d.error) return true;
-  if (block.type === 'text' || block.type === 'callout')
-    return block.options?.text &&
-      /\{\{/.test(typeof block.options.text === 'string' ? block.options.text : block.options.text.en)
-      ? !String(d.text ?? '').trim()
-      : null;
-  if (block.type === 'field')
-    return d.type === 'list'
-      ? !d.rows?.length
-      : d.type === 'records'
-        ? !d.table?.rows?.length
-        : d.type === 'missing'
-          ? true
-          : d.value === null || d.value === undefined || d.value === '';
-  if (block.type === 'riskMovement')
-    return !(d.added?.length || d.worsened?.length || d.improved?.length || d.closed?.length);
-  if (block.type === 'chart') return !d.categories?.length;
-  if (block.type === 'assurance')
-    return d.kind === 'acknowledgements' ? !d.rows?.length : d.kind === 'gaps' ? false : !d.applicable;
-  return !d.rows?.length;
+  if (!data || errorOf(data)) return true;
+  const f = filled(block, data);
+  switch (f.type) {
+    case 'text':
+    case 'callout': {
+      // A text that only repeats what is typed into the layout is never empty. One that shows a field can be.
+      const text = block.options?.text;
+      return text && /\{\{/.test(typeof text === 'string' ? text : text.en) ? !String(f.d.text ?? '').trim() : null;
+    }
+    case 'field':
+      return f.d.type === 'list'
+        ? !f.d.rows?.length
+        : f.d.type === 'records'
+          ? !f.d.table?.rows?.length
+          : f.d.type === 'missing'
+            ? true
+            : f.d.value === null || f.d.value === undefined || f.d.value === '';
+    case 'riskMovement':
+      return !(f.d.added?.length || f.d.worsened?.length || f.d.improved?.length || f.d.closed?.length);
+    case 'chart':
+      return !f.d.categories?.length;
+    case 'assurance':
+      return f.d.kind === 'acknowledgements' ? !f.d.rows?.length : f.d.kind === 'gaps' ? false : !f.d.applicable;
+    case 'riskMatrix':
+    case 'riskTable':
+    case 'kpis':
+    case 'records':
+    case 'maturity':
+      return !f.d.rows?.length;
+    default:
+      // The risk method is drawn from the settings and has no rows of its own.
+      return true;
+  }
 }
 
 export function layout(def: Definition, data: Resolved, opts: { all?: boolean } = {}): RPage[] {

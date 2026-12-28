@@ -212,7 +212,9 @@ export default function Docs() {
         </div>
         {results ? (
           <div className="space-y-1">
-            {results.length === 0 && <p className="px-2.5 py-1 text-sm text-zinc-500">{t('Nothing found.')}</p>}
+            {results.length === 0 && (
+              <p className="px-2.5 py-1 text-sm text-zinc-500 dark:text-zinc-400">{t('Nothing found.')}</p>
+            )}
             {results.map((r) => (
               <Link
                 key={r.page.path}
@@ -221,8 +223,12 @@ export default function Docs() {
                 className="block rounded-md px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
               >
                 <span className="block text-sm font-medium">{r.page.title}</span>
-                <span className="block text-[11px] text-zinc-400">{r.page.section}</span>
-                {r.snippet && <span className="mt-0.5 line-clamp-2 block text-xs text-zinc-500">{r.snippet}</span>}
+                <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">{r.page.section}</span>
+                {r.snippet && (
+                  <span className="mt-0.5 line-clamp-2 block text-xs text-zinc-500 dark:text-zinc-400">
+                    {r.snippet}
+                  </span>
+                )}
               </Link>
             ))}
           </div>
@@ -230,7 +236,7 @@ export default function Docs() {
           <nav aria-label={t('Documentation')} className="hidden lg:block">
             {sections.map((s) => (
               <div key={s.title} className="mb-4">
-                <div className="mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+                <div className="mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
                   {s.title}
                 </div>
                 <div className="space-y-0.5">{s.pages.map(item)}</div>
@@ -270,7 +276,7 @@ export default function Docs() {
           />
         ) : (
           <>
-            <p className="mb-2 text-xs font-medium text-zinc-400">{page.section}</p>
+            <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">{page.section}</p>
             <article ref={article} className="docs" onClick={onClick} dangerouslySetInnerHTML={{ __html: doc.html }} />
             <div className="no-print mt-10 grid gap-3 border-t pt-5 sm:grid-cols-2">
               {prev ? (
@@ -280,7 +286,7 @@ export default function Docs() {
                 >
                   <ArrowLeft className="size-4 shrink-0 text-zinc-400" />
                   <span className="min-w-0">
-                    <span className="block text-xs text-zinc-500">{t('Previous')}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t('Previous')}</span>
                     <span className="block truncate font-medium">{prev.title}</span>
                   </span>
                 </Link>
@@ -293,7 +299,7 @@ export default function Docs() {
                   className="card flex items-center justify-end gap-3 px-4 py-3 text-right text-sm hover:border-brand-400"
                 >
                   <span className="min-w-0">
-                    <span className="block text-xs text-zinc-500">{t('Next')}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t('Next')}</span>
                     <span className="block truncate font-medium">{next.title}</span>
                   </span>
                   <ArrowRight className="size-4 shrink-0 text-zinc-400" />
@@ -307,7 +313,7 @@ export default function Docs() {
       {doc && doc.headings.length > 1 && (
         <aside className="no-print hidden w-52 shrink-0 xl:block">
           <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
-            <div className="mb-2 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+            <div className="mb-2 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
               {t('On this page')}
             </div>
             <ul className="space-y-1 border-l text-sm">
@@ -316,7 +322,7 @@ export default function Docs() {
                   <a
                     href={`#${h.id}`}
                     className={cx(
-                      '-ml-px block border-l border-transparent py-0.5 text-zinc-500 hover:border-brand-500 hover:text-brand-700 dark:hover:text-brand-300',
+                      '-ml-px block border-l border-transparent py-0.5 text-zinc-500 hover:border-brand-500 hover:text-brand-700 dark:hover:text-brand-300 dark:text-zinc-400',
                       h.level === 3 ? 'pl-6 text-xs' : 'pl-3',
                     )}
                   >

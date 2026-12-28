@@ -162,17 +162,17 @@ export function DocumentControlCard({ rec }: { rec: Rec }) {
           {data.status === 'review' && ` ${t('Version')} ${data.working.version ?? '—'} ${t('is in review.')}`}
         </p>
         {lastConfirm && data.status === 'approved' && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Confirmed without change')} {fmtDate(lastConfirm.decided_at)} · {lastConfirm.decided_by_name}
           </p>
         )}
         {open.length > 0 && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Waiting for')} {open.map((r) => r.assignee ?? r.group_name).join(', ')}
           </p>
         )}
         {data.status === 'review' && !data.can.approve && data.blocked && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t(
               data.blocked === 'four_eyes'
                 ? 'Somebody other than the last author approves this version.'
@@ -196,7 +196,7 @@ export function DocumentControlCard({ rec }: { rec: Rec }) {
                     {p.kind === 'group' ? ` (${t('group')})` : ''}
                   </span>
                   {p.by && (
-                    <span className="text-zinc-500">
+                    <span className="text-zinc-500 dark:text-zinc-400">
                       {p.kind === 'group' ? `${p.by} · ` : ''}
                       {fmtDateTime(p.at!)}
                     </span>
@@ -304,7 +304,7 @@ export function DocumentControlCard({ rec }: { rec: Rec }) {
               >
                 <span className="w-12 shrink-0 font-medium">{v.version || '—'}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs text-zinc-500">
+                  <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
                     {fmtDate(v.effective_from ?? v.created_at)}
                     {v.approved_by ? ` · ${v.approved_by}` : ''}
                     {v.major ? '' : ` · ${t('minor')}`}
@@ -512,7 +512,7 @@ function ApproveModal({
           )}
         </p>
         {terms && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t(
               'Number, note and date were set by the first approver. To change them, send the document back to draft.',
             )}
@@ -686,7 +686,7 @@ function VersionModal({
       title={`${rec.ref} ${version.version || '—'} · ${fmtDate(version.effective_from ?? version.created_at)}`}
       onClose={onClose}
     >
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
         <Badge color={STATE[version.state][1]}>{t(STATE[version.state][0])}</Badge>
         {version.approved_by && (
           <span>
@@ -699,7 +699,10 @@ function VersionModal({
           </span>
         )}
         {version.attachment_id && (
-          <a className="text-brand-600 hover:underline" href={`/api/attachments/${version.attachment_id}`}>
+          <a
+            className="text-brand-600 hover:underline dark:text-brand-400"
+            href={`/api/attachments/${version.attachment_id}`}
+          >
             {t('Frozen copy')}
           </a>
         )}
@@ -756,7 +759,7 @@ export function TextDiff({ before, after }: { before: string; after: string }) {
   const rows = useMemo(() => diffLines(before.split('\n'), after.split('\n')), [before, after]);
   if (!rows.some((r) => r.kind !== 'same'))
     return (
-      <p className="text-sm text-zinc-500">
+      <p className="text-sm text-zinc-500 dark:text-zinc-400">
         <RotateCcw className="mr-1 inline size-3.5" />
         {t('The texts are the same.')}
       </p>

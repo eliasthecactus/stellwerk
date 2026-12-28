@@ -102,22 +102,22 @@ export function Frameworks() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="font-semibold">
-                    {f.name} <span className="font-normal text-zinc-500">{f.version}</span>
+                    {f.name} <span className="font-normal text-zinc-500 dark:text-zinc-400">{f.version}</span>
                   </h2>
-                  <p className="mt-1 line-clamp-2 text-sm text-zinc-500">{L(f.description)}</p>
+                  <p className="mt-1 line-clamp-2 text-sm text-zinc-500 dark:text-zinc-400">{L(f.description)}</p>
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="text-2xl font-semibold tabular-nums">
                     {num(f.stats.average)}
-                    <span className="text-sm font-normal text-zinc-500"> / {f.max}</span>
+                    <span className="text-sm font-normal text-zinc-500 dark:text-zinc-400"> / {f.max}</span>
                   </div>
-                  <div className="text-xs text-zinc-500">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     {f.stats.target !== null ? `${t('Target')} ${num(f.stats.target)}` : t('No target set')}
                   </div>
                 </div>
               </div>
               <MaturityBar value={f.stats.average} target={f.stats.target} max={f.max} className="mt-4" />
-              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-zinc-500">
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
                 <span>
                   {f.stats.assessed} / {f.stats.applicable} {t('rated')}
                 </span>
@@ -242,7 +242,7 @@ function ControlPicker({
                 className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800"
                 onClick={() => onPick(c.id)}
               >
-                <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{c.ref}</span>
+                <span className="w-20 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{c.ref}</span>
                 <span className="flex-1 truncate">{c.title}</span>
               </button>
             </li>
@@ -290,10 +290,10 @@ function Row({ f, r, editable }: { f: Framework; r: Requirement; editable: boole
           ) : (
             <ChevronRight className="mt-0.5 size-4 shrink-0 text-zinc-400" />
           )}
-          <span className="w-20 shrink-0 font-mono text-xs leading-5 text-zinc-500">{r.code}</span>
+          <span className="w-20 shrink-0 font-mono text-xs leading-5 text-zinc-500 dark:text-zinc-400">{r.code}</span>
           <span className="min-w-0 flex-1">
             {L(r.title)}
-            {r.note && <span className="ml-2 text-xs text-zinc-400">· {t('Note')}</span>}
+            {r.note && <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">· {t('Note')}</span>}
           </span>
         </button>
         {r.applicable ? (
@@ -315,7 +315,7 @@ function Row({ f, r, editable }: { f: Framework; r: Requirement; editable: boole
                       ? r.target !== null && s.value < r.target
                         ? 'bg-amber-500 text-white'
                         : 'bg-brand-600 text-white'
-                      : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800',
+                      : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400',
                     editable && r.maturity !== s.value && 'hover:bg-zinc-200 dark:hover:bg-zinc-700',
                     r.target !== null &&
                       Math.ceil(r.target) === s.value &&
@@ -393,7 +393,7 @@ function Row({ f, r, editable }: { f: Framework; r: Requirement; editable: boole
               </label>
             </div>
             {r.maturity !== null && (
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 {r.maturity}:{' '}
                 {L(f.scale.find((s) => s.value === r.maturity)?.description) ||
                   L(f.scale.find((s) => s.value === r.maturity)?.label)}
@@ -403,7 +403,7 @@ function Row({ f, r, editable }: { f: Framework; r: Requirement; editable: boole
           <div>
             <div className="label">{t('Controls that cover this')}</div>
             {r.controls.length === 0 && (
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
                 {t('No control is mapped yet.')}
                 {r.suggest.length > 0 && ` ${t('Suggested')}: ${r.suggest.join(', ')}`}
               </p>
@@ -415,7 +415,7 @@ function Row({ f, r, editable }: { f: Framework; r: Requirement; editable: boole
                     to={`/m/controls/${c.id}`}
                     className="min-w-0 flex-1 truncate hover:text-brand-600 dark:hover:text-brand-400"
                   >
-                    <span className="mr-2 font-mono text-xs text-zinc-500">{c.ref}</span>
+                    <span className="mr-2 font-mono text-xs text-zinc-500 dark:text-zinc-400">{c.ref}</span>
                     {c.title}
                   </Link>
                   <Badge
@@ -577,7 +577,7 @@ export function FrameworkDetail() {
     <>
       <Link
         to="/frameworks"
-        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        className="no-print mb-3 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 dark:text-zinc-400"
       >
         <ArrowLeft className="size-4" />
         {t('Frameworks')}
@@ -585,7 +585,7 @@ export function FrameworkDetail() {
       <PageHeader
         title={
           <>
-            {f.name} <span className="font-normal text-zinc-500">{f.version}</span>
+            {f.name} <span className="font-normal text-zinc-500 dark:text-zinc-400">{f.version}</span>
           </>
         }
         subtitle={L(f.description)}
@@ -647,12 +647,12 @@ export function FrameworkDetail() {
 
       <div className="mb-6 grid gap-4 lg:grid-cols-3">
         <Card>
-          <div className="text-xs font-medium text-zinc-500">{t('Average maturity')}</div>
+          <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{t('Average maturity')}</div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-3xl font-semibold tabular-nums">{num(f.stats.average)}</span>
-            <span className="text-sm text-zinc-500">/ {f.max}</span>
+            <span className="text-sm text-zinc-500 dark:text-zinc-400">/ {f.max}</span>
             {last && last.average !== null && f.stats.average !== null && (
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {f.stats.average - last.average >= 0 ? '+' : ''}
                 {num(f.stats.average - last.average, 2)} {t('since')} {fmtDate(last.taken_at)}
               </span>
@@ -660,7 +660,7 @@ export function FrameworkDetail() {
           </div>
           <MaturityBar value={f.stats.average} target={f.stats.target} max={f.max} className="mt-3" />
           <div className="mt-4 flex items-center gap-2 text-sm">
-            <span className="text-zinc-500">{t('Target')}</span>
+            <span className="text-zinc-500 dark:text-zinc-400">{t('Target')}</span>
             {editable ? (
               <select
                 className="input w-auto py-1"
@@ -679,11 +679,11 @@ export function FrameworkDetail() {
               <span className="font-medium">{num(f.defaultTarget, 0)}</span>
             )}
           </div>
-          <dl className="mt-4 grid grid-cols-3 gap-2 border-t pt-4 text-center text-xs text-zinc-500">
+          <dl className="mt-4 grid grid-cols-3 gap-2 border-t pt-4 text-center text-xs text-zinc-500 dark:text-zinc-400">
             <div>
               <dd className="text-lg font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
                 {f.stats.assessed}
-                <span className="text-xs font-normal text-zinc-500"> / {f.stats.applicable}</span>
+                <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400"> / {f.stats.applicable}</span>
               </dd>
               <dt>{t('rated')}</dt>
             </div>
@@ -709,15 +709,17 @@ export function FrameworkDetail() {
                 return (
                   <div key={g.code} className="grid grid-cols-[minmax(0,11rem)_1fr_auto] items-center gap-3 text-sm">
                     <span className="truncate">
-                      <span className="mr-1.5 font-mono text-xs text-zinc-500">{g.code}</span>
+                      <span className="mr-1.5 font-mono text-xs text-zinc-500 dark:text-zinc-400">{g.code}</span>
                       {L(g.title)}
                     </span>
                     <MaturityBar value={g.stats.average} target={g.stats.target} max={f.max} />
                     <span className="w-28 text-right tabular-nums">
                       {num(g.stats.average)}
-                      {g.stats.target !== null && <span className="text-zinc-400"> / {num(g.stats.target)}</span>}
+                      {g.stats.target !== null && (
+                        <span className="text-zinc-500 dark:text-zinc-400"> / {num(g.stats.target)}</span>
+                      )}
                       {before !== null && g.stats.average !== null && (
-                        <span className="ml-1.5 text-xs text-zinc-500">
+                        <span className="ml-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                           {g.stats.average - before >= 0 ? '+' : ''}
                           {num(g.stats.average - before)}
                         </span>
@@ -726,7 +728,7 @@ export function FrameworkDetail() {
                   </div>
                 );
               })}
-              <p className="pt-1 text-xs text-zinc-500">
+              <p className="pt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {t('Bar: average of the rated requirements. Tick: target.')}
                 {last ? ` ${t('Change since the last snapshot')} (${last.label || fmtDate(last.taken_at)}).` : ''}
               </p>
@@ -773,7 +775,7 @@ export function FrameworkDetail() {
               onClick={() => setFilter(k)}
               className={cx(
                 'rounded-md px-2.5 py-1.5',
-                filter === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500',
+                filter === k ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500 dark:text-zinc-400',
               )}
             >
               {t(label)}
@@ -786,7 +788,7 @@ export function FrameworkDetail() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <span className="text-xs text-zinc-500">
+        <span className="text-xs text-zinc-500 dark:text-zinc-400">
           {shown.length} / {f.requirements.length}
         </span>
       </div>
@@ -809,15 +811,17 @@ export function FrameworkDetail() {
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="text-sm font-semibold">
-                    <span className="mr-2 font-mono text-xs text-zinc-500">{g.code}</span>
+                    <span className="mr-2 font-mono text-xs text-zinc-500 dark:text-zinc-400">{g.code}</span>
                     {L(g.title)}
                   </span>
-                  {parent && <span className="ml-2 text-xs text-zinc-500">{L(parent.title)}</span>}
+                  {parent && <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">{L(parent.title)}</span>}
                 </span>
                 <MaturityBar value={g.stats.average} target={g.stats.target} max={f.max} className="w-32" />
                 <span className="w-20 text-right text-sm tabular-nums">
                   {num(g.stats.average)}
-                  {g.stats.target !== null && <span className="text-zinc-400"> / {num(g.stats.target)}</span>}
+                  {g.stats.target !== null && (
+                    <span className="text-zinc-500 dark:text-zinc-400"> / {num(g.stats.target)}</span>
+                  )}
                 </span>
               </button>
               {!isClosed && (
