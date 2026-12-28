@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { Type } from 'typebox';
 import { config } from './config.js';
 import { HttpError, badRequest, decodedPath, escapeHtml, need, pathOf } from './http.js';
+import { Loose, Nullable, type App } from './schemas.js';
 import { getSettings, productName, type Settings } from './services/settings.js';
 import {
   AREAS,
@@ -151,9 +153,29 @@ export function registerAccess(app: FastifyInstance): void {
   });
 }
 
-export function registerAccessRoutes(app: FastifyInstance): void {
+const Trial = Type.Object({
+  ip: Type.String({
+    description: 'The address to try: one IPv4 or IPv6 address, not a range',
+    examples: ['203.0.113.7'],
+  }),
+  via: Loose(
+    'The id of the proxy the request comes through. Left out, null, direct or an id no proxy has: connected directly',
+  ),
+  access: Type.Optional(
+    Nullable(
+      Type.Record(Type.String(), Type.Unknown()),
+      'The rules to try, shaped as the settings hold them under `access` and read the way saving reads them. Whether they are switched on does not count: the answer says what they do once they are. Left out or null: the saved rules',
+    ),
+  ),
+});
+
+export function registerAccessRoutes(app: App): void {
+  const arrival = {
+    summary:
+      'How this request arrived (address, proxy), whether the access rules are enforced, and the last refused requests',
+  };
   /** How the administrator's own request arrived, whether the rules are enforced, and what was refused lately. */
-  app.get('/api/admin/access', async (req) => {
+  app.get('/api/admin/access', { schema: arrival }, async (req) => {
     need(req, 'admin.settings');
     const access = getSettings().access;
     const peer = peerOf(req);
@@ -171,19 +193,24 @@ export function registerAccessRoutes(app: FastifyInstance): void {
     };
   });
 
+  const trial = {
+    summary: 'Try an address against the access rules, saved or not: the result for every area',
+    body: Trial,
+    shapes: { access: 'Access' },
+  };
   /** Tries an address against rules, saved or not, and says for every area what would happen. */
-  app.post('/api/admin/access/test', async (req) => {
+  app.post('/api/admin/access/test', { schema: trial }, async (req) => {
     need(req, 'admin.settings');
-    const body = (req.body || {}) as { access?: unknown; ip?: unknown; via?: unknown };
-    const access = body.access === undefined ? getSettings().access : normalizeAccess(body.access);
-    if (typeof body.ip !== 'string' || !body.ip.trim()) throw badRequest('Enter an IP address');
-    const range = parseRange(body.ip);
+    const { ip, via } = req.body;
+    const access = req.body.access == null ? getSettings().access : normalizeAccess(req.body.access);
+    if (!ip.trim()) throw badRequest('Enter an IP address');
+    const range = parseRange(ip);
     if (range.text.includes('/')) throw badRequest('Enter a single IP address, not a range');
-    const via = typeof body.via === 'string' && access.proxies.some((p) => p.id === body.via) ? body.via : DIRECT;
+    const through = via && access.proxies.some((p) => p.id === via) ? via : DIRECT;
     return {
       ip: range.address,
-      via: proxyName(access, via),
-      results: AREAS.map((area) => ({ area, ...decide(access, { ip: range.address, via, area }) })),
+      via: proxyName(access, through),
+      results: AREAS.map((area) => ({ area, ...decide(access, { ip: range.address, via: through, area }) })),
     };
   });
 }

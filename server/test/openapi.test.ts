@@ -119,12 +119,43 @@ describe('API description', () => {
     expect(live.paths['/api/views']).toEqual(spec.paths['/api/views']);
   });
 
+  it('points a part of a body that the check takes as any object at the shape it has', () => {
+    // The code behind a route reads such a part in its own way. The reader of the reference sees the shape.
+    const body = {
+      type: 'object',
+      required: ['one'],
+      properties: {
+        one: { type: 'object', description: 'Must be there' },
+        other: { anyOf: [{ type: 'object' }, { type: 'null' }], description: 'May be null' },
+        plain: { type: 'string' },
+      },
+    };
+    const route = (shapes: Record<string, string>) =>
+      buildOpenApi([{ method: 'POST', url: '/api/made-up', schema: { summary: 'Made up', body, shapes } }]) as any;
+    const shown = route({ one: 'Access', other: 'Record' }).paths['/api/made-up'].post.requestBody.content[
+      'application/json'
+    ].schema;
+    expect(shown.required).toEqual(['one']);
+    expect(shown.properties).toEqual({
+      one: { description: 'Must be there', $ref: '#/components/schemas/Access' },
+      other: {
+        description: 'May be null',
+        anyOf: [{ $ref: '#/components/schemas/Record' }, { type: 'null' }],
+      },
+      plain: { type: 'string' },
+    });
+    // The schema the server checks with is left as it was.
+    expect(body.properties.one).toEqual({ type: 'object', description: 'Must be there' });
+    // A name that the body does not have is a slip of the pen, and is not passed over.
+    expect(() => route({ another: 'Access' })).toThrow('POST /api/made-up names a shape for "another"');
+  });
+
   it('has fewer routes with a body that no schema checks, never more', () => {
     // Every route that takes a body and has no schema yet is still described by hand. When a route moves to a schema,
     // this number falls: lower it here. It must never rise, and it ends at 0: a route that takes a file, which a
     // schema does not check, says `consumes` in its schema and is described from that.
     const unchecked = operations(buildOpenApi([])).filter((o) => o.op.requestBody).length;
-    expect(unchecked).toBe(9);
+    expect(unchecked).toBe(8);
   });
 
   it('serves the interactive reference, with registers added later', async () => {

@@ -62,6 +62,27 @@ type Operation = { parameters?: object[] } & Record<string, unknown>;
 const FILE = { type: 'object', properties: { file: { type: 'string', format: 'binary' } } };
 const DESCRIBED = ['get', 'post', 'put', 'patch', 'delete'];
 
+type Property = { description?: string; anyOf?: { type?: string }[] };
+
+/**
+ * The body of a route, with the parts that are shaped as something described once pointing there: what the route
+ * names under `shapes`. A part that may be null stays one that may be null.
+ */
+function withShapes(body: unknown, shapes: Record<string, string> | undefined, route: string): object {
+  const b = body as { properties?: Record<string, Property> };
+  if (!shapes) return b;
+  const properties: Record<string, object> = { ...b.properties };
+  for (const [name, shape] of Object.entries(shapes)) {
+    const p = b.properties?.[name];
+    if (!p) throw new Error(`${route} names a shape for "${name}", which its body does not have`);
+    properties[name] = {
+      ...(p.description ? { description: p.description } : {}),
+      ...(p.anyOf?.some((x) => x.type === 'null') ? { anyOf: [ref(shape), { type: 'null' }] } : ref(shape)),
+    };
+  }
+  return { ...b, properties };
+}
+
 /**
  * Describes the routes that say in their schema what they take. A route counts as described by its schema once the
  * schema has a `summary`. Its entry by hand, further down, is then taken out: a route is described in one place.
@@ -104,7 +125,7 @@ function describeFromSchemas(paths: Record<string, Record<string, unknown>>, rou
       ...(schema.description ? { description: schema.description } : {}),
       ...(parameters.length ? { parameters } : {}),
       ...(schema.body
-        ? { requestBody: json(schema.body) }
+        ? { requestBody: json(withShapes(schema.body, schema.shapes, `${method} ${url}`)) }
         : schema.consumes?.includes('multipart/form-data')
           ? { requestBody: { content: { 'multipart/form-data': { schema: FILE } } } }
           : {}),
@@ -319,24 +340,6 @@ export function buildOpenApi(routes: RouteEntry[] = []): object {
             },
           ],
           ['get', '/api/forms/meta', 'Question types a form can have'],
-          [
-            'get',
-            '/api/admin/access',
-            'How this request arrived (address, proxy), whether the access rules are enforced, and the last refused requests',
-          ],
-          [
-            'post',
-            '/api/admin/access/test',
-            'Try an address against the access rules, saved or not: the result for every area',
-            {
-              required: ['ip'],
-              properties: {
-                ip: { type: 'string', examples: ['203.0.113.7'] },
-                via: { type: 'string', description: 'Id of a proxy. Left out: connected directly' },
-                access: ref('Access'),
-              },
-            },
-          ],
           ['get', '/api/openapi.json', 'This description, with the registers as they are now', undefined, open],
         ] as [string, string, string, object?, object?][]
       ).reduce(
