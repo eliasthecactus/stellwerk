@@ -64,11 +64,14 @@ import { mine } from '../services/acknowledgements.js';
 import { mine as myCampaigns } from '../services/campaigns.js';
 import { dueItems } from '../services/reminders.js';
 import type {
+  ActivityEntry,
+  Attachment,
   DashboardFigures,
   MyWork,
   Notifications,
   OwnedRecord,
   PendingApproval,
+  RecordAdditions,
   RecordVersion,
   RecycleBin,
   SearchHit,
@@ -331,7 +334,7 @@ export function registerRecordRoutes(app: App): void {
     params: RecordParams,
     answers: oneRecord,
   };
-  app.get('/api/records/:module/:id', { schema: read }, async (req) => {
+  app.get('/api/records/:module/:id', { schema: read }, async (req): Promise<Rec & RecordAdditions> => {
     const { module, id } = req.params;
     const user = authed(req);
     const rec = readable(req, id, module);
@@ -342,7 +345,7 @@ export function registerRecordRoutes(app: App): void {
       links,
       comments: commentsOf(rec.id),
       references: refsOf(rec.id),
-      attachments: all(
+      attachments: all<Attachment>(
         'SELECT a.id, a.filename, a.mime, a.size, a.created_at, u.name AS uploaded_by FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.record_id = ? ORDER BY a.created_at',
         rec.id,
       ),
@@ -391,13 +394,13 @@ export function registerRecordRoutes(app: App): void {
     params: RecordParams,
     answers: { 200: { description: 'History', schema: { type: 'array', items: { type: 'object' } } } },
   };
-  app.get('/api/records/:module/:id/activity', { schema: history }, async (req) => {
+  app.get('/api/records/:module/:id/activity', { schema: history }, async (req): Promise<ActivityEntry[]> => {
     const { module, id } = req.params;
     const rec = readable(req, id, module);
     return all<Pick<AuditLogRow, 'seq' | 'ts' | 'actor' | 'action' | 'summary' | 'details'>>(
       'SELECT seq, ts, actor, action, summary, details FROM audit_log WHERE entity_id = ? ORDER BY seq DESC LIMIT 200',
       rec.id,
-    ).map((a) => ({ ...a, details: parse(a.details, {}) }));
+    ).map((a) => ({ ...a, details: parse<ActivityEntry['details']>(a.details, {}) }));
   });
 
   const earlier = {

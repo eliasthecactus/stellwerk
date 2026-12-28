@@ -7,7 +7,7 @@ import { L, t, fmtDate } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
 import { StarterObligations } from '../components/ContextPanels';
-import { FieldValue, RecordForm, StatusBadge, optionOf } from '../components/fields';
+import { FieldValue, RecordForm, StatusBadge, optionOf, type RecordDraft } from '../components/fields';
 import { BulkBar, ColumnsButton, ImportModal, ViewsMenu, useColumns } from '../components/ListTools';
 import {
   CveSearch,
@@ -30,7 +30,7 @@ export function CreateRecordModal({
   const nav = useNavigate();
   const toast = useToast();
   const create = useMutation({
-    mutationFn: (d: any) => api<Rec>(`/api/records/${mod.key}`, { body: d }),
+    mutationFn: (d: RecordDraft) => api<Rec>(`/api/records/${mod.key}`, { body: d }),
     onSuccess: (r) => {
       void qc.invalidateQueries();
       toast.ok(`${r.ref} ${t('Saved').toLowerCase()}`);

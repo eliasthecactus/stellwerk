@@ -7,6 +7,7 @@ import path from 'node:path';
 import { buildEvidencePackage } from '../services/evidencePackage.js';
 import { actorOf, authed, can, forbidden, need, type AuthUser } from '../http.js';
 import { one } from '../db.js';
+import type { ControlEvidence } from '../shared.js';
 import { getSettings } from '../services/settings.js';
 import { readable } from './records.js';
 import { recordContext } from './integrations.js';
@@ -414,7 +415,7 @@ export function registerIsmsRoutes(app: App): void {
   });
 
   const evidenceOfControl = { summary: 'Evidence and mapped requirements of a control', params: ControlParams };
-  app.get('/api/controls/:id/evidence', { schema: evidenceOfControl }, async (req) => {
+  app.get('/api/controls/:id/evidence', { schema: evidenceOfControl }, async (req): Promise<ControlEvidence> => {
     const user = authed(req);
     const control = readable(req, req.params.id, 'controls');
     return {

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, pickableStatuses, type Field, type ModuleDef, type Option, type Rec } from '../api';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { draftKey, useApp } from '../app-context';
-import { Badge, Button, FormRow, Markdown, ask, cx } from './ui';
+import { Badge, Button, FormRow, Markdown, ask, cx, shown } from './ui';
 import { AiAssist, type AiContext } from './AiAssist';
 import { TONES, bandOf, levelsOf, useRiskMethod } from '../scales';
 import type { RiskBand } from '../../../server/src/shared';
@@ -21,7 +21,18 @@ export function scoreColor(score: number | null | undefined, bands: RiskBand[]):
   return b ? TONES[b.color].badge : 'gray';
 }
 
-export function FieldValue({ field, value, compact }: { field: Field; value: any; compact?: boolean }) {
+/**
+ * What a control of a record form hands back: text for most kinds of field, a number for a number or a rating, yes or
+ * no, and null where nothing is set.
+ */
+export type FieldEntry = string | number | boolean | null;
+
+// A value is read as the kind of its field has it: the server checks it against that kind before it stores it, so a
+// date is text and a rating a number.
+const asText = (v: unknown) => v as string;
+const asNumber = (v: unknown) => v as number;
+
+export function FieldValue({ field, value, compact }: { field: Field; value: unknown; compact?: boolean }) {
   const risk = useRiskMethod();
   if (value === null || value === undefined || value === '') return <span className="text-zinc-400">—</span>;
   if (field.people) {
@@ -50,9 +61,9 @@ export function FieldValue({ field, value, compact }: { field: Field; value: any
     case 'boolean':
       return <span>{value ? t('Yes') : t('No')}</span>;
     case 'date':
-      return <span className="tabular-nums">{fmtDate(value)}</span>;
+      return <span className="tabular-nums">{fmtDate(asText(value))}</span>;
     case 'datetime':
-      return <span className="tabular-nums">{fmtDateTime(value)}</span>;
+      return <span className="tabular-nums">{fmtDateTime(asText(value))}</span>;
     case 'rating': {
       const levels = levelsOf(field, risk);
       const level = levels.find((l) => l.value === value);
@@ -61,8 +72,8 @@ export function FieldValue({ field, value, compact }: { field: Field; value: any
           className="inline-flex items-center gap-1.5"
           title={
             level
-              ? `${value} / ${levels.length}${L(level.description) ? `: ${L(level.description)}` : ''}`
-              : `${value} / ${levels.length}`
+              ? `${asNumber(value)} / ${levels.length}${L(level.description) ? `: ${L(level.description)}` : ''}`
+              : `${asNumber(value)} / ${levels.length}`
           }
         >
           <span className="flex gap-0.5">
@@ -71,24 +82,24 @@ export function FieldValue({ field, value, compact }: { field: Field; value: any
                 key={l.value}
                 className={cx(
                   'h-2 w-3.5 rounded-sm',
-                  l.value <= value ? 'bg-brand-500' : 'bg-zinc-200 dark:bg-zinc-700',
+                  l.value <= asNumber(value) ? 'bg-brand-500' : 'bg-zinc-200 dark:bg-zinc-700',
                 )}
               />
             ))}
           </span>
           <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
-            {value}
+            {asNumber(value)}
             {field.scale && level && !compact ? ` · ${L(level.label)}` : ''}
           </span>
         </span>
       );
     }
     case 'number': {
-      if (!field.key.includes('score')) return <span className="tabular-nums">{value}</span>;
-      const b = bandOf(value, risk.bands);
+      if (!field.key.includes('score')) return <span className="tabular-nums">{asNumber(value)}</span>;
+      const b = bandOf(asNumber(value), risk.bands);
       return (
-        <Badge color={scoreColor(value, risk.bands)} title={b ? L(b.label) : undefined}>
-          {value}
+        <Badge color={scoreColor(asNumber(value), risk.bands)} title={b ? L(b.label) : undefined}>
+          {asNumber(value)}
         </Badge>
       );
     }
@@ -96,17 +107,17 @@ export function FieldValue({ field, value, compact }: { field: Field; value: any
       return (
         <a
           className="text-brand-600 underline dark:text-brand-400"
-          href={value}
+          href={asText(value)}
           target="_blank"
           rel="noopener noreferrer"
         >
-          {value}
+          {asText(value)}
         </a>
       );
     case 'email':
       return (
-        <a className="text-brand-600 underline dark:text-brand-400" href={`mailto:${value}`}>
-          {value}
+        <a className="text-brand-600 underline dark:text-brand-400" href={`mailto:${asText(value)}`}>
+          {asText(value)}
         </a>
       );
     case 'markdown':
@@ -128,15 +139,15 @@ export function FieldInput({
   floor,
 }: {
   field: Field;
-  value: any;
-  onChange: (v: any) => void;
+  value: unknown;
+  onChange: (v: FieldEntry) => void;
   ai?: AiContext;
   floor?: number | null;
 }) {
   // Long text fields get the assistant menu when the form says which record they belong to.
   const assisted = (el: React.ReactElement) =>
     ai ? (
-      <AiAssist value={value ?? ''} onChange={onChange} context={{ ...ai, field: field.key }}>
+      <AiAssist value={asText(value) ?? ''} onChange={onChange} context={{ ...ai, field: field.key }}>
         {el}
       </AiAssist>
     ) : (
@@ -149,7 +160,7 @@ export function FieldInput({
         <textarea
           className={cx('input min-h-20', ai && 'pr-14')}
           rows={3}
-          value={value ?? ''}
+          value={shown(value)}
           onChange={(e) => onChange(e.target.value)}
         />,
       );
@@ -158,14 +169,14 @@ export function FieldInput({
         <textarea
           className={cx('input min-h-40 font-mono text-[13px]', ai && 'pr-14')}
           rows={8}
-          value={value ?? ''}
+          value={shown(value)}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Markdown"
         />,
       );
     case 'select':
       return (
-        <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+        <select className="input" value={shown(value)} onChange={(e) => onChange(e.target.value || null)}>
           <option value="">—</option>
           {field.options!.map((o) => (
             <option key={o.value} value={o.value}>
@@ -204,20 +215,20 @@ export function FieldInput({
         <input
           className="input"
           type="number"
-          value={value ?? ''}
+          value={shown(value)}
           onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
         />
       );
     case 'date':
       return (
-        <input className="input" type="date" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} />
+        <input className="input" type="date" value={shown(value)} onChange={(e) => onChange(e.target.value || null)} />
       );
     case 'datetime':
       return (
         <input
           className="input"
           type="datetime-local"
-          value={value ? toLocalInput(value) : ''}
+          value={value ? toLocalInput(asText(value)) : ''}
           onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : null)}
         />
       );
@@ -226,7 +237,7 @@ export function FieldInput({
         <input
           className="input"
           type={field.type === 'email' ? 'email' : field.type === 'url' ? 'url' : 'text'}
-          value={value ?? ''}
+          value={shown(value)}
           onChange={(e) => onChange(e.target.value)}
         />
       );
@@ -254,7 +265,7 @@ const formatPeople = (people: NamedPerson[]) =>
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** Picks people: a search over the users and, when connected, Microsoft 365, or any name with an email address. */
-function PeopleInput({ value, onChange }: { value: any; onChange: (v: any) => void }) {
+function PeopleInput({ value, onChange }: { value: unknown; onChange: (v: string | null) => void }) {
   const people = parsePeople(value);
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
@@ -438,7 +449,7 @@ export function OwnerSelect({
   );
 }
 
-export type RecordDraft = { title: string; status: string; owner_id: string | null; data: Record<string, any> };
+export type RecordDraft = { title: string; status: string; owner_id: string | null; data: Record<string, unknown> };
 
 /** Create and edit form for any module, built from the field definitions. */
 /** What somebody typed into a record form and did not save, kept in this browser for that person for a week in case the tab closes or the browser crashes. */
@@ -487,7 +498,7 @@ export function RecordForm({
     data: { ...initial?.data },
   }));
   const [draft, setDraft] = useState<RecordDraft>(start);
-  const set = (key: string, v: any) => setDraft((d) => ({ ...d, data: { ...d.data, [key]: v } }));
+  const set = (key: string, v: FieldEntry) => setDraft((d) => ({ ...d, data: { ...d.data, [key]: v } }));
   const wide = (f: Field) => f.type === 'textarea' || f.type === 'markdown' || !!f.people;
   const dirty = draft !== start && JSON.stringify(draft) !== JSON.stringify(start);
   const key = draftKey(useApp().me.id, mod.key, initial?.id ?? 'new');
@@ -613,7 +624,12 @@ export function RecordForm({
                       field={f}
                       value={draft.data[f.key]}
                       onChange={(v) => set(f.key, v)}
-                      floor={mod.key === 'risks' && f.key === 'impact' ? draft.data.impact_floor : undefined}
+                      // The floor of a risk's impact is a number the server works out, or nothing.
+                      floor={
+                        mod.key === 'risks' && f.key === 'impact'
+                          ? (draft.data.impact_floor as number | null | undefined)
+                          : undefined
+                      }
                       ai={{
                         module: mod.key,
                         recordId: initial?.id,
@@ -647,8 +663,8 @@ function RatingInput({
   floor,
 }: {
   field: Field;
-  value: any;
-  onChange: (v: any) => void;
+  value: unknown;
+  onChange: (v: number | null) => void;
   floor?: number | null;
 }) {
   const risk = useRiskMethod();

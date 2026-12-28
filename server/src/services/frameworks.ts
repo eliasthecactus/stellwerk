@@ -20,7 +20,7 @@ import {
 } from '../catalogue.js';
 import { audit } from './audit.js';
 import type { FrameworkSnapshotRow, RequirementRow } from '../rows.js';
-import type { EditionComparison, EditionRow, EditionSide } from '../shared.js';
+import type { EditionComparison, EditionRow, EditionSide, MappedRequirement } from '../shared.js';
 
 type FrameworkRow = {
   id: string;
@@ -642,7 +642,7 @@ export function carryOver(toId: string, fromId: string, actor: Actor): { ratings
 /** A requirement with the framework it belongs to. */
 type RequirementBrief = Pick<RequirementRow, 'id' | 'code' | 'title' | 'framework_id'> & { framework: string };
 
-export function requirementsOfControl(controlId: string) {
+export function requirementsOfControl(controlId: string): MappedRequirement[] {
   return all<RequirementBrief & Pick<RequirementRow, 'maturity'> & { framework_key: string }>(
     `SELECT q.id, q.code, q.title, q.maturity, f.id AS framework_id, f.key AS framework_key, f.name AS framework FROM requirement_controls rc
      JOIN requirements q ON q.id = rc.requirement_id JOIN frameworks f ON f.id = q.framework_id WHERE rc.control_id = ? ORDER BY f.position, q.position`,

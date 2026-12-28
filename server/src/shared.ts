@@ -698,6 +698,145 @@ export type PublicFormView = {
 /** GET /api/search: a record whose title or reference matches. */
 export type SearchHit = { id: string; module: string; ref: string; title: string; status: string };
 
+// ----- a record as its page shows it: GET /api/records/:module/:id, its history, and the lists around it -----
+
+/** The other systems a record can point into. */
+export type ExternalSource = 'd3' | 'topdesk' | 'tenable';
+/** An object in another system, as a search there finds it. Only id, title and link are kept; the object stays where it is. */
+export type ExternalItem = {
+  source: ExternalSource;
+  kind: string;
+  external_id: string;
+  title: string;
+  url: string;
+  meta: Record<string, string>;
+};
+/**
+ * A reference from a record to such an object. `role`: 'source' marks the d.3 document a policy is kept in.
+ * `seen_at`: when the object was last found in the other system. `gone_at`: since when it is missing there; title and
+ * details are then the copy kept here.
+ */
+export type ExternalRef = ExternalItem & {
+  id: string;
+  record_id: string;
+  role: 'source' | null;
+  created_at: string;
+  created_by_name: string | null;
+  seen_at: string | null;
+  gone_at: string | null;
+};
+/** A link to another record, seen from this one: `out` when this record is the one the link starts at. */
+export type RecordLink = { id: string; relation: string; direction: 'out' | 'in'; record: SearchHit };
+/** A comment on a record. Without a person it was written by the system. */
+export type RecordComment = { id: string; body: string; created_at: string; user_id: string | null; user_name: string };
+/** A file that hangs on a record. `uploaded_by` is the name of the person, where there still is one. */
+export type Attachment = {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  created_at: string;
+  uploaded_by: string | null;
+};
+/** What GET /api/records/:module/:id says besides the record itself. `version` counts its logged changes. */
+export type RecordAdditions = {
+  version: number;
+  links: RecordLink[];
+  comments: RecordComment[];
+  references: ExternalRef[];
+  attachments: Attachment[];
+  created_by_name: string | null;
+  can: { update: boolean; delete: boolean };
+  /** Only an incident has reporting deadlines. */
+  deadlines?: Deadline[];
+};
+/**
+ * GET /api/records/:module/:id/activity: what the audit log has about a record, newest first. For a change,
+ * `details.changes` holds the old and the new value by field.
+ */
+export type ActivityEntry = Pick<AuditEntry, 'seq' | 'ts' | 'actor' | 'action' | 'summary'> & {
+  details: Record<string, unknown> & { changes?: Record<string, [unknown, unknown]> };
+};
+/** GET /api/form-requests: a form that was sent, with the record it is about. */
+export type SentForm = {
+  id: string;
+  form_id: string;
+  form_name: string;
+  status: string;
+  recipient_name: string;
+  recipient_email: string;
+  due_date: string | null;
+  created_at: string;
+  submitted_at: string | null;
+  record_id: string | null;
+  record_ref: string | null;
+  record_title: string | null;
+  record_module: string | null;
+};
+/** What a saved view of a list remembers: the search, the filters and the order. */
+export type ViewQuery = {
+  search?: string;
+  status?: string;
+  owner?: string;
+  sort?: string;
+  order?: string;
+  open?: boolean;
+  filters?: Record<string, string>;
+};
+/** A piece of evidence that is linked to a control, with the fields the control's card reads. */
+export type ControlEvidenceItem = {
+  id: string;
+  ref: string;
+  title: string;
+  status: string;
+  created_at: string;
+  data: Record<string, unknown> & {
+    description?: string;
+    collected_on?: string;
+    valid_until?: string;
+    result?: string;
+  };
+};
+/** A requirement of a framework that a control is mapped to. */
+export type MappedRequirement = {
+  id: string;
+  code: string;
+  title: { en: string; de: string };
+  maturity: number | null;
+  framework_id: string;
+  framework_key: string;
+  framework: string;
+};
+/** GET /api/controls/:id/evidence. Each list is empty for somebody who may not read it. */
+export type ControlEvidence = {
+  evidence: ControlEvidenceItem[];
+  requirements: MappedRequirement[];
+  can: { record: boolean; map: boolean };
+};
+/** An approved version of a policy as GET /api/policies/:id/versions lists it. `campaigns`: how often it was sent for acknowledgement. */
+export type PolicyVersionBrief = {
+  id: string;
+  version: string;
+  title: string;
+  approved_by: string | null;
+  created_at: string;
+  content_hash: string;
+  state: string;
+  major: number;
+  change_note: string;
+  effective_from: string | null;
+  campaigns: number;
+};
+/** GET /api/views: a saved view of a register, an own one or one somebody shared. */
+export type SavedView = {
+  id: string;
+  name: string;
+  query: ViewQuery;
+  shared: boolean;
+  mine: boolean;
+  owner: string | null;
+};
+
 // ----- a report with its data: GET /api/reports/:id `data`, POST /api/report-types/preview -----
 
 /** The timespan of a report, and the one it is compared with. */
