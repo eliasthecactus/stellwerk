@@ -270,6 +270,7 @@ function merge(base: Node, over: Node): unknown {
 
 /** The parts of a change that are read as they were sent, next to the merged settings. Nothing in them is checked yet. */
 type Sent = {
+  access?: { enabled?: unknown; defaultAction?: unknown } | null;
   documents?: { reviewers?: unknown; approvers?: unknown; releasedStates?: unknown };
   integrations?: { tenable?: { accessKey?: unknown; secretKey?: unknown } };
   protectionFlow?: { rto?: unknown };
@@ -321,7 +322,15 @@ export function updateSettings(patch: unknown, check?: (next: Settings) => void)
   // The risk method changes only with a mapping of the ratings: PUT /api/admin/risk-method.
   next.risk.method = current.risk.method;
   next.risk.protection = current.risk.protection;
-  next.access = normalizeAccess(next.access);
+  // Whether the rules are on and what happens to a request no rule matches are read as they were sent. The merge keeps
+  // the stored value where one of another kind is sent: rules that somebody meant to switch on with "true" would stay
+  // off, and the answer would not say so. Left out or null, the stored value stays.
+  const sent = (patch as Sent)?.access;
+  next.access = normalizeAccess({
+    ...next.access,
+    enabled: sent?.enabled ?? next.access.enabled,
+    defaultAction: sent?.defaultAction ?? next.access.defaultAction,
+  });
   for (const p of SECRET_PATHS) if (get(next, p) === MASK) set(next, p, get(current, p));
   const ten = next.integrations.tenable,
     tenWas = current.integrations.tenable;

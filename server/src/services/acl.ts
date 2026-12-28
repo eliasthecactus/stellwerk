@@ -163,6 +163,37 @@ const name = (v: unknown, what: string): string => {
 const id = (v: unknown): string =>
   typeof v === 'string' && /^[\w-]{1,64}$/.test(v) && v !== DIRECT ? v : crypto.randomUUID();
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\s,;]+/) : []);
+/** A value that is refused, short enough for a message. Text stands in quotes: "true" is not true. */
+const shown = (v: unknown): string => {
+  const s = JSON.stringify(v) ?? String(v);
+  return s.length > 40 ? `${s.slice(0, 40)}…` : s;
+};
+const leftOut = (v: unknown): v is null | undefined => v === undefined || v === null;
+/**
+ * `allow` or `deny`. Left out or null it is `allow`. Any other value is refused and not read as `allow`: somebody who
+ * writes "Deny" or "block" means a rule that refuses.
+ */
+const action = (v: unknown, complaint: string): 'allow' | 'deny' => {
+  if (leftOut(v)) return 'allow';
+  if (v === 'allow' || v === 'deny') return v;
+  throw bad(`${complaint}: ${shown(v)} (allow or deny)`);
+};
+/** `true` or `false`. Left out or null it is what `otherwise` says. Text such as "no" is refused, not read as either. */
+const onOff = (v: unknown, otherwise: boolean, needs: string): boolean => {
+  if (leftOut(v)) return otherwise;
+  if (v === true || v === false) return v;
+  throw bad(`${needs} true or false for enabled, not ${shown(v)}`);
+};
+/**
+ * What a rule names under `via`, `from` or `areas`: a list, or text with commas or spaces. Left out or null it names
+ * nothing, which means any. A value of another kind is refused: read as "nothing named", it would open the rule to
+ * every way in, every address or every area.
+ */
+const named = (v: unknown, rule: string, key: 'via' | 'from' | 'areas'): string[] => {
+  if (!leftOut(v) && !Array.isArray(v) && typeof v !== 'string')
+    throw bad(`The rule "${rule}" needs a list for ${key}, not ${shown(v)}`);
+  return [...new Set(list(v).map(String))];
+};
 const ranges = (v: unknown, owner: string): string[] => {
   const out = [
     ...new Set(
@@ -207,9 +238,15 @@ type RuleInput = {
   areas?: unknown;
 };
 
-/** Checks rules that came from the interface or the API and returns them in their stored form. */
+/**
+ * Checks rules that came from the interface or the API and returns them in their stored form. A value it cannot read
+ * is refused, never replaced by one that lets more through. Left out or null, a rule allows and is switched on, the
+ * rules as a whole are off and a request no rule matches is allowed.
+ */
 export function normalizeAccess(input: unknown): Access {
   const a = (input && typeof input === 'object' ? input : {}) as AccessInput;
+  const enabled = onOff(a.enabled, false, 'The access rules need');
+  const defaultAction = action(a.defaultAction, 'The default action is unknown');
   const proxies = unique(
     (list(a.proxies) as (ProxyInput | null)[]).map((p) => {
       const n = name(p?.name, 'proxy');
@@ -231,9 +268,11 @@ export function normalizeAccess(input: unknown): Access {
   const rules = unique(
     (list(a.rules) as (RuleInput | null)[]).map((r): AccessRule => {
       const nm = name(r?.name, 'rule');
-      const via = [...new Set(list(r?.via).map(String))];
-      const from = [...new Set(list(r?.from).map(String))];
-      const areas = [...new Set(list(r?.areas).map(String))];
+      const does = action(r?.action, `The rule "${nm}" has an unknown action`);
+      const on = onOff(r?.enabled, true, `The rule "${nm}" needs`);
+      const via = named(r?.via, nm, 'via');
+      const from = named(r?.from, nm, 'from');
+      const areas = named(r?.areas, nm, 'areas');
       for (const v of via)
         if (v !== DIRECT && !proxyIds.has(v)) throw bad(`The rule "${nm}" names a proxy that does not exist`);
       for (const f of from) if (!networkIds.has(f)) throw bad(`The rule "${nm}" names a network that does not exist`);
@@ -241,8 +280,8 @@ export function normalizeAccess(input: unknown): Access {
       return {
         id: id(r?.id),
         name: nm,
-        enabled: r?.enabled !== false,
-        action: r?.action === 'deny' ? 'deny' : 'allow',
+        enabled: on,
+        action: does,
         via,
         from,
         areas: areas as Area[],
@@ -251,11 +290,5 @@ export function normalizeAccess(input: unknown): Access {
     'rules',
   );
   if (rules.length > 200) throw bad('At most 200 rules');
-  return {
-    enabled: a.enabled === true,
-    defaultAction: a.defaultAction === 'deny' ? 'deny' : 'allow',
-    proxies,
-    networks,
-    rules,
-  };
+  return { enabled, defaultAction, proxies, networks, rules };
 }
