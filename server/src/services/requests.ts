@@ -16,20 +16,14 @@ import { decrypt, encrypt, now, uuid } from '../crypto.js';
 import { HttpError, badRequest, noTrailingSlash, notFound, type Actor } from '../http.js';
 import { audit } from './audit.js';
 import type { HttpConnectionRow } from '../rows.js';
+import type { HttpHeader, RequestSpec } from '../shared.js';
 
-export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
-export const BODY_TYPES = ['json', 'form', 'text', 'none'] as const;
+export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const satisfies readonly RequestSpec['method'][];
+export const BODY_TYPES = ['json', 'form', 'text', 'none'] as const satisfies readonly RequestSpec['bodyType'][];
 export const AUTH_TYPES = ['none', 'bearer', 'basic', 'header'] as const;
 
-export type Header = { name: string; value: string };
-export type RequestSpec = {
-  connection?: string;
-  method: (typeof METHODS)[number];
-  url: string;
-  headers: Header[];
-  body?: string;
-  bodyType: (typeof BODY_TYPES)[number];
-};
+export type Header = HttpHeader;
+export type { RequestSpec };
 export type Connection = {
   id: string;
   name: string;

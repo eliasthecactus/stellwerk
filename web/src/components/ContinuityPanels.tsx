@@ -3,11 +3,12 @@ import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus } from 'lucide-react';
 import { api, type Rec } from '../api';
+import type { RecoveryVerdict } from '../../../server/src/shared';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, FormRow, Modal, useToast } from './ui';
 
-type Verdict = 'proven' | 'not_met' | 'outdated' | 'untested' | 'no_plan';
+type Verdict = RecoveryVerdict;
 type Readiness = {
   verdict: Verdict;
   target: { rto: number | null; rpo: number | null };

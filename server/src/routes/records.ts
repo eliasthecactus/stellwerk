@@ -64,6 +64,7 @@ import { mine } from '../services/acknowledgements.js';
 import { mine as myCampaigns } from '../services/campaigns.js';
 import { dueItems } from '../services/reminders.js';
 import type {
+  DashboardFigures,
   MyWork,
   Notifications,
   OwnedRecord,
@@ -648,7 +649,7 @@ export function registerRecordRoutes(app: App): void {
   });
 
   const figures = { tags, summary: 'Figures for the dashboard', answers: { 200: { description: 'Dashboard' } } };
-  app.get('/api/dashboard', { schema: figures }, async (req) => {
+  app.get('/api/dashboard', { schema: figures }, async (req): Promise<DashboardFigures> => {
     const user = authed(req);
     const today = new Date().toISOString().slice(0, 10);
     const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
@@ -675,12 +676,12 @@ export function registerRecordRoutes(app: App): void {
         )
       : [];
     const incidentsBySeverity = sees('incidents')
-      ? all(
+      ? all<DashboardFigures['incidentsBySeverity'][number]>(
           "SELECT json_extract(data,'$.severity') AS severity, COUNT(*) AS n FROM records WHERE module = 'incidents' AND deleted_at IS NULL AND status NOT IN ('resolved','closed') GROUP BY severity",
         )
       : [];
     const incidentsByMonth = sees('incidents')
-      ? all(
+      ? all<DashboardFigures['incidentsByMonth'][number]>(
           "SELECT substr(created_at, 1, 7) AS month, COUNT(*) AS n FROM records WHERE module = 'incidents' AND deleted_at IS NULL AND created_at >= date('now', '-11 months', 'start of month') GROUP BY month ORDER BY month",
         )
       : [];
@@ -710,7 +711,7 @@ export function registerRecordRoutes(app: App): void {
     }
     due.sort((a, b) => a.date.localeCompare(b.date));
     const recent = can(user, 'audit.read')
-      ? all(
+      ? all<DashboardFigures['recent'][number]>(
           "SELECT seq, ts, actor, action, entity_type, entity_id, summary FROM audit_log WHERE action NOT LIKE 'auth.%' ORDER BY seq DESC LIMIT 12",
         )
       : [];

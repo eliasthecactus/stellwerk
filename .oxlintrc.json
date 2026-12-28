@@ -71,14 +71,12 @@
         "web/src/api.ts",
         "web/src/components/AcknowledgementCampaigns.tsx",
         "web/src/components/DocumentPanels.tsx",
-        "web/src/components/HttpRequestEditor.tsx",
         "web/src/components/ListTools.tsx",
         "web/src/components/RecordExtras.tsx",
         "web/src/components/RecordVersions.tsx",
         "web/src/components/References.tsx",
         "web/src/components/fields.tsx",
         "web/src/pages/Campaigns.tsx",
-        "web/src/pages/Dashboard.tsx",
         "web/src/pages/Docs.tsx",
         "web/src/pages/Forms.tsx",
         "web/src/pages/Frameworks.tsx",
@@ -88,8 +86,7 @@
         "web/src/pages/Profile.tsx",
         "web/src/pages/RecordDetail.tsx",
         "web/src/pages/ReportTypeEditor.tsx",
-        "web/src/pages/Reports.tsx",
-        "web/src/pages/Workflows.tsx"
+        "web/src/pages/Reports.tsx"
       ],
       "rules": { "typescript/no-explicit-any": "warn" }
     },

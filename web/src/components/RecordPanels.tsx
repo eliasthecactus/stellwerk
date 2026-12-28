@@ -3,7 +3,7 @@ import { useRiskMethod } from '../scales';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clock, Lock, Plus, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, type Rec } from '../api';
-import type { ReviewDecision, ReviewDecisions, RiskHistory } from '../../../server/src/shared';
+import type { Deadline, ReviewDecision, ReviewDecisions, RiskHistory } from '../../../server/src/shared';
 import { Link } from 'react-router';
 import { OwnerSelect, StatusBadge } from './fields';
 import { t, fmtDate, fmtDateTime } from '../i18n';
@@ -234,15 +234,7 @@ export function RiskAcceptanceCard({ rec }: { rec: Rec }) {
   );
 }
 
-export type Deadline = {
-  rule: string;
-  name: string;
-  hours: number;
-  due: string;
-  done_at: string | null;
-  state: 'open' | 'overdue' | 'met' | 'late';
-  hoursLeft: number;
-};
+export type { Deadline };
 export const DEADLINE_STATE: Record<Deadline['state'], [string, string]> = {
   open: ['running', 'amber'],
   overdue: ['passed', 'red'],

@@ -13,6 +13,7 @@ import { addDays, addMonths, recordEvidence, today } from './assurance.js';
 import { subscribe, type AppEvent } from './events.js';
 import { createRecord, getRecord, linkRecords, mayRead, type RecData, type Viewer } from './records.js';
 import type { RecordRow } from '../rows.js';
+import type { ReadinessSummary, RecoveryVerdict } from '../shared.js';
 
 type Row = {
   id: string;
@@ -23,7 +24,7 @@ type Row = {
   owner_id: string | null;
   data: RecData;
 };
-export type Verdict = 'proven' | 'not_met' | 'outdated' | 'untested' | 'no_plan';
+export type Verdict = RecoveryVerdict;
 
 const MONTHS: Record<string, number> = { half_yearly: 6, yearly: 12, two_years: 24 };
 export const monthsOfPlan = (p: { data: RecData }) => MONTHS[String(p.data.exercise_frequency)] ?? 12;
@@ -227,13 +228,20 @@ export function continuityIndex() {
 }
 
 /** For the AI overview and the dashboard: processes of high or critical criticality by verdict. */
-export function readinessSummary() {
+export function readinessSummary(): ReadinessSummary {
   const rows = all<{
     v: string | null;
     n: number;
   }>(`SELECT json_extract(data, '$.recovery_proven') AS v, COUNT(*) AS n FROM records
     WHERE module = 'bia' AND deleted_at IS NULL AND status != 'retired' AND json_extract(data, '$.criticality') IN ('high', 'critical') GROUP BY v`);
-  const by: Record<string, number> = { proven: 0, not_met: 0, outdated: 0, untested: 0, no_plan: 0 };
+  // A verdict the checks do not know would be counted under its own name, as before: the type names the five they do.
+  const by: Record<RecoveryVerdict, number> & Record<string, number> = {
+    proven: 0,
+    not_met: 0,
+    outdated: 0,
+    untested: 0,
+    no_plan: 0,
+  };
   for (const r of rows) by[r.v ?? 'no_plan'] = (by[r.v ?? 'no_plan'] ?? 0) + r.n;
   return { critical: rows.reduce((s, r) => s + r.n, 0), ...by };
 }

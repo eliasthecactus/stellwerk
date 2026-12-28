@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, ChevronRight } from 'lucide-react';
 import { api } from '../api';
+import type { AssuranceSummary, DashboardFigures } from '../../../server/src/shared';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
 import { can, useApp } from '../app-context';
 import { Badge, Button, Card, Empty, PageHeader, Spinner, cx } from '../components/ui';
@@ -21,7 +22,7 @@ import { VulnerabilityDashboardCard } from '../components/VulnerabilityPanels';
 import { VERDICT } from '../components/ContinuityPanels';
 
 type Overview = {
-  assurance: { counts: Record<string, number>; applicable: number; testsDue: any[]; attention: any[] } | null;
+  assurance: AssuranceSummary | null;
   frameworks: FrameworkBrief[];
   kpis: Kpi[];
   campaigns: Campaign[];
@@ -120,16 +121,17 @@ const BAR: Record<string, string> = {
 
 export function Dashboard() {
   const { me, meta } = useApp();
-  const { data } = useQuery({ queryKey: ['dashboard'], queryFn: () => api<any>('/api/dashboard') });
+  const { data } = useQuery({ queryKey: ['dashboard'], queryFn: () => api<DashboardFigures>('/api/dashboard') });
   const overview = useQuery({ queryKey: ['overview'], queryFn: () => api<Overview>('/api/overview') });
   const [kind, setKind] = useState<'inherent' | 'residual'>('inherent');
   const [report, setReport] = useState(false);
   const incidents = meta.modules.find((m) => m.key === 'incidents');
   if (!data) return <Spinner />;
   const mod = (k: string) => meta.modules.find((m) => m.key === k)!;
-  const count = (k: string) => data.counts.find((c: any) => c.module === k);
+  const count = (k: string) => data.counts.find((c) => c.module === k);
   const controls = count('controls');
-  const months: { month: string; n: number }[] = data.incidentsByMonth;
+  const recovery = data.recovery;
+  const months = data.incidentsByMonth;
   const maxMonth = Math.max(1, ...months.map((m) => m.n));
   const severity = incidents?.fields.find((f) => f.key === 'severity');
   const o = overview.data;
@@ -138,13 +140,13 @@ export function Dashboard() {
   // What somebody should look at first, most pressing on top. Each line leads to the records behind it.
   const attention = [
     {
-      n: (data.deadlines ?? []).filter((d: any) => d.state === 'overdue').length,
+      n: (data.deadlines ?? []).filter((d) => d.state === 'overdue').length,
       label: 'Reporting deadlines that have passed',
       to: '/m/incidents?open=1',
       urgent: true,
     },
     {
-      n: (data.deadlines ?? []).filter((d: any) => d.state === 'open').length,
+      n: (data.deadlines ?? []).filter((d) => d.state === 'open').length,
       label: 'Reporting deadlines running',
       to: '/m/incidents?open=1',
       urgent: false,
@@ -180,7 +182,7 @@ export function Dashboard() {
       urgent: true,
     },
     {
-      n: data.due.filter((d: any) => d.overdue).length,
+      n: data.due.filter((d) => d.overdue).length,
       label: 'Overdue tasks, reviews and dates',
       to: '#due',
       urgent: true,
@@ -274,9 +276,9 @@ export function Dashboard() {
       {data.counts.length > 0 && (
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           {data.counts
-            .filter((c: any) => c.module !== 'controls')
+            .filter((c) => c.module !== 'controls')
             .slice(0, 10)
-            .map((c: any) => (
+            .map((c) => (
               <Link
                 key={c.module}
                 to={`/m/${c.module}`}
@@ -297,7 +299,7 @@ export function Dashboard() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {data.recovery?.critical > 0 && (
+        {recovery && recovery.critical > 0 && (
           <Card
             title={t('Critical processes with proven recovery')}
             actions={
@@ -308,10 +310,10 @@ export function Dashboard() {
           >
             <div className="mb-4 flex items-baseline gap-2">
               <span className="text-3xl font-semibold tabular-nums">
-                {Math.round((data.recovery.proven / data.recovery.critical) * 100)}%
+                {Math.round((recovery.proven / recovery.critical) * 100)}%
               </span>
               <span className="text-sm text-zinc-500 dark:text-zinc-400">
-                {data.recovery.proven} / {data.recovery.critical} {t('processes of high or critical criticality')}
+                {recovery.proven} / {recovery.critical} {t('processes of high or critical criticality')}
               </span>
             </div>
             <div className="space-y-2.5">
@@ -319,8 +321,8 @@ export function Dashboard() {
                 <Link key={k} to={`/m/bia?f.recovery_proven=${k}`} className="block hover:opacity-80">
                   <Bar
                     label={t(VERDICT[k][1])}
-                    value={data.recovery[k]}
-                    max={data.recovery.critical}
+                    value={recovery[k]}
+                    max={recovery.critical}
                     color={BAR[VERDICT[k][0]]}
                   />
                 </Link>
@@ -364,7 +366,7 @@ export function Dashboard() {
               <div className="mt-5 border-t pt-4">
                 <div className="mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">{t('Tests due')}</div>
                 <ul className="space-y-1.5">
-                  {o.assurance.testsDue.slice(0, 5).map((c: any) => (
+                  {o.assurance.testsDue.slice(0, 5).map((c) => (
                     <li key={c.id}>
                       <Link
                         to={`/m/controls/${c.id}`}
@@ -553,13 +555,13 @@ export function Dashboard() {
                   .options!.slice()
                   .reverse()
                   .map((o) => {
-                    const n = data.incidentsBySeverity.find((x: any) => x.severity === o.value)?.n || 0;
+                    const n = data.incidentsBySeverity.find((x) => x.severity === o.value)?.n || 0;
                     return (
                       <Bar
                         key={o.value}
                         label={L(o.label)}
                         value={n}
-                        max={Math.max(...data.incidentsBySeverity.map((x: any) => x.n))}
+                        max={Math.max(...data.incidentsBySeverity.map((x) => x.n))}
                         color={BAR[o.color || 'gray']}
                       />
                     );
@@ -592,7 +594,7 @@ export function Dashboard() {
         {data.deadlines?.length > 0 && (
           <Card title={t('Reporting deadlines')} pad={false}>
             <ul className="max-h-80 divide-y overflow-y-auto">
-              {data.deadlines.map((d: any) => (
+              {data.deadlines.map((d) => (
                 <li key={d.record.id + d.rule}>
                   <Link
                     to={`/m/incidents/${d.record.id}`}
@@ -628,7 +630,7 @@ export function Dashboard() {
               <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('No open risk is above the appetite.')}</p>
             ) : (
               <ul className="max-h-80 divide-y overflow-y-auto">
-                {data.appetite.above.map((r: any) => (
+                {data.appetite.above.map((r) => (
                   <li key={r.id}>
                     <Link
                       to={`/m/risks/${r.id}`}
@@ -653,7 +655,7 @@ export function Dashboard() {
                 <p className="p-5 text-sm text-zinc-500 dark:text-zinc-400">{t('Nothing due in the next 30 days.')}</p>
               ) : (
                 <ul className="max-h-80 divide-y overflow-y-auto">
-                  {data.due.map((d: any) => (
+                  {data.due.map((d) => (
                     <li key={d.id + d.field}>
                       <Link
                         to={`/m/${d.module}/${d.id}`}
@@ -685,7 +687,7 @@ export function Dashboard() {
         {data.recent.length > 0 && (
           <Card title={t('Recent activity')} pad={false} className="lg:col-span-2">
             <ul className="divide-y">
-              {data.recent.map((a: any) => (
+              {data.recent.map((a) => (
                 <li key={a.seq} className="flex items-center gap-3 px-5 py-2.5 text-sm">
                   <span className="w-36 shrink-0 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                     {fmtDateTime(a.ts)}
