@@ -1,11 +1,11 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
-import swagger from '@fastify/swagger';
+import swagger, { type StaticDocumentSpec } from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -151,7 +151,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(rateLimit, { global: false });
   await app.register(multipart, { limits: { fileSize: config.maxUploadMb * 1024 * 1024, files: 1 } });
 
-  app.setErrorHandler((err: any, req, reply) => {
+  // Anything can be thrown: an answer of ours, an error of Fastify with its code and status, or any other error.
+  app.setErrorHandler((err: HttpError | Partial<FastifyError>, req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, details: err.details });
     if (err.code === 'FST_REQ_FILE_TOO_LARGE')
       return reply.code(413).send({ error: `The file is larger than ${config.maxUploadMb} MB` });
@@ -186,7 +187,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   // The description is built for every request, so registers added in the interface show up at once.
   const description = { summary: 'This description, with the registers as they are now', security: everybody };
   app.get('/api/openapi.json', { schema: description }, async () => buildOpenApi(routes));
-  await app.register(swagger, { mode: 'static', specification: { document: buildOpenApi(routes) as any } });
+  // Its types know a document given like this only up to OpenAPI 3.0. It hands on any, and ours is 3.1.
+  const document = buildOpenApi(routes) as unknown as StaticDocumentSpec['document'];
+  await app.register(swagger, { mode: 'static', specification: { document } });
   await app.register(swaggerUi, {
     routePrefix: '/api/docs',
     staticCSP: true,
@@ -195,7 +198,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       title: `${productName()} API reference`,
       css: [{ filename: 'stellwerk.css', content: '.swagger-ui .topbar { display: none }' }],
     },
-    transformSpecification: () => buildOpenApi(routes) as any,
+    transformSpecification: () => buildOpenApi(routes),
     transformSpecificationClone: false,
     uiConfig: {
       docExpansion: 'none',
@@ -206,10 +209,11 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       displayRequestDuration: true,
       defaultModelsExpandDepth: 0,
       // Someone signed in to the web app can try calls with that session. Writes then need this header (see auth.ts).
-      requestInterceptor: ((request: any) => {
-        request.headers['X-Requested-With'] = 'swagger';
+      // The page hands over a request of its own making, whose headers are a plain object, not the browser's `Headers`.
+      requestInterceptor: (request) => {
+        (request.headers as unknown as Record<string, string>)['X-Requested-With'] = 'swagger';
         return request;
-      }) as any,
+      },
     },
   });
 

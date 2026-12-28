@@ -225,6 +225,62 @@ describe('MCP endpoint', () => {
     await mcp.close();
   });
 
+  it('answers when an argument is of another kind than its schema says', async () => {
+    const call = (name: string, args: object) =>
+      rpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+    const made = async (module: string, data: object = {}) =>
+      (await admin.post(`/api/records/${module}`, { title: `For wrong arguments: ${module}`, data })).body.ref;
+    const risk = await made('risks');
+    const control = await made('controls');
+    const form = await admin.post('/api/forms', {
+      name: 'For wrong arguments',
+      fields: [{ label: 'One question', type: 'text' }],
+    });
+    expect(form.status).toBeLessThan(300);
+    // What a right call has, so that the wrong argument is what the tool gets to.
+    const right: Record<string, Record<string, unknown>> = {
+      search_records: { module: 'risks' },
+      create_record: { module: 'risks', title: 'A risk' },
+      update_record: { record: risk },
+      link_records: { from: control, to: risk },
+      add_comment: { record: risk, body: 'A comment' },
+      search_external: { source: 'd3', kind: 'document', query: 'policy' },
+      add_reference: { record: risk, source: 'd3', kind: 'document', external_id: 'D1', title: 'A document' },
+      suggest_controls: { risk },
+      request_exception: {
+        title: 'An exception',
+        description: 'What',
+        reason: 'Why',
+        valid_until: '2099-01-01',
+        exempts: [control],
+      },
+      record_evidence: { control, result: 'pass' },
+      send_form: { form_id: form.body.id },
+    };
+    const { tools } = (await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).body.result as {
+      tools: { name: string; inputSchema: { properties: object } }[];
+    };
+    const broken: string[] = [];
+    for (const tool of tools)
+      for (const key of Object.keys(tool.inputSchema.properties))
+        for (const wrong of [7, true, null, {}, ['a'], [null], [{}]]) {
+          const res = await call(tool.name, { ...right[tool.name], [key]: wrong });
+          if (res.status !== 200) broken.push(`${tool.name}: ${key} = ${JSON.stringify(wrong)} answers ${res.status}`);
+        }
+    for (const args of ['text', 7, ['a'], null]) {
+      const res = await call('search_records', args as object);
+      if (res.status !== 200) broken.push(`arguments = ${JSON.stringify(args)} answers ${res.status}`);
+    }
+    expect(broken).toEqual([]);
+    // It says what is wrong, and nothing is stored or sent.
+    const requests = async () => (await admin.get(`/api/form-requests?formId=${form.body.id}`)).body.length as number;
+    const before = await requests();
+    expect(before).toBeGreaterThan(0);
+    const refused = await call('send_form', { form_id: form.body.id, message: { to: 'you' } });
+    expect(refused.body.result).toMatchObject({ isError: true, content: [{ text: 'message must be text' }] });
+    expect(await requests()).toBe(before);
+  });
+
   it('applies the permissions of the token owner', async () => {
     const roles = (await admin.get('/api/admin/roles')).body as any[];
     await admin.post('/api/admin/users', {
