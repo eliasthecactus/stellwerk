@@ -71,6 +71,25 @@ When the review date has come and the text still holds, *Confirm without change*
 
 Click a version in the list to read it as approved. *Compare* shows what changed against an earlier version, line by line: removed lines struck through, added lines highlighted.
 
+## Printing
+
+*Print* on a policy or a continuity plan prints the document and not the page of the app. Choose "Save as PDF" in the print dialog for a file. The print command of the browser gives the same.
+
+| On paper | Content |
+| --- | --- |
+| Head of the first page | The logo for light backgrounds and the organisation name, see [Branding](../admin/branding.md) |
+| About the document | Kind, title, reference, version, in force from, approved by, owner, next review and change note |
+| Text | The fields that hold something, with their names in your language |
+| Every page | Logo, reference and version at the top, the day it was printed and the page number at the bottom |
+| End | The address of the document, where the version in force is found |
+
+What is printed is what the page shows: the version in force, or the draft of the next one. A draft carries the remark *Draft, not approved*. To print an earlier version, click it in the list and then *Print* in its dialog. It says that it is superseded or withdrawn.
+
+> [!NOTE]
+> Chrome and Edge print the line at the top and the page numbers on every page. Firefox and Safari do not support this. There the first page has the logo and all details, and the print dialog can add page numbers of its own.
+
+Keep a printed or saved copy of the plans you need when Stellwerk itself cannot be reached, and replace it when a new version is approved.
+
 ## d.3 source document
 
 If the policy has a source document in d.3 (see [Policy acknowledgement](policy-acknowledgement.md)), approval reads d.3 once more:

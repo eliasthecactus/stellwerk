@@ -6,6 +6,10 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+- Policies and continuity plans can be printed as documents, or saved as PDF: with your logo, reference, version, approval and page numbers, and without the rest of the page. *Print* is on the record and in the dialog of an earlier version. Drafts and versions that are no longer in force say so on paper. The print command of the browser on such a record now gives this document too, where it printed the page of the app before.
+- The published versions of a continuity plan show the names of their fields in your language. They were always in English.
+- A numbered list in a text that goes on after a heading or a paragraph keeps its numbers. It started again at 1.
+
 ## 0.38.2 - 2026-12-29
 
 Single sign-on and the connections to AI, d.3 and TOPdesk now keep to what the documentation says about outgoing requests. **Before you upgrade**, check that the addresses for single sign-on and the AI provider are the final ones and do not redirect.

@@ -494,7 +494,7 @@ export function Markdown({ text }: { text: string }) {
   for (const line of text.split('\n')) {
     const h = /^(#{1,3})\s+(.*)$/.exec(line),
       ul = /^\s*[-*]\s+(.*)$/.exec(line),
-      ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      ol = /^\s*(\d{1,9})[.)]\s+(.*)$/.exec(line);
     if (h) {
       flush();
       out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`);
@@ -506,10 +506,11 @@ export function Markdown({ text }: { text: string }) {
       }
       if (list !== kind) {
         if (list) out.push(`</${list}>`);
-        out.push(`<${kind}>`);
+        // A list that goes on after a heading or a paragraph keeps its numbers.
+        out.push(ol && Number(ol[1]) !== 1 ? `<ol start="${Number(ol[1])}">` : `<${kind}>`);
         list = kind;
       }
-      out.push(`<li>${inline((ul || ol)![1])}</li>`);
+      out.push(`<li>${inline(ul ? ul[1] : ol![2])}</li>`);
     } else if (!line.trim()) flush();
     else {
       if (list) {

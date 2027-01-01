@@ -196,7 +196,89 @@ body {
   }
 }
 
-/* Report pages for printing live outside the app and only appear on paper. */
-.report-print {
+/* Report pages and controlled documents for printing live outside the app and only appear on paper. */
+.report-print,
+.document-print {
   display: none;
+}
+
+/* A controlled document on paper (components/PrintDocument.tsx): dark on white, also when the app is shown dark. */
+.document-print {
+  color: #18181b;
+  color-scheme: light;
+  font-size: 10.5pt;
+  line-height: 1.5;
+}
+.document-print * {
+  border-color: #d4d4d8;
+}
+.document-print > header {
+  @apply mb-8 flex items-center justify-between gap-6 border-b pb-4 font-medium;
+}
+.document-print > header img {
+  @apply h-10 max-w-60 object-contain object-left;
+}
+.document-print .kind {
+  @apply text-[9pt] font-medium tracking-wide uppercase;
+  color: #52525b;
+}
+.document-print h1 {
+  @apply mt-1 mb-4 text-[20pt] leading-tight font-semibold;
+}
+.document-print .remark {
+  @apply mb-4 border-2 px-3 py-1.5 font-semibold;
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+.document-print dl {
+  @apply mb-6 grid grid-cols-2 gap-x-8 border-y py-3 text-[9pt];
+}
+.document-print dl > div {
+  @apply flex gap-3 py-0.5;
+}
+.document-print dt {
+  @apply w-28 shrink-0;
+  color: #52525b;
+}
+.document-print dd {
+  @apply min-w-0 wrap-anywhere;
+}
+.document-print section {
+  @apply mb-5;
+}
+.document-print section.lead {
+  @apply font-medium;
+}
+.document-print h2,
+.document-print h3 {
+  @apply mt-5 mb-2 font-semibold;
+  break-after: avoid;
+}
+.document-print h2 {
+  @apply text-[13pt];
+}
+.document-print h3 {
+  @apply text-[11pt];
+}
+.document-print .plain {
+  @apply whitespace-pre-line;
+}
+.document-print .prose-sm {
+  font-size: inherit;
+}
+/* Room for numbers of two digits: what stands outside the page area is cut off on paper. */
+.document-print .prose-sm :is(ul, ol) {
+  @apply pl-8;
+}
+.document-print .prose-sm li {
+  @apply mb-1;
+  break-inside: avoid;
+}
+.document-print :is(a, code) {
+  background: none;
+  color: inherit;
+}
+.document-print > footer {
+  @apply mt-8 border-t pt-3 text-[8pt] wrap-anywhere;
+  color: #52525b;
 }

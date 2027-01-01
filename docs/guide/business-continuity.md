@@ -24,6 +24,8 @@ Link what belongs to a plan:
 - the assets and suppliers it needs, with *depends on*;
 - the controls it implements, with *related*, for example A.5.29, A.5.30 or A.8.13. They receive the results of the exercises as evidence.
 
+*Print* on a plan gives a document with your logo, the version and who approved it, on paper or as PDF, see [Document control](./document-control.md#printing). Keep a copy outside Stellwerk: a plan for an outage is needed when systems are down.
+
 *Next exercise* is the earlier of a planned exercise and the last held exercise plus the exercise cycle. A plan that has never been exercised has a next exercise only once one is planned; until then the gap check reports it. 30 days before the next exercise, the owner of an approved plan gets a task, once per date.
 
 ## Exercises
