@@ -11,7 +11,7 @@ The sidebar on the left is divided into sections, one per area of the ISMS. You 
 | Section | Entries | What you find there |
 | --- | --- | --- |
 | (top) | *Dashboard*, *My work*, *Ask the ISMS*, pinned entries | The overall picture, what is waiting for you personally, the AI chat (only when it is set up and you hold the permission for it), and the pages you use most |
-| *Governance* | Internal and external issues, Interested parties, Legal and contractual obligations, Security objectives, Policies, Exceptions | Context, scope and rules of the ISMS, see [Context and scope](./context-and-scope.md) |
+| *Governance* | Internal and external issues, Interested parties, Legal and contractual obligations, Security objectives, Policies, Exceptions, *Templates* | Context, scope and rules of the ISMS, see [Context and scope](./context-and-scope.md), and [templates](./templates.md) to start from |
 | *Risk* | Assets, Risks, Threats and weaknesses, Vulnerabilities | What is protected and what threatens it, see [Risk method](./risk-method.md) |
 | *Controls and compliance* | Controls, Evidence, *Frameworks*, *Gaps* | Controls, the proof that they work, and the frameworks they answer |
 | *Operations* | Incidents & accidents, Suppliers, *Access reviews* | What happens day to day |

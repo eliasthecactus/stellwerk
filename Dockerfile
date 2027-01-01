@@ -27,6 +27,7 @@ COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/server/package.json server/
 COPY --from=build /app/server/node_modules server/node_modules
 COPY --from=build /app/server/dist server/dist
+COPY --from=build /app/server/templates.json server/
 COPY --from=build /app/web/dist web/dist
 # The application is started with node alone. The package managers of the base image bring libraries of their own, with
 # known vulnerabilities that only a new base image fixes.

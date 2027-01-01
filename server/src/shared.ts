@@ -1182,3 +1182,92 @@ export type RiskMethod = {
 export type ScaleKey = 'likelihood' | 'impact' | 'protection';
 /** GET /api/meta `risk`: what the interface needs to draw ratings, heat maps and bands. */
 export type RiskMeta = RiskMethod & { protection: ScaleLevel[]; appetite: number; max: number };
+
+// ----- the template library -----
+
+export type TemplateLanguage = 'en' | 'de';
+type InBoth = Record<TemplateLanguage, string>;
+
+/** A template as the list shows it. */
+export type TemplateSummary = {
+  id: string;
+  /** The register a record made from it belongs to. */
+  register: string;
+  version: number;
+  /** The day of this version. */
+  updated: string;
+  topic: string;
+  /** Annex A numbers such as A.5.24. */
+  controls: string[];
+  /** The values that are the same in every language, such as the kind of a plan. */
+  data: Record<string, string>;
+  title: InBoth;
+  description: InBoth;
+  /** The records made from it that the reader may see. */
+  records: { id: string; ref: string; title: string; version: number }[];
+};
+export type TemplateDetail = TemplateSummary & {
+  /** The texts by language and field, with the name of the organisation filled in. */
+  texts: Record<TemplateLanguage, Record<string, string>>;
+  /** What the newest version changed. Null for the first one. */
+  changes: InBoth | null;
+};
+export type TemplateLibrary = {
+  templates: TemplateSummary[];
+  topics: Record<string, InBoth>;
+  /** When the library was published, and how it came here. */
+  published: string;
+  source: 'release' | 'online' | 'file';
+  loadedAt: string | null;
+  /** How many templates the reader could find without a search or filter. */
+  total: number;
+  /** Templates that need a newer version of Stellwerk. */
+  leftOut: number;
+  /** Whether this version knows a key, so that a newer library can be loaded. */
+  renewable: boolean;
+};
+type NamedTemplate = { id: string; title: InBoth; version: number };
+/** What a newer library brings. `loaded` says whether it was taken over or only looked at. */
+export type LibraryChange = {
+  published: string;
+  /** False: the library here is this one already. */
+  newer: boolean;
+  loaded: boolean;
+  added: NamedTemplate[];
+  changed: (NamedTemplate & { from: number; changes: InBoth | null })[];
+  removed: NamedTemplate[];
+};
+
+/** The template a record was made from. */
+export type TemplateOrigin = {
+  id: string;
+  /** The title in the language that was used. Null when the library no longer has the template. */
+  title: string | null;
+  version: number;
+  language: TemplateLanguage;
+  importedAt: string;
+  importedBy: string | null;
+  /** What is still to be filled in, such as "name, phone", as often as it is there. */
+  open: string[];
+  /** A newer version of the template. Nothing of it is in the record until somebody takes it over. */
+  newer: { version: number; updated: string; changes: string | null; skipped: boolean } | null;
+};
+export type MergeConflict = { mine: string; theirs: string };
+export type TemplateChoice = 'mine' | 'merged' | 'theirs';
+export type TemplateUpdate = {
+  from: number;
+  to: number;
+  changes: string | null;
+  /** The version of the record the comparison was made with. */
+  recordVersion: number;
+  fields: {
+    key: string;
+    mine: string;
+    theirs: string;
+    /** Both together. Null where there is nothing to bring together, or the field holds no text of several lines. */
+    merged: string | null;
+    /** Where both changed the same lines. There `merged` keeps the text of the record. */
+    conflicts: MergeConflict[];
+    suggestion: TemplateChoice;
+  }[];
+};

@@ -26,7 +26,7 @@ The status *In review*, *Approved* and *Retired* can only be reached through the
 
 ### Review
 
-*Submit for review* locks the content. If reviewers are set for the type of the document (see *Settings → Risk and incidents → Documents*), each of them, or each group, gets a review in *My work*. Accepting a review adds a comment. Asking for changes sends the document back to draft, with the comment. Without reviewers, the document waits directly for approval.
+*Submit for review* locks the content. A document made from a [template](./templates.md) can be submitted once its placeholders are filled in. If reviewers are set for the type of the document (see *Settings → Risk and incidents → Documents*), each of them, or each group, gets a review in *My work*. Accepting a review adds a comment. Asking for changes sends the document back to draft, with the comment. Without reviewers, the document waits directly for approval.
 
 ### Approval
 

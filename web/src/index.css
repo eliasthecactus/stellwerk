@@ -83,6 +83,10 @@ body {
 .prose-sm a {
   @apply text-brand-600 underline dark:text-brand-400;
 }
+/* What a template leaves to be filled in. */
+.prose-sm mark {
+  @apply rounded bg-amber-100 px-0.5 text-amber-950 dark:bg-amber-500/20 dark:text-amber-100;
+}
 
 /* The documentation pages, rendered from Markdown (pages/Docs.tsx). */
 .docs {

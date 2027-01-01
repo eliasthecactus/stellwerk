@@ -2161,4 +2161,68 @@ export const more: Record<string, string> = {
   'Printed on': 'Gedruckt am',
   'Check which version is in force before you use it.': 'Vor Gebrauch prüfen, welche Version in Kraft ist.',
   'The version in force is at': 'Die Version in Kraft steht unter',
+  // the template library
+  Templates: 'Vorlagen',
+  Template: 'Vorlage',
+  'From a template': 'Aus einer Vorlage',
+  'Playbooks, plans and policies to start from. A template becomes a draft that you adapt.':
+    'Playbooks, Pläne und Richtlinien als Ausgangspunkt. Aus einer Vorlage wird ein Entwurf, den Sie anpassen.',
+  'Search templates…': 'Vorlagen durchsuchen…',
+  Topic: 'Thema',
+  'No template matches.': 'Keine Vorlage passt dazu.',
+  'Try fewer words, or a word from the other language: the search looks at German and English.':
+    'Versuchen Sie es mit weniger Wörtern oder einem Wort aus der anderen Sprache: Die Suche berücksichtigt Deutsch und Englisch.',
+  'Already used for': 'Bereits verwendet für',
+  'Library of': 'Bibliothek vom',
+  'part of this version.': 'Teil dieser Version.',
+  'loaded from a file on': 'geladen aus einer Datei am',
+  'loaded from GitHub on': 'geladen von GitHub am',
+  'Templates that need a newer version': 'Vorlagen, die eine neuere Version brauchen',
+  'A template is a start, not advice: have somebody with the expertise read it before you approve it.':
+    'Eine Vorlage ist ein Anfang und keine Beratung: Lassen Sie sie vor der Freigabe von einer fachkundigen Person prüfen.',
+  'This template does not exist.': 'Diese Vorlage gibt es nicht.',
+  'Use this template': 'Vorlage verwenden',
+  'made as a draft': 'als Entwurf erstellt',
+  'Linked controls': 'Verknüpfte Controls',
+  'What you get': 'Was Sie erhalten',
+  'A draft that belongs to you. What stands in double brackets is still to be filled in: a document goes to review only when nothing of it is left.':
+    'Einen Entwurf, der Ihnen gehört. Was in doppelten Klammern steht, ist noch auszufüllen: Ein Dokument geht erst in die Prüfung, wenn nichts davon übrig ist.',
+  'Check for new templates': 'Nach neuen Vorlagen suchen',
+  'Load from a file': 'Aus einer Datei laden',
+  'Ask GitHub': 'GitHub abfragen',
+  'Load the library': 'Bibliothek laden',
+  'The new library is loaded.': 'Die neue Bibliothek ist geladen.',
+  'The server fetches the public list of templates from GitHub, now and only now. Nothing about your organisation is sent. You see what is new before anything is loaded.':
+    'Der Server holt die öffentliche Liste der Vorlagen von GitHub, nur jetzt und nicht von selbst. Über Ihre Organisation wird nichts gesendet. Sie sehen, was neu ist, bevor etwas geladen wird.',
+  'You have the newest library already.': 'Sie haben bereits die neuste Bibliothek.',
+  'Documents you made from a template stay as they are: you decide for each of them later.':
+    'Dokumente, die Sie aus einer Vorlage erstellt haben, bleiben, wie sie sind: Sie entscheiden später für jedes einzeln.',
+  'No template is new or changed.': 'Keine Vorlage ist neu oder geändert.',
+  'New templates': 'Neue Vorlagen',
+  'Newer versions': 'Neuere Versionen',
+  'No longer in the library': 'Nicht mehr in der Bibliothek',
+  'Made from': 'Erstellt aus',
+  'Still to be filled in': 'Noch auszufüllen',
+  'of the template is available': 'der Vorlage ist verfügbar',
+  'Your document stays as it is until you take something over.':
+    'Ihr Dokument bleibt, wie es ist, bis Sie etwas übernehmen.',
+  'Skip this version': 'Diese Version überspringen',
+  'was skipped.': 'wurde übersprungen.',
+  'Offer it again': 'Wieder anbieten',
+  'Keep my text': 'Meinen Text behalten',
+  'Bring both together': 'Beides zusammenführen',
+  'Take the new text': 'Neuen Text übernehmen',
+  'Take over the selection': 'Auswahl übernehmen',
+  'Keep everything as it is': 'Alles so belassen',
+  'Choose for each field. Red is taken out of your document, green comes in. Nothing changes before you confirm, and the document stays a draft that you can go on editing.':
+    'Wählen Sie für jedes Feld. Rot fällt aus Ihrem Dokument weg, Grün kommt dazu. Vor Ihrer Bestätigung ändert sich nichts, und das Dokument bleibt ein Entwurf, den Sie weiter bearbeiten können.',
+  'This document is not a draft. Start a revision on the card "Document control" first, then take over what you want.':
+    'Dieses Dokument ist kein Entwurf. Starten Sie zuerst auf der Karte "Dokumentenlenkung" eine Revision und übernehmen Sie dann, was Sie möchten.',
+  'Your document says all of this already. Confirm, and the version is no longer offered.':
+    'Ihr Dokument enthält das alles bereits. Bestätigen Sie, und die Version wird nicht mehr angeboten.',
+  'Nothing changes here. For comparison, the difference to the new text:':
+    'Hier ändert sich nichts. Zum Vergleich der Unterschied zum neuen Text:',
+  'Changed by you and in the template. Your text stays; the template says:':
+    'Von Ihnen und in der Vorlage geändert. Ihr Text bleibt, in der Vorlage steht:',
+  '(taken out)': '(entfernt)',
 };

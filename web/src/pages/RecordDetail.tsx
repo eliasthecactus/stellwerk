@@ -11,6 +11,7 @@ import { FieldValue, OwnerSelect, RecordForm, StatusBadge, type RecordDraft } fr
 import { SendFormModal } from '../components/SendFormModal';
 import { ReferencesCard } from '../components/References';
 import { DocumentControlCard } from '../components/DocumentPanels';
+import { TemplateCard } from '../components/TemplatePanels';
 import { ThreatsCard } from '../components/ThreatPanels';
 import { DpiaSignOffCard, ProcessingDpiaCard, ProtectionNeedsCard } from '../components/PrivacyPanels';
 import { PlanExercisesCard, RecoveryReadinessCard } from '../components/ContinuityPanels';
@@ -535,6 +536,7 @@ export function RecordDetail() {
 
           {mod.key === 'incidents' && <DeadlinesCard rec={rec} deadlines={rec.deadlines ?? []} editable={editable} />}
           {mod.controlled && <DocumentControlCard rec={rec} />}
+          {mod.controlled && <TemplateCard rec={rec} />}
           {mod.key === 'risks' && <RiskAcceptanceCard rec={rec} />}
           {mod.key === 'exceptions' && <ExceptionApprovalCard rec={rec} />}
           {mod.key === 'dpias' && <DpiaSignOffCard rec={rec} />}

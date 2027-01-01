@@ -6,6 +6,8 @@ A business impact analysis (BIA) says how fast a process has to run again. A con
 
 Register *Continuity plans* (prefix `BCP`). Statuses: *Draft*, *In review*, *Approved*, *Retired* (closed). Plans are controlled documents like policies: they are approved and published as versions through [document control](./document-control.md), and changing an approved plan starts a new revision. The permission *Continuity plans: approve, retire and confirm* (`bc_plans.approve`) is needed to approve one.
 
+*From a template* starts a plan with a text that is already there, for example a playbook for a compromised account or for ransomware, see [Templates](./templates.md).
+
 | Field | Notes |
 | --- | --- |
 | *Kind* * | Business continuity plan, IT disaster recovery plan, Crisis management plan, Incident response playbook, Backup and restore procedure |
