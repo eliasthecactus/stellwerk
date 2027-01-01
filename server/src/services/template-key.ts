@@ -6,4 +6,9 @@
  * Without a key no catalogue can be fetched or loaded from a file. The templates that come with a release are there
  * nevertheless.
  */
-export const TEMPLATE_KEYS: string[] = [];
+export const TEMPLATE_KEYS: string[] = [
+  // 5c866753058afca8, since 01.01.2027
+  `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAcMCZn7RAU9kQWr1byJP1SFwYBBPKhcLsPXA6oRhmUNo=
+-----END PUBLIC KEY-----`,
+];

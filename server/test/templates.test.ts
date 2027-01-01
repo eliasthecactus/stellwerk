@@ -8,6 +8,7 @@ import { publish, setup, userWithRole, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { one, run } from '../src/db.js';
 import { modules } from '../src/modules.js';
+import { TEMPLATE_KEYS } from '../src/services/template-key.js';
 import { setTemplateSource } from '../src/services/templates.js';
 
 // The library is public and signed. Nothing of it is fetched or changed unless somebody asks for it: these tests count
@@ -241,6 +242,12 @@ describe('template library', () => {
       await refused(seal({ ...next, templates: [{ id: 'x' }] }), /damaged/);
       await refused(404, /error \(404\)/, 502);
       await refused(302, /redirect/, 502);
+    });
+
+    it('has a public key of the right kind built in', () => {
+      const built = TEMPLATE_KEYS.map((pem) => crypto.createPublicKey(pem));
+      expect(built.length).toBeGreaterThan(0);
+      for (const k of built) expect(k).toMatchObject({ type: 'public', asymmetricKeyType: 'ed25519' });
     });
 
     it('cannot be loaded while this version knows no key', async () => {
