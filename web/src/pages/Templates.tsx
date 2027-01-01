@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, FilePlus2, RefreshCw, Search, Upload } from 'lucide-react';
-import { api, type Rec } from '../api';
+import { api, type ModuleDef, type Rec } from '../api';
 import type {
   LibraryChange,
   TemplateDetail,
@@ -27,7 +27,10 @@ function useKind() {
     const option = Object.entries(s.data)
       .map(([k, v]) => mod?.fields.find((f) => f.key === k)?.options?.find((o) => o.value === v))
       .find(Boolean);
-    return { mod, kind: L(option?.label ?? mod?.label) };
+    const kind = s.entries
+      ? `${L(mod?.labelPlural)}, ${s.entries.total} ${t('entries')}`
+      : L(option?.label ?? mod?.label);
+    return { mod, kind };
   };
 }
 
@@ -49,7 +52,7 @@ function Used({ records, register }: { records: TemplateSummary['records']; regi
   );
 }
 
-/** The library: playbooks, plans and policies to start from. */
+/** The library: playbooks, plans and policies to start from, and sets of entries for other registers. */
 export function Templates() {
   const { me, meta } = useApp();
   const [params, setParams] = useSearchParams();
@@ -96,15 +99,20 @@ export function Templates() {
   const shown = q
     ? data?.templates
     : [...(data?.templates ?? [])].sort((a, b) => a.title[language].localeCompare(b.title[language], language));
-  const registers = meta.modules.filter(
-    (m) => m.controlled && (can(me, `${m.key}.read`) || can(me, `${m.key}.create`)),
-  );
+  // Every register there is a template for. Asked without the filters, or choosing one would take away the others.
+  const everything = useQuery({
+    queryKey: ['templates', '', '', ''],
+    queryFn: () => api<TemplateLibrary>('/api/templates'),
+  });
+  const registers = meta.modules.filter((m) => everything.data?.templates.some((x) => x.register === m.key));
 
   return (
     <>
       <PageHeader
         title={t('Templates')}
-        subtitle={t('Playbooks, plans and policies to start from. A template becomes a draft that you adapt.')}
+        subtitle={t(
+          'Playbooks, plans and policies to start from, and entries for registers such as the threat catalogue. Everything you take is yours to adapt.',
+        )}
         actions={
           admin && (
             <>
@@ -201,6 +209,11 @@ export function Templates() {
                   <Badge>{data.topics[s.topic]?.[language] ?? s.topic}</Badge>
                 </div>
                 <Used records={s.records} register={s.register} />
+                {s.entries && s.entries.there > 0 && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {s.entries.there} {t('of')} {s.entries.total} {t('are in the register')}
+                  </p>
+                )}
               </li>
             );
           })}
@@ -261,6 +274,7 @@ export function TemplatePage() {
   if (!data) return <Spinner />;
   const { mod, kind } = kindOf(data);
   if (!mod) return null;
+  if (data.entries) return <SetPage key={data.id} set={data} mod={mod} kind={kind} back={back} />;
   const { facts, parts } = documentParts(mod, { data: { ...data.data, ...data.texts[language] } });
   return (
     <>
@@ -346,6 +360,157 @@ export function TemplatePage() {
           )}
         </div>
       </div>
+    </>
+  );
+}
+
+/** What an entry says besides its texts, in the words of the register: "Threat, Confidentiality". */
+const factsOf = (mod: ModuleDef, data: Record<string, string | number | boolean>) =>
+  Object.entries(data).flatMap(([key, v]) => {
+    const f = mod.fields.find((x) => x.key === key);
+    if (!f || v === false || v === '') return [];
+    if (v === true) return [L(f.label)];
+    const option = f.options?.find((o) => o.value === v);
+    return [option ? L(option.label) : key === 'code' ? String(v) : `${L(f.label)}: ${v}`];
+  });
+
+/** A set of entries for a register, such as the elementary threats: choose what you want and add it. */
+function SetPage({
+  set,
+  mod,
+  kind,
+  back,
+}: {
+  set: TemplateDetail;
+  mod: ModuleDef;
+  kind: string;
+  back: React.ReactNode;
+}) {
+  const { me } = useApp();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [language, setLanguage] = useState<TemplateLanguage>(getLocale());
+  const missing = set.list.filter((e) => !e.there).map((e) => e.key);
+  // All of them to begin with: most people want the catalogue, and take out what does not concern them.
+  const [without, setWithout] = useState<string[]>([]);
+  const chosen = missing.filter((k) => !without.includes(k));
+  const mayAdd = can(me, `${set.register}.create`);
+  const add = useMutation({
+    mutationFn: () =>
+      api<{ created: number; skipped: number }>(`/api/templates/${set.id}/entries`, {
+        body: { language, entries: chosen },
+      }),
+    onSuccess: ({ created }) => {
+      void qc.invalidateQueries();
+      toast.ok(`${created} ${t('entries added')}`);
+      void nav(`/m/${set.register}`);
+    },
+    onError: toast.error,
+  });
+  return (
+    <>
+      {back}
+      <PageHeader
+        title={set.title[language]}
+        subtitle={`${kind} · ${t('Version')} ${set.version} · ${fmtDate(set.updated)}`}
+        actions={
+          <>
+            <select
+              className="input w-auto"
+              aria-label={t('Language')}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as TemplateLanguage)}
+            >
+              {(Object.keys(LANGUAGE) as TemplateLanguage[]).map((l) => (
+                <option key={l} value={l}>
+                  {LANGUAGE[l]}
+                </option>
+              ))}
+            </select>
+            {mayAdd && missing.length > 0 && (
+              <Button
+                variant="primary"
+                icon={<FilePlus2 className="size-4" />}
+                disabled={!chosen.length}
+                loading={add.isPending}
+                onClick={() => add.mutate()}
+              >
+                {t('Add to the register')} ({chosen.length})
+              </Button>
+            )}
+          </>
+        }
+      />
+      <p className="mb-4 max-w-3xl text-sm text-zinc-600 dark:text-zinc-400">{set.description[language]}</p>
+      <Card pad={false}>
+        {mayAdd && missing.length > 0 ? (
+          <label className="flex items-center gap-3 border-b px-4 py-3 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={chosen.length === missing.length}
+              ref={(el) => {
+                if (el) el.indeterminate = chosen.length > 0 && chosen.length < missing.length;
+              }}
+              onChange={(e) => setWithout(e.target.checked ? [] : missing)}
+            />
+            {t('Choose all')}
+          </label>
+        ) : (
+          !missing.length && (
+            <p className="border-b px-4 py-3 text-sm text-zinc-600 dark:text-zinc-400">
+              {t('All of them are in the register already.')}{' '}
+              <Link className="text-brand-600 underline dark:text-brand-400" to={`/m/${set.register}`}>
+                {L(mod.labelPlural)}
+              </Link>
+            </p>
+          )
+        )}
+        <ul className="divide-y" lang={language}>
+          {set.list.map((e) => {
+            const texts = mod.fields.filter((f) => e.texts[language][f.key]);
+            return (
+              <li key={e.key} className="flex items-start gap-3 px-4 py-3 text-sm">
+                {mayAdd && (
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    aria-label={e.title[language]}
+                    disabled={!!e.there}
+                    checked={!!e.there || !without.includes(e.key)}
+                    onChange={(x) =>
+                      setWithout((w) => (x.target.checked ? w.filter((k) => k !== e.key) : [...w, e.key]))
+                    }
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{e.title[language]}</p>
+                  {texts.map((f) => (
+                    <p key={f.key} className="text-zinc-600 dark:text-zinc-400">
+                      {texts.length > 1 && <span className="font-medium">{L(f.label)}: </span>}
+                      {e.texts[language][f.key]}
+                    </p>
+                  ))}
+                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400" lang={getLocale()}>
+                    {factsOf(mod, e.data).join(' · ')}
+                  </p>
+                </div>
+                {e.there && (
+                  <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400" lang={getLocale()}>
+                    {t('There already')}:{' '}
+                    <Link
+                      className="text-brand-600 underline dark:text-brand-400"
+                      to={`/m/${set.register}/${e.there.id}`}
+                    >
+                      {e.there.ref}
+                    </Link>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
     </>
   );
 }

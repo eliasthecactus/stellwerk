@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { client, setup, userWithRole, type Client } from './helpers.js';
+import { client, setup, userWithRole, withThreats, type Client } from './helpers.js';
 import { shutdown } from '../src/app.js';
 import { settle } from '../src/services/events.js';
 import { day } from './day.js';
@@ -83,6 +83,7 @@ describe('schemas of the routes next to the records', () => {
     let offered: { id: string; linked: boolean }[];
     beforeAll(async () => {
       const risk = await make('risks', 'Phishing leads to fraud', { likelihood: 2, impact: 2 });
+      await withThreats(admin);
       const threats = (await admin.get('/api/records/threats?limit=200')).body.items;
       const social = threats.find((t: any) => t.data.code === 'G 0.42');
       await done(admin.post('/api/links', { a: social.id, b: risk.id, relation: 'threatens' }), 201);

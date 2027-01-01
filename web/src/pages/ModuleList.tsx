@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Download, FilePlus2, Layers, Lock, Plus, Search, Upload, X } from 'lucide-react';
 import { api, type ModuleDef, type Rec } from '../api';
+import type { TemplateLibrary } from '../../../server/src/shared';
 import { L, t, fmtDate } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Button, Card, Empty, Modal, PageHeader, Spinner, cx, useToast } from '../components/ui';
@@ -16,11 +17,22 @@ import {
   draftFromCve,
 } from '../components/VulnerabilityPanels';
 
-const FromTemplate = ({ register }: { register: string }) => (
-  <Link to={`/templates?register=${register}`}>
-    <Button icon={<FilePlus2 className="size-4" />}>{t('From a template')}</Button>
-  </Link>
-);
+/** Leads to the templates for a register. Not there when the library has none for it. */
+function FromTemplate({ register }: { register: string }) {
+  const { data } = useQuery({
+    queryKey: ['templates', '', '', ''],
+    queryFn: () => api<TemplateLibrary>('/api/templates'),
+    staleTime: 10 * 60_000,
+  });
+  const found = data?.templates.filter((x) => x.register === register) ?? [];
+  if (!found.length) return null;
+  const only = found.length === 1 && found[0].entries;
+  return (
+    <Link to={only ? `/templates/${found[0].id}` : `/templates?register=${register}`}>
+      <Button icon={<FilePlus2 className="size-4" />}>{t('From a template')}</Button>
+    </Link>
+  );
+}
 
 export function CreateRecordModal({
   mod,
@@ -232,7 +244,7 @@ export function ModuleList() {
             >
               <Button icon={<Download className="size-4" />}>{t('Export CSV')}</Button>
             </a>
-            {mod.controlled && can(me, `${mod.key}.create`) && <FromTemplate register={mod.key} />}
+            {can(me, `${mod.key}.create`) && <FromTemplate register={mod.key} />}
             {can(me, `${mod.key}.create`) && (
               <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
                 {t('New')}
@@ -354,7 +366,7 @@ export function ModuleList() {
                     {t('New')}
                   </Button>
                   {mod.key === 'obligations' && <StarterObligations />}
-                  {mod.controlled && <FromTemplate register={mod.key} />}
+                  <FromTemplate register={mod.key} />
                 </div>
               ) : undefined
             }

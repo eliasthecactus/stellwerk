@@ -2165,8 +2165,6 @@ export const more: Record<string, string> = {
   Templates: 'Vorlagen',
   Template: 'Vorlage',
   'From a template': 'Aus einer Vorlage',
-  'Playbooks, plans and policies to start from. A template becomes a draft that you adapt.':
-    'Playbooks, Pläne und Richtlinien als Ausgangspunkt. Aus einer Vorlage wird ein Entwurf, den Sie anpassen.',
   'Search templates…': 'Vorlagen durchsuchen…',
   Topic: 'Thema',
   'No template matches.': 'Keine Vorlage passt dazu.',
@@ -2233,4 +2231,14 @@ export const more: Record<string, string> = {
   Office: 'Büro',
   'no number': 'keine Nummer',
   'Nobody found. What you typed stays as it is.': 'Niemand gefunden. Was Sie getippt haben, bleibt so stehen.',
+  'Playbooks, plans and policies to start from, and entries for registers such as the threat catalogue. Everything you take is yours to adapt.':
+    'Playbooks, Pläne und Richtlinien als Ausgangspunkt sowie Einträge für Register wie den Bedrohungskatalog. Was Sie übernehmen, können Sie frei anpassen.',
+  entries: 'Einträge',
+  'are in the register': 'sind im Register',
+  'entries added': 'Einträge hinzugefügt',
+  'Add to the register': 'Ins Register übernehmen',
+  'All of them are in the register already.': 'Alle sind bereits im Register.',
+  'There already': 'Bereits vorhanden',
+  'The catalogue is empty. Take the threats and weaknesses you need from the templates.':
+    'Der Katalog ist leer. Übernehmen Sie die Bedrohungen und Schwachstellen, die Sie brauchen, aus den Vorlagen.',
 };

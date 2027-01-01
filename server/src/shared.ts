@@ -1205,12 +1205,27 @@ export type TemplateSummary = {
   description: InBoth;
   /** The records made from it that the reader may see. */
   records: { id: string; ref: string; title: string; version: number }[];
+  /** For a set: how many entries it has, and how many of them are in the register. Null for a document. */
+  entries: { total: number; there: number } | null;
+};
+/** One entry of a set, such as a threat of the catalogue. */
+export type TemplateEntry = {
+  key: string;
+  title: InBoth;
+  /** The values that are the same in every language. */
+  data: Record<string, string | number | boolean>;
+  /** The texts by language and field. */
+  texts: Record<TemplateLanguage, Record<string, string>>;
+  /** The record of the register that says the same already, if the reader may see one. */
+  there: { id: string; ref: string } | null;
 };
 export type TemplateDetail = TemplateSummary & {
   /** The texts by language and field, with the name of the organisation filled in. */
   texts: Record<TemplateLanguage, Record<string, string>>;
   /** What the newest version changed. Null for the first one. */
   changes: InBoth | null;
+  /** The entries of a set. Empty for a document. */
+  list: TemplateEntry[];
 };
 export type TemplateLibrary = {
   templates: TemplateSummary[];

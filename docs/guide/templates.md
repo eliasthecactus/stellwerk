@@ -1,6 +1,6 @@
 # Templates
 
-*Governance* → *Templates* is a library of playbooks, plans and policies to start from, in German and English. Search it, read a template, and make a draft from it that you adapt. The library is public: [stellwerk-templates](https://github.com/eliasthecactus/stellwerk-templates) on GitHub, free to use (CC0).
+*Governance* → *Templates* is a library of playbooks, plans and policies to start from, in German and English. Search it, read a template, and make a draft from it that you adapt. It also has [sets of entries](#sets-of-entries) for other registers, such as the threat catalogue. The library is public: [stellwerk-templates](https://github.com/eliasthecactus/stellwerk-templates) on GitHub, free to use (CC0).
 
 > [!WARNING]
 > A template is a start, not advice. Have somebody with the expertise read your document before you approve it, above all where it names legal deadlines and duties to report.
@@ -9,7 +9,7 @@
 
 The search looks at titles, keywords and the full text in both languages, whatever language you work in. Every word has to be in the template. `loesegeld` finds *Lösegeld*, and the number of a control such as `A.5.24` or `5.24` finds the templates that belong to it. Next to the search you can narrow the list down to a register or a topic.
 
-*From a template* in the lists of policies and continuity plans opens the library for that register.
+*From a template* in the list of a register opens the library for that register. The button is there when the library has something for it.
 
 ## Making a draft
 
@@ -36,6 +36,20 @@ Name and number are copied. When a number changes in Entra ID, the document does
 The card *Template* on the record counts what is still to be filled in. *Submit for review* works only when nothing is left: fill a gap in, or delete the line.
 
 From then on the document is yours. It is reviewed, approved and printed like any other, see [Document control](./document-control.md).
+
+## Sets of entries
+
+A set fills a register with many small entries at once, for example the 47 elementary threats, typical processing activities or scenarios for exercises. Registers start empty, and nothing is added by itself.
+
+1. Open the set and choose the language. The texts are added in this language.
+2. Take out what does not concern you. All entries are chosen to begin with.
+3. *Add to the register* creates the records. They have the first status of the register and no owner.
+
+An entry counts as *There already* when the register has a record with the same title in German or English, or with the same code. It is left out, so you can come back later and add the rest. You need the permission to create records in the register.
+
+The records are yours from then on. They have no link to the set: when a set gets a newer version, open it again and add what is new.
+
+To change the language of entries you have not used yet, delete them in the register (tick them, then *Delete*) and add them again. Deleted records are in the recycle bin and do not count as there.
 
 ## When a template gets a newer version
 

@@ -55,6 +55,14 @@ export async function setup() {
   return { app, admin };
 }
 
+/** The threat catalogue starts empty. Takes the threats and weaknesses from the template library. */
+export async function withThreats(admin: Client): Promise<void> {
+  for (const set of ['set-elementary-threats', 'set-weaknesses']) {
+    const res = await admin.post(`/api/templates/${set}/entries`, { language: 'en' });
+    if (res.status !== 200) throw new Error(`${set}: ${JSON.stringify(res.body)}`);
+  }
+}
+
 /** Creates a user with one of the built-in roles and returns a signed-in client. */
 export async function userWithRole(
   app: FastifyInstance,

@@ -66,10 +66,12 @@ The report type *Protection needs* lists all assets with the values set and deri
 
 ## Threat and weakness catalogue
 
-The register *Threats and weaknesses* comes filled:
+The register *Threats and weaknesses* starts empty. Write your own entries, or take them from the [templates](./templates.md#sets-of-entries) in German or English. *From a template* in the register leads to two sets:
 
-- the 47 elementary threats of the BSI IT-Grundschutz (G 0.1 to G 0.47), with short titles and descriptions in Stellwerk's own words and the BSI number as code;
-- common weaknesses (W 1 to W 8), such as missing patches, weak authentication or a flat network.
+- *Elementary threats*: the 47 elementary threats of the BSI IT-Grundschutz (G 0.1 to G 0.47), with short titles and descriptions in Stellwerk's own words and the BSI number as code;
+- *Common weaknesses* (W 1 to W 26), such as missing patches, weak authentication or a flat network.
+
+Up to version 0.40 the register came filled with the threats and the first eight weaknesses. They stay when you update.
 
 Each entry says which protection goals it endangers and which Annex A controls usually counter it (*Controls that usually counter it*, for example "8.7, 8.13"). Entries can be changed, added and retired like any record.
 

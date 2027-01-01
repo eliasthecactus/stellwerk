@@ -6,6 +6,12 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+- Templates can be sets of entries too: one page with the 47 elementary threats, 26 common weaknesses, interested parties, internal and external issues, security objectives, trainings, exercise scenarios, areas for internal audits or typical processing activities. Choose the entries and the language, and add them to the register. What is there already is left out.
+- The register *Threats and weaknesses* of a new installation starts empty. Its entries come from the templates, in German or English, when you want them. In an existing installation everything stays as it is.
+- *From a template* is in every register the library has something for.
+- 75 more templates: 15 playbooks, 12 plans and 48 policies, from a payment fraud to a power failure and from passwords to data protection. Every control of Annex A is now named by at least one template. New topics to filter by: risks, projects and development, industrial control systems, data protection, buildings and rooms.
+- The search of the templates puts whole words first and no longer finds short ones inside of others, such as "NDA" in "Standard".
+
 ## 0.40.0 - 2027-01-01
 
 Filling in a template is quicker, and names and phone numbers can come from Entra ID. There is nothing to do before you upgrade.

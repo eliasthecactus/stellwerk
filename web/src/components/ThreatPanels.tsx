@@ -213,7 +213,15 @@ function CatalogueModal({
           onChange={(e) => setQ(e.target.value)}
         />
       </div>
-      <ul className="max-h-[55vh] divide-y overflow-y-auto rounded-lg border">
+      {data?.items.length === 0 && (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          {t('The catalogue is empty. Take the threats and weaknesses you need from the templates.')}{' '}
+          <Link className="text-brand-600 underline dark:text-brand-400" to="/templates?register=threats">
+            {t('Templates')}
+          </Link>
+        </p>
+      )}
+      <ul className={cx('max-h-[55vh] divide-y overflow-y-auto rounded-lg border', !items.length && 'hidden')}>
         {items.map((x) => (
           <li key={x.id} className="flex items-start gap-3 px-3 py-2 text-sm">
             <span className="w-14 shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400">{x.data.code}</span>

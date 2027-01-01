@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { setup, type Client } from './helpers.js';
+import { setup, withThreats, type Client } from './helpers.js';
 
 let app: FastifyInstance;
 let admin: Client;
@@ -170,7 +170,9 @@ describe('risk method', () => {
 describe('threat and weakness catalogue', () => {
   let r: any;
 
-  it('comes with the elementary threats and common weaknesses', async () => {
+  it('starts empty, and takes the elementary threats and common weaknesses from the templates', async () => {
+    expect((await admin.get('/api/records/threats')).body.total).toBe(0);
+    await withThreats(admin);
     const list = (await admin.get('/api/records/threats?limit=200')).body;
     expect(list.items.filter((t: any) => t.data.kind === 'threat')).toHaveLength(47);
     expect(list.items.filter((t: any) => t.data.kind === 'weakness').length).toBeGreaterThanOrEqual(5);
