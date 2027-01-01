@@ -6,6 +6,10 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+## 0.39.0 - 2027-01-01
+
+Policies and continuity plans can start from a template and be printed as documents. There is nothing to do before you upgrade.
+
 - New page *Templates*: a library of 15 playbooks, plans and policies in German and English, from a compromised account to an access control policy. Search it, and make a draft from a template with the name of your organisation, linked to its controls. What is still to be filled in is highlighted, and such a document goes to review only when nothing is left.
 - Nothing about templates is updated by itself. An administrator can look for a newer library on GitHub or load one from a file; it is signed, and shown before it is loaded. When a template has a newer version, the documents made from it say so, and you decide field by field what to take over. Your own changes stay.
 - Policies and continuity plans can be printed as documents, or saved as PDF: with your logo, reference, version, approval and page numbers, and without the rest of the page. *Print* is on the record and in the dialog of an earlier version. Drafts and versions that are no longer in force say so on paper. The print command of the browser on such a record now gives this document too, where it printed the page of the app before.
