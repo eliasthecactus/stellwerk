@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { PeopleFound, TemplateOrigin, TemplateUpdate } from '../server/src/shared';
+import type { PeopleFound, TemplateDetail, TemplateOrigin, TemplateUpdate } from '../server/src/shared';
 import { SESSION, api } from './helpers';
 
 test.use({ storageState: SESSION.admin });
@@ -94,6 +94,11 @@ test('a person is looked up for a gap, and the name and the number go into the d
 });
 
 test('chosen entries of a set are added to their register, in the chosen language', async ({ page }) => {
+  // The browsers share one database: what the run before has added could not be chosen again.
+  const set = await api<TemplateDetail>(page.request, 'GET', '/api/templates/set-context-issues');
+  for (const { there } of set.list ?? [])
+    if (there) await api(page.request, 'DELETE', `/api/records/context_issues/${there.id}`);
+
   await page.goto('/m/context_issues');
   await page.getByRole('link', { name: 'From a template' }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Internal and external issues');
