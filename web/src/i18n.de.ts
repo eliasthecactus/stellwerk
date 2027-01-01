@@ -2225,4 +2225,12 @@ export const more: Record<string, string> = {
   'Changed by you and in the template. Your text stays; the template says:':
     'Von Ihnen und in der Vorlage geändert. Ihr Text bleibt, in der Vorlage steht:',
   '(taken out)': '(entfernt)',
+  'Fill in': 'Ausfüllen',
+  Later: 'Später',
+  'Type into the gaps. Where a person is asked for, type part of a name and choose somebody: name and number are filled in. What you leave empty stays open for later.':
+    'Füllen Sie die Lücken aus. Wo eine Person gefragt ist, tippen Sie einen Teil des Namens und wählen jemanden aus: Name und Nummer werden eingesetzt. Was Sie leer lassen, bleibt für später offen.',
+  Mobile: 'Mobil',
+  Office: 'Büro',
+  'no number': 'keine Nummer',
+  'Nobody found. What you typed stays as it is.': 'Niemand gefunden. Was Sie getippt haben, bleibt so stehen.',
 };

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type ModuleDef, type Rec } from '../api';
 import type { TemplateChoice, TemplateOrigin, TemplateUpdate } from '../../../server/src/shared';
@@ -7,15 +7,25 @@ import { L, t, fmtDate } from '../i18n';
 import { can, useApp, useModule } from '../app-context';
 import { Button, Card, Modal, Spinner, useToast } from './ui';
 import { TextDiff } from './DocumentPanels';
+import { FillInModal } from './FillIn';
 import { optionOf } from './fields';
 
 /** On a document made from a template: what is still to be filled in, and whether the template has a newer version. */
-export function TemplateCard({ rec }: { rec: Rec }) {
+export function TemplateCard({ rec }: { rec: Rec & { version: number } }) {
   const { me } = useApp();
   const mod = useModule(rec.module);
   const qc = useQueryClient();
   const toast = useToast();
   const [comparing, setComparing] = useState(false);
+  // Right after the document was made from a template, the gaps are the first thing to do.
+  const { pathname, state } = useLocation();
+  const nav = useNavigate();
+  const [filling, setFilling] = useState(state?.fillIn === true);
+  const stopFilling = () => {
+    setFilling(false);
+    // Or a reload of the page would open the dialog again.
+    if (state?.fillIn) void nav(pathname, { replace: true, state: null });
+  };
   const base = `/api/records/${rec.module}/${rec.id}/template`;
   const { data } = useQuery({
     queryKey: ['record', rec.id, 'template'],
@@ -30,6 +40,7 @@ export function TemplateCard({ rec }: { rec: Rec }) {
   const mayChange = can(me, `${rec.module}.update`);
   const { newer, open } = data;
   const left = [...new Set(open)];
+  const mayFill = mayChange && rec.status === 'draft' && open.length > 0;
   return (
     <Card title={t('Template')}>
       <div className="space-y-4 text-sm">
@@ -69,6 +80,11 @@ export function TemplateCard({ rec }: { rec: Rec }) {
                 +{left.length - 6} {t('more')}
               </p>
             )}
+            {mayFill && (
+              <Button size="sm" className="mt-3" onClick={() => setFilling(true)}>
+                {t('Fill in')}
+              </Button>
+            )}
           </div>
         )}
         {newer && !newer.skipped && (
@@ -107,6 +123,7 @@ export function TemplateCard({ rec }: { rec: Rec }) {
           </p>
         )}
       </div>
+      {filling && mayFill && <FillInModal rec={rec} mod={mod} onClose={stopFilling} />}
       {comparing && <UpdateModal rec={rec} mod={mod} mayChange={mayChange} onClose={() => setComparing(false)} />}
     </Card>
   );

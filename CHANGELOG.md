@@ -6,6 +6,8 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+- The gaps of a template can be filled in one dialog, which opens right after you made the draft. Where a person is asked for, search for somebody: name and phone number go into the document. People and numbers come from Entra ID when the Microsoft 365 connection is on. It needs no permission beyond `User.Read.All`, which the search for reviewers uses already.
+
 ## 0.39.0 - 2027-01-01
 
 Policies and continuity plans can start from a template and be printed as documents. There is nothing to do before you upgrade.

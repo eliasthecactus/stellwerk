@@ -22,6 +22,7 @@ describe('asset review cycle', () => {
   let admin: Client;
   let mock: http.Server;
   let searches: string[] = [];
+  let selected: string[] = [];
   beforeAll(async () => {
     ({ app, admin } = await setup());
     mock = http.createServer((req, res) => {
@@ -33,10 +34,17 @@ describe('asset review cycle', () => {
       if (url.pathname.endsWith('/oauth2/v2.0/token')) return json(200, { access_token: 't', expires_in: 3600 });
       if (url.pathname === '/graph/v1.0/users') {
         searches.push(url.searchParams.get('$search') ?? '');
+        selected.push(url.searchParams.get('$select') ?? '');
         return json(200, {
           value: [
-            { displayName: 'Meier, Anna', mail: 'Anna.Meier@x.example' },
-            { displayName: 'No Mailbox', mail: null, userPrincipalName: 'nomail@x.example' },
+            {
+              displayName: 'Meier, Anna',
+              mail: 'Anna.Meier@x.example',
+              mobilePhone: ' 079 000  00 01 ',
+              businessPhones: ['031 000 00 01', ''],
+            },
+            { displayName: 'No Mailbox', mail: null, userPrincipalName: 'nomail@x.example', businessPhones: [] },
+            { displayName: 'Anna Local', mail: 'Anna.Local@test.example', mobilePhone: '079 000 00 02' },
           ],
           '@odata.nextLink': `http://${req.headers.host}/graph/v1.0/users?page=2`,
         });
@@ -79,6 +87,25 @@ describe('asset review cycle', () => {
     expect(searches).toEqual(['"displayName:an na" OR "mail:an na" OR "userPrincipalName:an na"']);
     expect(both.items).toContainEqual({ name: 'Meier, Anna', email: 'anna.meier@x.example', source: 'm365' });
     expect(both.items).toContainEqual({ name: 'No Mailbox', email: 'nomail@x.example', source: 'm365' });
+
+    // Phone numbers only where they are asked for. Somebody who is a user as well is there once.
+    expect(selected).toEqual(['displayName,mail,userPrincipalName']);
+    expect(both.items.some((p: any) => 'phones' in p)).toBe(false);
+    const { items } = (await admin.get('/api/people/search?q=anna&phones=true')).body;
+    expect(selected[1]).toBe('displayName,mail,userPrincipalName,mobilePhone,businessPhones');
+    expect(items).toHaveLength(3);
+    expect(Object.fromEntries(items.map((p: any) => [p.email, [p.source, p.phones]]))).toEqual({
+      'anna.local@test.example': ['user', [{ kind: 'mobile', number: '079 000 00 02' }]],
+      'anna.meier@x.example': [
+        'm365',
+        [
+          { kind: 'mobile', number: '079 000 00 01' },
+          { kind: 'office', number: '031 000 00 01' },
+        ],
+      ],
+      'nomail@x.example': ['m365', []],
+    });
+    expect((await admin.get('/api/people/search?q=anna&phones=maybe')).status).toBe(400);
 
     const auditor = await userWithRole(app, admin, 'Auditor', 'auditor.people@test.example');
     expect((await auditor.client.get('/api/people/search?q=anna')).status).toBe(403);

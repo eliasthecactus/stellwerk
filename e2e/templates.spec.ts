@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { TemplateOrigin, TemplateUpdate } from '../server/src/shared';
+import type { PeopleFound, TemplateOrigin, TemplateUpdate } from '../server/src/shared';
 import { SESSION, api } from './helpers';
 
 test.use({ storageState: SESSION.admin });
@@ -24,6 +24,8 @@ test('a template is found, becomes a draft, and goes to review only when it is f
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kompromittiertes Konto');
   await page.getByRole('button', { name: 'Use this template' }).click();
   await expect(page).toHaveURL(/\/m\/bc_plans\/[0-9a-f-]+$/);
+  // What is to be filled in comes first, and can wait.
+  await page.getByRole('dialog').getByRole('button', { name: 'Later' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kompromittiertes Konto');
   const main = page.getByRole('main');
   await expect(main).toContainText('Still to be filled in');
@@ -34,6 +36,61 @@ test('a template is found, becomes a draft, and goes to review only when it is f
   await submit.getByRole('button', { name: 'Submit', exact: true }).click();
   await expect(page.getByText('placeholders that are still to be filled in')).toBeVisible();
   expect(outside).toEqual([]);
+});
+
+test('a person is looked up for a gap, and the name and the number go into the document', async ({ page }) => {
+  const { record } = await api<Made>(page.request, 'POST', '/api/templates/playbook-compromised-account/import', {
+    language: 'en',
+  });
+  // There is no Microsoft 365 in the tests, so its answer is made up here.
+  const people: PeopleFound = {
+    items: [
+      {
+        name: 'Anna Muster',
+        email: 'anna@example.com',
+        source: 'm365',
+        phones: [
+          { kind: 'mobile', number: '079 000 00 01' },
+          { kind: 'office', number: '031 000 00 01' },
+        ],
+      },
+      { name: 'Ben Beispiel', email: 'ben@example.com', source: 'user', phones: [] },
+    ],
+    note: null,
+  };
+  const asked: string[] = [];
+  await page.route('**/api/people/search?*', (r) => {
+    asked.push(new URL(r.request().url()).search);
+    return r.fulfill({ json: people });
+  });
+  await page.goto(`/m/bc_plans/${record.id}`);
+  await page.getByRole('button', { name: 'Fill in' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Fill in: Compromised account' });
+  const lead = dialog.getByRole('combobox', { name: 'Lead, IT on call (name, phone)' });
+  await lead.fill('anna');
+  await dialog.getByRole('option', { name: /Anna Muster.*031 000 00 01/ }).click();
+  await expect(lead).toHaveValue('Anna Muster, 031 000 00 01');
+  // With the keys alone. Escape closes the list and leaves the dialog open.
+  const deputy = dialog.getByRole('combobox', { name: 'deputy (name, phone)' });
+  await deputy.fill('be');
+  await expect(dialog.getByRole('option')).toHaveCount(3);
+  await deputy.press('Escape');
+  await expect(dialog.getByRole('option')).toHaveCount(0);
+  await deputy.fill('ben');
+  await expect.poll(() => asked.length).toBe(3);
+  await expect(dialog.getByRole('option')).toHaveCount(3);
+  await deputy.press('ArrowUp');
+  await deputy.press('Enter');
+  await expect(deputy).toHaveValue('Ben Beispiel, [[phone]]');
+  // Anything else is typed as it is.
+  await dialog.getByRole('textbox', { name: /authorities, customers, insurance/ }).fill('our insurance');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+
+  expect(asked).toEqual(['anna', 'be', 'ben'].map((q) => `?phones=true&q=${q}`));
+  const main = page.getByRole('main');
+  await expect(main).toContainText('Lead, IT on call: Anna Muster, 031 000 00 01, deputy Ben Beispiel, [[phone]]');
+  await expect(main).toContainText('Check which other reports are due: our insurance.');
 });
 
 test('a newer version is compared field by field, and only the choice is sent', async ({ page }) => {

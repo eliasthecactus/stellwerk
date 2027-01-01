@@ -1238,6 +1238,17 @@ export type LibraryChange = {
   removed: NamedTemplate[];
 };
 
+/** Somebody a search for people found: a user of Stellwerk, or a person of the Microsoft 365 tenant. */
+export type PersonFound = {
+  name: string;
+  email: string;
+  source: 'user' | 'm365';
+  /** From Microsoft 365, and only when the search asked for it. */
+  phones?: { kind: 'mobile' | 'office'; number: string }[];
+};
+/** `note` says why Microsoft 365 found nobody, when the connection failed. */
+export type PeopleFound = { items: PersonFound[]; note: string | null };
+
 /** The template a record was made from. */
 export type TemplateOrigin = {
   id: string;

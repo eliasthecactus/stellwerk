@@ -19,7 +19,21 @@ Open a template, choose the language of the document and click *Use this templat
 - the name of your organisation stands where the template names it (*Administration* → *Settings* → *General*);
 - linked to the controls of Annex A the template names, if you may change records of the register and read controls.
 
-What only you can know stands in double brackets and is highlighted, for example `[[name, phone]]`. The card *Template* on the record counts what is still to be filled in. *Submit for review* works only when nothing is left: fill a placeholder in, or delete the line.
+What only you can know stands in double brackets and is highlighted, for example `[[name, phone]]`.
+
+### Filling in the gaps
+
+Right after you made the draft, the dialog *Fill in* opens. It shows each line of the document that has a gap, with a field in its place. *Later* closes it, and *Fill in* on the card *Template* opens it again as long as the document is a draft. You can also edit the text as usual.
+
+Where a person is asked for, type part of a name and choose somebody. The name goes into the document, and the phone number if the gap asks for one:
+
+- The users of Stellwerk are found, and the people of your Entra ID when the [Microsoft 365 connection](../admin/integrations.md#microsoft-365-graph) is on.
+- Phone numbers come from Entra ID. Somebody with a mobile and an office number is listed once for each. If there is no number, that part stays open, for example `Anna Muster, [[phone]]`.
+- You can type anything else instead, such as a company or a function.
+
+Name and number are copied. When a number changes in Entra ID, the document does not: check the contacts at each review.
+
+The card *Template* on the record counts what is still to be filled in. *Submit for review* works only when nothing is left: fill a gap in, or delete the line.
 
 From then on the document is yours. It is reviewed, approved and printed like any other, see [Document control](./document-control.md).
 
