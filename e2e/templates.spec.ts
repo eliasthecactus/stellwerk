@@ -93,6 +93,28 @@ test('a person is looked up for a gap, and the name and the number go into the d
   await expect(main).toContainText('Check which other reports are due: our insurance.');
 });
 
+test('chosen entries of a set are added to their register, in the chosen language', async ({ page }) => {
+  await page.goto('/m/context_issues');
+  await page.getByRole('link', { name: 'From a template' }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Internal and external issues');
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('de');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Interne und externe Themen');
+  const all = page.getByRole('checkbox', { name: 'Choose all' });
+  await all.uncheck();
+  await expect(page.getByRole('button', { name: /Add to the register/ })).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Klimawandel' }).check();
+  await page.getByRole('checkbox', { name: 'Fachkräftemangel' }).check();
+  await page.getByRole('button', { name: 'Add to the register (2)' }).click();
+
+  await expect(page).toHaveURL(/\/m\/context_issues$/);
+  await expect(page.getByRole('link', { name: 'Klimawandel' })).toBeVisible();
+  // They are marked when one comes back for more.
+  await page.goto('/templates/set-context-issues');
+  await expect(page.getByRole('checkbox', { name: 'Climate change' })).toBeDisabled();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Climate change' })).toContainText('There already: ');
+  await expect(page.getByRole('button', { name: /Add to the register/ })).toHaveText(/\(\d+\)/);
+});
+
 test('a newer version is compared field by field, and only the choice is sent', async ({ page }) => {
   const { record } = await api<Made>(page.request, 'POST', '/api/templates/playbook-ransomware/import', {
     language: 'en',

@@ -15,6 +15,7 @@ import { setTemplateSource } from '../src/services/templates.js';
 // the requests that reach the place where it is published.
 
 const bundled = JSON.parse(fs.readFileSync(new URL('../templates.json', import.meta.url), 'utf8'));
+const TOTAL = bundled.templates.length + bundled.sets.length;
 const pair = () => {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const der = publicKey.export({ type: 'spki', format: 'der' });
@@ -120,8 +121,8 @@ describe('template library', () => {
   describe('of the release', () => {
     it('has every template in a form this version can hold, in both languages', async () => {
       const { body } = await admin.get('/api/templates');
-      expect(body).toMatchObject({ source: 'release', loadedAt: null, leftOut: 0, total: bundled.templates.length });
-      expect(body.templates).toHaveLength(bundled.templates.length);
+      expect(body).toMatchObject({ source: 'release', loadedAt: null, leftOut: 0, total: TOTAL });
+      expect(body.templates).toHaveLength(TOTAL);
       expect(asked).toEqual([]);
       for (const t of bundled.templates)
         for (const language of ['en', 'de'])
@@ -141,12 +142,21 @@ describe('template library', () => {
       expect((await find('loesegeld'))[0]).toBe('playbook-ransomware');
       expect((await find('leaked account'))[0]).toBe('playbook-compromised-account');
       expect((await find('KONTO kompromittiertes'))[0]).toBe('playbook-compromised-account');
-      expect(await find('5.34')).toEqual(['playbook-data-breach']);
-      expect(await find('A.5.34')).toEqual(['playbook-data-breach']);
+      const about = bundled.templates.filter((t: any) => t.controls.includes('A.5.34')).map((t: any) => t.id);
+      expect(about).toContain('playbook-data-breach');
+      expect(await find('5.34')).toEqual(expect.arrayContaining(about));
+      expect((await find('A.5.34')).slice(0, about.length).sort()).toEqual(about.sort());
       expect(await find('ransomware zebra')).toEqual([]);
+      // Short words are not looked for inside of others: "Risiken", "Standard".
+      expect((await find('KI'))[0]).toBe('policy-ai');
+      expect(await find('NDA')).toEqual(['policy-confidentiality-agreement']);
+      expect((await find('homeoff'))[0]).toBe('policy-remote-work');
       const { body } = await admin.get('/api/templates?q=backup&register=policies&topic=operations');
-      expect(body.templates.map((t: any) => t.id)).toEqual(['policy-backup']);
-      expect(body.total).toBe(bundled.templates.length);
+      expect(body.templates[0].id).toBe('policy-backup');
+      expect(new Set(body.templates.map((t: any) => `${t.register} ${t.topic}`))).toEqual(
+        new Set(['policies operations']),
+      );
+      expect(body.total).toBe(TOTAL);
     });
   });
 
@@ -272,7 +282,7 @@ describe('template library', () => {
         ),
       );
       const { body } = await admin.get('/api/templates');
-      expect(body).toMatchObject({ leftOut: 5, total: bundled.templates.length + 1 });
+      expect(body).toMatchObject({ leftOut: 5, total: TOTAL + 1 });
       expect((await admin.get('/api/templates/other-kind')).status).toBe(404);
       expect((await admin.post('/api/templates/other-kind/import', { language: 'en' })).status).toBe(404);
     });
@@ -472,6 +482,107 @@ describe('template library', () => {
       const record = await both();
       await load(library('2027-04-01'));
       expect((await admin.get(at(record))).body).toMatchObject({ id: 'playbook-test', title: null, newer: null });
+    });
+  });
+
+  describe('a set of entries', () => {
+    const threats = bundled.sets.find((s: any) => s.id === 'set-elementary-threats');
+    const inRegister = async (c = admin) => (await c.get('/api/records/threats?limit=500')).body.items as any[];
+    const add = (body: object, id = threats.id, c = admin) => c.post(`/api/templates/${id}/entries`, body);
+
+    it('of the release fits its register in both languages, and adds only what is missing', async () => {
+      expect(await inRegister()).toEqual([]);
+      for (const s of bundled.sets)
+        for (const language of ['en', 'de']) {
+          // The second time everything is there, in the other language.
+          const expected =
+            language === 'en' ? { created: s.entries.length, skipped: 0 } : { created: 0, skipped: s.entries.length };
+          expect((await add({ language }, s.id)).body, `${s.id} ${language}`).toEqual(expected);
+        }
+      expect(await inRegister()).toHaveLength(
+        bundled.sets.filter((s: any) => s.register === 'threats').flatMap((s: any) => s.entries).length,
+      );
+      const summary = (await admin.get('/api/templates?register=threats')).body.templates;
+      expect(summary.map((s: any) => s.entries.total === s.entries.there)).toEqual([true, true]);
+      await admin.post('/api/records/threats/bulk', { ids: (await inRegister()).map((r) => r.id), delete: true });
+      expect(await inRegister()).toEqual([]);
+    });
+
+    it('adds the chosen entries in the chosen language, with what is the same in both', async () => {
+      const before = (await admin.get(`/api/templates/${threats.id}`)).body;
+      expect(before).toMatchObject({ entries: { total: threats.entries.length, there: 0 }, register: 'threats' });
+      expect((await add({ language: 'de', entries: ['G 0.1', 'G 0.39'] })).body).toEqual({ created: 2, skipped: 0 });
+      const [fire, malware] = (await inRegister()).sort((a, b) => a.data.code.localeCompare(b.data.code));
+      expect(fire).toMatchObject({ title: 'Feuer', status: 'active', owner_id: null });
+      expect(fire.data).toMatchObject({
+        kind: 'threat',
+        source: 'bsi',
+        affects_a: true,
+        typical_controls: '7.5, 7.8, 7.11, 8.13, 8.14',
+      });
+      expect(malware.data.code).toBe('G 0.39');
+      const after = (await admin.get(`/api/templates/${threats.id}`)).body;
+      expect(after.entries.there).toBe(2);
+      expect(after.list.find((e: any) => e.key === 'G 0.1').there).toEqual({ id: fire.id, ref: fire.ref });
+
+      // One that was renamed is known by its code, and one without a code by its title.
+      await admin.patch(`/api/records/threats/${fire.id}`, { title: 'Brand im Serverraum' });
+      expect((await add({ language: 'en', entries: ['G 0.1'] })).body).toEqual({ created: 0, skipped: 1 });
+      await admin.post('/api/records/interested_parties', { title: 'kundinnen und Kunden', data: {} });
+      const parties = (await admin.get('/api/templates/set-interested-parties')).body;
+      expect(parties.list.filter((e: any) => e.there).map((e: any) => e.key)).toContain('customers');
+    });
+
+    it('refuses what is not in it, and adds nothing then', async () => {
+      const count = (await inRegister()).length;
+      expect((await add({ language: 'en', entries: ['G 0.2', 'G 9'] })).body.error).toMatch(/G 9 is not in this set/);
+      expect((await add({ language: 'en', entries: [] })).status).toBe(400);
+      expect((await add({ language: 'fr' })).status).toBe(400);
+      expect((await add({ language: 'en' }, 'playbook-ransomware')).status).toBe(404);
+      expect((await admin.post(`/api/templates/${threats.id}/import`, { language: 'en' })).status).toBe(404);
+      expect(await inRegister()).toHaveLength(count);
+    });
+
+    it('needs the permission to add to the register, and says nothing about records one may not see', async () => {
+      await admin.post('/api/admin/roles', { name: 'Threat reader', permissions: ['threats.read'] });
+      await admin.post('/api/admin/roles', { name: 'Threat adder', permissions: ['threats.create'] });
+      const reader = (await userWithRole(app, admin, 'Threat reader')).client;
+      const adder = (await userWithRole(app, admin, 'Threat adder')).client;
+      const seen = (await reader.get('/api/templates')).body;
+      expect(new Set(seen.templates.map((t: any) => t.register))).toEqual(new Set(['threats']));
+      expect((await add({ language: 'en', entries: ['G 0.2'] }, threats.id, reader)).status).toBe(403);
+      expect((await reader.get('/api/templates/set-objectives')).status).toBe(404);
+      expect((await reader.get(`/api/templates/${threats.id}`)).body.entries.there).toBeGreaterThan(0);
+      expect((await adder.get(`/api/templates/${threats.id}`)).body.entries.there).toBe(0);
+    });
+
+    it('is found by its words, named when a newer library changes it, and left out when it does not fit', async () => {
+      expect((await find('Gefährdungen'))[0]).toBe(threats.id);
+      expect(await find('Feuer BSI')).toContain(threats.id);
+      const sets = bundled.sets
+        .filter((s: any) => s.id !== 'set-objectives')
+        .map((s: any) =>
+          s.id === threats.id ? { ...s, version: 2, changes: { en: 'One more', de: 'Eine mehr' } } : s,
+        );
+      const entry = { key: 'x', data: {}, texts: { en: { title: 'X', data: {} }, de: { title: 'X', data: {} } } };
+      const one = (id: string, register: string, more = {}) => ({
+        ...threats,
+        id,
+        register,
+        entries: [{ ...entry, ...more }],
+      });
+      const change = await load({
+        ...library('2027-05-01'),
+        sets: [
+          ...sets,
+          one('set-of-documents', 'policies'),
+          one('set-of-another-field', 'threats', { data: { kind: 'threat', colour: 'red' } }),
+          one('set-of-another-kind', 'threats', { data: { kind: 'hazard' } }),
+        ],
+      });
+      expect(change.changed).toMatchObject([{ id: threats.id, from: 1, version: 2 }]);
+      expect(change.removed.map((x: any) => x.id)).toEqual(['set-objectives']);
+      expect((await admin.get('/api/templates')).body).toMatchObject({ leftOut: 3, total: TOTAL - 1 });
     });
   });
 

@@ -1,6 +1,5 @@
 import { addDays, today } from './day.js';
 import { all as rowsOf, one, parse, run, tx } from './db.js';
-import { BSI_THREATS, WEAKNESSES } from './threats.js';
 import { getSettings } from './services/settings.js';
 import { now, uuid } from './crypto.js';
 import { modules } from './modules.js';
@@ -29,6 +28,7 @@ import { exerciseEvidence } from './services/continuity.js';
 import { closeCampaign, createCampaign as createTrainingCampaign, sendCampaign } from './services/campaigns.js';
 import { importPhishing, recordCompletions } from './services/training.js';
 import { decide, loadCsvAccounts, refreshAccessFields } from './services/accessReviews.js';
+import { addAllEntries } from './services/templates.js';
 import { addFinding, refreshVulnerabilities } from './services/vulnerabilities.js';
 
 const seeded = (key: string) => !!one('SELECT 1 FROM settings WHERE key = ?', `seeded.${key}`);
@@ -536,42 +536,8 @@ export function seed(): void {
     });
   }
   if (!seeded('threats-0.29')) {
-    // Reference data, not demo: every installation gets the catalogue, and it can be extended or retired like any register.
+    // The register starts empty. The catalogue that came with it until 0.40 is a set of the template library.
     tx(() => {
-      const put = (
-        kind: string,
-        source: string,
-        [code, en, de, descEn, descDe, goals, controls]: (typeof BSI_THREATS)[number],
-      ) => {
-        run(
-          'INSERT INTO counters (module, value) VALUES (?, 1) ON CONFLICT(module) DO UPDATE SET value = value + 1',
-          'threats',
-        );
-        const n = one<{ value: number }>("SELECT value FROM counters WHERE module = 'threats'")!.value;
-        const de_ = getSettings().general.locale === 'de';
-        run(
-          'INSERT INTO records (id, module, ref, title, status, data, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)',
-          uuid(),
-          'threats',
-          `THR-${String(n).padStart(4, '0')}`,
-          de_ ? de : en,
-          'active',
-          JSON.stringify({
-            kind,
-            code,
-            source,
-            description: de_ ? descDe : descEn,
-            affects_c: goals.includes('c'),
-            affects_i: goals.includes('i'),
-            affects_a: goals.includes('a'),
-            typical_controls: controls,
-          }),
-          now(),
-          now(),
-        );
-      };
-      for (const e of BSI_THREATS) put('threat', 'bsi', e);
-      for (const e of WEAKNESSES) put('weakness', 'own', e);
       const rights: Record<string, string[]> = {
         'ISMS Manager': ['*'],
         Contributor: ['read', 'create', 'update'],
@@ -933,6 +899,7 @@ export function seedDemo(): void {
   linkRecords(ctl('A.8.7'), r1.id, 'mitigates', systemActor);
   linkRecords(r2.id, hr.id, 'affects', systemActor);
   linkRecords(r3.id, sup.id, 'related', systemActor);
+  addAllEntries('threats', getSettings().general.locale === 'de' ? 'de' : 'en', systemActor);
   // The risks name their threats and weaknesses from the catalogue.
   const thr = (code: string) =>
     one<{ id: string }>("SELECT id FROM records WHERE module = 'threats' AND json_extract(data, '$.code') = ?", code)

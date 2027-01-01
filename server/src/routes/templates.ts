@@ -4,6 +4,7 @@ import { actorOf, authed, need } from '../http.js';
 import { IdOf, Loose, Nullable, OneOf, RecordParams, created, type App } from '../schemas.js';
 import {
   applyTemplateUpdate,
+  importEntries,
   importTemplate,
   listTemplates,
   originOf,
@@ -28,6 +29,12 @@ const Search = Type.Object({
 const Import = Type.Object({
   language: OneOf(['en', 'de'], 'The language of the record'),
   title: Loose('The title of the record. Left out, null or empty: the title of the template'),
+});
+const Entries = Type.Object({
+  language: OneOf(['en', 'de'], 'The language of the records'),
+  entries: Type.Optional(
+    Nullable(Type.Array(Type.String(), { maxItems: 500 }), 'The `key` of each entry wanted. Left out or null: all'),
+  ),
 });
 const Renewal = Type.Object({
   file: Loose('The text of a library file. Left out or null: the library is fetched from GitHub'),
@@ -83,6 +90,19 @@ export function registerTemplateRoutes(app: App): void {
     reply.code(201);
     return made;
   });
+
+  const addSet = {
+    tags,
+    summary: 'Add entries of a set to its register, such as threats to the threat catalogue',
+    description:
+      'Entries that are there already, by their code or their title, are left out. Needs the permission to create records in the register.',
+    params: TemplateParams,
+    body: Entries,
+    answers: { 200: 'How many records were created, and how many were there already' },
+  };
+  app.post('/api/templates/:id/entries', { schema: addSet }, async (req) =>
+    importEntries(req.params.id, req.body, authed(req), actorOf(req)),
+  );
 
   const renew = {
     tags,

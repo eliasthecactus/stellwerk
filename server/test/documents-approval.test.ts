@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { login, publish, setup, type Client } from './helpers.js';
+import { login, publish, setup, withThreats, type Client } from './helpers.js';
 import { one } from '../src/db.js';
 import { d3State } from '../src/services/integrations.js';
 import { day } from './day.js';
@@ -209,6 +209,7 @@ describe('versions in reports', () => {
     const risk = (
       await admin.post('/api/records/risks', { title: 'Account takeover', data: { likelihood: 4, impact: 4 } })
     ).body;
+    await withThreats(admin);
     const thr = (code: string) =>
       one<{ id: string }>("SELECT id FROM records WHERE module = 'threats' AND json_extract(data, '$.code') = ?", code)!
         .id;
