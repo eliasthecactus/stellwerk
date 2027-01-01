@@ -98,6 +98,9 @@ const PeopleSearch = Type.Object({
       description: 'Part of a name or of an email address. Fewer than 2 characters find nothing, and 80 at most count',
     }),
   ),
+  phones: Type.Optional(
+    Type.Boolean({ description: 'true: with the mobile and office numbers that Microsoft 365 has' }),
+  ),
 });
 const ReferenceParams = Type.Object({ id: IdOf('The id of the reference, as the references of a record list it') });
 const Role = Type.Object({
@@ -197,7 +200,7 @@ export function registerIntegrationRoutes(app: App): void {
   app.get('/api/people/search', { schema: peopleSearch }, async (req) => {
     // The tenant is searched with the rights of the service account, so only people who can edit records may search.
     if (!canEditSomething(authed(req))) throw forbidden();
-    return searchPeople(req.query.q ?? '');
+    return searchPeople(req.query.q ?? '', { phones: req.query.phones });
   });
 
   const ofRecord = {

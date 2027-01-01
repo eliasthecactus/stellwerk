@@ -8,6 +8,7 @@ import { all, one, parse, tx } from '../db.js';
 import { config } from '../config.js';
 import type { Actor } from '../http.js';
 import { parsePeople, type NamedPerson } from '../modules.js';
+import type { PeopleFound, PersonFound } from '../shared.js';
 import { deputyOf } from './absence.js';
 import { audit } from './audit.js';
 import { addDays, addMonths, today } from '../day.js';
@@ -261,17 +262,28 @@ export function initAssetReviews(): void {
   }
 }
 
+/** The numbers Entra ID has for a person. In a document for an emergency, the mobile one comes first. */
+function phonesOf(u: Record<string, unknown>): NonNullable<PersonFound['phones']> {
+  const office = Array.isArray(u.businessPhones) ? u.businessPhones : [];
+  return [
+    { kind: 'mobile' as const, number: u.mobilePhone },
+    ...office.map((number: unknown) => ({ kind: 'office' as const, number })),
+  ].flatMap(({ kind, number }) => {
+    const text = typeof number === 'string' ? number.replace(/\s+/g, ' ').trim() : '';
+    return text ? [{ kind, number: text }] : [];
+  });
+}
+
 /**
- * People for a reviewer field: users of Stellwerk and, when the Microsoft 365 connection is on, people of the tenant.
- * Needs the application permission User.Read.All there. A failing connection is said in `note`; the users still come.
+ * People for a field that names people: users of Stellwerk and, when the Microsoft 365 connection is on, people of the
+ * tenant. Needs the application permission User.Read.All there, which covers the phone numbers. Those are asked for
+ * only where they are needed (`phones`). A failing connection is said in `note`; the users still come.
  */
-export async function searchPeople(
-  q: string,
-): Promise<{ items: (NamedPerson & { source: 'user' | 'm365' })[]; note: string | null }> {
+export async function searchPeople(q: string, { phones = false } = {}): Promise<PeopleFound> {
   const term = q.replace(/["\\]/g, ' ').trim().slice(0, 80);
   if (term.length < 2) return { items: [], note: null };
   const like = `%${term.toLowerCase().replace(/[%_]/g, '')}%`;
-  const items: (NamedPerson & { source: 'user' | 'm365' })[] = all<NamedPerson>(
+  const items: PersonFound[] = all<NamedPerson>(
     'SELECT name, lower(email) AS email FROM users WHERE active = 1 AND (lower(name) LIKE ? OR lower(email) LIKE ?) ORDER BY name LIMIT 10',
     like,
     like,
@@ -282,7 +294,7 @@ export async function searchPeople(
     try {
       const search = encodeURIComponent(`"displayName:${term}" OR "mail:${term}" OR "userPrincipalName:${term}"`);
       const found = await graphItems(
-        `/v1.0/users?$search=${search}&$select=displayName,mail,userPrincipalName&$top=15`,
+        `/v1.0/users?$search=${search}&$select=displayName,mail,userPrincipalName${phones ? ',mobilePhone,businessPhones' : ''}&$top=15`,
         'a search for people',
         { pages: 1 },
       );
@@ -290,8 +302,12 @@ export async function searchPeople(
         const email = String(u.mail || u.userPrincipalName || '')
           .trim()
           .toLowerCase();
-        if (email.includes('@') && !items.some((x) => x.email === email))
-          items.push({ name: String(u.displayName ?? '').trim(), email, source: 'm365' });
+        if (!email.includes('@')) continue;
+        const numbers = phones ? { phones: phonesOf(u) } : {};
+        // Somebody who is a user as well is listed once, with the numbers Entra ID has.
+        const known = items.find((x) => x.email === email);
+        if (known) Object.assign(known, numbers);
+        else items.push({ name: String(u.displayName ?? '').trim(), email, source: 'm365', ...numbers });
       }
     } catch (err) {
       note = (err as Error).message;

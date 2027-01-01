@@ -238,7 +238,7 @@ export function TemplatePage() {
     onSuccess: ({ record, linked }) => {
       void qc.invalidateQueries();
       toast.ok(`${record.ref} ${t('made as a draft')}${linked ? `. ${t('Linked controls')}: ${linked}` : ''}`);
-      void nav(`/m/${record.module}/${record.id}`);
+      void nav(`/m/${record.module}/${record.id}`, { state: { fillIn: true } });
     },
     onError: toast.error,
   });

@@ -582,6 +582,7 @@ describe('schemas of the integrations', () => {
     expect(answer('/api/integrations/{source}/search', 'get', 200).properties.items).toEqual(MANY);
     expect(at('/api/people/search', 'get').parameters.map((p: any) => [p.name, p.in, p.required])).toEqual([
       ['q', 'query', false],
+      ['phones', 'query', false],
     ]);
 
     // Every route keeps the line it had in the reference, and its place.
@@ -600,7 +601,7 @@ describe('schemas of the integrations', () => {
         '/api/people/search',
         'People for a field that names people: users, and people of the Microsoft 365 tenant when that connection is on',
         'Records',
-        ['q'],
+        ['q', 'phones'],
       ],
       ['get', '/api/records/{module}/{id}/references', 'External references of a record', 'Integrations', RECORD],
       [
