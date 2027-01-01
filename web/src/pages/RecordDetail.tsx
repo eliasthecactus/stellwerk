@@ -1,7 +1,7 @@
 import { Suspense, lazy, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Download, FileSignature, Link2, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Download, FileSignature, Link2, Paperclip, Pencil, Plus, Printer, Trash2, X } from 'lucide-react';
 import { ApiError, api, pickableStatuses, type Rec } from '../api';
 import type { ActivityEntry, EditConflict, RecordAdditions, SearchHit, SentForm } from '../../../server/src/shared';
 import { L, t, fmtDate, fmtDateTime } from '../i18n';
@@ -305,6 +305,12 @@ export function RecordDetail() {
           {editable && (
             <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
               {t('Edit')}
+            </Button>
+          )}
+          {/* A controlled document is printed as one, see PrintDocument. The card of document control brings it. */}
+          {mod.controlled && (
+            <Button icon={<Printer className="size-4" />} onClick={() => window.print()}>
+              {t('Print')}
             </Button>
           )}
           {rec.can.delete && (

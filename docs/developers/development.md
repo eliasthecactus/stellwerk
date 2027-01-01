@@ -112,6 +112,7 @@ A failed test leaves a trace in `e2e/results`, which replays it step by step: `n
 | `people-field.spec.ts` | A person picked in a form field stays picked (the Safari bug of 0.37.2) |
 | `navigation.spec.ts` | A closed navigation section stays closed when another is opened (0.36.1), and what was opened by hand is kept |
 | `policy-approval.spec.ts` | A policy from draft to published, approved by a second person |
+| `print.spec.ts` | What a plan and an earlier version of a policy show on paper |
 | `public-form.spec.ts` | A supplier fills in, signs and submits a form without an account |
 | `language.spec.ts` | Switching to German |
 | `error-card.spec.ts` | The card for a page that fails to render, and for a tab from before an update |

@@ -2153,4 +2153,12 @@ export const more: Record<string, string> = {
   'Technical details': 'Technische Details',
   // the title of a dialog while the name in it is empty
   Role: 'Rolle',
+  // a controlled document on paper
+  'Draft, not approved': 'Entwurf, nicht freigegeben',
+  'In review, not approved': 'In Prüfung, nicht freigegeben',
+  'Superseded. A newer version is in force.': 'Ersetzt. Eine neuere Version ist in Kraft.',
+  'Withdrawn. No longer in force.': 'Zurückgezogen. Nicht mehr in Kraft.',
+  'Printed on': 'Gedruckt am',
+  'Check which version is in force before you use it.': 'Vor Gebrauch prüfen, welche Version in Kraft ist.',
+  'The version in force is at': 'Die Version in Kraft steht unter',
 };

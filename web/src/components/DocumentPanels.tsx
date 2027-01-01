@@ -1,11 +1,14 @@
 import { today } from '../day';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, CheckCheck, FilePen, GitCompare, RotateCcw, Send, ShieldCheck, Undo2 } from 'lucide-react';
+import { Archive, CheckCheck, FilePen, GitCompare, Printer, RotateCcw, Send, ShieldCheck, Undo2 } from 'lucide-react';
 import { api, type Rec } from '../api';
+import { useModule } from '../app-context';
+import { documentText } from '../documentText';
 import { t, fmtDate, fmtDateTime } from '../i18n';
 import { Badge, Button, Card, FormRow, Markdown, Modal, Toggle, cx, useToast } from './ui';
 import { StartCampaignModal, type CampaignPrefill } from './AcknowledgementCampaigns';
+import { PrintDocument, type PrintedDocument } from './PrintDocument';
 
 type VersionView = {
   id: string;
@@ -76,6 +79,7 @@ type FullVersion = {
   title: string;
   summary: string;
   content: string;
+  data: Record<string, unknown>;
   created_at: string;
   change_note: string;
   approved_by: string | null;
@@ -93,8 +97,23 @@ const REVIEW: Record<string, [string, string]> = {
   cancelled: ['no longer needed', 'gray'],
 };
 
+/** What the page of the record shows, as a document: the version in force, or the draft of the next one. */
+function workingCopy(rec: Rec, versionField: string, state: DocumentState): PrintedDocument {
+  const version = state.status === 'retired' ? state.versions[0] : state.status === 'approved' ? state.current : null;
+  return {
+    title: rec.title,
+    version: version?.version ?? String(rec.data[versionField] ?? ''),
+    state: state.status === 'review' ? 'review' : version ? version.state : 'draft',
+    approvedBy: version?.approved_by ?? null,
+    effectiveFrom: version ? (version.effective_from ?? version.created_at) : null,
+    changeNote: version?.change_note,
+    data: rec.data,
+  };
+}
+
 /** The lifecycle of a controlled document: what is in force, what is being worked on, and the actions for both. */
 export function DocumentControlCard({ rec }: { rec: Rec }) {
+  const mod = useModule(rec.module);
   const qc = useQueryClient();
   const toast = useToast();
   const base = `/api/records/${rec.module}/${rec.id}/document`;
@@ -381,6 +400,9 @@ export function DocumentControlCard({ rec }: { rec: Rec }) {
       )}
       {showing && (
         <VersionModal rec={rec} version={showing} versions={data.versions} onClose={() => setShowing(null)} />
+      )}
+      {!showing && mod?.controlled && (
+        <PrintDocument rec={rec} mod={mod} doc={workingCopy(rec, mod.controlled.versionField, data)} />
       )}
       {offer && !asking && (
         <Modal
@@ -669,6 +691,7 @@ function VersionModal({
   versions: VersionView[];
   onClose: () => void;
 }) {
+  const mod = useModule(rec.module);
   const older = versions.filter((v) => v.created_at < version.created_at);
   const [against, setAgainst] = useState<string>(older[0]?.id ?? '');
   const base = `/api/records/${rec.module}/${rec.id}/document/versions`;
@@ -708,49 +731,70 @@ function VersionModal({
             {t('Frozen copy')}
           </a>
         )}
-        {older.length > 0 && (
-          <span className="ml-auto flex items-center gap-2">
-            <Button
-              size="sm"
-              variant={diff ? 'primary' : 'ghost'}
-              icon={<GitCompare className="size-3.5" />}
-              onClick={() => setDiff(!diff)}
-            >
-              {t('Compare')}
-            </Button>
-            {diff && (
-              <select
-                className="input w-auto py-1 text-xs"
-                value={against}
-                onChange={(e) => setAgainst(e.target.value)}
-                aria-label={t('Compare with')}
+        <span className="ml-auto flex items-center gap-2">
+          {older.length > 0 && (
+            <>
+              <Button
+                size="sm"
+                variant={diff ? 'primary' : 'ghost'}
+                icon={<GitCompare className="size-3.5" />}
+                onClick={() => setDiff(!diff)}
               >
-                {older.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.version}
-                  </option>
-                ))}
-              </select>
-            )}
-          </span>
-        )}
+                {t('Compare')}
+              </Button>
+              {diff && (
+                <select
+                  className="input w-auto py-1 text-xs"
+                  value={against}
+                  onChange={(e) => setAgainst(e.target.value)}
+                  aria-label={t('Compare with')}
+                >
+                  {older.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.version}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Printer className="size-3.5" />}
+            disabled={!one.data}
+            onClick={() => window.print()}
+          >
+            {t('Print')}
+          </Button>
+        </span>
       </div>
       {version.change_note && (
         <p className="mb-3 text-sm">
           <span className="font-medium">{t('Change note')}:</span> {version.change_note}
         </p>
       )}
-      {!one.data ? null : diff && other.data ? (
-        <TextDiff
-          before={`${other.data.summary}\n\n${other.data.content}`}
-          after={`${one.data.summary}\n\n${one.data.content}`}
-        />
+      {!one.data || !mod ? null : diff && other.data ? (
+        <TextDiff before={documentText(mod, other.data)} after={documentText(mod, one.data)} />
       ) : (
         <>
           <h3 className="mb-2 font-semibold">{one.data.title}</h3>
           {one.data.summary && <p className="mb-4 text-sm font-medium">{one.data.summary}</p>}
-          <Markdown text={one.data.content || ''} />
+          <Markdown text={documentText(mod, { ...one.data, summary: '' })} />
         </>
+      )}
+      {one.data && mod && (
+        <PrintDocument
+          rec={rec}
+          mod={mod}
+          doc={{
+            ...one.data,
+            state: version.state,
+            approvedBy: version.approved_by,
+            effectiveFrom: version.effective_from ?? version.created_at,
+            changeNote: version.change_note,
+          }}
+        />
       )}
     </Modal>
   );

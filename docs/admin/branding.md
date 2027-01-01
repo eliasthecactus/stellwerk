@@ -39,6 +39,7 @@ Where each logo appears:
 | Navigation, sign-in page, page for confirming a policy | Follows the theme: the dark logo in dark mode if there is one, otherwise the light logo. |
 | Form for suppliers | Always the light logo. |
 | Reports (browser, PDF, PowerPoint) | Always the light logo, because report pages are white. |
+| Printed policies and continuity plans | Always the light logo. Without a logo, the organisation name stands alone. |
 | Mails | A PNG copy of the light logo, see below. |
 
 Without any logo, the product mark (a shield on the accent colour) is shown on the site, and mails carry the organisation name in capitals instead.
