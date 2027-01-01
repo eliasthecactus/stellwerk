@@ -1247,7 +1247,7 @@ export type TemplateOrigin = {
   language: TemplateLanguage;
   importedAt: string;
   importedBy: string | null;
-  /** What is still to be filled in, such as "name, phone". */
+  /** What is still to be filled in, such as "name, phone", as often as it is there. */
   open: string[];
   /** A newer version of the template. Nothing of it is in the record until somebody takes it over. */
   newer: { version: number; updated: string; changes: string | null; skipped: boolean } | null;

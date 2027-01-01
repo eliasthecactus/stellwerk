@@ -148,10 +148,10 @@ function templateOf(id: string, user?: AuthUser): Template {
 // ----- texts -----
 
 const OPEN = /\[\[([^[\]\n]{1,100})\]\]/g;
-/** What stands in double brackets in a record and is to be filled in, each once. */
+/** What stands in double brackets in a record and is to be filled in, in its order and as often as it is there. */
 function openIn(rec: Pick<Rec, 'title' | 'data'>): string[] {
   const texts = [rec.title, ...Object.values(rec.data)].filter((v): v is string => typeof v === 'string');
-  return [...new Set(texts.flatMap((v) => [...v.matchAll(OPEN)].map((m) => m[1])))];
+  return texts.flatMap((v) => [...v.matchAll(OPEN)].map((m) => m[1]));
 }
 
 const textsOf = (t: Template, l: TemplateLanguage): Texts => ({
@@ -352,7 +352,7 @@ export function originOf(rec: Rec): TemplateOrigin | null {
 }
 
 /** What a document made from a template still has to say before somebody can review it. Empty for every other one. */
-export const openPlaceholders = (rec: Rec): string[] => (originRow(rec.id) ? openIn(rec) : []);
+export const openPlaceholders = (rec: Rec): string[] => (originRow(rec.id) ? [...new Set(openIn(rec))] : []);
 
 /**
  * The newer version as it would be in this record. Lines that were there before keep the name of the organisation

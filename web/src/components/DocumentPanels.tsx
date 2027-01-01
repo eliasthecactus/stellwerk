@@ -800,9 +800,16 @@ function VersionModal({
   );
 }
 
-/** Line by line: removed lines struck through in red, added ones in green. */
-export function TextDiff({ before, after }: { before: string; after: string }) {
-  const rows = useMemo(() => diffLines(before.split('\n'), after.split('\n')), [before, after]);
+const withoutNumber = (line: string) => line.replace(/^\d+([.)]) /, '#$1 ');
+/**
+ * Line by line: removed lines struck through in red, added ones in green. With `byWords` a step that only moved to
+ * another number counts as the same, and is shown with its new number.
+ */
+export function TextDiff({ before, after, byWords }: { before: string; after: string; byWords?: boolean }) {
+  const rows = useMemo(
+    () => diffLines(before.split('\n'), after.split('\n'), byWords ? withoutNumber : undefined),
+    [before, after, byWords],
+  );
   if (!rows.some((r) => r.kind !== 'same'))
     return (
       <p className="text-sm text-zinc-500 dark:text-zinc-400">
@@ -829,21 +836,27 @@ export function TextDiff({ before, after }: { before: string; after: string }) {
 }
 
 /** Longest common subsequence of lines. Long texts fall back to showing all lines as replaced. */
-export function diffLines(a: string[], b: string[]): { kind: 'same' | 'add' | 'del'; text: string }[] {
+export function diffLines(
+  a: string[],
+  b: string[],
+  sameAs: (line: string) => string = (line) => line,
+): { kind: 'same' | 'add' | 'del'; text: string }[] {
   if (a.length * b.length > 4_000_000)
     return [...a.map((text) => ({ kind: 'del' as const, text })), ...b.map((text) => ({ kind: 'add' as const, text }))];
   const n = a.length,
     m = b.length;
+  const ka = a.map(sameAs),
+    kb = b.map(sameAs);
   const dp: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--)
-      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      dp[i][j] = ka[i] === kb[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
   const out: { kind: 'same' | 'add' | 'del'; text: string }[] = [];
   let i = 0,
     j = 0;
   while (i < n && j < m) {
-    if (a[i] === b[j]) {
-      out.push({ kind: 'same', text: a[i] });
+    if (ka[i] === kb[j]) {
+      out.push({ kind: 'same', text: b[j] });
       i++;
       j++;
     } else if (dp[i + 1][j] >= dp[i][j + 1]) out.push({ kind: 'del', text: a[i++] });

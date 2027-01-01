@@ -13,6 +13,7 @@ import {
   Cloud,
   Code2,
   Database,
+  FilePlus2,
   FileSignature,
   FileText,
   Flame,
@@ -80,6 +81,7 @@ export const Icons = {
   Cloud,
   Code2,
   Database,
+  FilePlus2,
   FileSignature,
   FileText,
   Flame,
@@ -157,6 +159,14 @@ type Page = {
   show?: (me: Me, meta: Meta) => boolean;
 };
 const P = {
+  // Who may make a plan or a policy finds something to start from.
+  templates: {
+    id: 'templates',
+    to: '/templates',
+    label: 'Templates',
+    icon: 'file-plus2',
+    show: (me, meta) => meta.modules.some((m) => m.controlled && can(me, `${m.key}.create`)),
+  },
   frameworks: {
     id: 'frameworks',
     to: '/frameworks',
@@ -213,6 +223,7 @@ const P = {
 
 /** The pages of an area that are not registers. They come after its registers. The areas themselves and the area of a register come from the server. */
 const PAGES: Record<string, Page[]> = {
+  governance: [P.templates],
   compliance: [P.frameworks, P.gaps],
   operations: [P.accessReviews],
   awareness: [P.campaigns, P.acknowledgements],

@@ -60,6 +60,9 @@ const ReportTypeEditor = lazy(() => import('./pages/ReportTypeEditor').then((m) 
 const insight = () => import('./pages/Insight');
 const Gaps = lazy(() => insight().then((m) => ({ default: m.Gaps })));
 const Ask = lazy(() => insight().then((m) => ({ default: m.Ask })));
+const templates = () => import('./pages/Templates');
+const Templates = lazy(() => templates().then((m) => ({ default: m.Templates })));
+const TemplatePage = lazy(() => templates().then((m) => ({ default: m.TemplatePage })));
 const RecycleBin = lazy(() => import('./pages/RecycleBin').then((m) => ({ default: m.RecycleBin })));
 const EvidenceReuse = lazy(() => import('./pages/EvidenceReuse').then((m) => ({ default: m.EvidenceReuse })));
 
@@ -174,6 +177,8 @@ function Shell({ cfg }: { cfg: AuthConfig }) {
             <Route path="/reports" element={<Reports />} />
             <Route path="/reports/types/:id" element={<ReportTypeEditor />} />
             <Route path="/reports/:id" element={<ReportView />} />
+            <Route path="/templates" element={<Templates />} />
+            <Route path="/templates/:id" element={<TemplatePage />} />
             <Route path="/gaps" element={<Gaps />} />
             <Route path="/recycle-bin" element={<RecycleBin />} />
             <Route path="/evidence-reuse" element={<EvidenceReuse />} />
