@@ -492,6 +492,14 @@ describe('template library', () => {
     const own = await made('playbook-test', { language: 'en' }, writer);
     expect(own.linked).toBe(0);
 
+    // Who may only add records finds the templates, and of the records only their own.
+    const adder = await role('Plan adder', ['bc_plans.create']);
+    const added = await made('playbook-test', { language: 'en' }, adder);
+    const mine = (await adder.get('/api/templates?q=geknackt')).body.templates[0].records;
+    expect(mine.map((r: any) => r.id)).toEqual([added.record.id]);
+    expect((await adder.get(at(added.record))).body.id).toBe('playbook-test');
+    expect((await adder.get(at(record))).status).toBe(404);
+
     // A restricted record is not named to somebody who may not see it.
     const groups = await admin.post('/api/admin/groups', { name: 'Crisis team' });
     await admin.patch(`/api/records/bc_plans/${record.id}`, { restricted_to: [groups.body.id] });

@@ -1,4 +1,5 @@
 import { Type } from 'typebox';
+import type { FastifyRequest } from 'fastify';
 import { actorOf, authed, need } from '../http.js';
 import { IdOf, Loose, Nullable, OneOf, RecordParams, created, type App } from '../schemas.js';
 import {
@@ -60,7 +61,7 @@ export function registerTemplateRoutes(app: App): void {
   const list = {
     tags,
     summary: 'The templates of the library, the best match first',
-    description: 'Only templates for registers the user may read.',
+    description: 'Only templates for registers the user may read or create records in.',
     querystring: Search,
   };
   app.get('/api/templates', { schema: list }, async (req) => listTemplates(req.query, authed(req)));
@@ -99,17 +100,20 @@ export function registerTemplateRoutes(app: App): void {
   // ----- the template behind a record -----
 
   const base = '/api/records/:module/:id/template';
+  /** The record a request is about, for somebody who may read it, or change it too. */
+  const target = (req: FastifyRequest, { module, id }: { module: string; id: string }, change = false) => {
+    need(req, `${module}.read`, `${module}.create`);
+    if (change) need(req, `${module}.update`);
+    return readable(req, id, module);
+  };
   const origin = {
     tags,
     summary: 'The template a record was made from, and whether there is a newer version. Null for any other record',
     params: RecordParams,
   };
   app.get(base, { schema: origin }, async (req, reply) => {
-    need(req, `${req.params.module}.read`);
     // `null` would be sent as an empty body.
-    return reply
-      .type('application/json')
-      .send(JSON.stringify(originOf(readable(req, req.params.id, req.params.module))));
+    return reply.type('application/json').send(JSON.stringify(originOf(target(req, req.params))));
   });
 
   const comparison = {
@@ -118,10 +122,7 @@ export function registerTemplateRoutes(app: App): void {
     description: 'Only the fields the template changed and the record does not say already. Nothing is changed.',
     params: RecordParams,
   };
-  app.get(`${base}/update`, { schema: comparison }, async (req) => {
-    need(req, `${req.params.module}.read`);
-    return templateUpdate(readable(req, req.params.id, req.params.module));
-  });
+  app.get(`${base}/update`, { schema: comparison }, async (req) => templateUpdate(target(req, req.params)));
 
   const take = {
     tags,
@@ -131,11 +132,9 @@ export function registerTemplateRoutes(app: App): void {
     body: Takeover,
     answers: { 200: 'The record as it is now' },
   };
-  app.post(`${base}/update`, { schema: take }, async (req) => {
-    need(req, `${req.params.module}.update`);
-    need(req, `${req.params.module}.read`);
-    return applyTemplateUpdate(readable(req, req.params.id, req.params.module), req.body, actorOf(req));
-  });
+  app.post(`${base}/update`, { schema: take }, async (req) =>
+    applyTemplateUpdate(target(req, req.params, true), req.body, actorOf(req)),
+  );
 
   const skip = {
     tags,
@@ -145,9 +144,7 @@ export function registerTemplateRoutes(app: App): void {
     answers: { 200: 'The template of the record, as it is now' },
   };
   app.post(`${base}/skip`, { schema: skip }, async (req) => {
-    need(req, `${req.params.module}.update`);
-    need(req, `${req.params.module}.read`);
-    const rec = readable(req, req.params.id, req.params.module);
+    const rec = target(req, req.params, true);
     skipTemplateUpdate(rec, req.body, actorOf(req));
     return originOf(rec);
   });

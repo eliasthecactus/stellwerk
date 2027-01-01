@@ -198,6 +198,8 @@ const SIGNED_IN: Target[] = [
     path: (ids) => `/reports/types/${ids.reportType}`,
     shows: 'Click or drag onto the page.',
   },
+  { name: 'the templates', path: '/templates' },
+  { name: 'a template', path: '/templates/playbook-compromised-account' },
   { name: 'the gap check', path: '/gaps' },
   { name: 'the recycle bin', path: '/recycle-bin' },
   { name: 'the reuse of evidence', path: '/evidence-reuse' },

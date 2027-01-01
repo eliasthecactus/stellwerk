@@ -113,6 +113,7 @@ A failed test leaves a trace in `e2e/results`, which replays it step by step: `n
 | `navigation.spec.ts` | A closed navigation section stays closed when another is opened (0.36.1), and what was opened by hand is kept |
 | `policy-approval.spec.ts` | A policy from draft to published, approved by a second person |
 | `print.spec.ts` | What a plan and an earlier version of a policy show on paper |
+| `templates.spec.ts` | Searching the library, making a draft, and comparing it with a newer version |
 | `public-form.spec.ts` | A supplier fills in, signs and submits a form without an account |
 | `language.spec.ts` | Switching to German |
 | `error-card.spec.ts` | The card for a page that fails to render, and for a tab from before an update |
@@ -258,6 +259,19 @@ To preview the GitHub Pages site:
 npx vitepress@1.6.4 dev docs
 ```
 
+## Templates
+
+The [template library](../guide/templates.md) comes from the repository [stellwerk-templates](https://github.com/eliasthecactus/stellwerk-templates), which has its own checks and says how to contribute. In this repository:
+
+| Place | What it is |
+| --- | --- |
+| `server/templates.json` | The library each release brings along, as the other repository publishes it. Not edited here |
+| `server/src/services/template-key.ts` | The public keys a library may be signed with. Without one, no newer library can be loaded |
+| `server/src/services/templates.ts` | Search, drafts, comparison, and looking for a newer library |
+| `server/src/services/merge.ts` | Brings two changes to one text together, line by line |
+
+A template can fill only fields that belong to the content of a controlled register. One that names a field, a choice or a register this version does not have is left out, so a library may be newer than the server.
+
 ## Releases
 
 A release is a version number, a section in the changelog and a tag:
@@ -269,6 +283,13 @@ A release is a version number, a section in the changelog and a tag:
    ```
 
 2. In `CHANGELOG.md`, put what is under *Unreleased* under a new heading `## 1.2.3 - 2026-12-31` (the date of the release). `npm test` fails while the version has no section.
-3. Commit both, tag the commit `v1.2.3` and push the tag.
+3. Take the newest [templates](../guide/templates.md) along, if there are any, and look at the difference before you commit it:
+
+   ```bash
+   curl -fsS https://eliasthecactus.github.io/stellwerk-templates/templates.json -o server/templates.json
+   ```
+
+   `npm test` makes a record from each of them in both languages.
+4. Commit everything, tag the commit `v1.2.3` and push the tag.
 
 The tag starts the release workflow. It runs the checks of every pull request, the scan of the image for known vulnerabilities and the container smoke test included. Then it takes the notes of the release from the section of the version in the changelog; when there is none it stops there, before anything is built or pushed. A pre-release such as `v1.2.3-rc.1` needs a section of its own too. Last, it builds the image for amd64 and arm64 with an SBOM and its provenance, pushes it to `ghcr.io/eliasthecactus/stellwerk`, scans it for known vulnerabilities, signs it and creates the GitHub release with these notes. [Security](../install/security.md) shows how to verify the signature.

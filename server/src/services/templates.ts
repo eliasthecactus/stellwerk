@@ -139,9 +139,12 @@ function fits(t: Template): boolean {
   });
 }
 
-function templateOf(id: string, user?: AuthUser): Template {
+/** Who reads the register, and who may only add to it: the templates say nothing about the records in it. */
+const mayUse = (user: AuthUser, register: string) => can(user, `${register}.read`) || can(user, `${register}.create`);
+
+function templateOf(id: string, user: AuthUser): Template {
   const t = inUse().library.templates.find((x) => x.id === id);
-  if (!t || !fits(t) || (user && !can(user, `${t.register}.read`))) throw notFound('Template not found');
+  if (!t || !fits(t) || !mayUse(user, t.register)) throw notFound('Template not found');
   return t;
 }
 
@@ -213,7 +216,11 @@ function summaryOf(t: Template, user: AuthUser): TemplateSummary {
     t.register,
   )
     .map((r) => ({ rec: getRecord(r.record_id), version: r.version }))
-    .filter(({ rec }) => canSee(user, rec));
+    .filter(
+      ({ rec }) =>
+        canSee(user, rec) &&
+        (can(user, `${t.register}.read`) || rec.created_by === user.id || rec.owner_id === user.id),
+    );
   const inBoth = (pick: (l: TemplateLanguage) => string) => ({ en: pick('en'), de: pick('de') });
   return {
     id: t.id,
@@ -234,7 +241,7 @@ export function listTemplates(
   user: AuthUser,
 ): TemplateLibrary {
   const { library, source, loadedAt } = inUse();
-  const readable = library.templates.filter((t) => !moduleMap.has(t.register) || can(user, `${t.register}.read`));
+  const readable = library.templates.filter((t) => !moduleMap.has(t.register) || mayUse(user, t.register));
   const usable = readable.filter(fits);
   const words = [...new Set(plain(query.q ?? '').split(/[\s,;"]+/))].filter(Boolean).slice(0, 20);
   return {

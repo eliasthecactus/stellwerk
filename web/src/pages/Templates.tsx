@@ -96,7 +96,9 @@ export function Templates() {
   const shown = q
     ? data?.templates
     : [...(data?.templates ?? [])].sort((a, b) => a.title[language].localeCompare(b.title[language], language));
-  const registers = meta.modules.filter((m) => m.controlled && can(me, `${m.key}.read`));
+  const registers = meta.modules.filter(
+    (m) => m.controlled && (can(me, `${m.key}.read`) || can(me, `${m.key}.create`)),
+  );
 
   return (
     <>

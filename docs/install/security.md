@@ -96,6 +96,7 @@ Some functions make the server call addresses that a user enters. Those requests
 - For the requests of workflows and KPIs the address is checked again when the connection is made, so a name that changes its answer cannot get around it. Ports of other protocols, such as 25 for mail, and answers larger than 10 MB are refused as well, and a request times out after 20 seconds.
 
 If the server should not reach certain networks at all, block that in the firewall of the host or the container network.
+- The [template library](../guide/templates.md) is fetched from GitHub only when an administrator asks for it, never by the server on its own. Nothing about the installation is sent, redirects are not followed, and a library is used only if its Ed25519 signature fits a key built into this version.
 
 ## AI assistant
 
