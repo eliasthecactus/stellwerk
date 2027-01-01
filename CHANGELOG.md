@@ -6,6 +6,8 @@ Before you upgrade, read the sections between your version and the new one, and 
 
 ## Unreleased
 
+## 0.41.0 - 2027-01-01
+
 - Templates can be sets of entries too: one page with the 47 elementary threats, 26 common weaknesses, interested parties, internal and external issues, security objectives, trainings, exercise scenarios, areas for internal audits or typical processing activities. Choose the entries and the language, and add them to the register. What is there already is left out.
 - The register *Threats and weaknesses* of a new installation starts empty. Its entries come from the templates, in German or English, when you want them. In an existing installation everything stays as it is.
 - *From a template* is in every register the library has something for.
