@@ -21,6 +21,7 @@ import { notify, membersOf } from './inbox.js';
 import { d3State, downloadD3, recheckNow, refsOf, type ExternalRef } from './integrations.js';
 import { getModule, getRecord, updateRecord, type Rec, type RecData } from './records.js';
 import { getSettings, type Approvers, type People } from './settings.js';
+import { keepTemplateState, openPlaceholders, restoreTemplateState } from './templates.js';
 import type { ApprovalRow } from '../rows.js';
 
 export type VersionRow = {
@@ -356,6 +357,12 @@ export function submitForReview(
       409,
       'The draft is the same as the version in force. Change it first, or discard the revision.',
     );
+  const open = openPlaceholders(rec);
+  if (open.length)
+    throw new HttpError(
+      409,
+      `The template has placeholders that are still to be filled in: ${open.slice(0, 5).join(' · ')}${open.length > 5 ? ` · and ${open.length - 5} more` : ''}`,
+    );
   const note = typeof input.note === 'string' ? input.note.trim().slice(0, 3000) : '';
   const reviewers = peopleFor(getSettings().documents.reviewers, typeOf(rec, mod));
   tx(() => {
@@ -686,6 +693,7 @@ export async function approveDocument(
       actor,
       { decided: true },
     );
+    keepTemplateState(rec.id);
     audit({
       actor,
       action: 'document.approved',
@@ -763,6 +771,7 @@ export function discardRevision(module: string, recordId: string, user: AuthUser
   data[c.approvedOnField] = current.effective_from ?? data[c.approvedOnField];
   tx(() => {
     updateRecord(rec.id, { title: current.title, status: 'approved', data }, actor, { decided: true });
+    restoreTemplateState(rec.id);
     audit({
       actor,
       action: 'document.revision_discarded',

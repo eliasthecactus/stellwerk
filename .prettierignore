@@ -4,6 +4,7 @@ data
 package-lock.json
 docs/.vitepress/cache
 docs/.vitepress/dist
+server/templates.json
 
 # Prose keeps the line breaks its authors gave it
 *.md

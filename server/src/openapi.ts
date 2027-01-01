@@ -180,6 +180,11 @@ export function buildOpenApi(routes: RouteEntry[] = []): Record<string, unknown>
         description: 'All ISMS registers share one record API. The `module` path parameter selects the register.',
       },
       { name: 'Links' },
+      {
+        name: 'Templates',
+        description:
+          'The library of playbooks, plans and policies to start from, and the template behind a record. Nothing is updated by itself.',
+      },
       { name: 'Forms', description: 'Questionnaires for suppliers and other external parties, with signature.' },
       { name: 'Workflows' },
       {

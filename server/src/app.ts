@@ -25,6 +25,7 @@ import { registerContextRoutes } from './routes/context.js';
 import { registerCampaignRoutes } from './routes/campaigns.js';
 import { registerVulnerabilityRoutes } from './routes/vulnerabilities.js';
 import { registerDocumentRoutes } from './routes/documents.js';
+import { registerTemplateRoutes } from './routes/templates.js';
 import { registerIsmsRoutes } from './routes/isms.js';
 import { registerReportRoutes } from './routes/reports.js';
 import { registerExtraRoutes } from './routes/extras.js';
@@ -181,6 +182,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   registerCampaignRoutes(app);
   registerVulnerabilityRoutes(app);
   registerDocumentRoutes(app);
+  registerTemplateRoutes(app);
   registerMcp(app);
   registerAccessRoutes(app);
 

@@ -482,6 +482,20 @@ export type OutboxRow = {
   sent_at: string | null;
 };
 
+/** A row of `record_templates`. */
+export type RecordTemplateRow = {
+  record_id: string;
+  template_id: string;
+  version: number;
+  language: string;
+  organisation: string;
+  texts: string;
+  skipped: number | null;
+  before_revision: string | null;
+  imported_by: string | null;
+  imported_at: string;
+};
+
 /** A row of `records`. */
 export type RecordRow = {
   id: string;
@@ -636,6 +650,15 @@ export type SessionRow = {
 export type SettingRow = {
   key: string;
   value: string;
+};
+
+/** A row of `template_library`. */
+export type TemplateLibraryRow = {
+  id: number;
+  published: string;
+  source: string;
+  loaded_at: string;
+  content: string;
 };
 
 /** A row of `user_roles`. */

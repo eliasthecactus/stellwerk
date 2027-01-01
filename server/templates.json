@@ -1,0 +1,909 @@
+{
+  "format": 1,
+  "published": "2027-01-01T12:00:00.000Z",
+  "topics": {
+    "incidents": {
+      "en": "Incidents",
+      "de": "Vorfälle"
+    },
+    "continuity": {
+      "en": "Continuity and recovery",
+      "de": "Kontinuität und Wiederherstellung"
+    },
+    "governance": {
+      "en": "Governance",
+      "de": "Governance"
+    },
+    "access": {
+      "en": "Access and accounts",
+      "de": "Zugriff und Konten"
+    },
+    "operations": {
+      "en": "IT operations",
+      "de": "IT-Betrieb"
+    },
+    "suppliers": {
+      "en": "Suppliers",
+      "de": "Lieferanten"
+    },
+    "people": {
+      "en": "People",
+      "de": "Mitarbeitende"
+    }
+  },
+  "templates": [
+    {
+      "id": "plan-backup-restore",
+      "register": "bc_plans",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "continuity",
+      "controls": [
+        "A.5.29",
+        "A.5.30",
+        "A.8.13",
+        "A.8.14"
+      ],
+      "keywords": {
+        "en": [
+          "restore",
+          "recovery",
+          "data loss",
+          "RTO",
+          "RPO",
+          "server failure",
+          "disaster recovery"
+        ],
+        "de": [
+          "Wiederherstellung",
+          "Rücksicherung",
+          "Datenverlust",
+          "RTO",
+          "RPO",
+          "Serverausfall",
+          "Notfallwiederherstellung"
+        ]
+      },
+      "data": {
+        "kind": "backup",
+        "strategy": "restore",
+        "exercise_frequency": "half_yearly"
+      },
+      "texts": {
+        "en": {
+          "title": "Backup and restore",
+          "description": "What is backed up, where the copies are, and how systems and data are restored in the right order, from a single file to everything.",
+          "data": {
+            "scope": "Servers, databases, file shares, configurations and data in cloud services of {{org}}.\nNot covered: data that is stored only on workplaces. It is not backed up.",
+            "activation": "Start this plan when data was deleted or damaged, when a system cannot be repaired within its recovery time, or when the crisis team orders a rebuild.\nIT operations restores single files without further approval. The owner decides on restoring a whole system, because everything after the last backup is lost.",
+            "roles": "- **Lead, IT operations:** [[name, phone]], deputy [[name, phone]]\n- **Backup system:** [[name or provider, phone]]\n- **Owners of the systems:** see the asset in Stellwerk\n- **Access to the offline copy:** [[two names, phone]]\n- **Emergency accounts and encryption keys of the backups:** [[place, who has access]]",
+            "steps": "### What we have\n\n1. Backup system: [[product, address, documentation]]\n2. Daily copies: [[where, how long they are kept]]\n3. Copy at another site or provider: [[where, how long it is kept]]\n4. Copy that cannot be changed or reached over the network: [[where, how often it is made]]\n\n### Prepare\n\n5. Find out what is missing, since when, and why. Do not restore before the cause is removed.\n6. Attack suspected: stop, and work with the playbook for ransomware. Use only backups from before the attack.\n7. Choose the backup: the last one that is surely good. Tell the owner what will be missing, and get their decision.\n8. Keep the damaged state, if there is room for it. It may be needed.\n\n### Restore\n\n9. Restore to another place first, not over the original.\n10. Several systems: keep to this order: [[1. network and sign-in, 2. databases, 3. applications, 4. file shares]].\n11. Check that the system starts, that the data is complete and that the newest entries are as old as expected.\n12. Let the owner test it with real tasks, and have them confirm in writing that it may be used.\n13. Connect it to the other systems again and check interfaces and scheduled jobs.\n\n### Close\n\n14. Write down the start, the end, the backup used and what was lost. Compare with the recovery time and recovery point of the process.\n15. Check that the restored system is being backed up again.\n\n### Prove it regularly\n\n16. Every month, restore a few files at random. Every half year, restore a whole system, and record it as an exercise in Stellwerk."
+          }
+        },
+        "de": {
+          "title": "Backup und Wiederherstellung",
+          "description": "Was gesichert wird, wo die Kopien liegen und wie Systeme und Daten in der richtigen Reihenfolge wiederhergestellt werden, von der einzelnen Datei bis zum Ganzen.",
+          "data": {
+            "scope": "Server, Datenbanken, Dateiablagen, Konfigurationen und Daten in Cloud-Diensten von {{org}}.\nNicht abgedeckt: Daten, die nur auf Arbeitsplätzen gespeichert sind. Sie werden nicht gesichert.",
+            "activation": "Starten Sie diesen Plan, wenn Daten gelöscht oder beschädigt wurden, wenn sich ein System nicht innerhalb seiner Wiederherstellungszeit reparieren lässt oder wenn der Krisenstab einen Neuaufbau anordnet.\nDer IT-Betrieb stellt einzelne Dateien ohne weitere Freigabe wieder her. Über die Wiederherstellung eines ganzen Systems entscheidet die verantwortliche Person, weil alles nach dem letzten Backup verloren geht.",
+            "roles": "- **Leitung, IT-Betrieb:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Backup-System:** [[Name oder Anbieter, Telefon]]\n- **Verantwortliche der Systeme:** siehe Asset in Stellwerk\n- **Zugang zur Offline-Kopie:** [[zwei Namen, Telefon]]\n- **Notfallkonten und Schlüssel der Backups:** [[Ort, wer Zugang hat]]",
+            "steps": "### Was wir haben\n\n1. Backup-System: [[Produkt, Adresse, Dokumentation]]\n2. Tägliche Kopien: [[wo, wie lange sie aufbewahrt werden]]\n3. Kopie an einem anderen Standort oder bei einem Anbieter: [[wo, wie lange sie aufbewahrt wird]]\n4. Kopie, die nicht verändert und nicht über das Netzwerk erreicht werden kann: [[wo, wie oft sie erstellt wird]]\n\n### Vorbereiten\n\n5. Klären Sie, was seit wann und warum fehlt. Stellen Sie nichts wieder her, bevor die Ursache behoben ist.\n6. Verdacht auf einen Angriff: Stoppen Sie und arbeiten Sie mit dem Playbook für Ransomware. Verwenden Sie nur Backups von vor dem Angriff.\n7. Wählen Sie das Backup: das letzte, das sicher in Ordnung ist. Sagen Sie der verantwortlichen Person, was fehlen wird, und holen Sie ihren Entscheid ein.\n8. Bewahren Sie den beschädigten Zustand auf, wenn der Platz reicht. Er wird vielleicht noch gebraucht.\n\n### Wiederherstellen\n\n9. Stellen Sie zuerst an einem anderen Ort wieder her, nicht über das Original.\n10. Mehrere Systeme: Halten Sie diese Reihenfolge ein: [[1. Netzwerk und Anmeldung, 2. Datenbanken, 3. Anwendungen, 4. Dateiablagen]].\n11. Prüfen Sie, dass das System startet, dass die Daten vollständig sind und dass die neusten Einträge so alt sind wie erwartet.\n12. Lassen Sie die verantwortliche Person mit echten Aufgaben testen und schriftlich bestätigen, dass das System verwendet werden darf.\n13. Verbinden Sie es wieder mit den anderen Systemen und prüfen Sie Schnittstellen und geplante Aufträge.\n\n### Abschliessen\n\n14. Halten Sie Beginn, Ende, verwendetes Backup und Verlust fest. Vergleichen Sie mit Wiederherstellungszeit und Wiederherstellungspunkt des Prozesses.\n15. Prüfen Sie, dass das wiederhergestellte System wieder gesichert wird.\n\n### Regelmässig beweisen\n\n16. Stellen Sie jeden Monat einige zufällige Dateien wieder her. Stellen Sie jedes halbe Jahr ein ganzes System wieder her und erfassen Sie das in Stellwerk als Übung."
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-crisis-management",
+      "register": "bc_plans",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "continuity",
+      "controls": [
+        "A.5.5",
+        "A.5.24",
+        "A.5.26",
+        "A.5.29"
+      ],
+      "keywords": {
+        "en": [
+          "crisis team",
+          "emergency",
+          "alarm",
+          "communication",
+          "media",
+          "management"
+        ],
+        "de": [
+          "Krisenstab",
+          "Notfall",
+          "Alarmierung",
+          "Kommunikation",
+          "Medien",
+          "Geschäftsleitung"
+        ]
+      },
+      "data": {
+        "kind": "crisis",
+        "exercise_frequency": "yearly"
+      },
+      "texts": {
+        "en": {
+          "title": "Crisis management",
+          "description": "Who leads in a crisis, how the crisis team is called together, how it works and how it informs staff, customers and the media.",
+          "data": {
+            "scope": "Events that the normal organisation of {{org}} cannot handle: a long outage, an attack, a fire, an accident with injured people, or the loss of a building or an important supplier.",
+            "activation": "Every member of management and the lead of an incident may call the crisis team. When in doubt, call it: it can be sent home again.\nCall it when people are in danger, when a critical process is down for longer than [[number]] hours, when the damage may exceed CHF [[amount]], or when the media ask.",
+            "roles": "- **Lead of the crisis team:** [[name, phone]], deputy [[name, phone]]\n- **IT and information security:** [[name, phone]], deputy [[name, phone]]\n- **Operations and buildings:** [[name, phone]], deputy [[name, phone]]\n- **Communication:** [[name, phone]], deputy [[name, phone]]\n- **People:** [[name, phone]], deputy [[name, phone]]\n- **Legal and finance:** [[name, phone]], deputy [[name, phone]]\n- **Log:** [[name, phone]], writes down every decision with the time\n- **Meeting place:** [[room]], alternative [[place outside the building]]\n- **Call without our own systems:** [[number and access code]]",
+            "steps": "### Alarm\n\n1. People first: in danger of life, call 112 or 144 (ambulance), 118 (fire brigade) or 117 (police) before anything else.\n2. Call the members by phone, not by mail. Nobody answers after two attempts: call the deputy.\n3. Say what happened, where and when the team meets, and what may be said to others. Meet within [[number]] minutes.\n\n### First meeting, at most 30 minutes\n\n4. What do we know, what do we assume, what do we not know? Write the three apart from each other.\n5. Who and what is affected? What gets worse when we do nothing?\n6. Decide on the immediate measures, and name one person and a time for each.\n7. Decide which continuity and recovery plans are started, and in which order.\n8. Set the time of the next meeting.\n\n### Work in rhythm\n\n9. Meet at fixed times, at first every [[number]] hours. Always the same order: situation, measures, decisions, communication, next meeting.\n10. The log records every decision, its reason and who made it. It is evidence later.\n11. Plan replacements after 8 hours at the latest. Tired people decide badly.\n\n### Communicate\n\n12. Only the person for communication speaks to the media. Everybody else passes questions on.\n13. Inform your own staff first, then customers and partners, then the public. Say what is known, what is being done and when there will be news. Do not guess and do not blame.\n14. Check duties to report to authorities, customers and the insurance: [[list of contacts]].\n\n### End\n\n15. The lead declares the crisis over when normal operations can take over, and informs everybody who was informed before.\n16. Hold a review within two weeks: what worked, what did not, what do we change? Make a task for each measure and update this plan."
+          }
+        },
+        "de": {
+          "title": "Krisenmanagement",
+          "description": "Wer in einer Krise führt, wie der Krisenstab aufgeboten wird, wie er arbeitet und wie er Mitarbeitende, Kunden und Medien informiert.",
+          "data": {
+            "scope": "Ereignisse, welche die normale Organisation von {{org}} nicht bewältigen kann: ein langer Ausfall, ein Angriff, ein Brand, ein Unfall mit Verletzten oder der Verlust eines Gebäudes oder wichtigen Lieferanten.",
+            "activation": "Jedes Mitglied der Geschäftsleitung und die Leitung eines Incidents darf den Krisenstab aufbieten. Bieten Sie ihn im Zweifel auf: Er lässt sich wieder entlassen.\nBieten Sie ihn auf, wenn Menschen in Gefahr sind, wenn ein kritischer Prozess länger als [[Anzahl]] Stunden ausfällt, wenn der Schaden CHF [[Betrag]] übersteigen kann oder wenn sich Medien melden.",
+            "roles": "- **Leitung Krisenstab:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **IT und Informationssicherheit:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Betrieb und Gebäude:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Kommunikation:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Personal:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Recht und Finanzen:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Protokoll:** [[Name, Telefon]], hält jeden Entscheid mit Uhrzeit fest\n- **Treffpunkt:** [[Raum]], Ausweichort [[Ort ausserhalb des Gebäudes]]\n- **Telefonkonferenz ohne eigene Systeme:** [[Nummer und Zugangscode]]",
+            "steps": "### Alarmieren\n\n1. Menschen zuerst: Rufen Sie bei Lebensgefahr vor allem anderen 112 oder 144 (Sanität), 118 (Feuerwehr) oder 117 (Polizei) an.\n2. Bieten Sie die Mitglieder telefonisch auf, nicht per Mail. Nimmt nach zwei Versuchen niemand ab, rufen Sie die Stellvertretung an.\n3. Sagen Sie, was passiert ist, wo und wann sich der Stab trifft und was andere wissen dürfen. Treffen Sie sich innert [[Anzahl]] Minuten.\n\n### Erste Sitzung, höchstens 30 Minuten\n\n4. Was wissen wir, was vermuten wir, was wissen wir nicht? Halten Sie die drei Dinge getrennt fest.\n5. Wer und was ist betroffen? Was wird schlimmer, wenn wir nichts tun?\n6. Beschliessen Sie die Sofortmassnahmen und legen Sie für jede eine Person und eine Uhrzeit fest.\n7. Entscheiden Sie, welche Kontinuitäts- und Wiederherstellungspläne in welcher Reihenfolge ausgelöst werden.\n8. Legen Sie die Zeit der nächsten Sitzung fest.\n\n### Im Takt arbeiten\n\n9. Treffen Sie sich zu festen Zeiten, am Anfang alle [[Anzahl]] Stunden. Immer in derselben Reihenfolge: Lage, Massnahmen, Entscheide, Kommunikation, nächste Sitzung.\n10. Das Protokoll hält jeden Entscheid fest, den Grund und wer ihn getroffen hat. Später dient es als Nachweis.\n11. Planen Sie spätestens nach 8 Stunden Ablösungen. Müde Menschen entscheiden schlecht.\n\n### Kommunizieren\n\n12. Nur die für Kommunikation zuständige Person spricht mit den Medien. Alle anderen leiten Fragen weiter.\n13. Informieren Sie zuerst die eigenen Mitarbeitenden, dann Kunden und Partner, dann die Öffentlichkeit. Sagen Sie, was bekannt ist, was getan wird und wann es Neuigkeiten gibt. Spekulieren Sie nicht und weisen Sie keine Schuld zu.\n14. Prüfen Sie Meldepflichten gegenüber Behörden, Kunden und Versicherung: [[Kontaktliste]].\n\n### Beenden\n\n15. Die Leitung erklärt die Krise für beendet, sobald der Normalbetrieb übernehmen kann, und informiert alle, die vorher informiert wurden.\n16. Führen Sie innert zwei Wochen eine Nachbesprechung durch: Was hat funktioniert, was nicht, was ändern wir? Erstellen Sie für jede Massnahme eine Aufgabe und aktualisieren Sie diesen Plan."
+          }
+        }
+      }
+    },
+    {
+      "id": "playbook-compromised-account",
+      "register": "bc_plans",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "incidents",
+      "controls": [
+        "A.5.17",
+        "A.5.24",
+        "A.5.25",
+        "A.5.26",
+        "A.5.28",
+        "A.8.5"
+      ],
+      "keywords": {
+        "en": [
+          "leaked password",
+          "hacked account",
+          "account takeover",
+          "stolen credentials",
+          "MFA",
+          "sign-in"
+        ],
+        "de": [
+          "geleaktes Passwort",
+          "gehacktes Konto",
+          "Kontoübernahme",
+          "gestohlene Zugangsdaten",
+          "MFA",
+          "Anmeldung"
+        ]
+      },
+      "data": {
+        "kind": "playbook",
+        "exercise_frequency": "yearly"
+      },
+      "texts": {
+        "en": {
+          "title": "Compromised account",
+          "description": "What to do when somebody else may have the password or a session of a user account, from the first sign to the closed case.",
+          "data": {
+            "scope": "User accounts, mailboxes and administrator accounts of {{org}}, in our own systems and in cloud services.",
+            "activation": "Start this playbook on a suspicion already, you do not need proof. Typical signs:\nunknown sign-ins or sign-ins from places the person is not at, MFA prompts nobody asked for, a password found in a leak, mails the person did not send, new forwarding rules, or a report from the person.\nWhoever is on call in IT may lock the account at once, without asking anybody.",
+            "roles": "- **Lead, IT on call:** [[name, phone]], deputy [[name, phone]]\n- **Information security officer:** [[name, phone]], decides on reports and on further steps\n- **Data protection:** [[name, phone]], when personal data may be affected\n- **Administration of the sign-in system:** [[name or provider, phone]]\n- **Manager of the person:** is informed when the account stays locked for more than a few hours",
+            "steps": "### In the first 15 minutes\n\n1. Open an incident in Stellwerk and write down who reported what and when. Add every step with the time.\n2. Call the person on a number you know. Do not write to the account or the mailbox in question: the attacker may read along.\n3. Lock the account.\n4. End all sessions and revoke all tokens of the account, in the sign-in system and in services with a sign-in of their own. A new password alone does not end a session.\n5. Is it an administrator account? Inform the information security officer now and check every other administrator account as well.\n\n### In the first hours\n\n6. Save the sign-in logs and the audit logs of the last 30 days outside the affected system. They may be overwritten.\n7. Check the MFA methods and registered devices of the account. Remove everything the person does not recognise.\n8. Look for what an attacker leaves behind: forwarding and inbox rules, app permissions, API tokens, new accounts, changed bank details or recovery addresses.\n9. Find out from the logs what the account opened, downloaded, changed and sent. Look for the same addresses and devices on other accounts.\n10. Check the device of the person for malware before they sign in on it again. If in doubt, set it up from scratch.\n11. Was something sent from the account? Warn the recipients by another channel, and above all everybody who was sent an invoice or a link.\n\n### Assess and report\n\n12. Was personal data opened or copied? Start the playbook for data breaches. Deadlines may already be running.\n13. Check which other reports are due: [[authorities, customers, insurance]].\n\n### Back to normal\n\n14. Set a new password that is used nowhere else, set up MFA again and unlock the account together with the person.\n15. Watch the sign-ins of the account for 30 days.\n16. Explain to the person what happened, without blame. People who are blamed report later next time.\n17. Write down the cause and the lessons learned in the incident. Make a task for everything that has to change."
+          }
+        },
+        "de": {
+          "title": "Kompromittiertes Konto",
+          "description": "Was zu tun ist, wenn jemand anderes das Passwort oder eine Sitzung eines Benutzerkontos haben könnte, vom ersten Anzeichen bis zum abgeschlossenen Fall.",
+          "data": {
+            "scope": "Benutzerkonten, Postfächer und Administratorkonten von {{org}}, in eigenen Systemen und in Cloud-Diensten.",
+            "activation": "Starten Sie dieses Playbook schon bei einem Verdacht, ein Beweis ist nicht nötig. Typische Anzeichen:\nunbekannte Anmeldungen oder Anmeldungen von Orten, an denen die Person nicht ist, MFA-Anfragen, die niemand ausgelöst hat, ein Passwort in einem Datenleck, Mails, welche die Person nicht verschickt hat, neue Weiterleitungsregeln oder eine Meldung der Person.\nWer in der IT Pikett hat, darf das Konto sofort sperren, ohne jemanden zu fragen.",
+            "roles": "- **Leitung, IT-Pikett:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Informationssicherheitsbeauftragte Person:** [[Name, Telefon]], entscheidet über Meldungen und weitere Schritte\n- **Datenschutz:** [[Name, Telefon]], wenn Personendaten betroffen sein können\n- **Verwaltung des Anmeldesystems:** [[Name oder Anbieter, Telefon]]\n- **Vorgesetzte Person:** wird informiert, wenn das Konto länger als einige Stunden gesperrt bleibt",
+            "steps": "### In den ersten 15 Minuten\n\n1. Eröffnen Sie in Stellwerk einen Incident und halten Sie fest, wer was wann gemeldet hat. Ergänzen Sie jeden Schritt mit der Uhrzeit.\n2. Rufen Sie die Person auf einer bekannten Nummer an. Schreiben Sie nicht an das betroffene Konto oder Postfach: Die Angreifer könnten mitlesen.\n3. Sperren Sie das Konto.\n4. Beenden Sie alle Sitzungen und widerrufen Sie alle Tokens des Kontos, im Anmeldesystem und in Diensten mit eigener Anmeldung. Ein neues Passwort allein beendet keine Sitzung.\n5. Ist es ein Administratorkonto? Informieren Sie jetzt die informationssicherheitsbeauftragte Person und prüfen Sie auch alle anderen Administratorkonten.\n\n### In den ersten Stunden\n\n6. Sichern Sie die Anmelde- und Audit-Protokolle der letzten 30 Tage ausserhalb des betroffenen Systems. Sie könnten überschrieben werden.\n7. Prüfen Sie die MFA-Methoden und registrierten Geräte des Kontos. Entfernen Sie alles, was die Person nicht kennt.\n8. Suchen Sie, was Angreifer zurücklassen: Weiterleitungs- und Posteingangsregeln, App-Berechtigungen, API-Tokens, neue Konten, geänderte Bankverbindungen oder Wiederherstellungsadressen.\n9. Stellen Sie anhand der Protokolle fest, was das Konto geöffnet, heruntergeladen, geändert und verschickt hat. Suchen Sie dieselben Adressen und Geräte bei anderen Konten.\n10. Prüfen Sie das Gerät der Person auf Schadsoftware, bevor sie sich darauf wieder anmeldet. Setzen Sie es im Zweifel neu auf.\n11. Wurde vom Konto etwas verschickt? Warnen Sie die Empfänger über einen anderen Kanal, vor allem alle, die eine Rechnung oder einen Link erhalten haben.\n\n### Beurteilen und melden\n\n12. Wurden Personendaten geöffnet oder kopiert? Starten Sie das Playbook für Datenschutzverletzungen. Fristen können bereits laufen.\n13. Prüfen Sie, welche weiteren Meldungen nötig sind: [[Behörden, Kunden, Versicherung]].\n\n### Zurück zum Normalbetrieb\n\n14. Setzen Sie ein neues Passwort, das nirgends sonst verwendet wird, richten Sie MFA neu ein und entsperren Sie das Konto gemeinsam mit der Person.\n15. Beobachten Sie die Anmeldungen des Kontos während 30 Tagen.\n16. Erklären Sie der Person ohne Vorwürfe, was passiert ist. Wem Vorwürfe gemacht werden, meldet das nächste Mal später.\n17. Halten Sie Ursache und Erkenntnisse im Incident fest. Erstellen Sie für alles, was sich ändern muss, eine Aufgabe."
+          }
+        }
+      }
+    },
+    {
+      "id": "playbook-critical-vulnerability",
+      "register": "bc_plans",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "operations",
+      "controls": [
+        "A.5.7",
+        "A.5.26",
+        "A.8.8",
+        "A.8.9",
+        "A.8.32"
+      ],
+      "keywords": {
+        "en": [
+          "CVE",
+          "zero day",
+          "patch",
+          "update",
+          "exploit",
+          "KEV",
+          "emergency change"
+        ],
+        "de": [
+          "CVE",
+          "Zero Day",
+          "Patch",
+          "Update",
+          "Exploit",
+          "KEV",
+          "Notfalländerung",
+          "Sicherheitslücke"
+        ]
+      },
+      "data": {
+        "kind": "playbook",
+        "exercise_frequency": "yearly"
+      },
+      "texts": {
+        "en": {
+          "title": "Critical vulnerability",
+          "description": "What to do when a serious vulnerability becomes known that is already exploited or easy to exploit, and the normal patch cycle is too slow.",
+          "data": {
+            "scope": "Systems, applications and devices of {{org}}, above all those that can be reached from the internet, and services run by suppliers.",
+            "activation": "Start this playbook when a vulnerability in something we use is rated critical and is being exploited, when it can be reached from the internet, or when an authority or the vendor warns about it.\nIT on call may take an affected system offline until it is safe. The owner of the system is informed, but does not have to agree first.",
+            "roles": "- **Lead, IT operations:** [[name, phone]], deputy [[name, phone]]\n- **Information security officer:** [[name, phone]], rates the risk\n- **Approval of emergency changes:** [[name, phone]], deputy [[name, phone]]\n- **Owners of the affected systems:** see the asset in Stellwerk",
+            "steps": "### Are we affected, within 4 hours\n\n1. Record the vulnerability in Stellwerk with its CVE. Read the notice of the vendor, not only the news about it.\n2. Search the assets, the scanner and the software inventory for the product and the version. Remember appliances, libraries inside applications, and test systems.\n3. Ask suppliers who run a service for us whether they are affected.\n4. Not affected: write down how you checked, and close.\n\n### Protect, on the same day\n\n5. Order the systems: reachable from the internet first, then those with critical data, then the rest.\n6. Carry out what the vendor recommends until the update is there: switch off a function, block a port, limit access to the VPN.\n7. No workaround, and the system can be reached from the internet: take it offline.\n\n### Has it been used already\n\n8. Search the logs for the traces the vendor and the authorities name, back to the day the vulnerability became known or earlier.\n9. Save the logs before you update or restart.\n10. Found something: treat the system as compromised and open an incident. An update does not remove an attacker.\n\n### Update\n\n11. Test the update on one system, then install it as an emergency change. Make a backup first.\n12. Check that the new version is running and that the scanner no longer reports the vulnerability.\n13. Take the temporary measures back.\n\n### Close\n\n14. A system cannot be updated: record an exception with an end date and measures that make up for it.\n15. Set the vulnerability to fixed. Compare how long it took with our deadlines, and make a task when it was too long."
+          }
+        },
+        "de": {
+          "title": "Kritische Schwachstelle",
+          "description": "Was zu tun ist, wenn eine schwere Schwachstelle bekannt wird, die bereits ausgenutzt wird oder leicht auszunutzen ist, und der normale Patch-Zyklus zu langsam ist.",
+          "data": {
+            "scope": "Systeme, Anwendungen und Geräte von {{org}}, vor allem solche, die aus dem Internet erreichbar sind, und Dienste, die von Lieferanten betrieben werden.",
+            "activation": "Starten Sie dieses Playbook, wenn eine Schwachstelle in etwas, das wir verwenden, als kritisch eingestuft ist und ausgenutzt wird, wenn sie aus dem Internet erreichbar ist oder wenn eine Behörde oder der Hersteller davor warnt.\nDas IT-Pikett darf ein betroffenes System vom Netz nehmen, bis es sicher ist. Die für das System verantwortliche Person wird informiert, muss aber nicht vorher zustimmen.",
+            "roles": "- **Leitung, IT-Betrieb:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Informationssicherheitsbeauftragte Person:** [[Name, Telefon]], beurteilt das Risiko\n- **Freigabe von Notfalländerungen:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Verantwortliche der betroffenen Systeme:** siehe Asset in Stellwerk",
+            "steps": "### Sind wir betroffen, innert 4 Stunden\n\n1. Erfassen Sie die Schwachstelle mit ihrer CVE in Stellwerk. Lesen Sie die Mitteilung des Herstellers, nicht nur die Berichte darüber.\n2. Suchen Sie in den Assets, im Scanner und im Softwareinventar nach Produkt und Version. Denken Sie an Appliances, an Bibliotheken in Anwendungen und an Testsysteme.\n3. Fragen Sie Lieferanten, die einen Dienst für uns betreiben, ob sie betroffen sind.\n4. Nicht betroffen: Halten Sie fest, wie Sie das geprüft haben, und schliessen Sie ab.\n\n### Schützen, am selben Tag\n\n5. Ordnen Sie die Systeme: zuerst aus dem Internet erreichbare, dann solche mit kritischen Daten, dann der Rest.\n6. Setzen Sie um, was der Hersteller bis zum Update empfiehlt: eine Funktion ausschalten, einen Port sperren, den Zugriff auf das VPN beschränken.\n7. Keine Übergangslösung, und das System ist aus dem Internet erreichbar: Nehmen Sie es vom Netz.\n\n### Wurde sie schon ausgenutzt\n\n8. Suchen Sie in den Protokollen nach den Spuren, die Hersteller und Behörden nennen, zurück bis zum Bekanntwerden der Schwachstelle oder früher.\n9. Sichern Sie die Protokolle, bevor Sie aktualisieren oder neu starten.\n10. Etwas gefunden: Behandeln Sie das System als kompromittiert und eröffnen Sie einen Incident. Ein Update entfernt keinen Angreifer.\n\n### Aktualisieren\n\n11. Testen Sie das Update auf einem System und installieren Sie es danach als Notfalländerung. Erstellen Sie vorher ein Backup.\n12. Prüfen Sie, dass die neue Version läuft und der Scanner die Schwachstelle nicht mehr meldet.\n13. Nehmen Sie die vorübergehenden Massnahmen zurück.\n\n### Abschliessen\n\n14. Ein System lässt sich nicht aktualisieren: Erfassen Sie eine Ausnahme mit Enddatum und ausgleichenden Massnahmen.\n15. Setzen Sie die Schwachstelle auf behoben. Vergleichen Sie die Dauer mit unseren Fristen und erstellen Sie eine Aufgabe, wenn es zu lange ging."
+          }
+        }
+      }
+    },
+    {
+      "id": "playbook-data-breach",
+      "register": "bc_plans",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "incidents",
+      "controls": [
+        "A.5.5",
+        "A.5.24",
+        "A.5.25",
+        "A.5.26",
+        "A.5.28",
+        "A.5.31",
+        "A.5.34"
+      ],
+      "keywords": {
+        "en": [
+          "personal data",
+          "GDPR",
+          "data leak",
+          "FDPIC",
+          "wrong recipient",
+          "notification",
+          "72 hours"
+        ],
+        "de": [
+          "Personendaten",
+          "DSG",
+          "DSGVO",
+          "Datenleck",
+          "EDÖB",
+          "falscher Empfänger",
+          "Meldepflicht",
+          "72 Stunden"
+        ]
+      },
+      "data": {
+        "kind": "playbook",
+        "exercise_frequency": "yearly"
+      },
+      "texts": {
+        "en": {
+          "title": "Data breach",
+          "description": "What to do when personal data was lost, disclosed, changed or deleted without authorisation, and who has to be told by when.",
+          "data": {
+            "scope": "Personal data {{org}} is responsible for, or processes on behalf of others.",
+            "activation": "Start this playbook when personal data reached somebody it was not meant for, was lost, or cannot be used any more. Examples: a mail to the wrong recipient, an open share, a hacked account, a stolen device that was not encrypted, or a message from a processor.\nWrite down the time at once: from the moment we know of it, deadlines are running.",
+            "roles": "- **Lead, data protection:** [[name, phone]], deputy [[name, phone]]\n- **Information security officer:** [[name, phone]]\n- **Decision on reports:** [[name of the member of management, phone]]\n- **Legal advice:** [[name or law firm, phone]]\n- **Communication with the people affected:** [[name, phone]]",
+            "steps": "### Limit the damage\n\n1. Open an incident of the type data breach. Write down when it happened, when it was noticed and by whom.\n2. Close the gap: take back access, close the share, lock the account.\n3. Wrong recipient: ask them to delete the data and to confirm it in writing. Record the answer.\n4. Save logs and evidence before anything is cleaned up.\n\n### Assess, on the same day\n\n5. Which data is it, of whom and of how many people? Are sensitive data, passwords, or data on health or finances among it?\n6. Who may have the data now, and was it encrypted?\n7. What can happen to the people affected: fraud, disclosure of something private, discrimination, financial loss?\n8. Record the risk for the people affected with reasons: none or low, a risk, or a high risk. Do this also when you do not report.\n\n### Report\n\n9. Swiss Data Protection Act, Art. 24: when the breach probably leads to a high risk for the people affected, report it to the FDPIC as soon as possible.\n10. GDPR, Art. 33, when it applies to us: report it to the supervisory authority within 72 hours of becoming aware of it, unless a risk is unlikely. What is not known yet is handed in later.\n11. We process the data on behalf of somebody: inform the controller as soon as possible, with the contact from the contract.\n12. Check further duties to report: [[sector, contracts, insurance]].\n13. Inform the people affected when they have to protect themselves, when the authority asks for it, or under the GDPR when the risk is high. Say in plain words what happened, which data it is, what they can do and whom they can ask.\n\n### Close\n\n14. Keep what was decided, why, and every report with its date in the incident. The documentation is a duty of its own.\n15. Find the cause and make a task for each measure. Check whether the data protection impact assessment has to be changed."
+          }
+        },
+        "de": {
+          "title": "Datenschutzverletzung",
+          "description": "Was zu tun ist, wenn Personendaten unbefugt verloren, offengelegt, verändert oder gelöscht wurden, und wer bis wann informiert werden muss.",
+          "data": {
+            "scope": "Personendaten, für die {{org}} verantwortlich ist oder die im Auftrag anderer bearbeitet werden.",
+            "activation": "Starten Sie dieses Playbook, wenn Personendaten bei jemandem gelandet sind, für den sie nicht bestimmt waren, wenn sie verloren sind oder nicht mehr genutzt werden können. Beispiele: eine Mail an den falschen Empfänger, eine offene Freigabe, ein gehacktes Konto, ein gestohlenes Gerät ohne Verschlüsselung oder die Meldung eines Auftragsbearbeiters.\nHalten Sie sofort die Uhrzeit fest: Ab dem Moment, in dem wir davon wissen, laufen Fristen.",
+            "roles": "- **Leitung, Datenschutz:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Informationssicherheitsbeauftragte Person:** [[Name, Telefon]]\n- **Entscheid über Meldungen:** [[Name des Mitglieds der Geschäftsleitung, Telefon]]\n- **Rechtsberatung:** [[Name oder Kanzlei, Telefon]]\n- **Kommunikation mit den betroffenen Personen:** [[Name, Telefon]]",
+            "steps": "### Schaden begrenzen\n\n1. Eröffnen Sie einen Incident der Art Datenschutzverletzung. Halten Sie fest, wann es passiert ist, wann es bemerkt wurde und von wem.\n2. Schliessen Sie die Lücke: Zugriff entziehen, Freigabe schliessen, Konto sperren.\n3. Falscher Empfänger: Bitten Sie darum, die Daten zu löschen und dies schriftlich zu bestätigen. Legen Sie die Antwort ab.\n4. Sichern Sie Protokolle und Beweise, bevor etwas bereinigt wird.\n\n### Beurteilen, am selben Tag\n\n5. Um welche Daten geht es, von wem und von wie vielen Personen? Sind besonders schützenswerte Daten, Passwörter oder Daten zu Gesundheit oder Finanzen dabei?\n6. Wer könnte die Daten jetzt haben, und waren sie verschlüsselt?\n7. Was kann den betroffenen Personen passieren: Betrug, Offenlegung von Privatem, Diskriminierung, finanzieller Schaden?\n8. Halten Sie das Risiko für die betroffenen Personen mit Begründung fest: keines oder tief, ein Risiko oder ein hohes Risiko. Tun Sie das auch, wenn Sie nicht melden.\n\n### Melden\n\n9. Datenschutzgesetz (DSG), Art. 24: Führt die Verletzung voraussichtlich zu einem hohen Risiko für die betroffenen Personen, melden Sie sie so rasch als möglich dem EDÖB.\n10. DSGVO, Art. 33, sofern sie für uns gilt: Melden Sie die Verletzung innert 72 Stunden nach Bekanntwerden der Aufsichtsbehörde, ausser ein Risiko ist unwahrscheinlich. Was noch nicht bekannt ist, wird nachgereicht.\n11. Wir bearbeiten die Daten im Auftrag: Informieren Sie so rasch als möglich die verantwortliche Stelle über den Kontakt aus dem Vertrag.\n12. Prüfen Sie weitere Meldepflichten: [[Branche, Verträge, Versicherung]].\n13. Informieren Sie die betroffenen Personen, wenn sie sich schützen müssen, wenn die Behörde es verlangt oder nach DSGVO bei einem hohen Risiko. Sagen Sie in einfachen Worten, was passiert ist, um welche Daten es geht, was sie tun können und wen sie fragen können.\n\n### Abschliessen\n\n14. Bewahren Sie im Incident auf, was warum entschieden wurde, und jede Meldung mit Datum. Die Dokumentation ist eine eigene Pflicht.\n15. Ermitteln Sie die Ursache und erstellen Sie für jede Massnahme eine Aufgabe. Prüfen Sie, ob die Datenschutz-Folgenabschätzung angepasst werden muss."
+          }
+        }
+      }
+    },
+    {
+      "id": "playbook-lost-device",
+      "register": "bc_plans",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "incidents",
+      "controls": [
+        "A.5.24",
+        "A.5.26",
+        "A.6.7",
+        "A.6.8",
+        "A.7.9",
+        "A.8.1"
+      ],
+      "keywords": {
+        "en": [
+          "stolen laptop",
+          "lost phone",
+          "theft",
+          "smartphone",
+          "tablet",
+          "USB stick",
+          "badge",
+          "key"
+        ],
+        "de": [
+          "gestohlener Laptop",
+          "verlorenes Handy",
+          "Diebstahl",
+          "Smartphone",
+          "Tablet",
+          "USB-Stick",
+          "Badge",
+          "Schlüssel"
+        ]
+      },
+      "data": {
+        "kind": "playbook",
+        "exercise_frequency": "two_years"
+      },
+      "texts": {
+        "en": {
+          "title": "Lost or stolen device",
+          "description": "What to do when a laptop, phone, storage device or badge is missing: lock, wipe, assess and replace.",
+          "data": {
+            "scope": "Laptops, phones, tablets, storage devices, security keys and badges with access to data of {{org}}, also private devices used for work.",
+            "activation": "Start this playbook as soon as somebody misses a device. Do not wait to see whether it turns up.\nIT on call may lock and wipe a device. For a private device, only the work data is wiped.",
+            "roles": "- **Lead, IT on call:** [[name, phone]], deputy [[name, phone]]\n- **Information security officer:** [[name, phone]], when the device was not encrypted\n- **Building and badges:** [[name, phone]]\n- **Mobile provider, number for locking:** [[provider, phone]]\n- **Insurance:** [[company, phone, policy number]]",
+            "steps": "### At once\n\n1. Ask the person when and where they last had the device, whether it was on and unlocked, and whether a password, PIN or security key was with it.\n2. Lock the device in the device management and mark it as lost. Try to locate it only together with the person.\n3. End all sessions of the person on this device. Change the password when somebody could have seen it or when the device was unlocked.\n4. Remove the device from the MFA methods of the person. Have the SIM card locked.\n5. Lock badges and keys that were with it.\n\n### On the same day\n\n6. Is the device encrypted, and was it locked or switched off? Check in the device management, do not rely on memory.\n7. Wipe the device remotely if it does not turn up within [[number]] hours, or at once when it was not encrypted.\n8. Write down which data was stored on it and not only reachable from it: mails, downloads, synchronised folders.\n9. Stolen: the person files a report with the police. The insurance needs the report and the serial number.\n\n### Assess\n\n10. Encrypted and locked: the data is out of reach. Record the incident, no further report is usually needed.\n11. Not encrypted, unlocked or not clear: start the playbook for data breaches.\n\n### Replace\n\n12. Give the person a new device that is set up through the device management.\n13. The device turns up again: wipe it and set it up from scratch before it is used.\n14. Update the asset in Stellwerk and close the incident. Was the device not encrypted? Find out why, and which others are not."
+          }
+        },
+        "de": {
+          "title": "Verlorenes oder gestohlenes Gerät",
+          "description": "Was zu tun ist, wenn ein Laptop, Telefon, Datenträger oder Badge fehlt: sperren, löschen, beurteilen und ersetzen.",
+          "data": {
+            "scope": "Laptops, Telefone, Tablets, Datenträger, Sicherheitsschlüssel und Badges mit Zugriff auf Daten von {{org}}, auch private Geräte, die für die Arbeit verwendet werden.",
+            "activation": "Starten Sie dieses Playbook, sobald jemand ein Gerät vermisst. Warten Sie nicht ab, ob es wieder auftaucht.\nDas IT-Pikett darf ein Gerät sperren und löschen. Auf einem privaten Gerät werden nur die Geschäftsdaten gelöscht.",
+            "roles": "- **Leitung, IT-Pikett:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Informationssicherheitsbeauftragte Person:** [[Name, Telefon]], wenn das Gerät nicht verschlüsselt war\n- **Gebäude und Badges:** [[Name, Telefon]]\n- **Mobilfunkanbieter, Nummer für Sperrungen:** [[Anbieter, Telefon]]\n- **Versicherung:** [[Firma, Telefon, Policennummer]]",
+            "steps": "### Sofort\n\n1. Fragen Sie die Person, wann und wo sie das Gerät zuletzt hatte, ob es eingeschaltet und entsperrt war und ob ein Passwort, eine PIN oder ein Sicherheitsschlüssel dabei war.\n2. Sperren Sie das Gerät in der Geräteverwaltung und markieren Sie es als verloren. Orten Sie es nur gemeinsam mit der Person.\n3. Beenden Sie alle Sitzungen der Person auf diesem Gerät. Ändern Sie das Passwort, wenn es jemand gesehen haben könnte oder das Gerät entsperrt war.\n4. Entfernen Sie das Gerät aus den MFA-Methoden der Person. Lassen Sie die SIM-Karte sperren.\n5. Sperren Sie Badges und Schlüssel, die dabei waren.\n\n### Am selben Tag\n\n6. Ist das Gerät verschlüsselt, und war es gesperrt oder ausgeschaltet? Prüfen Sie das in der Geräteverwaltung, verlassen Sie sich nicht auf die Erinnerung.\n7. Löschen Sie das Gerät aus der Ferne, wenn es nicht innert [[Anzahl]] Stunden auftaucht, oder sofort, wenn es nicht verschlüsselt war.\n8. Halten Sie fest, welche Daten darauf gespeichert und nicht nur darüber erreichbar waren: Mails, Downloads, synchronisierte Ordner.\n9. Gestohlen: Die Person erstattet Anzeige bei der Polizei. Die Versicherung braucht die Anzeige und die Seriennummer.\n\n### Beurteilen\n\n10. Verschlüsselt und gesperrt: Die Daten sind nicht zugänglich. Erfassen Sie den Incident, eine weitere Meldung ist in der Regel nicht nötig.\n11. Nicht verschlüsselt, entsperrt oder unklar: Starten Sie das Playbook für Datenschutzverletzungen.\n\n### Ersetzen\n\n12. Geben Sie der Person ein neues Gerät, das über die Geräteverwaltung eingerichtet ist.\n13. Das Gerät taucht wieder auf: Löschen Sie es und setzen Sie es neu auf, bevor es verwendet wird.\n14. Aktualisieren Sie das Asset in Stellwerk und schliessen Sie den Incident ab. War das Gerät nicht verschlüsselt? Klären Sie, warum, und bei welchen anderen das auch so ist."
+          }
+        }
+      }
+    },
+    {
+      "id": "playbook-phishing",
+      "register": "bc_plans",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "incidents",
+      "controls": [
+        "A.5.24",
+        "A.5.25",
+        "A.5.26",
+        "A.6.3",
+        "A.6.8",
+        "A.8.7"
+      ],
+      "keywords": {
+        "en": [
+          "suspicious mail",
+          "fraud",
+          "CEO fraud",
+          "invoice fraud",
+          "link",
+          "attachment",
+          "spam"
+        ],
+        "de": [
+          "verdächtige Mail",
+          "Betrug",
+          "CEO-Betrug",
+          "Rechnungsbetrug",
+          "Link",
+          "Anhang",
+          "Spam"
+        ]
+      },
+      "data": {
+        "kind": "playbook",
+        "exercise_frequency": "yearly"
+      },
+      "texts": {
+        "en": {
+          "title": "Phishing",
+          "description": "What to do when somebody reports a suspicious message, and what follows when a link was clicked, data was entered or money was paid.",
+          "data": {
+            "scope": "Mails, text messages, chats and calls to people at {{org}} that try to obtain passwords, data or money.",
+            "activation": "Start this playbook with the first report of a suspicious message, also when nobody has clicked.\nIT on call may block senders and addresses and remove messages from all mailboxes.",
+            "roles": "- **Lead, IT on call:** [[name, phone]], deputy [[name, phone]]\n- **Where to report:** [[mail address or button for suspicious messages]]\n- **Finance:** [[name, phone]], when a payment or bank details are involved\n- **Information security officer:** [[name, phone]]\n- **Our bank, number for fraud:** [[bank, phone]]",
+            "steps": "### Look at the report\n\n1. Thank the person who reported. Ask what they did: only read, clicked, opened an attachment, entered something, paid?\n2. Get the message with its full header as an attachment, not forwarded. Do not open links or attachments on a normal workplace.\n3. Look up who else got the message, by sender, subject and link.\n\n### Stop it\n\n4. Remove the message from all mailboxes.\n5. Block the sender, the link and the address behind it in the mail filter, the web filter and the firewall.\n6. Many recipients? Send everybody a short warning with a picture of the message and how to recognise it.\n\n### If somebody fell for it\n\n7. A password or an MFA code was entered: start the playbook for compromised accounts now. Do not wait for signs of misuse.\n8. An attachment was opened or a program started: disconnect the device from the network and examine it.\n9. Money was paid or bank details were changed: call the bank at once and ask it to stop the payment. The first hours count. Then file a report with the police.\n10. Personal or confidential data was sent: start the playbook for data breaches.\n\n### Close\n\n11. Look in the logs of the web filter for others who opened the link and have not reported it.\n12. Report the page to its provider, and in Switzerland to the Federal Office for Cyber Security (BACS).\n13. Tell the person who reported what came of it. That is why people report again.\n14. Record the incident, with the number of recipients, clicks and reports. Use the message as an example in the next training."
+          }
+        },
+        "de": {
+          "title": "Phishing",
+          "description": "Was zu tun ist, wenn jemand eine verdächtige Nachricht meldet, und was folgt, wenn ein Link geklickt, Daten eingegeben oder Geld bezahlt wurde.",
+          "data": {
+            "scope": "Mails, SMS, Chats und Anrufe an Personen bei {{org}}, die Passwörter, Daten oder Geld erschleichen wollen.",
+            "activation": "Starten Sie dieses Playbook mit der ersten Meldung einer verdächtigen Nachricht, auch wenn niemand geklickt hat.\nDas IT-Pikett darf Absender und Adressen sperren und Nachrichten aus allen Postfächern entfernen.",
+            "roles": "- **Leitung, IT-Pikett:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Meldestelle:** [[Mailadresse oder Schaltfläche für verdächtige Nachrichten]]\n- **Finanzen:** [[Name, Telefon]], wenn es um eine Zahlung oder Bankverbindung geht\n- **Informationssicherheitsbeauftragte Person:** [[Name, Telefon]]\n- **Unsere Bank, Nummer für Betrugsfälle:** [[Bank, Telefon]]",
+            "steps": "### Meldung anschauen\n\n1. Danken Sie der meldenden Person. Fragen Sie, was sie getan hat: nur gelesen, geklickt, einen Anhang geöffnet, etwas eingegeben, bezahlt?\n2. Lassen Sie sich die Nachricht mit vollständigem Header als Anhang geben, nicht weitergeleitet. Öffnen Sie Links und Anhänge nicht an einem normalen Arbeitsplatz.\n3. Suchen Sie nach Absender, Betreff und Link, wer die Nachricht sonst noch erhalten hat.\n\n### Stoppen\n\n4. Entfernen Sie die Nachricht aus allen Postfächern.\n5. Sperren Sie Absender, Link und die Adresse dahinter im Mailfilter, im Webfilter und in der Firewall.\n6. Viele Empfänger? Schicken Sie allen eine kurze Warnung mit einem Bild der Nachricht und den Merkmalen, an denen man sie erkennt.\n\n### Wenn jemand darauf hereingefallen ist\n\n7. Ein Passwort oder MFA-Code wurde eingegeben: Starten Sie sofort das Playbook für kompromittierte Konten. Warten Sie nicht auf Anzeichen eines Missbrauchs.\n8. Ein Anhang wurde geöffnet oder ein Programm gestartet: Trennen Sie das Gerät vom Netzwerk und untersuchen Sie es.\n9. Geld wurde bezahlt oder eine Bankverbindung geändert: Rufen Sie sofort die Bank an und lassen Sie die Zahlung stoppen. Die ersten Stunden zählen. Erstatten Sie danach Anzeige bei der Polizei.\n10. Personendaten oder vertrauliche Daten wurden verschickt: Starten Sie das Playbook für Datenschutzverletzungen.\n\n### Abschliessen\n\n11. Suchen Sie in den Protokollen des Webfilters nach weiteren Personen, die den Link geöffnet und nichts gemeldet haben.\n12. Melden Sie die Seite dem Anbieter und in der Schweiz dem Bundesamt für Cybersicherheit (BACS).\n13. Sagen Sie der meldenden Person, was daraus geworden ist. Deshalb melden Leute wieder.\n14. Erfassen Sie den Incident mit der Anzahl Empfänger, Klicks und Meldungen. Verwenden Sie die Nachricht als Beispiel in der nächsten Schulung."
+          }
+        }
+      }
+    },
+    {
+      "id": "playbook-ransomware",
+      "register": "bc_plans",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "incidents",
+      "controls": [
+        "A.5.24",
+        "A.5.25",
+        "A.5.26",
+        "A.5.28",
+        "A.5.29",
+        "A.8.7",
+        "A.8.13"
+      ],
+      "keywords": {
+        "en": [
+          "encryption",
+          "encrypted files",
+          "ransom",
+          "extortion",
+          "malware",
+          "blackmail"
+        ],
+        "de": [
+          "Verschlüsselung",
+          "verschlüsselte Dateien",
+          "Lösegeld",
+          "Erpressung",
+          "Schadsoftware",
+          "Trojaner"
+        ]
+      },
+      "data": {
+        "kind": "playbook",
+        "exercise_frequency": "yearly"
+      },
+      "texts": {
+        "en": {
+          "title": "Ransomware",
+          "description": "What to do when files are encrypted or somebody demands a ransom: stop the spread, decide, and rebuild from clean backups.",
+          "data": {
+            "scope": "All systems of {{org}}: workplaces, servers, virtualisation, backups and cloud services.",
+            "activation": "Start this playbook when files cannot be opened and have new endings, when a ransom note appears, when protection software reports ransomware, or when many files change at the same time.\nIT on call may disconnect systems and whole networks at once. The crisis team decides everything after that.",
+            "roles": "- **Lead, head of IT:** [[name, phone]], deputy [[name, phone]]\n- **Crisis team:** [[name, phone]], is called in every case\n- **Incident response partner:** [[company, phone for emergencies, contract number]]\n- **Cyber insurance:** [[company, phone, policy number]]\n- **Communication:** [[name, phone]], the only one who speaks to media and customers\n- **Data protection:** [[name, phone]]",
+            "steps": "### In the first 30 minutes\n\n1. Disconnect affected systems from the network: pull the cable, switch off Wi-Fi. Do not switch them off, the memory may hold evidence and keys.\n2. Separate the backups from the network and make sure that nobody can delete them. This matters more than anything else.\n3. Disconnect the network between sites and to partners when you cannot say how far it has spread. Cut the internet connection when in doubt.\n4. Call the crisis team, the incident response partner and the insurance. The insurance may want to agree to steps beforehand.\n5. Use channels that do not depend on our systems: phone, or [[channel for emergencies]]. The attacker may read mail and chat.\n\n### Get an overview\n\n6. Write down in the incident which systems are affected, which are clean and which are unknown. Treat unknown as affected.\n7. Keep evidence: a photo of the note, one encrypted file, logs, and a copy of an affected system.\n8. Lock all administrator accounts that were used on affected systems. Work with new ones from a clean device.\n9. Find out with the partner how the attacker came in and since when. Backups from after that day may be infected.\n10. Check whether data was copied. Today, most groups also threaten to publish it.\n\n### Decide and report\n\n11. The crisis team decides which processes come first and starts the recovery plans for them.\n12. Do not answer the attacker and do not pay without the crisis team, the police and the insurance. A payment guarantees neither the data nor silence.\n13. File a report with the cantonal police.\n14. Operators of critical infrastructure in Switzerland report a cyberattack to the Federal Office for Cyber Security (BACS) within 24 hours of discovering it. Does this apply to us: [[yes or no, who reports]].\n15. Is personal data affected? Start the playbook for data breaches.\n16. Inform staff, customers and partners with one agreed text: what happened, what does not work, when there will be news.\n\n### Rebuild\n\n17. Close the way the attacker came in before anything goes back into the network.\n18. Set up systems from scratch or from a backup that was made before the attack and was checked. Do not clean affected systems.\n19. Begin with the sign-in system, then network services, then the processes in the order of the crisis team.\n20. Change all passwords: administrators and service accounts first, then everybody.\n21. Connect a system only when it is patched, protected and watched.\n\n### Afterwards\n\n22. Watch closely for at least 90 days. Attackers often come back.\n23. Hold a review within two weeks, and write down lessons learned and tasks in the incident."
+          }
+        },
+        "de": {
+          "title": "Ransomware",
+          "description": "Was zu tun ist, wenn Dateien verschlüsselt sind oder jemand Lösegeld fordert: Ausbreitung stoppen, entscheiden und aus sauberen Backups neu aufbauen.",
+          "data": {
+            "scope": "Alle Systeme von {{org}}: Arbeitsplätze, Server, Virtualisierung, Backups und Cloud-Dienste.",
+            "activation": "Starten Sie dieses Playbook, wenn sich Dateien nicht öffnen lassen und neue Endungen haben, wenn eine Lösegeldforderung erscheint, wenn die Schutzsoftware Ransomware meldet oder wenn sich viele Dateien gleichzeitig ändern.\nDas IT-Pikett darf Systeme und ganze Netzwerke sofort trennen. Alles Weitere entscheidet der Krisenstab.",
+            "roles": "- **Leitung, IT-Leitung:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **Krisenstab:** [[Name, Telefon]], wird in jedem Fall aufgeboten\n- **Partner für Incident Response:** [[Firma, Notfallnummer, Vertragsnummer]]\n- **Cyberversicherung:** [[Firma, Telefon, Policennummer]]\n- **Kommunikation:** [[Name, Telefon]], spricht als einzige Stelle mit Medien und Kunden\n- **Datenschutz:** [[Name, Telefon]]",
+            "steps": "### In den ersten 30 Minuten\n\n1. Trennen Sie betroffene Systeme vom Netzwerk: Kabel ausziehen, WLAN ausschalten. Schalten Sie die Systeme nicht aus, im Arbeitsspeicher können Beweise und Schlüssel liegen.\n2. Trennen Sie die Backups vom Netzwerk und stellen Sie sicher, dass niemand sie löschen kann. Das ist wichtiger als alles andere.\n3. Trennen Sie die Verbindungen zwischen Standorten und zu Partnern, wenn Sie nicht sagen können, wie weit sich der Angriff ausgebreitet hat. Trennen Sie im Zweifel die Internetverbindung.\n4. Rufen Sie den Krisenstab, den Partner für Incident Response und die Versicherung an. Die Versicherung will Schritten unter Umständen vorher zustimmen.\n5. Verwenden Sie Kanäle, die nicht von unseren Systemen abhängen: Telefon oder [[Kanal für Notfälle]]. Die Angreifer könnten Mail und Chat mitlesen.\n\n### Überblick verschaffen\n\n6. Halten Sie im Incident fest, welche Systeme betroffen, welche sauber und welche unklar sind. Behandeln Sie unklare wie betroffene.\n7. Sichern Sie Beweise: ein Foto der Forderung, eine verschlüsselte Datei, Protokolle und eine Kopie eines betroffenen Systems.\n8. Sperren Sie alle Administratorkonten, die auf betroffenen Systemen verwendet wurden. Arbeiten Sie mit neuen Konten von einem sauberen Gerät aus.\n9. Klären Sie mit dem Partner, wie und seit wann die Angreifer im Netz sind. Backups, die danach entstanden sind, können infiziert sein.\n10. Prüfen Sie, ob Daten kopiert wurden. Die meisten Gruppen drohen heute auch mit der Veröffentlichung.\n\n### Entscheiden und melden\n\n11. Der Krisenstab entscheidet, welche Prozesse zuerst kommen, und löst deren Wiederherstellungspläne aus.\n12. Antworten Sie den Angreifern nicht und bezahlen Sie nichts ohne Krisenstab, Polizei und Versicherung. Eine Zahlung garantiert weder die Daten noch Verschwiegenheit.\n13. Erstatten Sie Anzeige bei der Kantonspolizei.\n14. Betreiberinnen kritischer Infrastrukturen in der Schweiz melden einen Cyberangriff innert 24 Stunden nach der Entdeckung dem Bundesamt für Cybersicherheit (BACS). Gilt das für uns: [[ja oder nein, wer meldet]].\n15. Sind Personendaten betroffen? Starten Sie das Playbook für Datenschutzverletzungen.\n16. Informieren Sie Mitarbeitende, Kunden und Partner mit einem abgestimmten Text: was passiert ist, was nicht funktioniert, wann es Neuigkeiten gibt.\n\n### Neu aufbauen\n\n17. Schliessen Sie den Weg, über den die Angreifer gekommen sind, bevor etwas zurück ins Netzwerk geht.\n18. Setzen Sie Systeme neu auf oder stellen Sie sie aus einem geprüften Backup von vor dem Angriff wieder her. Bereinigen Sie betroffene Systeme nicht.\n19. Beginnen Sie mit dem Anmeldesystem, dann folgen die Netzwerkdienste und danach die Prozesse in der Reihenfolge des Krisenstabs.\n20. Ändern Sie alle Passwörter: zuerst Administratoren und Dienstkonten, dann alle anderen.\n21. Verbinden Sie ein System erst, wenn es aktualisiert, geschützt und überwacht ist.\n\n### Danach\n\n22. Überwachen Sie die Systeme mindestens 90 Tage lang eng. Angreifer kommen oft zurück.\n23. Führen Sie innert zwei Wochen eine Nachbesprechung durch und halten Sie Erkenntnisse und Aufgaben im Incident fest."
+          }
+        }
+      }
+    },
+    {
+      "id": "playbook-supplier-incident",
+      "register": "bc_plans",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "suppliers",
+      "controls": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.21",
+        "A.5.22",
+        "A.5.23",
+        "A.5.26"
+      ],
+      "keywords": {
+        "en": [
+          "cloud provider",
+          "outage",
+          "supply chain",
+          "service provider",
+          "processor",
+          "third party"
+        ],
+        "de": [
+          "Cloud-Anbieter",
+          "Ausfall",
+          "Lieferkette",
+          "Dienstleister",
+          "Auftragsbearbeiter",
+          "Drittpartei"
+        ]
+      },
+      "data": {
+        "kind": "playbook",
+        "exercise_frequency": "two_years"
+      },
+      "texts": {
+        "en": {
+          "title": "Incident at a supplier",
+          "description": "What to do when a supplier was attacked, lost data or is down: protect ourselves, find out what it means for us, and keep working.",
+          "data": {
+            "scope": "Suppliers and cloud services that hold data of {{org}}, have access to our systems, or that a process depends on.",
+            "activation": "Start this playbook when a supplier reports an incident, when the media do, or when a service we depend on is down for longer than [[number]] hours.\nIT on call may cut the access of a supplier to our systems at once.",
+            "roles": "- **Lead, owner of the supplier in Stellwerk:** see the supplier record\n- **Information security officer:** [[name, phone]], deputy [[name, phone]]\n- **IT operations:** [[name, phone]], for connections and access\n- **Data protection:** [[name, phone]], when personal data is processed there\n- **Contracts and legal:** [[name, phone]]",
+            "steps": "### Protect ourselves\n\n1. Open an incident and link the supplier. Write down what is known and from which source.\n2. Supplier attacked: cut its remote access, lock its accounts here and stop automatic connections until its systems are safe.\n3. Change passwords, keys and tokens that the supplier had or that were stored there.\n4. Be careful with mails and calls in the name of the supplier. Do not change bank details now without calling back.\n\n### What does it mean for us\n\n5. Ask the supplier, in writing and with a deadline: what happened and when, whether our data or access is affected, what it does, and when we hear from it again.\n6. Check in Stellwerk which processes and assets depend on the supplier and which data it has.\n7. Search our own logs for unusual access from the connections and accounts of the supplier.\n8. Personal data affected: start the playbook for data breaches. Our deadlines run from the moment we know, not from the final report of the supplier.\n\n### Keep working\n\n9. Service down: start the continuity plans of the processes that depend on it. Decide by [[time limit]] whether we switch to an alternative.\n10. Inform users and customers when they notice something, or have to do something.\n\n### Back to normal\n\n11. Ask for a written confirmation that the cause is removed before you open the access again. Open only what is needed.\n12. Ask for the final report. Check what the contract says about reports, penalties and termination.\n13. Assess the supplier again, and adjust its risk, the contract and the alternative."
+          }
+        },
+        "de": {
+          "title": "Vorfall bei einem Lieferanten",
+          "description": "Was zu tun ist, wenn ein Lieferant angegriffen wurde, Daten verloren hat oder ausfällt: uns schützen, die Folgen für uns klären und weiterarbeiten.",
+          "data": {
+            "scope": "Lieferanten und Cloud-Dienste, die Daten von {{org}} haben, auf unsere Systeme zugreifen oder von denen ein Prozess abhängt.",
+            "activation": "Starten Sie dieses Playbook, wenn ein Lieferant einen Vorfall meldet, wenn die Medien darüber berichten oder wenn ein Dienst, von dem wir abhängen, länger als [[Anzahl]] Stunden ausfällt.\nDas IT-Pikett darf den Zugriff eines Lieferanten auf unsere Systeme sofort trennen.",
+            "roles": "- **Leitung, für den Lieferanten verantwortliche Person in Stellwerk:** siehe Lieferanteneintrag\n- **Informationssicherheitsbeauftragte Person:** [[Name, Telefon]], Stellvertretung [[Name, Telefon]]\n- **IT-Betrieb:** [[Name, Telefon]], für Verbindungen und Zugriffe\n- **Datenschutz:** [[Name, Telefon]], wenn dort Personendaten bearbeitet werden\n- **Verträge und Recht:** [[Name, Telefon]]",
+            "steps": "### Uns schützen\n\n1. Eröffnen Sie einen Incident und verknüpfen Sie den Lieferanten. Halten Sie fest, was bekannt ist und aus welcher Quelle.\n2. Lieferant angegriffen: Trennen Sie seinen Fernzugriff, sperren Sie seine Konten bei uns und stoppen Sie automatische Verbindungen, bis seine Systeme sicher sind.\n3. Ändern Sie Passwörter, Schlüssel und Tokens, die der Lieferant hatte oder die dort gespeichert waren.\n4. Seien Sie vorsichtig bei Mails und Anrufen im Namen des Lieferanten. Ändern Sie jetzt keine Bankverbindung ohne Rückruf.\n\n### Was bedeutet es für uns\n\n5. Fragen Sie den Lieferanten schriftlich und mit Frist: was wann passiert ist, ob unsere Daten oder Zugänge betroffen sind, was er unternimmt und wann wir wieder von ihm hören.\n6. Prüfen Sie in Stellwerk, welche Prozesse und Assets vom Lieferanten abhängen und welche Daten er hat.\n7. Suchen Sie in unseren eigenen Protokollen nach ungewöhnlichen Zugriffen über Verbindungen und Konten des Lieferanten.\n8. Personendaten betroffen: Starten Sie das Playbook für Datenschutzverletzungen. Unsere Fristen laufen ab dem Moment, in dem wir davon wissen, nicht ab dem Schlussbericht des Lieferanten.\n\n### Weiterarbeiten\n\n9. Dienst ausgefallen: Lösen Sie die Kontinuitätspläne der abhängigen Prozesse aus. Entscheiden Sie bis [[Zeitlimite]], ob wir auf eine Alternative wechseln.\n10. Informieren Sie Benutzer und Kunden, wenn sie etwas bemerken oder etwas tun müssen.\n\n### Zurück zum Normalbetrieb\n\n11. Verlangen Sie eine schriftliche Bestätigung, dass die Ursache behoben ist, bevor Sie den Zugriff wieder öffnen. Öffnen Sie nur, was nötig ist.\n12. Verlangen Sie den Schlussbericht. Prüfen Sie, was der Vertrag zu Meldungen, Konventionalstrafen und Kündigung sagt.\n13. Beurteilen Sie den Lieferanten neu und passen Sie Risiko, Vertrag und Alternative an."
+          }
+        }
+      }
+    },
+    {
+      "id": "policy-acceptable-use",
+      "register": "policies",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "people",
+      "controls": [
+        "A.5.10",
+        "A.5.14",
+        "A.6.2",
+        "A.6.7",
+        "A.7.7",
+        "A.8.1"
+      ],
+      "keywords": {
+        "en": [
+          "employees",
+          "internet",
+          "mail",
+          "home office",
+          "AI",
+          "clean desk",
+          "private use"
+        ],
+        "de": [
+          "Mitarbeitende",
+          "Internet",
+          "Mail",
+          "Homeoffice",
+          "KI",
+          "Clean Desk",
+          "private Nutzung"
+        ]
+      },
+      "data": {
+        "doc_type": "policy"
+      },
+      "texts": {
+        "en": {
+          "title": "Acceptable use of IT",
+          "description": "The rules for everybody in daily work: devices, passwords, mail, data, working on the move, AI tools and private use.",
+          "data": {
+            "summary": "How we use devices, accounts and data of {{org}} in daily work. Short enough to be read and remembered by everybody.",
+            "content": "### Who it applies to\n\nEverybody who uses devices, accounts or data of {{org}}, also external people and also on private devices.\n\n### Devices\n\n1. Lock the screen when you leave your workplace.\n2. Install software only from the sources approved by IT: [[software portal or contact]].\n3. Do not switch off protection software or updates. Restart when you are asked to.\n4. Do not connect storage devices of unknown origin.\n\n### Passwords and sign-in\n\n5. Use a different password for every service, and keep them in the password manager: [[product]].\n6. Never give a password or an MFA code to anybody, not even to IT. Nobody here will ask for it.\n7. Refuse an MFA prompt that you did not start yourself, and report it.\n\n### Mail and messages\n\n8. Check the sender before you open a link or an attachment or make a payment. When in doubt, call them on a number you know.\n9. Use your work address for work only, and do not forward work mails to a private address.\n\n### Data\n\n10. Store work data in the places meant for it: [[file shares, document management, cloud service]]. Do not keep it on the device alone or in private cloud services.\n11. Share confidential information only with people who need it, and send it encrypted.\n12. Clear your desk of confidential papers, and destroy them in the shredder or the locked container.\n\n### On the move and at home\n\n13. Take care that nobody can read along or listen in, on the train as well as in a café.\n14. Do not leave devices unattended, in the car either.\n\n### AI tools\n\n15. Enter personal or confidential data only into AI tools that are approved for it: [[list of approved tools]].\n16. Check what an AI tool answers before you use it. You are responsible for the result.\n\n### Private use\n\n17. Occasional private use is [[allowed or not allowed]], as long as it does not disturb work, cause costs or break the law.\n\n### Reporting\n\n18. Report a lost device, a strange mail or a mistake of your own at once: [[contact, phone]]. Quick reports limit the damage, and nobody is blamed for them.\n\n### Control\n\nUse of the systems is logged for security and operations. Logs are evaluated by person only when there is a concrete suspicion and within the limits of the law."
+          }
+        },
+        "de": {
+          "title": "Nutzung der IT",
+          "description": "Die Regeln für alle im Arbeitsalltag: Geräte, Passwörter, Mail, Daten, Arbeiten unterwegs, KI-Werkzeuge und private Nutzung.",
+          "data": {
+            "summary": "Wie wir Geräte, Konten und Daten von {{org}} im Alltag nutzen. Kurz genug, dass alle es lesen und sich merken können.",
+            "content": "### Geltungsbereich\n\nAlle, die Geräte, Konten oder Daten von {{org}} nutzen, auch externe Personen und auch auf privaten Geräten.\n\n### Geräte\n\n1. Sperren Sie den Bildschirm, wenn Sie den Arbeitsplatz verlassen.\n2. Installieren Sie Software nur aus den von der IT freigegebenen Quellen: [[Softwareportal oder Kontakt]].\n3. Schalten Sie Schutzsoftware und Updates nicht aus. Starten Sie neu, wenn Sie dazu aufgefordert werden.\n4. Schliessen Sie keine Datenträger unbekannter Herkunft an.\n\n### Passwörter und Anmeldung\n\n5. Verwenden Sie für jeden Dienst ein anderes Passwort und speichern Sie alle im Passwortmanager: [[Produkt]].\n6. Geben Sie Passwörter und MFA-Codes niemandem weiter, auch nicht der IT. Niemand bei uns fragt danach.\n7. Lehnen Sie eine MFA-Anfrage ab, die Sie nicht selbst ausgelöst haben, und melden Sie sie.\n\n### Mail und Nachrichten\n\n8. Prüfen Sie den Absender, bevor Sie einen Link oder Anhang öffnen oder eine Zahlung auslösen. Rufen Sie im Zweifel auf einer bekannten Nummer an.\n9. Verwenden Sie die Geschäftsadresse nur geschäftlich und leiten Sie geschäftliche Mails nicht an eine private Adresse weiter.\n\n### Daten\n\n10. Speichern Sie Geschäftsdaten an den vorgesehenen Orten: [[Dateiablage, Dokumentenverwaltung, Cloud-Dienst]]. Bewahren Sie sie nicht nur auf dem Gerät oder in privaten Cloud-Diensten auf.\n11. Geben Sie vertrauliche Informationen nur an Personen weiter, die sie brauchen, und verschicken Sie sie verschlüsselt.\n12. Lassen Sie keine vertraulichen Unterlagen auf dem Pult liegen und entsorgen Sie sie im Aktenvernichter oder im verschlossenen Behälter.\n\n### Unterwegs und zu Hause\n\n13. Achten Sie darauf, dass niemand mitlesen oder mithören kann, im Zug wie im Café.\n14. Lassen Sie Geräte nicht unbeaufsichtigt, auch nicht im Auto.\n\n### KI-Werkzeuge\n\n15. Geben Sie Personendaten und vertrauliche Daten nur in KI-Werkzeuge ein, die dafür freigegeben sind: [[Liste der freigegebenen Werkzeuge]].\n16. Prüfen Sie Antworten eines KI-Werkzeugs, bevor Sie sie verwenden. Für das Ergebnis sind Sie verantwortlich.\n\n### Private Nutzung\n\n17. Gelegentliche private Nutzung ist [[erlaubt oder nicht erlaubt]], solange sie die Arbeit nicht stört, keine Kosten verursacht und kein Gesetz verletzt.\n\n### Melden\n\n18. Melden Sie ein verlorenes Gerät, eine merkwürdige Mail oder einen eigenen Fehler sofort: [[Kontakt, Telefon]]. Schnelle Meldungen begrenzen den Schaden, und niemandem wird daraus ein Vorwurf gemacht.\n\n### Kontrolle\n\nDie Nutzung der Systeme wird für Sicherheit und Betrieb protokolliert. Protokolle werden nur bei einem konkreten Verdacht und im gesetzlichen Rahmen personenbezogen ausgewertet."
+          }
+        }
+      }
+    },
+    {
+      "id": "policy-access-control",
+      "register": "policies",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "access",
+      "controls": [
+        "A.5.15",
+        "A.5.16",
+        "A.5.17",
+        "A.5.18",
+        "A.8.2",
+        "A.8.3",
+        "A.8.5"
+      ],
+      "keywords": {
+        "en": [
+          "permissions",
+          "accounts",
+          "MFA",
+          "administrators",
+          "joiner mover leaver",
+          "passwords",
+          "least privilege"
+        ],
+        "de": [
+          "Berechtigungen",
+          "Konten",
+          "MFA",
+          "Administratoren",
+          "Eintritt Austritt",
+          "Passwörter",
+          "Need-to-know"
+        ]
+      },
+      "data": {
+        "doc_type": "policy"
+      },
+      "texts": {
+        "en": {
+          "title": "Access control policy",
+          "description": "Who gets access to what, who approves it, how accounts are protected and when access ends, including administrators and external people.",
+          "data": {
+            "summary": "How access to systems and data of {{org}} is granted, protected, checked and withdrawn.",
+            "content": "### Scope\n\nAll systems and data of {{org}}, in our own data centre and in the cloud, and all accounts: personal, administrative, technical and those of external people.\n\n### Principles\n\n1. Access follows the task. Everybody gets what their work needs, and nothing in advance.\n2. Every account belongs to one person. Shared accounts are an exception with an owner and an end date.\n3. Access is granted through roles and groups, not to single people.\n4. Whoever requests access does not approve it.\n\n### Granting and withdrawing\n\n5. The manager requests access, the owner of the system approves it, and IT sets it up. The request is kept: [[tool]].\n6. When somebody changes their function, the old access is withdrawn, not only the new one added.\n7. When somebody leaves, their accounts are locked at the latest at the end of their last working day, and at once in the case of a dismissal without notice.\n8. Accounts of external people have an end date of at most [[number]] months and a responsible person here.\n\n### Sign-in\n\n9. Multi-factor authentication is required for all access from outside, for all cloud services and for all administrative accounts.\n10. Passwords have at least [[number, for example 14]] characters, are used for one service only, and are changed when there is a suspicion, not on a schedule.\n11. Systems use the central sign-in wherever they can.\n12. After several failed attempts, sign-in is slowed down or blocked.\n\n### Administrative access\n\n13. Administrators have an account of their own for administration, and use it for nothing else, neither for mail nor for browsing.\n14. Administrative access is limited to those who need it, and is logged.\n15. There are at least two emergency accounts. Their credentials are kept in [[place]], and every use is examined.\n\n### Technical accounts\n\n16. Every technical account has an owner, a purpose and only the rights it needs. Its credentials are kept in the password manager or secret store, not in scripts.\n\n### Review\n\n17. Owners review the access to their systems at least once a year, and administrative access every six months. The review is recorded in Stellwerk.\n18. Accounts that have not been used for 90 days are locked.\n\n### Exceptions\n\nExceptions are requested with a reason and an end date, and approved by the information security officer."
+          }
+        },
+        "de": {
+          "title": "Zugriffsrichtlinie",
+          "description": "Wer worauf Zugriff erhält, wer das freigibt, wie Konten geschützt sind und wann ein Zugriff endet, auch für Administratoren und externe Personen.",
+          "data": {
+            "summary": "Wie Zugriffe auf Systeme und Daten von {{org}} erteilt, geschützt, überprüft und entzogen werden.",
+            "content": "### Geltungsbereich\n\nAlle Systeme und Daten von {{org}}, im eigenen Rechenzentrum und in der Cloud, sowie alle Konten: persönliche, administrative, technische und solche externer Personen.\n\n### Grundsätze\n\n1. Der Zugriff richtet sich nach der Aufgabe. Alle erhalten, was ihre Arbeit erfordert, und nichts auf Vorrat.\n2. Jedes Konto gehört einer Person. Gemeinsame Konten sind eine Ausnahme mit verantwortlicher Person und Enddatum.\n3. Zugriffe werden über Rollen und Gruppen erteilt, nicht an einzelne Personen.\n4. Wer einen Zugriff beantragt, gibt ihn nicht selbst frei.\n\n### Erteilen und entziehen\n\n5. Die vorgesetzte Person beantragt den Zugriff, die für das System verantwortliche Person gibt ihn frei und die IT richtet ihn ein. Der Antrag wird aufbewahrt: [[Werkzeug]].\n6. Wechselt jemand die Funktion, wird der alte Zugriff entzogen und nicht nur der neue ergänzt.\n7. Bei einem Austritt werden die Konten spätestens am Ende des letzten Arbeitstages gesperrt, bei einer fristlosen Kündigung sofort.\n8. Konten externer Personen haben ein Enddatum von höchstens [[Anzahl]] Monaten und eine verantwortliche Person bei uns.\n\n### Anmeldung\n\n9. Multi-Faktor-Authentifizierung ist Pflicht für alle Zugriffe von aussen, für alle Cloud-Dienste und für alle administrativen Konten.\n10. Passwörter haben mindestens [[Anzahl, zum Beispiel 14]] Zeichen, werden nur für einen Dienst verwendet und bei einem Verdacht geändert, nicht nach Kalender.\n11. Systeme nutzen die zentrale Anmeldung, wo immer das möglich ist.\n12. Nach mehreren Fehlversuchen wird die Anmeldung verzögert oder gesperrt.\n\n### Administrative Zugriffe\n\n13. Administratoren haben für die Administration ein eigenes Konto und verwenden es für nichts anderes, weder für Mail noch zum Surfen.\n14. Administrative Zugriffe sind auf Personen beschränkt, die sie brauchen, und werden protokolliert.\n15. Es gibt mindestens zwei Notfallkonten. Ihre Zugangsdaten liegen in [[Ort]], und jede Verwendung wird untersucht.\n\n### Technische Konten\n\n16. Jedes technische Konto hat eine verantwortliche Person, einen Zweck und nur die nötigen Rechte. Seine Zugangsdaten liegen im Passwortmanager oder Secret Store, nicht in Skripts.\n\n### Überprüfung\n\n17. Verantwortliche überprüfen die Zugriffe auf ihre Systeme mindestens einmal pro Jahr, administrative Zugriffe alle sechs Monate. Die Überprüfung wird in Stellwerk festgehalten.\n18. Konten, die 90 Tage lang nicht verwendet wurden, werden gesperrt.\n\n### Ausnahmen\n\nAusnahmen werden mit Begründung und Enddatum beantragt und von der informationssicherheitsbeauftragten Person genehmigt."
+          }
+        }
+      }
+    },
+    {
+      "id": "policy-backup",
+      "register": "policies",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "operations",
+      "controls": [
+        "A.5.33",
+        "A.8.13",
+        "A.8.14",
+        "A.8.24"
+      ],
+      "keywords": {
+        "en": [
+          "backup",
+          "restore test",
+          "3-2-1",
+          "offline copy",
+          "retention",
+          "RPO"
+        ],
+        "de": [
+          "Backup",
+          "Datensicherung",
+          "Restore-Test",
+          "3-2-1",
+          "Offline-Kopie",
+          "Aufbewahrung",
+          "RPO"
+        ]
+      },
+      "data": {
+        "doc_type": "policy"
+      },
+      "texts": {
+        "en": {
+          "title": "Backup policy",
+          "description": "What must be backed up, how often, where the copies are kept, how they are protected and how restoring is tested.",
+          "data": {
+            "summary": "The requirements for backups at {{org}}: every important system can be restored, also after an attack that has reached the backups on the network.",
+            "content": "### Scope\n\nAll systems and data of {{org}} that are needed for a process or have to be kept by law or contract, including data in cloud services. That a provider keeps its service running does not replace a backup of our data.\n\n### Requirements\n\n1. The owner sets for each system how much data may be lost (RPO) and how long a restore may take (RTO). The backup follows from that.\n2. Without other requirements, a backup is made every day and kept for [[number, for example 30]] days, and one per month for [[number, for example 12]] months.\n3. There are at least three copies of the data, on two different kinds of storage, and one of them at another site.\n4. At least one copy cannot be changed or deleted, also not with the rights of an administrator, or it is kept offline.\n5. Backups are encrypted. The keys are kept apart from the backups and can be reached in an emergency.\n6. The backup system uses accounts of its own that are not managed by the central sign-in.\n\n### Operation\n\n7. Every backup is monitored. A failed backup is examined on the next working day.\n8. New systems go into operation only when their backup is set up and has been tested.\n9. Access to backups is as strictly limited as access to the original data.\n\n### Tests\n\n10. Single files are restored every month, and a whole system every six months. The result is recorded in Stellwerk with the time it took.\n11. A test that fails is treated as an incident.\n\n### Retention and deletion\n\n12. Backups are deleted at the end of their period. Personal data that had to be deleted must not come back through a restore.\n13. An archive is not a backup. What has to be kept for longer by law belongs in the archive: [[system]].\n\n### Responsibilities\n\n- **Owners** set the requirements and confirm the restore test.\n- **IT operations** [[name or function]] runs, monitors and tests the backups.\n- **The information security officer** checks once a year that this policy is followed."
+          }
+        },
+        "de": {
+          "title": "Backup-Richtlinie",
+          "description": "Was wie oft gesichert werden muss, wo die Kopien liegen, wie sie geschützt sind und wie die Wiederherstellung getestet wird.",
+          "data": {
+            "summary": "Die Anforderungen an Backups bei {{org}}: Jedes wichtige System lässt sich wiederherstellen, auch nach einem Angriff, der die Backups im Netzwerk erreicht hat.",
+            "content": "### Geltungsbereich\n\nAlle Systeme und Daten von {{org}}, die für einen Prozess gebraucht werden oder aufgrund von Gesetz oder Vertrag aufzubewahren sind, auch Daten in Cloud-Diensten. Dass ein Anbieter seinen Dienst am Laufen hält, ersetzt kein Backup unserer Daten.\n\n### Anforderungen\n\n1. Die verantwortliche Person legt für jedes System fest, wie viele Daten verloren gehen dürfen (RPO) und wie lange eine Wiederherstellung dauern darf (RTO). Daraus ergibt sich das Backup.\n2. Ohne andere Vorgaben wird täglich gesichert und die Kopie [[Anzahl, zum Beispiel 30]] Tage aufbewahrt, eine pro Monat [[Anzahl, zum Beispiel 12]] Monate.\n3. Es gibt mindestens drei Kopien der Daten auf zwei verschiedenen Arten von Speicher, eine davon an einem anderen Standort.\n4. Mindestens eine Kopie lässt sich nicht verändern oder löschen, auch nicht mit Administratorrechten, oder sie wird offline aufbewahrt.\n5. Backups sind verschlüsselt. Die Schlüssel werden getrennt von den Backups aufbewahrt und sind im Notfall erreichbar.\n6. Das Backup-System verwendet eigene Konten, die nicht von der zentralen Anmeldung verwaltet werden.\n\n### Betrieb\n\n7. Jedes Backup wird überwacht. Ein fehlgeschlagenes Backup wird am nächsten Arbeitstag untersucht.\n8. Neue Systeme gehen erst in Betrieb, wenn ihr Backup eingerichtet und getestet ist.\n9. Der Zugriff auf Backups ist so streng beschränkt wie der Zugriff auf die Originaldaten.\n\n### Tests\n\n10. Jeden Monat werden einzelne Dateien wiederhergestellt, alle sechs Monate ein ganzes System. Das Ergebnis wird mit der benötigten Zeit in Stellwerk festgehalten.\n11. Ein fehlgeschlagener Test wird wie ein Incident behandelt.\n\n### Aufbewahrung und Löschung\n\n12. Backups werden am Ende ihrer Frist gelöscht. Personendaten, die gelöscht werden mussten, dürfen durch eine Wiederherstellung nicht zurückkommen.\n13. Ein Archiv ist kein Backup. Was von Gesetzes wegen länger aufzubewahren ist, gehört ins Archiv: [[System]].\n\n### Verantwortlichkeiten\n\n- **Verantwortliche der Systeme** legen die Anforderungen fest und bestätigen den Wiederherstellungstest.\n- **Der IT-Betrieb** [[Name oder Funktion]] betreibt, überwacht und testet die Backups.\n- **Die informationssicherheitsbeauftragte Person** prüft einmal pro Jahr, ob diese Richtlinie eingehalten wird."
+          }
+        }
+      }
+    },
+    {
+      "id": "policy-incident-reporting",
+      "register": "policies",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "incidents",
+      "controls": [
+        "A.5.5",
+        "A.5.24",
+        "A.5.25",
+        "A.5.26",
+        "A.5.27",
+        "A.5.28",
+        "A.6.8"
+      ],
+      "keywords": {
+        "en": [
+          "report",
+          "incident management",
+          "severity",
+          "lessons learned",
+          "authorities",
+          "duty to report"
+        ],
+        "de": [
+          "Meldung",
+          "Incident Management",
+          "Schweregrad",
+          "Erkenntnisse",
+          "Behörden",
+          "Meldepflicht"
+        ]
+      },
+      "data": {
+        "doc_type": "policy"
+      },
+      "texts": {
+        "en": {
+          "title": "Incident reporting policy",
+          "description": "What has to be reported, to whom and how fast, how incidents are rated and handled, and what we learn from them.",
+          "data": {
+            "summary": "How security incidents at {{org}} are reported, rated, handled and evaluated. Everybody reports, and nobody is at a disadvantage because of a report.",
+            "content": "### Scope\n\nEverybody who works for {{org}}, including external people, and all events that affect or may affect the confidentiality, integrity or availability of information.\n\n### What we report\n\n1. Everything that looks unusual is reported, also when it is only a suspicion and also when it was a mistake of your own. Examples: a strange mail, a lost device, an unknown person in the building, data sent to the wrong recipient, a system that behaves oddly.\n2. Weaknesses are reported too, before something happens. Do not test them yourself.\n\n### How we report\n\n3. Report at once, by phone when it is urgent: [[phone, staffed at which times]]. Otherwise by [[mail address or form]].\n4. Leave the device switched on, change nothing and delete nothing. Write down what you saw and when.\n5. Speak about it only with the people who handle it.\n\n### How we rate\n\n6. IT on call rates every report on the same day:\n- **Low:** no damage, a single workplace\n- **Medium:** several people or an important system, damage is limited\n- **High:** a critical process, confidential or personal data\n- **Critical:** the existence, people or the public are affected. The crisis team is called\n7. High and critical incidents are reported to the information security officer at once, and to management within [[number, for example 4]] hours.\n\n### How we handle them\n\n8. Every incident is recorded in Stellwerk, with an owner, all steps and their time.\n9. There is a playbook for frequent and serious incidents. It is followed, and deviations are written down.\n10. Evidence is saved before anything is cleaned up.\n\n### Whom we inform\n\n11. The information security officer checks for every incident whether it has to be reported, and by when: to authorities, customers, the people affected and the insurance. Deadlines can be as short as 24 hours.\n12. Only [[function]] informs authorities, customers and the media.\n\n### What we learn\n\n13. After every high or critical incident there is a review within two weeks: cause, what went well, what did not. Each measure becomes a task with a date.\n14. Management gets the number, kind and consequences of the incidents at least once a year.\n\n### No disadvantage\n\nNobody has to fear a disadvantage because of an honest report, not even for a mistake of their own. Concealing an incident is a breach of this policy."
+          }
+        },
+        "de": {
+          "title": "Meldung von Sicherheitsvorfällen",
+          "description": "Was wem wie schnell gemeldet werden muss, wie Vorfälle eingestuft und bearbeitet werden und was wir daraus lernen.",
+          "data": {
+            "summary": "Wie Sicherheitsvorfälle bei {{org}} gemeldet, eingestuft, bearbeitet und ausgewertet werden. Alle melden, und niemandem entsteht durch eine Meldung ein Nachteil.",
+            "content": "### Geltungsbereich\n\nAlle, die für {{org}} arbeiten, auch externe Personen, und alle Ereignisse, welche die Vertraulichkeit, Integrität oder Verfügbarkeit von Informationen beeinträchtigen oder beeinträchtigen könnten.\n\n### Was wir melden\n\n1. Alles Ungewöhnliche wird gemeldet, auch wenn es nur ein Verdacht ist und auch wenn es ein eigener Fehler war. Beispiele: eine merkwürdige Mail, ein verlorenes Gerät, eine unbekannte Person im Gebäude, Daten an den falschen Empfänger, ein System, das sich seltsam verhält.\n2. Auch Schwachstellen werden gemeldet, bevor etwas passiert. Testen Sie sie nicht selbst.\n\n### Wie wir melden\n\n3. Melden Sie sofort, in dringenden Fällen telefonisch: [[Telefon, zu welchen Zeiten besetzt]]. Sonst über [[Mailadresse oder Formular]].\n4. Lassen Sie das Gerät eingeschaltet, ändern und löschen Sie nichts. Notieren Sie, was Sie wann gesehen haben.\n5. Sprechen Sie nur mit den Personen darüber, die den Vorfall bearbeiten.\n\n### Wie wir einstufen\n\n6. Das IT-Pikett stuft jede Meldung am selben Tag ein:\n- **Tief:** kein Schaden, ein einzelner Arbeitsplatz\n- **Mittel:** mehrere Personen oder ein wichtiges System, der Schaden ist begrenzt\n- **Hoch:** ein kritischer Prozess, vertrauliche Daten oder Personendaten\n- **Kritisch:** die Existenz, Menschen oder die Öffentlichkeit sind betroffen. Der Krisenstab wird aufgeboten\n7. Hohe und kritische Vorfälle werden sofort der informationssicherheitsbeauftragten Person gemeldet und innert [[Anzahl, zum Beispiel 4]] Stunden der Geschäftsleitung.\n\n### Wie wir sie bearbeiten\n\n8. Jeder Vorfall wird in Stellwerk erfasst, mit verantwortlicher Person, allen Schritten und deren Uhrzeit.\n9. Für häufige und schwere Vorfälle gibt es ein Playbook. Es wird befolgt, und Abweichungen werden festgehalten.\n10. Beweise werden gesichert, bevor etwas bereinigt wird.\n\n### Wen wir informieren\n\n11. Die informationssicherheitsbeauftragte Person prüft bei jedem Vorfall, ob und bis wann er gemeldet werden muss: an Behörden, Kunden, betroffene Personen und die Versicherung. Fristen können nur 24 Stunden betragen.\n12. Nur [[Funktion]] informiert Behörden, Kunden und Medien.\n\n### Was wir lernen\n\n13. Nach jedem hohen oder kritischen Vorfall findet innert zwei Wochen eine Nachbesprechung statt: Ursache, was gut lief, was nicht. Jede Massnahme wird zu einer Aufgabe mit Termin.\n14. Die Geschäftsleitung erhält mindestens einmal pro Jahr Anzahl, Art und Folgen der Vorfälle.\n\n### Kein Nachteil\n\nNiemand muss wegen einer ehrlichen Meldung einen Nachteil befürchten, auch nicht bei einem eigenen Fehler. Einen Vorfall zu verschweigen ist ein Verstoss gegen diese Richtlinie."
+          }
+        }
+      }
+    },
+    {
+      "id": "policy-information-security",
+      "register": "policies",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "governance",
+      "controls": [
+        "A.5.1",
+        "A.5.2",
+        "A.5.4",
+        "A.5.31",
+        "A.5.36"
+      ],
+      "keywords": {
+        "en": [
+          "ISMS",
+          "top-level policy",
+          "management",
+          "objectives",
+          "ISO 27001",
+          "clause 5.2"
+        ],
+        "de": [
+          "ISMS",
+          "Leitlinie",
+          "Geschäftsleitung",
+          "Ziele",
+          "ISO 27001",
+          "Kapitel 5.2"
+        ]
+      },
+      "data": {
+        "doc_type": "policy"
+      },
+      "texts": {
+        "en": {
+          "title": "Information security policy",
+          "description": "The top-level policy of the ISMS: why information security matters, which objectives management sets and who is responsible for what.",
+          "data": {
+            "summary": "What information security means at {{org}}, which objectives we pursue and who is responsible for what. All other security policies build on this one.",
+            "content": "### Purpose\n\n{{org}} depends on information and on the systems that process it. We protect both, so that we can rely on them, so that customers and partners can trust us, and so that we meet our legal and contractual duties.\n\n### Who it applies to\n\nThis policy applies to everybody who works for {{org}}, to all sites, and to suppliers who have access to our information or systems.\n\n### Objectives\n\n- **Confidentiality:** only people who need information for their work have access to it.\n- **Integrity:** information is correct and complete, and changes can be traced.\n- **Availability:** information and systems are there when they are needed.\n\nManagement sets measurable security objectives every year and checks whether they have been reached.\n\n### Principles\n\n1. We decide on the basis of risks. Risks are assessed, treated or formally accepted.\n2. Everybody has as much access as their work needs, and no more.\n3. Security is part of every project, every purchase and every change from the beginning.\n4. Incidents and weaknesses are reported at once. Nobody is at a disadvantage because of an honest report.\n5. We comply with the law, contracts and the requirements of ISO/IEC 27001.\n6. We check our measures regularly and keep improving them.\n\n### Responsibilities\n\n- **Management** is accountable for information security. It approves this policy, provides the means and reviews the ISMS at least once a year.\n- **The information security officer** [[name or function]] runs the ISMS, advises everybody and reports directly to management.\n- **Managers** make sure that their teams know the rules and can follow them.\n- **Owners** of processes, systems and information decide on their protection and on access to them.\n- **Everybody** follows the rules, takes part in training and reports what looks wrong.\n\n### Breaches\n\nBreaches of this policy are examined. Depending on how serious they are, they can have consequences under employment law, contract law or criminal law.\n\n### Review\n\nThis policy is reviewed once a year and after major changes, approved by management, and made known to everybody it applies to."
+          }
+        },
+        "de": {
+          "title": "Informationssicherheitspolitik",
+          "description": "Die oberste Richtlinie des ISMS: warum Informationssicherheit wichtig ist, welche Ziele die Geschäftsleitung setzt und wer wofür verantwortlich ist.",
+          "data": {
+            "summary": "Was Informationssicherheit bei {{org}} bedeutet, welche Ziele wir verfolgen und wer wofür verantwortlich ist. Alle anderen Sicherheitsrichtlinien bauen darauf auf.",
+            "content": "### Zweck\n\n{{org}} ist auf Informationen angewiesen und auf die Systeme, die sie verarbeiten. Wir schützen beides, damit wir uns darauf verlassen können, damit Kunden und Partner uns vertrauen können und damit wir unsere gesetzlichen und vertraglichen Pflichten erfüllen.\n\n### Geltungsbereich\n\nDiese Politik gilt für alle, die für {{org}} arbeiten, für alle Standorte und für Lieferanten mit Zugriff auf unsere Informationen oder Systeme.\n\n### Ziele\n\n- **Vertraulichkeit:** Nur wer Informationen für die Arbeit braucht, hat Zugriff darauf.\n- **Integrität:** Informationen sind richtig und vollständig, und Änderungen sind nachvollziehbar.\n- **Verfügbarkeit:** Informationen und Systeme stehen bereit, wenn sie gebraucht werden.\n\nDie Geschäftsleitung setzt jedes Jahr messbare Sicherheitsziele und prüft, ob sie erreicht wurden.\n\n### Grundsätze\n\n1. Wir entscheiden risikobasiert. Risiken werden beurteilt, behandelt oder formell akzeptiert.\n2. Alle haben so viel Zugriff, wie ihre Arbeit erfordert, und nicht mehr.\n3. Sicherheit gehört von Anfang an zu jedem Projekt, jeder Beschaffung und jeder Änderung.\n4. Vorfälle und Schwachstellen werden sofort gemeldet. Niemandem entsteht durch eine ehrliche Meldung ein Nachteil.\n5. Wir halten Gesetze, Verträge und die Anforderungen von ISO/IEC 27001 ein.\n6. Wir prüfen unsere Massnahmen regelmässig und verbessern sie laufend.\n\n### Verantwortlichkeiten\n\n- **Die Geschäftsleitung** trägt die Gesamtverantwortung für die Informationssicherheit. Sie gibt diese Politik frei, stellt die Mittel bereit und bewertet das ISMS mindestens einmal pro Jahr.\n- **Die informationssicherheitsbeauftragte Person** [[Name oder Funktion]] betreibt das ISMS, berät alle und berichtet direkt der Geschäftsleitung.\n- **Vorgesetzte** sorgen dafür, dass ihre Teams die Regeln kennen und einhalten können.\n- **Verantwortliche** von Prozessen, Systemen und Informationen entscheiden über deren Schutz und über den Zugriff darauf.\n- **Alle** halten die Regeln ein, nehmen an Schulungen teil und melden, was ihnen auffällt.\n\n### Verstösse\n\nVerstösse gegen diese Politik werden untersucht. Je nach Schwere können sie arbeitsrechtliche, vertragsrechtliche oder strafrechtliche Folgen haben.\n\n### Überprüfung\n\nDiese Politik wird einmal pro Jahr und nach grösseren Änderungen überprüft, von der Geschäftsleitung freigegeben und allen bekannt gemacht, für die sie gilt."
+          }
+        }
+      }
+    },
+    {
+      "id": "policy-supplier-security",
+      "register": "policies",
+      "version": 1,
+      "updated": "2027-01-01",
+      "topic": "suppliers",
+      "controls": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.21",
+        "A.5.22",
+        "A.5.23",
+        "A.6.6"
+      ],
+      "keywords": {
+        "en": [
+          "third party",
+          "outsourcing",
+          "cloud",
+          "contract",
+          "procurement",
+          "processor",
+          "due diligence"
+        ],
+        "de": [
+          "Drittpartei",
+          "Outsourcing",
+          "Cloud",
+          "Vertrag",
+          "Beschaffung",
+          "Auftragsbearbeitung",
+          "Lieferantenprüfung"
+        ]
+      },
+      "data": {
+        "doc_type": "policy"
+      },
+      "texts": {
+        "en": {
+          "title": "Supplier security policy",
+          "description": "How suppliers and cloud services are checked before the contract, what the contract must say, and how they are reviewed until the end.",
+          "data": {
+            "summary": "What applies when suppliers of {{org}} process our information, have access to our systems or provide something our processes depend on.",
+            "content": "### Scope\n\nAll suppliers and cloud services, free ones included, that process information of {{org}}, have access to our systems, or whose outage would stop a critical process.\n\n### Before the contract\n\n1. Every such supplier is recorded in Stellwerk with an owner here and its criticality, before data flows or access is opened.\n2. The owner and the information security officer assess the risk: which data, which access, how dependent are we, in which country is the data processed?\n3. Critical suppliers prove their security, for example with a certificate according to ISO/IEC 27001, an audit report or a filled-in questionnaire.\n4. Cloud services are used only after they have been approved by [[function]].\n\n### In the contract\n\n5. The contract with a critical supplier covers at least:\n- the security measures and how they can be checked\n- reporting incidents that affect us within [[number, for example 24]] hours, with a contact\n- confidentiality, also after the end of the contract\n- subcontractors, and that we are told when they change\n- where the data is stored and processed\n- availability, recovery times and support hours\n- return and deletion of the data at the end\n6. When personal data is processed on our behalf, a data processing agreement is signed first.\n\n### Access\n\n7. Suppliers get personal accounts with multi-factor authentication, only for what they need and only for as long as they need it.\n8. Remote maintenance is opened for each occasion, and is logged.\n\n### During the contract\n\n9. Critical suppliers are assessed again every year, others every [[number, for example 3]] years, and always after an incident or a major change.\n10. For every critical supplier there is a plan for its outage and a way to change to another one.\n\n### At the end\n\n11. The owner makes sure that accounts are locked, devices and data are returned, and the deletion is confirmed in writing.\n\n### Responsibilities\n\n- **Owners** of the suppliers are responsible for the assessment, the contract and the reviews.\n- **Procurement** [[name or function]] signs no contract without the assessment.\n- **The information security officer** sets the requirements and advises."
+          }
+        },
+        "de": {
+          "title": "Lieferantensicherheit",
+          "description": "Wie Lieferanten und Cloud-Dienste vor dem Vertrag geprüft werden, was im Vertrag stehen muss und wie sie bis zum Ende überprüft werden.",
+          "data": {
+            "summary": "Was gilt, wenn Lieferanten von {{org}} unsere Informationen bearbeiten, auf unsere Systeme zugreifen oder etwas liefern, wovon unsere Prozesse abhängen.",
+            "content": "### Geltungsbereich\n\nAlle Lieferanten und Cloud-Dienste, auch kostenlose, die Informationen von {{org}} bearbeiten, auf unsere Systeme zugreifen oder deren Ausfall einen kritischen Prozess stoppen würde.\n\n### Vor dem Vertrag\n\n1. Jeder solche Lieferant wird mit einer verantwortlichen Person bei uns und seiner Kritikalität in Stellwerk erfasst, bevor Daten fliessen oder ein Zugriff geöffnet wird.\n2. Die verantwortliche und die informationssicherheitsbeauftragte Person beurteilen das Risiko: welche Daten, welcher Zugriff, wie abhängig sind wir, in welchem Land werden die Daten bearbeitet?\n3. Kritische Lieferanten weisen ihre Sicherheit nach, zum Beispiel mit einem Zertifikat nach ISO/IEC 27001, einem Prüfbericht oder einem ausgefüllten Fragebogen.\n4. Cloud-Dienste werden erst nach der Freigabe durch [[Funktion]] verwendet.\n\n### Im Vertrag\n\n5. Der Vertrag mit einem kritischen Lieferanten regelt mindestens:\n- die Sicherheitsmassnahmen und wie sie geprüft werden können\n- die Meldung von Vorfällen, die uns betreffen, innert [[Anzahl, zum Beispiel 24]] Stunden und mit Kontaktstelle\n- die Vertraulichkeit, auch nach Vertragsende\n- Unterlieferanten, und dass wir über Wechsel informiert werden\n- wo die Daten gespeichert und bearbeitet werden\n- Verfügbarkeit, Wiederherstellungszeiten und Supportzeiten\n- Rückgabe und Löschung der Daten am Ende\n6. Werden Personendaten in unserem Auftrag bearbeitet, wird zuerst ein Auftragsbearbeitungsvertrag abgeschlossen.\n\n### Zugriff\n\n7. Lieferanten erhalten persönliche Konten mit Multi-Faktor-Authentifizierung, nur für das Nötige und nur so lange wie nötig.\n8. Fernwartung wird für jeden Einsatz einzeln geöffnet und protokolliert.\n\n### Während des Vertrags\n\n9. Kritische Lieferanten werden jedes Jahr neu beurteilt, andere alle [[Anzahl, zum Beispiel 3]] Jahre und immer nach einem Vorfall oder einer grösseren Änderung.\n10. Für jeden kritischen Lieferanten gibt es einen Plan für seinen Ausfall und einen Weg, zu einem anderen zu wechseln.\n\n### Am Ende\n\n11. Die verantwortliche Person sorgt dafür, dass Konten gesperrt, Geräte und Daten zurückgegeben und die Löschung schriftlich bestätigt werden.\n\n### Verantwortlichkeiten\n\n- **Verantwortliche** der Lieferanten sind für Beurteilung, Vertrag und Überprüfungen zuständig.\n- **Die Beschaffung** [[Name oder Funktion]] unterschreibt keinen Vertrag ohne Beurteilung.\n- **Die informationssicherheitsbeauftragte Person** legt die Anforderungen fest und berät."
+          }
+        }
+      }
+    }
+  ]
+}

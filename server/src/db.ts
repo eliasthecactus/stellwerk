@@ -427,6 +427,19 @@ const migrations: string[] = [
   UPDATE records SET restricted_to = (SELECT json_group_array(j.value) FROM json_each(records.restricted_to) j WHERE j.value IN (SELECT id FROM groups))
   WHERE restricted_to IS NOT NULL AND json_valid(restricted_to) AND EXISTS (SELECT 1 FROM json_each(records.restricted_to) j WHERE j.value NOT IN (SELECT id FROM groups));
   `,
+  // The template library. The one of the release is a file; here is the one an administrator loaded since. A record
+  // made from a template remembers the text it began with, so that a newer version can be compared with both.
+  // `before_revision` is that memory as it belongs to the version in force, for a revision that is discarded.
+  `
+  CREATE TABLE template_library (
+    id INTEGER PRIMARY KEY CHECK (id = 1), published TEXT NOT NULL, source TEXT NOT NULL, loaded_at TEXT NOT NULL, content TEXT NOT NULL
+  );
+  CREATE TABLE record_templates (
+    record_id TEXT PRIMARY KEY REFERENCES records(id) ON DELETE CASCADE, template_id TEXT NOT NULL, version INTEGER NOT NULL, language TEXT NOT NULL,
+    organisation TEXT NOT NULL, texts TEXT NOT NULL, skipped INTEGER, before_revision TEXT, imported_by TEXT REFERENCES users(id) ON DELETE SET NULL, imported_at TEXT NOT NULL
+  );
+  CREATE INDEX record_templates_template ON record_templates(template_id);
+  `,
 ];
 
 /** The number of migrations this version knows. A backup from a newer version cannot be restored here. */
